@@ -4715,6 +4715,30 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Features
 
+- [ ] [F105] Add opt-in PII filtering for tenant text requests.
+  Goal:
+  Let tenants configure how the proxy handles personally identifiable information (PII) in text requests and let callers add protection for a single request.
+
+  Requirements:
+  - Let LLM Proxy own the list of supported identifier types and their detection rules. Let authorized users choose one mode and the types it applies to in tenant settings. An enabled mode requires at least one supported type.
+  - Offer an editable preset containing the initial supported types. Show its contents before activation and save the explicit selections. Make newly supported types available for tenants to opt into.
+  - Default to Off. Warn reports matches for the selected types and sends the original text. Mask replaces those matches with typed placeholders such as `[EMAIL_1]` and reuses the same placeholder for a repeated value within a request. Redact removes those matches entirely.
+  - Accept an optional request policy with one active mode and one or more supported types, such as Mask for email addresses. Apply the saved tenant policy when the option is omitted and for types outside the request selection. When both policies select a type, apply the stronger mode in descending order of Redact, Mask, and Warn. Scope the request option to the current request.
+  - Report the applied mode and match count for each selected type in HTTP response headers and MCP result metadata. Keep match values and placeholder mappings in request memory. Limit filter diagnostics and retained detection records to modes and counts by type, request identifiers, and fixed error codes.
+  - Inspect normalized provider-bound text, including conversation history and effective system instructions, before dispatch. When the effective policy enables filtering, return a typed error before dispatch or billable work if inspection fails or the request includes an unsupported input. Publish supported routes and coverage for structured-output schemas, caller tools, provider web search, and attachments. Define the first release around request text and document the separate media and response boundaries.
+  - Use the accepted effective policy for provider attempts and continuations and report it for retained results. Include the request policy in idempotent request identity and preserve distinct original inputs that mask to the same text.
+
+  Proposed first release:
+  - Carry the optional request policy in a shared HTTP request header and a typed MCP text tool input.
+  - Use one in-process Go detector for native text, OpenAI-compatible Chat Completions and Responses, and MCP text generation. Start with email addresses, documented phone formats, checksum-validated payment card numbers, and formatted U.S. Social Security numbers. Document the supported formats and explain that detection can miss PII. [Go regexp](https://pkg.go.dev/regexp)
+  - Evaluate self-hosted contextual detection for personal names and street addresses as a separate qualification. Measure precision and recall by identifier type and added p95 latency on synthetic prompts. [Presidio Analyzer](https://presidio.dataprivacystack.org/analyzer/)
+
+  Validation:
+  - Set the tenant to Mask with only email addresses selected. Verify that the provider receives an email placeholder and the original phone number from the same request. Verify that the summary covers the selected type. Check invalid selections and verify that a saved preset retains its selected types when the supported list grows.
+  - Set the tenant to Off and request Mask for email addresses on one call. Verify the email placeholder and the saved Off behavior on the next call without the option. Cover mixed policies, including a request to mask emails alongside tenant rules for phone numbers and a stronger tenant rule for emails. Verify that invalid request options fail before dispatch and that changing the option under the same idempotency key returns a conflict.
+  - Use synthetic inputs through the public interfaces and capture exact outbound requests at a local provider fixture. Cover all four modes, no matches, repeated values, system instructions, tenant isolation, HTTP and event-stream metadata, MCP metadata, and rejected inputs with zero provider calls or billable attempts.
+  - Verify retry, continuation, and replay behavior. Assert that filter diagnostics and retained detection records contain only the documented metadata. Complete independent design and implementation reviews and the applicable final CI gate.
+
 - [x] [F104] {F100} Qualify Gemini 4 Carbon through project-scoped Vertex.
   Goal: Make `gemini-4-carbon` selectable through a customer's Vertex AI Project connection.
   Requirements: Use the exact Google global `generateContent` route, the 32,768-token synchronous output limit, the combined 1,048,576-token budget, and the documented `low`, `medium`, and `high` efforts. Publish the global Standard PayGo schedule with its December 1, 2026 price change.
