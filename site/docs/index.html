@@ -6,7 +6,7 @@
     <title>LLM Proxy HTTP API | LLM Proxy</title>
     <meta name="description" content="Human-readable API reference derived from the canonical LLM Proxy OpenAPI contract.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/docs/">
-    <meta name="openapi-source-sha256" content="925616f812baa62e2e2270c20da09b651df080e3f8d90f0eeee4dcaefcff4596">
+    <meta name="openapi-source-sha256" content="2359ea7815a6eeddf9c0bbeb0b7f5f7212816ba6a478e788f4c5aff3a1d1732a">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="925616f812baa62e2e2270c20da09b651df080e3f8d90f0eeee4dcaefcff4596">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="2359ea7815a6eeddf9c0bbeb0b7f5f7212816ba6a478e788f4c5aff3a1d1732a">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -50,7 +50,7 @@
         <div class="api-contract-meta" aria-label="Contract provenance">
           <span>OpenAPI 3.1.0</span>
           <span>API server https://llm-proxy-api.mprlab.com</span>
-          <span>Source SHA-256 <code>925616f812baa62e2e2270c20da09b651df080e3f8d90f0eeee4dcaefcff4596</code></span>
+          <span>Source SHA-256 <code>2359ea7815a6eeddf9c0bbeb0b7f5f7212816ba6a478e788f4c5aff3a1d1732a</code></span>
         </div>
         <div class="resource-actions" aria-label="OpenAPI schema actions">
           <a class="resource-button" href="#openapi-yaml">View YAML</a>
@@ -1548,8 +1548,8 @@ paths:
       description: &gt;-
         Returns the terminal JSON result, a safe in-progress receipt, or a safe
         terminal failure for the authenticated tenant and exact Idempotency-Key.
-        This operation never dispatches provider work. Every response sets
-        Cache-Control to no-store.
+        This operation never dispatches provider work. Durable status responses
+        set Cache-Control to no-store.
       tags:
         - Proxy
       security:
@@ -1572,7 +1572,7 @@ paths:
         &#39;409&#39;:
           $ref: &#39;#/components/responses/StructuredRequestConflict&#39;
         &#39;429&#39;:
-          $ref: &#39;#/components/responses/StructuredRequestFailed&#39;
+          $ref: &#39;#/components/responses/StructuredRequestRateLimited&#39;
         &#39;500&#39;:
           $ref: &#39;#/components/responses/StructuredRequestStoreFailure&#39;
         &#39;502&#39;:
@@ -5906,6 +5906,29 @@ components:
     StructuredRequestFailed:
       description: The durable request reached a safe terminal provider failure.
       headers:
+        Cache-Control:
+          $ref: &#39;#/components/headers/NoStore&#39;
+        X-LLM-Proxy-Structured-Request-State:
+          $ref: &#39;#/components/headers/StructuredRequestState&#39;
+      content:
+        application/json:
+          schema:
+            $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
+    StructuredRequestRateLimited:
+      description: &gt;-
+        An empty response with Retry-After means ingress throttled the status
+        read. The original request state remains unconfirmed. Repeat
+        GET /v2/requests with the original Idempotency-Key after the cooldown.
+        A JSON response with error.code structured_request_failed and
+        error.state failed reports a terminal provider failure for that key.
+      x-llm-proxy-empty-response-required-header: Retry-After
+      x-llm-proxy-empty-response-absent-header: X-LLM-Proxy-Structured-Request-State
+      headers:
+        Retry-After:
+          description: Present on the empty ingress response. Specifies when to read status again.
+          schema:
+            type: string
+            minLength: 1
         Cache-Control:
           $ref: &#39;#/components/headers/NoStore&#39;
         X-LLM-Proxy-Structured-Request-State:
@@ -17510,7 +17533,7 @@ components:
           <span class="api-operation-id">getV2StructuredRequest</span>
         </header>
         <h2>Reconcile a durable text request</h2>
-        <p>Returns the terminal JSON result, a safe in-progress receipt, or a safe terminal failure for the authenticated tenant and exact Idempotency-Key. This operation never dispatches provider work. Every response sets Cache-Control to no-store.</p>
+        <p>Returns the terminal JSON result, a safe in-progress receipt, or a safe terminal failure for the authenticated tenant and exact Idempotency-Key. This operation never dispatches provider work. Durable status responses set Cache-Control to no-store.</p>
         <p class="api-security"><strong>Authentication:</strong> TenantClientKey (query key)</p>
         <div class="api-contract-block">
           <h3>Parameters</h3>
@@ -17537,7 +17560,7 @@ components:
 <tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>No durable request exists for the authenticated tenant and key.</td></tr>
 <tr><td><code>409</code></td><td>application/json</td><td>Cache-Control</td><td>The key names a different request intent, or provider dispatch completed with an outcome that cannot be proven.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>Cache-Control</td><td>The saved hosted result expired. The journal keeps the request identity and prevents another execution.</td></tr>
-<tr><td><code>429</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
+<tr><td><code>429</code></td><td>application/json</td><td>Retry-After, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>An empty response with Retry-After means ingress throttled the status read. The original request state remains unconfirmed. Repeat GET /v2/requests with the original Idempotency-Key after the cooldown. A JSON response with error.code structured_request_failed and error.state failed reports a terminal provider failure for that key.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>Cache-Control</td><td>The durable request record cannot be read or updated.</td></tr>
 <tr><td><code>502</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
 <tr><td><code>503</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
