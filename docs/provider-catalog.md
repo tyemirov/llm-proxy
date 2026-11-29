@@ -801,11 +801,11 @@ Provider-specific details:
   missing-suffix loop and accepts the assembled text only after
   `finish_reason=stop`; `content_filter`, `tool_calls`, missing, and
   provider-specific non-stop reasons are upstream failures.
-* Moonshot Kimi K3 accepts exact public `reasoning_effort` values `low`,
+* Moonshot Kimi K3, K3.1 Pro, and K3.1 Pro Highspeed accept exact public `reasoning_effort` values `low`,
   `high`, and `max`. The adapter sends the selected value as the top-level
   provider field and omits it when no value is selected. Kimi K2.6 and both
   Kimi K2.7 Code routes keep Moonshot's thinking default because the proxy does
-  not send a `thinking` field. Kimi K3, K2.6, K2.7 Code, and K2.7 Code
+  not send a `thinking` field. Kimi K3.1 Pro and Highspeed, K3, K2.6, K2.7 Code, and K2.7 Code
   Highspeed accept ordered JPEG, PNG, or WebP inputs through canonical
   `POST /v2` messages. The adapter sends exact bytes as ordered Data URL blocks
   before message text. Only visible answer `content` enters the proxy response
@@ -815,9 +815,11 @@ Provider-specific details:
   Provider `reasoning_content` stays absent from public responses and logs. See
   Moonshot's
   [Kimi K3 guide](https://platform.kimi.ai/docs/guide/kimi-k3-quickstart),
+  [Kimi K3.1 Pro guide](https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart),
   [reasoning-effort guide](https://platform.kimi.ai/docs/guide/use-reasoning-effort),
   [vision guide](https://platform.kimi.ai/docs/guide/use-kimi-vision-model),
   and [Chat Completions reference](https://platform.kimi.ai/docs/api/chat).
+  On November 28, both `kimi-k3.1-pro` and `kimi-k3.1-pro-highspeed` passed account verification, omitted and all three explicit efforts, and PNG input through the disposable proxy with positive measured usage. The image request IDs were `CA4OKVKOW5ASFR4PHUGT3D6BDX` and `HYGLWE3YSIDZ6NXFXRTUD4CPWU`.
 * MiniMax uses selector `minimax`, a tenant-managed API key, and
   `https://api.minimax.io/v1`. `minimax-m2.7` remains the default. The catalog
   also includes M2.7 Highspeed, M2.5, M2.5 Highspeed, M2.1, M2.1 Highspeed,

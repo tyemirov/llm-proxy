@@ -133,6 +133,37 @@ Each invocation writes a new coverage artifact and verifies it after the final t
 An incomplete run returns a nonzero status and identifies the active stage.
 An earlier coverage artifact cannot satisfy the completion check.
 
+### Local provider credentials
+
+Use the existing ignored provider inputs for paid qualification. The deployed proxy loads provider keys from each account's saved connections.
+
+| Provider | Saved local input | Use |
+| --- | --- | --- |
+| Moonshot and Kimi | LLM Proxy `configs/.env`, `MOONSHOT_API_KEY` | Use the Moonshot provider with this canonical name. |
+| Gemini Developer API | LLM Proxy `configs/.env`, `GEMINI_API_KEY` | Use for the Gemini Developer API. |
+| Vertex and Vertex Project | LLM Proxy `configs/.env`, `VERTEX_API_KEY` | The existing key was verified against the billed project `llm-proxy-499919` at `https://aiplatform.googleapis.com/v1/projects/llm-proxy-499919/locations/global`. |
+| ElevenLabs | MediaOps `configs/.env.mediaops`, `ELEVENLABS_API_KEY` | Use the existing key and a premade voice from the account's voice list. See the [ElevenLabs resource guide](elevenlabs-account-resources.md). |
+| MiniMax | LLM Proxy `configs/.env`, `MINIMAX_API_KEY` | The local input is missing. Use a pay-as-you-go key from the [MiniMax API Keys console](https://platform.minimax.io/console/keys). |
+
+The November 28 cleanup renamed the old Kimi entry to `MOONSHOT_API_KEY` and removed the identical `AI_STUDIO_API_KEY` alias for `GEMINI_API_KEY`. The MediaOps Vertex key is bound to a separate Cloud project. OpenAI and xAI currently have their own entries in both applications' runtime inputs because both applications consume them.
+
+Run an exact Kimi request from the saved input.
+
+```shell
+LLM_PROXY_LIVE_PROVIDERS=moonshot LLM_PROXY_LIVE_MOONSHOT_MODEL=kimi-k3 \
+  make test-live-providers LIVE_ENV_FILE=configs/.env
+```
+
+Run Argon against the existing billed project. Pass the saved Vertex key to the test process as `VERTEX_PROJECT_API_KEY` and provide the [acceptance WAV](vertex-gemini.md#repeat-acceptance).
+
+```shell
+LLM_PROXY_LIVE_VERTEX_ARGON=true \
+LLM_PROXY_LIVE_VERTEX_AUDIO=/absolute/path/acceptance.wav \
+VERTEX_PROJECT_BASE_URL=https://aiplatform.googleapis.com/v1/projects/llm-proxy-499919/locations/global \
+  uv run --env-file configs/.env -- sh -c \
+  'VERTEX_PROJECT_API_KEY="$VERTEX_API_KEY" GOFLAGS=-v make test-gemini-current'
+```
+
 | Provider | Key variable | Model override |
 |----------|--------------|----------------|
 | OpenAI | `OPENAI_API_KEY` | `LLM_PROXY_LIVE_OPENAI_MODEL` |

@@ -125,7 +125,7 @@ Native identifiers below are source evidence, not permission to add runtime alia
 | FAL video | `bytedance/seedance-2.0/reference-to-video`, `bytedance/seedance-2.0/fast/reference-to-video` |
 | Kling video | `kling-v3`, `kling-v3-omni` |
 | xAI video | `grok-imagine-video-1.5` |
-| ElevenLabs speech | `eleven_multilingual_v2`, `eleven_flash_v2_5`, `eleven_turbo_v2_5`, `eleven_v3` |
+| ElevenLabs speech | `eleven_multilingual_v2`, `eleven_flash_v2_5`, `eleven_turbo_v2_5`, `eleven_v3`, `eleven_v4`, `eleven_v4_turbo` |
 | ElevenLabs conversion | `eleven_english_sts_v2`, `eleven_multilingual_sts_v2` |
 | ElevenLabs music | `music_v1` |
 | Dictator speech | Source `qwen3` and `silero_ru` map to canonical `qwen3-tts` and `silero-ru`. |
@@ -138,7 +138,7 @@ HeyGen, voice libraries, histories, dictionaries, and reusable elements also req
 
 ## ElevenLabs Coverage
 
-F112 tracks `eleven_v4` and `eleven_v4_turbo`. The provider specifies HTTP Text to Dialogue for the first model and a Text to Dialogue WebSocket for Turbo. Qualification requires an authorized account and voice to verify limits, voice settings, continuity, diction, timestamps, and formats on the respective endpoints. Published API rates are $0.08 and $0.04 per 1,000 characters. [ElevenLabs models](https://elevenlabs.io/docs/overview/models) [Dialogue HTTP](https://elevenlabs.io/docs/api-reference/text-to-dialogue/convert) [Dialogue WebSocket](https://elevenlabs.io/docs/eleven-api/guides/how-to/websockets/realtime-tdd) [API pricing](https://elevenlabs.io/pricing/api)
+The single-voice offerings for `eleven_v4` and `eleven_v4_turbo` passed live qualification through the existing speech transport under F112. The same account passed native HTTP dialogue and Turbo WebSocket probes. The [speech guide](provider-speech.md#eleven-v4-qualification) records the tested controls, formats, and price evidence.
 
 F026 must include these source methods:
 

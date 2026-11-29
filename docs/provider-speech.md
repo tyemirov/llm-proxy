@@ -8,12 +8,14 @@ The gateway and public route explorer use this catalog.
 
 The `audio.speech.generate` capability adds these exact source models:
 
-| Model | Native text limit | Speed mapping |
+| Model | Proxy text limit | Speed mapping |
 | --- | --- | --- |
 | `eleven_multilingual_v2` | 10,000 characters | Native speed field |
 | `eleven_flash_v2_5` | 40,000 characters | Native speed field |
 | `eleven_turbo_v2_5` | 40,000 characters | Native speed field |
 | `eleven_v3` | 5,000 characters | Source pacing tags |
+| `eleven_v4` | 10,000 characters | Native speed field |
+| `eleven_v4_turbo` | 10,000 characters | Native speed field |
 
 The catalog selects `native_speed` or `text_pacing` through a typed request-codec variation.
 The adapter does not select behavior from provider or model names.
@@ -49,6 +51,21 @@ A non-default speed becomes a source pacing tag before the caller text.
 The default speed of 1 and absent speed add no tag.
 The native request omits its unsupported speed field.
 The text limit includes the pacing prefix.
+
+### Eleven v4 qualification
+
+The exact Eleven v4 and Eleven v4 Turbo offerings use the single-voice Text to Speech transport. The catalog declares `mp3_44100_128`, `wav_16000`, native speed, stability, style, seed, English override, ordinary text normalization, and optional timestamps. Both offerings reject language-specific normalization at admission. Use alias rules when supplying a pronunciation dictionary for either v4 model. [Text to Speech API](https://elevenlabs.io/docs/api-reference/text-to-speech/convert)
+
+On November 28, the MediaOps key passed the proxy's subscription and premade voice checks. Both exact routes returned playable audio and preserved retained artifacts on idempotent replay. The timestamped WAV requests also used an owned alias dictionary and a previous operation for continuity. The temporary dictionary was archived.
+
+| Exact model | MP3 provider request | Timestamped WAV provider request |
+| --- | --- | --- |
+| `eleven_v4` | `F77xcQH3f7S7ePzEvXsP` | `ieB5Z7fPmG4ro04OFDiG` |
+| `eleven_v4_turbo` | `eDfKe8tgXjLLKdoaI9rU` | `QC3mQ7Zc81a9NduWgbcj` |
+
+ElevenLabs lists $0.08 per 1,000 input characters for v4 and $0.04 for v4 Turbo. The live account returned 30 and 15 native `character-cost` units per corresponding fixture. Managed pricing requires a rate and ceiling in that provider unit and remains unavailable for these offerings. [ElevenLabs API prices](https://elevenlabs.io/pricing/api)
+
+Native dialogue probes passed on v4 HTTP, including two voice segments in the timestamped response, and v4 Turbo WebSocket, including a terminal frame and playable audio. These provider protocols have separate request and result shapes from single-voice speech. [Dialogue HTTP](https://elevenlabs.io/docs/api-reference/text-to-dialogue/convert-with-timestamps) [Dialogue WebSocket](https://elevenlabs.io/docs/eleven-api/guides/how-to/websockets/realtime-tdd)
 
 ## Speech Conversion
 
@@ -142,12 +159,12 @@ Repeated requests with the same idempotency key return the same operation.
 
 ## Validation Scope
 
-Public HTTP tests cover both models and all 28 formats under two catalog provider identities.
+Public HTTP tests cover both conversion models and all 28 formats under two catalog provider identities.
 They check multipart fields, exact bytes, artifact interpretation, private identifiers, account changes, cancellation, and restart behavior.
 The tests use a local native protocol server.
 They establish gateway behavior under controlled responses, not live account availability or audio quality.
 
-Speech tests cover all four source models, owned dictionary and continuity references, timestamps, formats, and every source pacing interval.
+Speech tests cover all six source models, owned dictionary and continuity references, timestamps, formats, and every source pacing interval.
 History, voice-library operations, music methods, imports, and consumer acceptance remain open under F026.
 The complete source inventory is in [media provider completeness](media-provider-completeness.md).
 
