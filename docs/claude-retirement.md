@@ -6,7 +6,8 @@ Anthropic retires `claude-sonnet-4-5` and `claude-sonnet-4-5-20250929` on Novemb
 
 Schema version 19 updates matching Anthropic tenant defaults and provider profiles in one startup transaction. It preserves omission and compatible explicit reasoning efforts, system prompts, credentials, assignments, and timestamps. Historical usage and accepted structured requests keep their original model IDs. New requests and management selections reject both retired selectors before provider dispatch. The Anthropic provider default remains `claude-sonnet-4-6`.
 
-Before activation, inventory affected tenant defaults, profiles, inherited efforts, and hosted grant scopes through the ORM. Resolve an incompatible inherited effort or a hosted default whose exact authorized scope excludes Sonnet 5. Startup checks inherited effort after earlier schema normalization and rolls back the transaction if a selection conflicts. Use `claude-sonnet-5` in explicit callers and verify the migrated defaults and historical usage after activation.
+Before activation, inventory affected tenant defaults, profiles, inherited efforts, and hosted grant scopes through the ORM. Resolve incompatible reasoning effort on affected defaults and assigned profiles. Check exact Sonnet 5 text authorization for hosted defaults and for hosted profiles whose grant covers Sonnet 4.5 text. See the [version 19 transfer rules](managed-schema-transition.md#current-model-selection-transfers).
+Use `claude-sonnet-5` in explicit callers and verify the migrated defaults and historical usage after activation.
 
 ### Sonnet 5 qualification
 

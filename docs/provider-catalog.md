@@ -21,12 +21,12 @@ The other four Alibaba Qwen 3.8 offerings remain disabled. The separate
 [Cerebras Qwen offering](cerebras.md) is enabled after native-body qualification.
 The two open models use the `qwen3-8` family with `open_weights` metadata.
 Gemini 3.5 Transcribe is enabled for file dictation. See the [transcription contract](gemini-transcription.md).
-Gemini 3.6 and 3.7 Flash are enabled. See [qualified Gemini models](gemini-qualified-models.md).
+Gemini 3.6 and 3.8 Flash are enabled on the Gemini Developer API. See [qualified Gemini models](gemini-qualified-models.md).
 Gemini 3.8 Flash and 3.5 Flash-Lite are enabled on Vertex after service-account qualification.
 The Developer API Flash-Lite offering is enabled for the authorized TellTale
-qualification; Developer API Gemini 3.8 Flash remains disabled.
+qualification.
 See the [Vertex contract and cutover procedure](vertex-gemini.md).
-Their [candidate contract](gemini-current-models.md) records current limits, prices, effort levels, and acceptance requirements.
+The [Gemini model guide](gemini-current-models.md) records limits, prices, effort levels, and acceptance requirements.
 The enabled [Muse Spark 1.3 offering](meta-current-model.md) adds Standard-tier text and six reasoning effort levels.
 The disabled [Grok 4.6 candidate](grok-current-model.md) adds xAI reasoning controls and current price tiers.
 
@@ -118,9 +118,9 @@ A migration target must reference an enabled offering.
 Model activation does not replace live acceptance for each provider offering and operation.
 MiniMax M3 remains disabled until live text and image qualification passes.
 
-The disposable live harness accepts `--candidate-model <provider/model>` for one disabled model.
-It enables that model only in its copied catalog and selects the exact provider offering.
-It rejects absent offerings, enabled models, and invalid selectors.
+The disposable live harness accepts `--candidate-model <provider/model>` for one disabled model or offering.
+It enables the selected model or offering only in its copied catalog.
+It rejects absent offerings, fully enabled routes, and invalid selectors.
 Candidate mode requires a disposable proxy and excludes the all-model matrix.
 Use `--write-config <path>` to inspect the copy without provider calls.
 Use `--media` to qualify image input through the copied catalog.
@@ -449,7 +449,7 @@ The initial local effective start is midnight UTC on the recorded verification d
 This start defines local catalog eligibility. It does not claim the provider first published a rate at that time.
 An explicit promotional end separates the promotional interval from the following list-price interval.
 
-Gemini 3.6, 3.7, and 3.8 Flash rates have a local eligibility end of `2027-01-01T00:00:00Z`.
+Gemini Developer 3.6 and 3.8 Flash rates have a local eligibility end of `2027-01-01T00:00:00Z`.
 The [official Google prices](https://ai.google.dev/gemini-api/docs/pricing) publish higher rates from January 1, 2027.
 The source gives a date without a time zone. The catalog end follows the local UTC eligibility convention.
 The catalog does not yet authorize the later rates. After this boundary, new paid admission needs a verified replacement schedule.
@@ -704,14 +704,13 @@ Both models have a 1,000,000-token context and a 128,000-token output maximum.
 `claude-sonnet-4-6` remains the Anthropic default.
 See [current Claude models](claude-current-models.md) for prices, provider retention requirements, and live acceptance evidence.
 See [Opus 4.1 retirement](claude-retirement.md) for the bounded Opus 5 selection migration and operator procedure.
-Gemini 3.6 and 3.7 Flash are enabled after their live reasoning and stored interaction checks passed.
+Gemini 3.6 and 3.8 Flash are enabled on the Gemini Developer API after live qualification.
 See [qualified Gemini models](gemini-qualified-models.md) for the exact route controls.
 Gemini 3.8 Flash and 3.5 Flash-Lite are enabled through Vertex after service-account qualification.
 The Developer API Flash-Lite offering is enabled for authorized TellTale
-qualification; its exact-tenant live acceptance remains pending. Developer API
-Gemini 3.8 Flash remains disabled.
+qualification. Its exact-tenant live acceptance remains pending.
 See the [Vertex configuration and tenant cutover](vertex-gemini.md).
-See [current Gemini candidates](gemini-current-models.md) for their limits, prices, and acceptance checks.
+See the [Gemini model guide](gemini-current-models.md) for limits, prices, and acceptance checks.
 Grok 4.6 remains disabled until live qualification passes.
 See [the GLM 5.3 candidates](zai-current-models.md) for text and Flash image contracts, current prices, and qualification requirements.
 See [the Grok 4.6 candidate](grok-current-model.md) for its reasoning controls, image limits, and two price tiers.

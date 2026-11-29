@@ -39,8 +39,9 @@ The predecessor branch remains necessary for the inventoried data.
 ### Current model-selection transfers
 
 Schema version 18 records the OpenAI text-model retirement. Version 19 records the November provider catalog cutover.
-The version 19 transfer uses the provider and exact model to select affected text defaults and profiles. It changes only their model columns.
-The predecessor migration resolves earlier model and provider transitions, then validates each affected selection against the resulting inherited effort. A conflict rolls back the complete startup transaction. Hosted defaults require the replacement in the accepted grant scope. Historical usage, accepted requests, credentials, and grant scopes retain their stored identities.
+The version 19 transfer matches saved text defaults and provider profiles by provider and exact model, ignoring model letter case and surrounding whitespace. It changes only their model columns.
+The transfer checks reasoning effort for affected defaults and assigned provider profiles. Predecessor databases use the effort and assignments that earlier migrations produce. Detached profiles still receive the replacement model.
+Hosted defaults and hosted profiles with exact text authorization for the retired model require exact text authorization for the replacement. A preflight conflict rolls back the startup transaction. Historical usage, accepted requests, credentials, and grant scopes retain their stored identities.
 
 | Provider | Former selection | Current selection |
 | --- | --- | --- |
