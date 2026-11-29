@@ -120,8 +120,10 @@ func (adapter *providerGenerationAdapter) Validate(ctx context.Context, request 
 			return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 		}
 	}
-	if _, supported := adapter.controls[speechControlSpeakerBoost]; controls.UseSpeakerBoost != nil && !supported {
-		return MediaOperationValidatedRequest{}, errMediaOperationInvalid
+	for id, value := range map[string]*bool{speechControlSpeakerBoost: controls.UseSpeakerBoost, speechControlLanguageNormalization: controls.LanguageNormalization} {
+		if _, supported := adapter.controls[id]; value != nil && !supported {
+			return MediaOperationValidatedRequest{}, errMediaOperationInvalid
+		}
 	}
 	if controls.Seed != nil && float64(*controls.Seed) > *adapter.controls[speechControlSeed].Maximum {
 		return MediaOperationValidatedRequest{}, errMediaOperationInvalid

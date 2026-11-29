@@ -24,11 +24,14 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+var elevenV4SpeechModels = []string{"eleven_v4", "eleven_v4_turbo"}
+
 func TestProviderSpeechGenerationPreservesSourceControlsAndOwnedContext(t *testing.T) {
 	contract, err := openapitest.Load(filepath.Join("..", "..", openapitest.CanonicalDocumentPath))
 	if err != nil {
 		t.Fatal(err)
 	}
+	speechModels := append([]string{"eleven_flash_v2_5", "eleven_multilingual_v2", "eleven_turbo_v2_5", "eleven_v3"}, elevenV4SpeechModels...)
 	for _, provider := range []string{"elevenlabs", "speech-fixture"} {
 		t.Run(provider, func(t *testing.T) {
 			var posts atomic.Int32
@@ -55,7 +58,7 @@ func TestProviderSpeechGenerationPreservesSourceControlsAndOwnedContext(t *testi
 					PreviousRequests      []string            `json:"previous_request_ids"`
 					NextRequests          []string            `json:"next_request_ids"`
 					Normalization         string              `json:"apply_text_normalization"`
-					LanguageNormalization bool                `json:"apply_language_text_normalization"`
+					LanguageNormalization *bool               `json:"apply_language_text_normalization"`
 					Dictionaries          []map[string]string `json:"pronunciation_dictionary_locators"`
 				}
 				decoder := json.NewDecoder(r.Body)
@@ -69,6 +72,7 @@ func TestProviderSpeechGenerationPreservesSourceControlsAndOwnedContext(t *testi
 					t.Errorf("text=%s", body.Text)
 				}
 				if ordinal%2 == 0 {
+					isV4 := slices.Contains(elevenV4SpeechModels, body.Model)
 					expectedText := "Hello 世界"
 					if body.Model == "eleven_v3" {
 						expectedText = "[deliberately slowly] " + expectedText
@@ -78,10 +82,13 @@ func TestProviderSpeechGenerationPreservesSourceControlsAndOwnedContext(t *testi
 					} else if body.VoiceSettings["speed"] != 0.9 {
 						t.Errorf("speed=%v", body.VoiceSettings)
 					}
-					if body.Text != expectedText || body.VoiceSettings["stability"] != 0.5 || body.VoiceSettings["style"] != 0.2 || body.Seed != 4294967295 || body.PreviousText != "Before." || body.NextText != "After." || body.Normalization != "on" || !body.LanguageNormalization {
+					if body.Text != expectedText || body.VoiceSettings["stability"] != 0.5 || body.VoiceSettings["style"] != 0.2 || body.Seed != 4294967295 || body.PreviousText != "Before." || body.NextText != "After." || body.Normalization != "on" {
 						t.Errorf("lost generation controls: %+v", body)
 					}
-					if body.Model == "eleven_v3" {
+					if isV4 && body.LanguageNormalization != nil || !isV4 && (body.LanguageNormalization == nil || !*body.LanguageNormalization) {
+						t.Errorf("%s sent incorrect language-specific normalization", body.Model)
+					}
+					if body.Model == "eleven_v3" || isV4 {
 						if _, exists := body.VoiceSettings["similarity_boost"]; exists {
 							t.Error("unsupported similarity sent")
 						}
@@ -95,7 +102,7 @@ func TestProviderSpeechGenerationPreservesSourceControlsAndOwnedContext(t *testi
 						if body.Language != "" {
 							t.Error("unsupported language control sent")
 						}
-					} else if body.Language != "ja" {
+					} else if isV4 && body.Language != "en" || !isV4 && body.Language != "ja" {
 						t.Error("language control lost")
 					}
 					expectedRequest := fmt.Sprintf("private-speech-%d", ordinal-1)
@@ -142,6 +149,11 @@ func TestProviderSpeechGenerationPreservesSourceControlsAndOwnedContext(t *testi
 					continue
 				}
 				discovered = append(discovered, route.Model)
+				isV4 := slices.Contains(elevenV4SpeechModels, route.Model)
+				expectedFormats := speechSourceFormats
+				if isV4 {
+					expectedFormats = []string{"mp3_44100_128", "wav_16000"}
+				}
 				for _, encoded := range route.Controls {
 					var control proxy.CatalogControl
 					if err := json.Unmarshal(encoded, &control); err != nil {
@@ -150,13 +162,16 @@ func TestProviderSpeechGenerationPreservesSourceControlsAndOwnedContext(t *testi
 					if route.Model == "eleven_v3" && (control.ID == "similarity_boost" || control.ID == "use_speaker_boost") {
 						t.Fatalf("unsupported v3 control advertised: %s", control.ID)
 					}
-					if control.ID == "output_format" && !slices.Equal(control.Values, speechSourceFormats) {
+					if isV4 && slices.Contains([]string{"language_text_normalization", "similarity_boost", "use_speaker_boost"}, control.ID) {
+						t.Fatalf("unsupported v4 control advertised: %s", control.ID)
+					}
+					if control.ID == "output_format" && !slices.Equal(control.Values, expectedFormats) {
 						t.Fatalf("model %s formats=%v", route.Model, control.Values)
 					}
 				}
 			}
 			slices.Sort(discovered)
-			if !slices.Equal(discovered, []string{"eleven_flash_v2_5", "eleven_multilingual_v2", "eleven_turbo_v2_5", "eleven_v3"}) {
+			if !slices.Equal(discovered, speechModels) {
 				t.Fatalf("speech discovery=%v", discovered)
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -186,7 +201,7 @@ func TestProviderSpeechGenerationPreservesSourceControlsAndOwnedContext(t *testi
 			if err = json.Unmarshal(content, &dictionary); err != nil {
 				t.Fatal(err)
 			}
-			for _, model := range []string{"eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_turbo_v2_5", "eleven_v3"} {
+			for _, model := range speechModels {
 				fields := map[string]any{"text": "Hello 世界", "voice_id": voices.Voices[0].VoiceID}
 				encoded, _ := json.Marshal(fields)
 				input := llmproxyclient.MediaOperationInput{Capability: "audio.speech.generate", Provider: provider, Model: model, Input: encoded, Controls: json.RawMessage(`{"output_format":"mp3_44100_128","timestamps":false}`)}
@@ -208,9 +223,13 @@ func TestProviderSpeechGenerationPreservesSourceControlsAndOwnedContext(t *testi
 				if model != "eleven_multilingual_v2" {
 					controls["language_code"] = "ja"
 				}
-				if model == "eleven_v3" {
+				if model == "eleven_v3" || slices.Contains(elevenV4SpeechModels, model) {
 					delete(controls, "similarity_boost")
 					delete(controls, "use_speaker_boost")
+				}
+				if slices.Contains(elevenV4SpeechModels, model) {
+					delete(controls, "language_text_normalization")
+					controls["language_code"] = "en"
 				}
 
 				input.Controls, _ = json.Marshal(controls)
@@ -258,7 +277,7 @@ func TestProviderSpeechGenerationPreservesSourceControlsAndOwnedContext(t *testi
 					t.Fatalf("caller alignment=%s", content)
 				}
 			}
-			if posts.Load() != 8 {
+			if posts.Load() != int32(2*len(speechModels)) {
 				t.Fatalf("speech native submissions=%d", posts.Load())
 			}
 		})
@@ -448,6 +467,16 @@ func TestProviderSpeechGenerationRejectsInvalidInputAndUnownedContext(t *testing
 		input.Controls, _ = json.Marshal(controls)
 		if _, err := client.CreateMediaOperation(t.Context(), fmt.Sprintf("unsupported-v3-control-%d", index), input); err == nil {
 			t.Fatal("unsupported v3 control accepted")
+		}
+	}
+	for _, model := range elevenV4SpeechModels {
+		input := base
+		input.Model = model
+		for _, enabled := range []bool{false, true} {
+			input.Controls = json.RawMessage(fmt.Sprintf(`{"output_format":"mp3_44100_128","timestamps":false,"language_text_normalization":%t}`, enabled))
+			if _, err := client.CreateMediaOperation(t.Context(), fmt.Sprintf("%s-unsupported-normalization-%t", model, enabled), input); err == nil {
+				t.Fatalf("%s accepted language-specific normalization %t", model, enabled)
+			}
 		}
 	}
 	if posts.Load() != 0 {
@@ -665,6 +694,27 @@ func TestProviderSpeechGenerationCatalogRejectsInvalidCompositions(t *testing.T)
 				t.Fatal("invalid generation catalog accepted")
 			}
 		})
+	}
+}
+
+func TestProviderSpeechGenerationCatalogAllowsRequiredControlsOnly(t *testing.T) {
+	catalog := testfixtures.ModelCatalog(t)
+	index := slices.IndexFunc(catalog.Offerings, func(offering proxy.ProviderOffering) bool {
+		return offering.Provider == "elevenlabs" && offering.Model == "eleven_multilingual_v2"
+	})
+	if index < 0 {
+		t.Fatal("missing ElevenLabs speech offering")
+	}
+	optional := []string{"language_text_normalization", "similarity_boost", "use_speaker_boost"}
+	offering := &catalog.Offerings[index]
+	offering.Controls = slices.DeleteFunc(offering.Controls, func(control proxy.CatalogControl) bool {
+		return slices.Contains(optional, control.ID)
+	})
+	if len(offering.Controls) != 7 {
+		t.Fatalf("required-only controls = %v", offering.Controls)
+	}
+	if _, err := proxy.NewCatalogService(catalog); err != nil {
+		t.Fatal(err)
 	}
 }
 

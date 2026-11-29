@@ -35,26 +35,27 @@ func enableExactPendingOffering(t *testing.T, provider, model string) *proxy.Pro
 	return catalog
 }
 
-func TestProviderCatalogPendingRefreshCandidates(t *testing.T) {
+func TestProviderCatalogRefreshModelActivation(t *testing.T) {
 	active, err := proxy.NewPublicCapabilityCatalog(proxy.Configuration{ProviderCatalog: testfixtures.ProviderCatalog(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, route := range []struct {
 		provider, model, upstream, protocol string
+		enabled                             bool
 		maxOutput                           int
 		efforts, media                      []string
 	}{
-		{"moonshot", "kimi-k3.1-pro", "kimi-k3.1-pro", "openai_chat_completions", 131072, []string{"low", "high", "max"}, []string{"image"}},
-		{"moonshot", "kimi-k3.1-pro-highspeed", "kimi-k3.1-pro-highspeed", "openai_chat_completions", 131072, []string{"low", "high", "max"}, []string{"image"}},
-		{"vertex-project", "gemini-4-argon", "gemini-4-argon", "vertex_generate_content", 32768, []string{"low", "medium", "high"}, []string{"image", "audio"}},
-		{"minimax", "minimax-m3.1-flash", "MiniMax-M3.1-Flash", "openai_chat_completions", 524288, []string{"low", "medium", "high", "xhigh", "max"}, []string{"image"}},
+		{"moonshot", "kimi-k3.1-pro", "kimi-k3.1-pro", "openai_chat_completions", true, 131072, []string{"low", "high", "max"}, []string{"image"}},
+		{"moonshot", "kimi-k3.1-pro-highspeed", "kimi-k3.1-pro-highspeed", "openai_chat_completions", true, 131072, []string{"low", "high", "max"}, []string{"image"}},
+		{"vertex-project", "gemini-4-argon", "gemini-4-argon", "vertex_generate_content", true, 32768, []string{"low", "medium", "high"}, []string{"image", "audio"}},
+		{"minimax", "minimax-m3.1-flash", "MiniMax-M3.1-Flash", "openai_chat_completions", false, 524288, []string{"low", "medium", "high", "xhigh", "max"}, []string{"image"}},
 	} {
 		t.Run(route.model, func(t *testing.T) {
 			if slices.ContainsFunc(active.Offerings, func(offering proxy.PublicProviderOffering) bool {
 				return offering.Provider == route.provider && offering.Model == route.model
-			}) {
-				t.Fatalf("candidate was advertised before live qualification: %s/%s", route.provider, route.model)
+			}) != route.enabled {
+				t.Fatalf("unexpected public activation for %s/%s; enabled=%t", route.provider, route.model, route.enabled)
 			}
 			catalog := enableExactPendingOffering(t, route.provider, route.model).ModelCatalog()
 			index := slices.IndexFunc(catalog.Offerings, func(offering proxy.ProviderOffering) bool {
