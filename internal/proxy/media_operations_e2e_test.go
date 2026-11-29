@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -144,8 +145,19 @@ func TestMediaOperationLifecycleUsesDurableTenantResources(testingInstance *test
 		testingInstance.Fatal(clientError)
 	}
 	capabilities, capabilitiesError := client.GetMediaCapabilities(context.Background())
-	if capabilitiesError != nil || capabilities.CatalogRevision == "" || len(capabilities.Routes) != 3 || capabilities.Routes[0].Capability != llmproxycontract.MediaCapabilityImageEdit || capabilities.Routes[1].Capability != llmproxycontract.MediaCapabilityImageGenerate || capabilities.Routes[2].Capability != llmproxycontract.MediaCapabilityVideoGenerate {
-		testingInstance.Fatalf("capabilities=%+v error=%v", capabilities, capabilitiesError)
+	if capabilitiesError != nil || capabilities.CatalogRevision == "" {
+		testingInstance.Fatalf("media capability revision=%q error=%v", capabilities.CatalogRevision, capabilitiesError)
+	}
+	for _, expected := range []struct{ capability, provider, model string }{
+		{llmproxycontract.MediaCapabilityImageEdit, proxy.ProviderNameOpenAI, "gpt-image-2"},
+		{llmproxycontract.MediaCapabilityImageGenerate, proxy.ProviderNameOpenAI, "gpt-image-2"},
+		{llmproxycontract.MediaCapabilityVideoGenerate, proxy.ProviderNameXAI, "grok-imagine-video-1.5"},
+	} {
+		if !slices.ContainsFunc(capabilities.Routes, func(route llmproxyclient.MediaCapabilityRoute) bool {
+			return route.Capability == expected.capability && route.Provider == expected.provider && route.Model == expected.model
+		}) {
+			testingInstance.Fatalf("missing media route %s for %s/%s", expected.capability, expected.provider, expected.model)
+		}
 	}
 
 	input := llmproxyclient.MediaOperationInput{

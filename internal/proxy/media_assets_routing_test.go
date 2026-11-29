@@ -125,12 +125,12 @@ func TestGeminiImageCountLimitAdmitsBoundaryAndRejectsOneAbove(t *testing.T) {
 	for attachmentIndex := range attachments {
 		attachments[attachmentIndex] = attachment
 	}
-	boundaryBody := mediaV2RequestBody(t, proxy.ModelNameGemini35Flash, "inspect", attachments)
+	boundaryBody := mediaV2RequestBody(t, proxy.ModelNameGemini36Flash, "inspect", attachments)
 	boundaryResponse := postV2MediaRequest(t, router, "secret-a", []byte(boundaryBody))
 	if boundaryResponse.Code != http.StatusOK || upstreamCalls != 1 {
 		t.Fatalf("boundary status=%d calls=%d body=%s", boundaryResponse.Code, upstreamCalls, boundaryResponse.Body.String())
 	}
-	aboveBody := mediaV2RequestBody(t, proxy.ModelNameGemini35Flash, "inspect", append(attachments, attachment))
+	aboveBody := mediaV2RequestBody(t, proxy.ModelNameGemini36Flash, "inspect", append(attachments, attachment))
 	aboveResponse := postV2MediaRequest(t, router, "secret-a", []byte(aboveBody))
 	if aboveResponse.Code != http.StatusRequestEntityTooLarge || upstreamCalls != 1 || !strings.Contains(aboveResponse.Body.String(), llmproxycontract.ErrorCodeProviderMediaLimitExceeded) {
 		t.Fatalf("above status=%d calls=%d body=%s", aboveResponse.Code, upstreamCalls, aboveResponse.Body.String())
@@ -174,7 +174,7 @@ func TestGeminiInlineRequestLimitSelectsInlineAtBoundaryAndFilesOneAbove(t *test
 		}
 	}))
 	defer upstream.Close()
-	requestBody := []byte(mediaV2RequestBody(t, proxy.ModelNameGemini35Flash, "inspect", []map[string]any{
+	requestBody := []byte(mediaV2RequestBody(t, proxy.ModelNameGemini36Flash, "inspect", []map[string]any{
 		messageMediaPayload("image", "image/png", mediaBytes),
 	}))
 	executeCatalog := func(catalog proxy.ModelCatalog) *httptest.ResponseRecorder {
@@ -182,8 +182,8 @@ func TestGeminiInlineRequestLimitSelectsInlineAtBoundaryAndFilesOneAbove(t *test
 	}
 	executeBounded := func(inlineLimit int64) *httptest.ResponseRecorder {
 		catalog := testfixtures.ModelCatalog(t)
-		setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini35Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, inlineLimit)
-		setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini35Flash, proxy.CatalogMediaLimitIDImageFileBytes, int64(len(mediaBytes)))
+		setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini36Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, inlineLimit)
+		setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini36Flash, proxy.CatalogMediaLimitIDImageFileBytes, int64(len(mediaBytes)))
 		return executeCatalog(catalog)
 	}
 	initialResponse := executeBounded(20_000_000)
@@ -198,7 +198,7 @@ func TestGeminiInlineRequestLimitSelectsInlineAtBoundaryAndFilesOneAbove(t *test
 	}
 	for _, status := range []string{proxy.CatalogMediaLimitStatusUnbounded, proxy.CatalogMediaLimitStatusUnknown} {
 		catalog := testfixtures.ModelCatalog(t)
-		setGeminiMediaLimitStatus(t, &catalog, proxy.ModelNameGemini35Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, status)
+		setGeminiMediaLimitStatus(t, &catalog, proxy.ModelNameGemini36Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, status)
 		response := executeCatalog(catalog)
 		if response.Code != http.StatusOK {
 			t.Fatalf("status=%s response=%d body=%s", status, response.Code, response.Body.String())
@@ -302,8 +302,8 @@ func TestGeminiFileTransportPreservesAssetBytesAndCleansUp(t *testing.T) {
 	}))
 	defer upstream.Close()
 	catalog := testfixtures.ModelCatalog(t)
-	setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini35Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, 256)
-	setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini35Flash, proxy.CatalogMediaLimitIDImageFileBytes, int64(len(mediaBytes)))
+	setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini36Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, 256)
+	setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini36Flash, proxy.CatalogMediaLimitIDImageFileBytes, int64(len(mediaBytes)))
 	router := mediaAssetRouter(t, upstream.URL, t.TempDir(), catalog, 60)
 	asset := uploadTestAsset(t, router, "secret-a", "image/png", mediaBytes)
 	response := postV2MediaRequest(t, router, "secret-a", v2AssetReferencePayload(asset.AssetID, asset.MIMEType))
@@ -335,9 +335,9 @@ func TestGeminiFileTransportRejectsWrongProviderChecksum(t *testing.T) {
 	}))
 	defer upstream.Close()
 	catalog := testfixtures.ModelCatalog(t)
-	setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini35Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, 1)
-	setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini35Flash, proxy.CatalogMediaLimitIDImageFileBytes, int64(len(mediaBytes)))
-	response := postV2MediaRequest(t, mediaAssetRouter(t, upstream.URL, t.TempDir(), catalog, 60), "secret-a", []byte(mediaV2RequestBody(t, proxy.ModelNameGemini35Flash, "inspect", []map[string]any{
+	setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini36Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, 1)
+	setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini36Flash, proxy.CatalogMediaLimitIDImageFileBytes, int64(len(mediaBytes)))
+	response := postV2MediaRequest(t, mediaAssetRouter(t, upstream.URL, t.TempDir(), catalog, 60), "secret-a", []byte(mediaV2RequestBody(t, proxy.ModelNameGemini36Flash, "inspect", []map[string]any{
 		messageMediaPayload("image", "image/png", mediaBytes),
 	})))
 	if response.Code != http.StatusBadGateway || interactionCalls != 0 || !strings.Contains(response.Body.String(), llmproxycontract.ErrorCodeProviderError) {
@@ -377,10 +377,10 @@ func TestGeminiFileCleanupFailureFailsTheRequest(t *testing.T) {
 			}))
 			defer upstream.Close()
 			catalog := testfixtures.ModelCatalog(subTest)
-			setGeminiMediaLimit(subTest, &catalog, proxy.ModelNameGemini35Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, 1)
-			setGeminiMediaLimit(subTest, &catalog, proxy.ModelNameGemini35Flash, proxy.CatalogMediaLimitIDImageFileBytes, int64(len(mediaBytes)))
+			setGeminiMediaLimit(subTest, &catalog, proxy.ModelNameGemini36Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, 1)
+			setGeminiMediaLimit(subTest, &catalog, proxy.ModelNameGemini36Flash, proxy.CatalogMediaLimitIDImageFileBytes, int64(len(mediaBytes)))
 			router := mediaAssetRouter(subTest, upstream.URL, subTest.TempDir(), catalog, 60)
-			response := postV2MediaRequest(subTest, router, "secret-a", []byte(mediaV2RequestBody(subTest, proxy.ModelNameGemini35Flash, "inspect", []map[string]any{
+			response := postV2MediaRequest(subTest, router, "secret-a", []byte(mediaV2RequestBody(subTest, proxy.ModelNameGemini36Flash, "inspect", []map[string]any{
 				messageMediaPayload("image", "image/png", mediaBytes),
 			})))
 			if response.Code != http.StatusBadGateway || !strings.Contains(response.Body.String(), llmproxycontract.ErrorCodeProviderError) || interactionCalls != 1 {
@@ -419,7 +419,7 @@ func TestDeletingAssetAfterAdmissionKeepsTheOpenRequestStable(t *testing.T) {
 	}))
 	defer upstream.Close()
 	catalog := testfixtures.ModelCatalog(t)
-	setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini35Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, 1)
+	setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini36Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, 1)
 	router := mediaAssetRouter(t, upstream.URL, t.TempDir(), catalog, 60)
 	asset := uploadTestAsset(t, router, "secret-a", "image/png", mediaBytes)
 	requestComplete := make(chan *httptest.ResponseRecorder, 1)
@@ -476,8 +476,8 @@ func TestExpiredAssetAndProviderMediaLimitsFailWithStableCodes(t *testing.T) {
 		}))
 		defer upstream.Close()
 		catalog := testfixtures.ModelCatalog(subTest)
-		setGeminiMediaLimit(subTest, &catalog, proxy.ModelNameGemini35Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, 1)
-		setGeminiMediaLimit(subTest, &catalog, proxy.ModelNameGemini35Flash, proxy.CatalogMediaLimitIDImageFileBytes, int64(len("above-limit")-1))
+		setGeminiMediaLimit(subTest, &catalog, proxy.ModelNameGemini36Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, 1)
+		setGeminiMediaLimit(subTest, &catalog, proxy.ModelNameGemini36Flash, proxy.CatalogMediaLimitIDImageFileBytes, int64(len("above-limit")-1))
 		router := mediaAssetRouter(subTest, upstream.URL, subTest.TempDir(), catalog, 60)
 		asset := uploadTestAsset(subTest, router, "secret-a", "image/png", []byte("above-limit"))
 		response := postV2MediaRequest(subTest, router, "secret-a", v2AssetReferencePayload(asset.AssetID, asset.MIMEType))
@@ -533,7 +533,7 @@ func mediaAssetRouter(t *testing.T, geminiBaseURL string, assetRoot string, cata
 
 func mediaAssetRouterWithMaxPrompt(t *testing.T, geminiBaseURL string, assetRoot string, catalog proxy.ModelCatalog, retentionSeconds int, maxPromptBytes int64) http.Handler {
 	t.Helper()
-	defaults := proxy.TenantDefaults{Provider: proxy.ProviderNameGemini, Model: proxy.ModelNameGemini35Flash, TranscriptionProvider: proxy.ProviderNameOpenAI, TranscriptionModel: proxy.DefaultTranscriptionModel}
+	defaults := proxy.TenantDefaults{Provider: proxy.ProviderNameGemini, Model: proxy.ModelNameGemini36Flash, TranscriptionProvider: proxy.ProviderNameOpenAI, TranscriptionModel: proxy.DefaultTranscriptionModel}
 	firstTenant := proxy.StandardManagedTenantTestConfiguration("secret-a")
 	firstTenant.ID = "tenant-a"
 	firstTenant.Defaults = defaults

@@ -146,7 +146,7 @@ func TestClientPostMessagesSendsV2MessagesBody(testingInstance *testing.T) {
 			{Role: "assistant", Content: "Hi", Order: secondOrder},
 			{Role: "user", Content: "Hello", Order: firstOrder},
 		},
-		Model:                 "deepseek-v4-flash",
+		Model:                 "deepseek-flash",
 		WebSearch:             true,
 		MaxTokens:             maxTokens,
 		ReasoningEffort:       &reasoningEffort,
@@ -185,7 +185,7 @@ func TestClientPostMessagesSendsV2MessagesBody(testingInstance *testing.T) {
 	if !webSearchOK || !webSearch {
 		testingInstance.Fatalf("web_search=%v must be the JSON boolean true", capturedBody["web_search"])
 	}
-	if capturedBody["model"] != "deepseek-v4-flash" || capturedBody["max_tokens"] != float64(5) || capturedBody["reasoning_effort"] != "high" {
+	if capturedBody["model"] != "deepseek-flash" || capturedBody["max_tokens"] != float64(5) || capturedBody["reasoning_effort"] != "high" {
 		testingInstance.Fatalf("body=%v", capturedBody)
 	}
 }

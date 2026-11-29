@@ -33,7 +33,7 @@ func TestCatalogPriceGeminiPublishedDiscountExpires(t *testing.T) {
 		t.Fatal(err)
 	}
 	boundary := time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
-	for _, model := range []string{"gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash"} {
+	for _, model := range []string{"gemini-3.6-flash", "gemini-3.8-flash"} {
 		found := false
 		for _, price := range decoded.Prices {
 			if price.Provider != "gemini" || price.Model != model || price.Operation != "text" {

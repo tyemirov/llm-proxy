@@ -91,14 +91,15 @@ func TestDashScopeResponsesStructuredOutputConverges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	structuredModels := []string{dashScopeFlashStructuredModel, qwen4MaxModel}
 	for _, offering := range public.Offerings {
-		if offering.Provider == proxy.ProviderNameDashScope && slices.Contains(offering.Capabilities, "structured_output") != (offering.Model == dashScopeFlashStructuredModel) {
+		if offering.Provider == proxy.ProviderNameDashScope && slices.Contains(offering.Capabilities, "structured_output") != slices.Contains(structuredModels, offering.Model) {
 			t.Errorf("unexpected DashScope structured capability for %s: %v", offering.Model, offering.Capabilities)
 		}
 	}
 	for _, model := range public.Models {
-		if model.Identifier == dashScopeFlashStructuredModel && !slices.Contains(model.Capabilities, proxy.PublicModelCapabilityStructuredOutput) {
-			t.Errorf("Flash model capability union omits structured output: %v", model.Capabilities)
+		if slices.Contains(structuredModels, model.Identifier) && !slices.Contains(model.Capabilities, proxy.PublicModelCapabilityStructuredOutput) {
+			t.Errorf("%s model capability union omits structured output: %v", model.Identifier, model.Capabilities)
 		}
 	}
 }

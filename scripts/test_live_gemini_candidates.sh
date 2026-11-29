@@ -5,7 +5,7 @@ usage() {
   builtin printf '%s\n' 'Usage: scripts/test_live_gemini_candidates.sh
 
 Runs paid Google Interactions acceptance for the exact Gemini 3.6 Flash and
-Gemini 3.7 Flash candidate models. The test covers each supported thinking
+Gemini 3.8 Flash models. The test covers each supported thinking
 level and one omitted level. Pollable models also require background
 completion, active retrieval, cancellation, and deletion. Flash-Lite uses
 synchronous completion without storage.
@@ -326,12 +326,15 @@ create_background_interaction() {
   summary="$(interaction_summary "${response_path}")"
   interaction_id="$(summary_field "${summary}" id)"
   interaction_status="$(summary_field "${summary}" status)"
-  if [[ ! "${interaction_id}" =~ ^[A-Za-z0-9._~-]+$ ||
-    ( "${interaction_status}" != "queued" && "${interaction_status}" != "in_progress" ) ]]; then
+  if [[ ! "${interaction_id}" =~ ^[A-Za-z0-9._~-]+$ ]]; then
     echo "error: Gemini candidate background create returned an invalid resource: model=${model} lifecycle=${lifecycle}" >&2
     exit 1
   fi
   INTERACTION_IDS+=("${interaction_id}")
+  if [[ "${interaction_status}" != "queued" && "${interaction_status}" != "in_progress" ]]; then
+    echo "error: Gemini candidate background create returned an invalid resource: model=${model} lifecycle=${lifecycle}" >&2
+    exit 1
+  fi
   CREATED_INTERACTION_ID="${interaction_id}"
 }
 
@@ -499,10 +502,10 @@ if response.get("status") != "completed" or not expected or actual != expected:
   echo "live Gemini candidate transcription passed: model=${model} status=200"
 }
 
-CANDIDATE_MODELS=(gemini-3.6-flash gemini-3.7-flash)
+CANDIDATE_MODELS=(gemini-3.6-flash gemini-3.8-flash)
 if [[ -n "${LLM_PROXY_LIVE_GEMINI_MODEL:-}" ]]; then
   case "${LLM_PROXY_LIVE_GEMINI_MODEL}" in
-    gemini-3.1-pro-preview|gemini-3.6-flash|gemini-3.7-flash|gemini-3.8-flash|gemini-3.5-flash-lite|gemini-3.5-transcribe)
+    gemini-3.1-pro-preview|gemini-3.6-flash|gemini-3.8-flash|gemini-3.5-flash-lite|gemini-3.5-transcribe)
       CANDIDATE_MODELS=("${LLM_PROXY_LIVE_GEMINI_MODEL}")
       ;;
     *)
@@ -522,7 +525,7 @@ for candidate_model in "${CANDIDATE_MODELS[@]}"; do
     gemini-3.6-flash)
       run_candidate_model "${candidate_model}" minimal low medium high
       ;;
-    gemini-3.1-pro-preview|gemini-3.7-flash|gemini-3.8-flash)
+    gemini-3.1-pro-preview|gemini-3.8-flash)
       run_candidate_model "${candidate_model}" low medium high
       ;;
   esac

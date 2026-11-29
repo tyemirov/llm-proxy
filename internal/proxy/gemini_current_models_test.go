@@ -195,7 +195,7 @@ func testGeminiModelsHTTP(t *testing.T, catalog *proxy.ProviderCatalog, models [
 				}
 			}
 			invalidValues := []string{"reasoning_effort=", "reasoning_effort=other", "reasoning_effort=none", "reasoning_effort=xhigh", "reasoning_effort=max", "max_tokens=65537"}
-			if model == "gemini-3.8-flash" || model == "gemini-3.7-flash" {
+			if model == "gemini-3.8-flash" {
 				invalidValues = append(invalidValues, "reasoning_effort=minimal")
 			}
 			for _, invalid := range invalidValues {
@@ -383,7 +383,7 @@ func TestGeminiCurrentModelsActivationDiscovery(t *testing.T) {
 		if !vertexFound {
 			t.Fatalf("qualified Vertex offering is absent: %s", model)
 		}
-		if developerFound != (model == "gemini-3.5-flash-lite") {
+		if !developerFound {
 			t.Fatalf("Developer qualification activation for %s: present=%t", model, developerFound)
 		}
 	}
@@ -403,7 +403,7 @@ func TestGeminiCurrentModelsRequireProviderDefault(t *testing.T) {
 }
 
 func TestGeminiCurrentModelsMediaRequestBound(t *testing.T) {
-	models := append([]string{"gemini-3.5-flash", "gemini-3-flash-preview", "gemini-3.6-flash", "gemini-3.7-flash"}, currentGeminiModels...)
+	models := append([]string{"gemini-3-flash-preview", "gemini-3.6-flash"}, currentGeminiModels...)
 	mediaBytes := bytes.Repeat([]byte("m"), 16_000_000)
 	for _, model := range models {
 		for _, mediaType := range []string{"image", "audio"} {
@@ -495,7 +495,7 @@ func TestGeminiCurrentModelsMediaLimitDiscovery(t *testing.T) {
 	if err := json.NewDecoder(response.Body).Decode(&public); err != nil {
 		t.Fatal(err)
 	}
-	models := append([]string{"gemini-3.5-flash", "gemini-3-flash-preview", "gemini-3.6-flash", "gemini-3.7-flash"}, currentGeminiModels...)
+	models := append([]string{"gemini-3-flash-preview", "gemini-3.6-flash"}, currentGeminiModels...)
 	for _, model := range models {
 		index := slices.IndexFunc(public.Offerings, func(offering proxy.PublicProviderOffering) bool {
 			return offering.Provider == proxy.ProviderNameGemini && offering.Model == model

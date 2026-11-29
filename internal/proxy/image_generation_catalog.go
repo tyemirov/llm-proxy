@@ -99,7 +99,7 @@ func validateImageGenerationOffering(offering ProviderOffering, field string) er
 		valid := !control.AccountDependent
 		switch control.ID {
 		case imageControlQuality:
-			valid = valid && imageEnumSubset(control, []string{"auto", "low", "medium", "high"})
+			valid = valid && imageEnumSubset(control, []string{"auto", "low", "medium", "high", "xhigh", "max"})
 		case imageControlBackground:
 			valid = valid && imageEnumSubset(control, []string{"auto", "opaque", "transparent"})
 		case imageControlFormat:

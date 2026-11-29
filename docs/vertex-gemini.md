@@ -52,8 +52,9 @@ The Developer API identifier `gemini-3.5-transcribe` returned HTTP 404 on Vertex
 
 ## Gemini 4 project connections
 
-Select **Vertex AI Project** (`vertex-project`) to use Gemini 4 Neon
-(`gemini-4-neon`), Carbon (`gemini-4-carbon`), or Hydrogen (`gemini-4-hydrogen`).
+Select **Vertex AI Project** (`vertex-project`) to use Gemini 4 Argon
+(`gemini-4-argon`), Carbon (`gemini-4-carbon`), Neon (`gemini-4-neon`), or
+Hydrogen (`gemini-4-hydrogen`).
 Hydrogen is the connection verification model and the provider's text default.
 
 Enter a Google Cloud API key authorized for Vertex and the global URL for
@@ -70,7 +71,7 @@ and key. Project-scoped and Express connections use distinct provider IDs and
 tenant assignments. The server loads the project and key from the assigned
 connection. Qualification environment variables are test inputs.
 
-All three offerings support synchronous text generation, structured output,
+All four offerings support synchronous text generation, structured output,
 and inline image and audio input. Each uses a combined input and output budget
 of 1,048,576 tokens and the proxy's existing inline media limits.
 
@@ -79,6 +80,7 @@ of 1,048,576 tokens and the proxy's existing inline media limits.
 | Gemini 4 Neon | `low`, `medium`, `high`, `xhigh` | `high` | 65,536 |
 | Gemini 4 Carbon | `low`, `medium`, `high` | `medium` | 32,768 |
 | Gemini 4 Hydrogen | `low`, `medium`, `high`, `xhigh` | `high` | 65,536 |
+| Gemini 4 Argon | `low`, `medium`, `high` | `medium` | 32,768 |
 
 | Model | Input | Output including reasoning | Cached input |
 | --- | ---: | ---: | ---: |
@@ -134,6 +136,10 @@ GOFLAGS=-v make test-gemini-current
 ```
 
 Use the audio phrase specified in [Repeat Acceptance](#repeat-acceptance).
+
+F110 enables exact `vertex-project/gemini-4-argon`. On November 28 the existing billed project passed all seven disposable-proxy cases with measured usage. The cases covered omitted, low, medium, and high effort, strict JSON Schema, PNG recognition, and WAV transcription. The schema, PNG, and WAV request IDs were `6VXTYCB7XFJLUESUC3OBSIAKFU`, `HBTPVFTX3KBNEVVIPF2V6W4PK5`, and `FVUERQCXLL2EXXROYGQFQZEE3W`. The published Global Standard rates per million tokens are $2 input, $10 output, and $0.10 cached input through November 30. From December 1 they are $4, $20, and $0.20. [Argon specification](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-argon) [Global Standard pricing](https://cloud.google.com/model-garden/pricing)
+
+Select `LLM_PROXY_LIVE_VERTEX_ARGON=true` in place of the Gemini 4 matrix flag to qualify Argon alone. Use the existing billed project and WAV fixture. The [credential inventory](development.md#local-provider-credentials) shows how to pass the saved key to this test process.
 
 See the [Neon specification](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-neon),
 [Carbon specification](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-carbon),

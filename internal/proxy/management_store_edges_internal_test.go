@@ -153,7 +153,7 @@ func TestManagedTenantStoreCipherAndSnapshotEdges(t *testing.T) {
 	}
 	invalidDefaultsProviders := newInternalTestProviderRegistry(Configuration{
 		ModelCatalog: internalTestModelCatalog(
-			internalTestOffering(ProviderNameDeepSeek, ModelNameDeepSeekV4Flash, []string{ModelOperationText}, []string{ModelOperationText}),
+			internalTestOffering(ProviderNameDeepSeek, ModelNameDeepSeekFlash, []string{ModelOperationText}, []string{ModelOperationText}),
 		),
 	})
 	if _, storeError := newManagedTenantStore(ManagementConfiguration{

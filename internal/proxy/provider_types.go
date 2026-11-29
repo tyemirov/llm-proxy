@@ -63,8 +63,8 @@ const (
 )
 
 const (
-	// ModelNameDeepSeekV4Flash identifies the low-cost DeepSeek V4 flash model.
-	ModelNameDeepSeekV4Flash = "deepseek-v4-flash"
+	// ModelNameDeepSeekFlash identifies the current direct DeepSeek Flash model.
+	ModelNameDeepSeekFlash = "deepseek-flash"
 	// ModelNameDeepSeekV4Pro identifies the higher-capability DeepSeek V4 pro model.
 	ModelNameDeepSeekV4Pro = "deepseek-v4-pro"
 	// ModelNameDashScopeQwenPlus identifies DashScope Qwen Plus.
@@ -105,8 +105,8 @@ const (
 	ModelNameZAIGLM = "glm-5.1"
 	// ModelNameGemini36Flash identifies Gemini 3.6 Flash.
 	ModelNameGemini36Flash = "gemini-3.6-flash"
-	// ModelNameGemini37Flash identifies Gemini 3.7 Flash.
-	ModelNameGemini37Flash = "gemini-3.7-flash"
+	// ModelNameGemini38Flash identifies Gemini 3.8 Flash.
+	ModelNameGemini38Flash = "gemini-3.8-flash"
 	// ModelNameGemini35Flash identifies Gemini 3.5 Flash.
 	ModelNameGemini35Flash = "gemini-3.5-flash"
 	// ModelNameClaudeOpus48 identifies Claude Opus 4.8.
@@ -117,10 +117,6 @@ const (
 	ModelNameClaudeHaiku45 = "claude-haiku-4-5-20251001"
 	// ModelNameClaudeHaiku45Alias identifies the Claude Haiku 4.5 convenience alias.
 	ModelNameClaudeHaiku45Alias = "claude-haiku-4-5"
-	// ModelNameClaudeSonnet45 identifies Claude Sonnet 4.5.
-	ModelNameClaudeSonnet45 = "claude-sonnet-4-5-20250929"
-	// ModelNameClaudeSonnet45Alias identifies the Claude Sonnet 4.5 convenience alias.
-	ModelNameClaudeSonnet45Alias = "claude-sonnet-4-5"
 	// ModelNameMuseSpark11 identifies Meta Muse Spark 1.1.
 	ModelNameMuseSpark11 = "muse-spark-1.1"
 	// ModelNameMuseSpark12 identifies Meta Muse Spark 1.2.
@@ -131,16 +127,6 @@ const (
 	ModelNameGrok43Latest = "grok-4.3-latest"
 	// ModelNameGrok45 identifies the Grok 4.5 model.
 	ModelNameGrok45 = "grok-4.5"
-	// ModelNameGrokLatest identifies the current Grok latest alias.
-	ModelNameGrokLatest = "grok-latest"
-	// ModelNameGrokBuild01 identifies the Grok Build coding model.
-	ModelNameGrokBuild01 = "grok-build-0.1"
-	// ModelNameGrokCodeFast identifies the Grok code fast alias.
-	ModelNameGrokCodeFast = "grok-code-fast"
-	// ModelNameGrokCodeFast1 identifies the Grok code fast 1 alias.
-	ModelNameGrokCodeFast1 = "grok-code-fast-1"
-	// ModelNameGrokCodeFast10825 identifies the dated Grok code fast 1 model.
-	ModelNameGrokCodeFast10825 = "grok-code-fast-1-0825"
 )
 
 type endpointKind string
@@ -267,7 +253,7 @@ type reasoningEffortCapability struct {
 // each configured text route owns the ordered subset it exposes.
 var reasoningEffortAdapterSupportedValues = map[reasoningEffortAdapter]map[string]struct{}{
 	reasoningEffortAdapterVertexGenerateContent: {"minimal": {}, "low": {}, "medium": {}, "high": {}, "xhigh": {}},
-	reasoningEffortAdapterDashScopeResponses:    {"none": {}, "low": {}, "medium": {}, "xhigh": {}},
+	reasoningEffortAdapterDashScopeResponses:    {"none": {}, "low": {}, "medium": {}, "high": {}, "xhigh": {}},
 	reasoningEffortAdapterXAIResponses:          {"none": {}, "low": {}, "medium": {}, "high": {}, "xhigh": {}},
 	reasoningEffortAdapterOpenAIResponses: {
 		"none":    {},

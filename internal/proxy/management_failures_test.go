@@ -311,8 +311,8 @@ func TestProviderCompletionSignalsHonorTransportContinuationPolicyAtPublicV2Boun
 			testingInstance.Fatalf("save provider=%s status=%d body=%q", providerIdentifier, response.Code, response.Body.String())
 		}
 	}
-	saveProviderKey(proxy.ProviderNameDeepSeek, testManagementDeepSeekKey, proxy.ModelNameDeepSeekV4Flash)
-	saveProviderKey(proxy.ProviderNameGemini, "sk-user-gemini", proxy.ModelNameGemini35Flash)
+	saveProviderKey(proxy.ProviderNameDeepSeek, testManagementDeepSeekKey, proxy.ModelNameDeepSeekFlash)
+	saveProviderKey(proxy.ProviderNameGemini, "sk-user-gemini", proxy.ModelNameGemini36Flash)
 	saveProviderKey(proxy.ProviderNameAnthropic, "sk-user-anthropic", proxy.ModelNameClaudeSonnet46)
 	secret := generateManagementTenantSecret(testingInstance, router, ownerCookie, tenantIdentifier)
 
@@ -322,8 +322,8 @@ func TestProviderCompletionSignalsHonorTransportContinuationPolicyAtPublicV2Boun
 		partialText    string
 		expectedStatus int
 	}{
-		{provider: proxy.ProviderNameDeepSeek, model: proxy.ModelNameDeepSeekV4Flash, partialText: chatPartialText, expectedStatus: http.StatusOK},
-		{provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini35Flash, partialText: geminiPartialText, expectedStatus: http.StatusBadGateway},
+		{provider: proxy.ProviderNameDeepSeek, model: proxy.ModelNameDeepSeekFlash, partialText: chatPartialText, expectedStatus: http.StatusOK},
+		{provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, partialText: geminiPartialText, expectedStatus: http.StatusBadGateway},
 		{provider: proxy.ProviderNameAnthropic, model: proxy.ModelNameClaudeSonnet46, partialText: anthropicPartialText, expectedStatus: http.StatusOK},
 	}
 	for _, testCase := range testCases {
@@ -379,8 +379,8 @@ func TestProviderCompletionSignalsHonorTransportContinuationPolicyAtPublicV2Boun
 		testingInstance.Fatalf("load provider usage events: %v", queryError)
 	}
 	expectedUsageEvents := []persistedProviderUsageEvent{
-		{Endpoint: "v2", Provider: proxy.ProviderNameDeepSeek, Model: proxy.ModelNameDeepSeekV4Flash, StatusCode: http.StatusOK, Disposition: "succeeded", OutcomeCode: "success", RequestTokens: 36, ResponseTokens: 54, TotalTokens: 90},
-		{Endpoint: "v2", Provider: proxy.ProviderNameGemini, Model: proxy.ModelNameGemini35Flash, StatusCode: http.StatusBadGateway, Disposition: "failed", OutcomeCode: "upstream_error", RequestTokens: 41, ResponseTokens: 53, TotalTokens: 94},
+		{Endpoint: "v2", Provider: proxy.ProviderNameDeepSeek, Model: proxy.ModelNameDeepSeekFlash, StatusCode: http.StatusOK, Disposition: "succeeded", OutcomeCode: "success", RequestTokens: 36, ResponseTokens: 54, TotalTokens: 90},
+		{Endpoint: "v2", Provider: proxy.ProviderNameGemini, Model: proxy.ModelNameGemini36Flash, StatusCode: http.StatusBadGateway, Disposition: "failed", OutcomeCode: "upstream_error", RequestTokens: 41, ResponseTokens: 53, TotalTokens: 94},
 		{Endpoint: "v2", Provider: proxy.ProviderNameAnthropic, Model: proxy.ModelNameClaudeSonnet46, StatusCode: http.StatusOK, Disposition: "succeeded", OutcomeCode: "success", RequestTokens: 66, ResponseTokens: 70, TotalTokens: 136},
 	}
 	if !reflect.DeepEqual(usageEvents, expectedUsageEvents) {
@@ -606,7 +606,7 @@ func TestCompletionCoordinatorDeadlineRecordsAccumulatedUsageAsOneTimeout(testin
 	router := newManagementRouterWithDatabasePath(testingInstance, proxy.Configuration{Endpoints: providerEndpoints(upstreamServer.URL, proxy.ProviderNameDeepSeek)}, databasePath)
 	ownerCookie := managementSessionCookie(testingInstance, "completion-timeout-owner")
 	tenantIdentifier := managementDefaultTenantTestID(testingInstance, router, ownerCookie)
-	saveProviderResponse := putManagementProviderKey(testingInstance, router, ownerCookie, tenantIdentifier, proxy.ProviderNameDeepSeek, testManagementDeepSeekKey, proxy.ModelNameDeepSeekV4Flash, "", context.Background())
+	saveProviderResponse := putManagementProviderKey(testingInstance, router, ownerCookie, tenantIdentifier, proxy.ProviderNameDeepSeek, testManagementDeepSeekKey, proxy.ModelNameDeepSeekFlash, "", context.Background())
 	if saveProviderResponse.Code != http.StatusOK {
 		testingInstance.Fatalf("save DeepSeek provider status=%d body=%q", saveProviderResponse.Code, saveProviderResponse.Body.String())
 	}
@@ -880,7 +880,7 @@ func TestManagementUsageFailuresExposeSafeCanonicalRowsWithStableSnapshotPaginat
 	ownerCookie := managementSessionCookie(t, "failure-pagination-owner")
 	tenantPath := managementDefaultTenantTestPath(t, router, ownerCookie, "")
 
-	saveKeyResponse := putManagementProviderKey(t, router, ownerCookie, strings.TrimPrefix(tenantPath, "/api/management/tenants/"), "deepseek", testManagementDeepSeekKey, proxy.ModelNameDeepSeekV4Flash, "", context.Background())
+	saveKeyResponse := putManagementProviderKey(t, router, ownerCookie, strings.TrimPrefix(tenantPath, "/api/management/tenants/"), "deepseek", testManagementDeepSeekKey, proxy.ModelNameDeepSeekFlash, "", context.Background())
 	if saveKeyResponse.Code != http.StatusOK {
 		t.Fatalf("save key status=%d body=%q", saveKeyResponse.Code, saveKeyResponse.Body.String())
 	}
@@ -891,7 +891,7 @@ func TestManagementUsageFailuresExposeSafeCanonicalRowsWithStableSnapshotPaginat
 	defaultsRequest := authenticatedJSONRequest(
 		http.MethodPut,
 		tenantPath+"/defaults",
-		managementDefaultsRequestBody(t, proxy.ProviderNameDeepSeek, proxy.ModelNameDeepSeekV4Flash, proxy.ProviderNameOpenAI, proxy.DefaultTranscriptionModel, ""),
+		managementDefaultsRequestBody(t, proxy.ProviderNameDeepSeek, proxy.ModelNameDeepSeekFlash, proxy.ProviderNameOpenAI, proxy.DefaultTranscriptionModel, ""),
 		ownerCookie,
 	)
 	defaultsResponse := httptest.NewRecorder()
@@ -983,7 +983,7 @@ func TestManagementUsageFailuresExposeSafeCanonicalRowsWithStableSnapshotPaginat
 	}
 	if firstPage.Failures[0].Endpoint != "text" ||
 		firstPage.Failures[0].Provider != proxy.ProviderNameDeepSeek ||
-		firstPage.Failures[0].Model != proxy.ModelNameDeepSeekV4Flash ||
+		firstPage.Failures[0].Model != proxy.ModelNameDeepSeekFlash ||
 		firstPage.Failures[0].StatusCode != http.StatusGatewayTimeout {
 		t.Fatalf("first failure=%+v", firstPage.Failures[0])
 	}

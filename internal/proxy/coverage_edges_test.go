@@ -394,7 +394,7 @@ func TestCoverageFormatsAndRequestEdges(t *testing.T) {
 			UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
 			RequestTimeoutSeconds: TestTimeout,
 		})
-		request := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret+"&provider="+proxy.ProviderNameGemini, strings.NewReader(`{"messages":[{"role":"user","content":"hello"}],"model":"`+proxy.ModelNameGemini35Flash+`","max_tokens":65537}`))
+		request := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret+"&provider="+proxy.ProviderNameGemini, strings.NewReader(`{"messages":[{"role":"user","content":"hello"}],"model":"`+proxy.ModelNameGemini36Flash+`","max_tokens":65537}`))
 		request.Header.Set("Content-Type", "application/json")
 		responseRecorder := httptest.NewRecorder()
 		geminiRouter.ServeHTTP(responseRecorder, request)
@@ -1634,8 +1634,8 @@ func TestCoverageProviderRoutingEdges(t *testing.T) {
 		if statusCode != http.StatusOK {
 			subTest.Fatalf("status=%d want=%d body=%s", statusCode, http.StatusOK, body)
 		}
-		if capturedPayload["model"] != proxy.ModelNameDeepSeekV4Flash {
-			subTest.Fatalf("model=%v want=%s", capturedPayload["model"], proxy.ModelNameDeepSeekV4Flash)
+		if capturedPayload["model"] != proxy.ModelNameDeepSeekFlash {
+			subTest.Fatalf("model=%v want=%s", capturedPayload["model"], proxy.ModelNameDeepSeekFlash)
 		}
 	})
 
@@ -1872,7 +1872,7 @@ func TestCoverageDictationEdges(t *testing.T) {
 				if testCase.missingKey == proxy.ProviderNameOpenAI {
 					tenantConfiguration.Defaults = proxy.TenantDefaults{
 						Provider:              proxy.ProviderNameDeepSeek,
-						Model:                 proxy.ModelNameDeepSeekV4Flash,
+						Model:                 proxy.ModelNameDeepSeekFlash,
 						TranscriptionProvider: proxy.ProviderNameSiliconFlow,
 						TranscriptionModel:    "sensevoice-small",
 					}

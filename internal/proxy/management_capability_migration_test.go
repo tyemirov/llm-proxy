@@ -169,8 +169,8 @@ type capabilityMigrationFailureMigrator struct {
 func (migrator capabilityMigrationFailureMigrator) ColumnTypes(model any) ([]gorm.ColumnType, error) {
 	if migrator.column == "inspect_capability_defaults" && model == capabilityTenantTable {
 		(*migrator.tenantInspections)++
-		// Let the model cutover preflight complete before failing capability inspection.
-		if *migrator.tenantInspections == 2 {
+		// The OpenAI and catalog cutover preflights inspect ownership first.
+		if *migrator.tenantInspections == 3 {
 			return nil, errors.New("injected capability migration failure")
 		}
 	}

@@ -20,6 +20,47 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestDeepSeekRetirementDirectFlashCutover(t *testing.T) {
+	const source = "deepseek-v4-flash"
+	for _, predecessor := range []bool{false, true} {
+		t.Run(fmt.Sprintf("predecessor-%t", predecessor), func(t *testing.T) {
+			mappings := []textRetirementMapping{{source: source, target: ModelNameDeepSeekFlash, effort: "max"}}
+			database, tenants, profiles, usage := textRetirementDatabase(t, ProviderNameDeepSeek, mappings, 18, predecessor)
+			baiduUsage := usage[0]
+			baiduUsage.ID++
+			baiduUsage.ProviderID = ProviderNameBaidu
+			if err := database.Create(&baiduUsage).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := initializeManagedTenantSchema(database, internalManagedProviderKeyCipher(), internalManagementProviderRegistry()); err != nil {
+				t.Fatal(err)
+			}
+			var tenant managedTenantRecord
+			var profile managedProviderProfileRecord
+			var accounting []managedUsageEventRecord
+			for _, read := range []struct{ into, where any }{
+				{&tenant, &managedTenantRecord{TenantID: tenants[0].TenantID}},
+				{&profile, &managedProviderProfileRecord{TenantID: tenants[0].TenantID, ProviderID: ProviderNameDeepSeek}},
+			} {
+				if err := database.Where(read.where).First(read.into).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			tenants[0].DefaultModel, profiles[0].TextModel = ModelNameDeepSeekFlash, ModelNameDeepSeekFlash
+			if !reflect.DeepEqual(tenant, tenants[0]) || !reflect.DeepEqual(profile, profiles[0]) {
+				t.Fatalf("Flash cutover changed settings outside the selected model: defaults=%+v profile=%+v", tenant.defaults(), profile)
+			}
+			if err := database.Order("id").Find(&accounting).Error; err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(accounting, append(usage, baiduUsage)) {
+				t.Fatal("Flash cutover changed direct or Baidu historical accounting")
+			}
+		})
+	}
+	testRetiredTextSelectionReadback(t, ProviderNameDeepSeek, source)
+}
+
 func TestDeepSeekRetirementStartup(t *testing.T) {
 	for _, scenario := range []string{"success", "record failure", "missing policy", "profile failure", "tenant failure", "conflicting profile reasoning", "profile read failure"} {
 		failRecord := scenario != "success"
@@ -165,7 +206,7 @@ func TestDeepSeekRetirementStartup(t *testing.T) {
 					}
 					payload := <-payloads
 					thinking, _ := payload["thinking"].(map[string]any)
-					if payload["model"] != ModelNameDeepSeekV4Flash || thinking["type"] != mode {
+					if payload["model"] != ModelNameDeepSeekFlash || thinking["type"] != mode {
 						t.Fatalf("default payload=%v", payload)
 					}
 				}
@@ -177,7 +218,7 @@ func TestDeepSeekRetirementStartup(t *testing.T) {
 					}
 					if len(currentUsage) == 2 {
 						for _, event := range currentUsage {
-							if event.ProviderID != ProviderNameDeepSeek || event.ModelID != ModelNameDeepSeekV4Flash || event.StatusCode != http.StatusOK {
+							if event.ProviderID != ProviderNameDeepSeek || event.ModelID != ModelNameDeepSeekFlash || event.StatusCode != http.StatusOK {
 								t.Fatalf("migrated request usage=%+v", event)
 							}
 						}
@@ -225,9 +266,9 @@ func TestDeepSeekRetirementStartup(t *testing.T) {
 				}
 				expectedProfile := profiles[index]
 				if !failRecord && index < 2 {
-					original.DefaultModel = ModelNameDeepSeekV4Flash
+					original.DefaultModel = ModelNameDeepSeekFlash
 					original.DefaultReasoningEffort = []string{"none", "high"}[index]
-					expectedProfile.TextModel = ModelNameDeepSeekV4Flash
+					expectedProfile.TextModel = ModelNameDeepSeekFlash
 				}
 				if !reflect.DeepEqual(tenant, original) || profile != expectedProfile || event != usage[index] {
 					t.Fatalf("state mismatch index=%d tenant=%+v expected=%+v profile=%+v usage=%+v", index, tenant, original, profile, event)
@@ -245,7 +286,7 @@ func TestDeepSeekRetirementPredecessorDefaultControls(t *testing.T) {
 		if source == "deepseek-reasoner" {
 			expected = "high"
 		}
-		if !changed || current.Model != ModelNameDeepSeekV4Flash || current.ReasoningEffort != expected || current.SystemPrompt != "keep" {
+		if !changed || current.Model != ModelNameDeepSeekFlash || current.ReasoningEffort != expected || current.SystemPrompt != "keep" {
 			t.Fatalf("default migration=%+v", current)
 		}
 	}
@@ -279,7 +320,7 @@ func TestDeepSeekRetirementPredecessorStartup(t *testing.T) {
 			if err = fixture.database.Where("tenant_id = ?", fixture.predecessor.TenantID).First(&tenant).Error; err != nil {
 				t.Fatal(err)
 			}
-			if tenant.DefaultModel != ModelNameDeepSeekV4Flash || tenant.DefaultReasoningEffort != "none" {
+			if tenant.DefaultModel != ModelNameDeepSeekFlash || tenant.DefaultReasoningEffort != "none" {
 				t.Fatalf("predecessor defaults=%+v", tenant)
 			}
 		})

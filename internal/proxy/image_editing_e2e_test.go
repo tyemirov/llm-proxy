@@ -170,12 +170,14 @@ func imageEditingSecondProvider(t *testing.T) imageEditingFixture {
 			if provider.Offerings[index].Transport == "text" {
 				provider.Offerings[index].Transport = "fixture-responses"
 			}
+			if provider.Offerings[index].ImageRoutes.Editing == "image-edit" {
+				provider.Offerings[index].ImageRoutes.Editing = "fixture-edit"
+			}
 			if provider.Offerings[index].Model == "gpt-6.2-sol" {
 				provider.Offerings[index].UpstreamModel = "fixture-text-model"
 			}
 			if provider.Offerings[index].Model == "gpt-image-2" {
 				provider.Offerings[index].UpstreamModel = "fixture-image-model"
-				provider.Offerings[index].ImageRoutes.Editing = "fixture-edit"
 				provider.Offerings[index].ImageRoutes.Responses = "fixture-responses"
 			}
 		}

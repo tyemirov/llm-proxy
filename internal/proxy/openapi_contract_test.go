@@ -670,7 +670,7 @@ func TestOpenAPIContractValidatesRepresentativeRealHTTPExchanges(t *testing.T) {
 		}
 	}
 
-	v2Body := []byte(`{"messages":[{"role":"user","content":"Validate this exchange."}],"model":"deepseek-v4-flash","web_search":false,"max_tokens":5}`)
+	v2Body := []byte(`{"messages":[{"role":"user","content":"Validate this exchange."}],"model":"deepseek-flash","web_search":false,"max_tokens":5}`)
 	v2Request := httptest.NewRequest(
 		http.MethodPost,
 		"/v2?key="+url.QueryEscape(secret.Secret)+"&provider=deepseek&format=application/json",
@@ -682,7 +682,7 @@ func TestOpenAPIContractValidatesRepresentativeRealHTTPExchanges(t *testing.T) {
 	router.ServeHTTP(v2Response, v2Request)
 	assertOpenAPIResponse(t, contract, "/v2", http.MethodPost, v2Response)
 
-	unsupportedReasoningBody := []byte(`{"messages":[{"role":"user","content":"Validate the route error."}],"model":"deepseek-v4-flash","reasoning_effort":"high"}`)
+	unsupportedReasoningBody := []byte(`{"messages":[{"role":"user","content":"Validate the route error."}],"model":"deepseek-flash","reasoning_effort":"high"}`)
 	unsupportedReasoningRequest := httptest.NewRequest(
 		http.MethodPost,
 		"/v2?key="+url.QueryEscape(secret.Secret)+"&provider=deepseek",

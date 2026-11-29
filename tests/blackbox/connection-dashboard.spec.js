@@ -364,8 +364,9 @@ test('account connection dashboard links Social Threader explicitly and preserve
  await expect(dashboard.locator('[data-provider-resources]')).toContainText('Voices');
  await expect(dashboard.locator('[data-provider-services]')).toContainText('Transcript alignment');
  await selectModelTask(dashboard,'speech_generation');
- await expect(dashboard.locator('[data-model]')).toHaveCount(4);
- for(const model of ['eleven_multilingual_v2','eleven_flash_v2_5','eleven_turbo_v2_5','eleven_v3']){
+ const elevenSpeechModels=['eleven_multilingual_v2','eleven_flash_v2_5','eleven_turbo_v2_5','eleven_v3','eleven_v4','eleven_v4_turbo'];
+ await expect(dashboard.locator('[data-model]')).toHaveCount(elevenSpeechModels.length);
+ for(const model of elevenSpeechModels){
   await expect(dashboard.locator(`[data-model="${model}"]`)).toBeVisible();
  }
  await selectModelTask(dashboard,'speech_conversion');

@@ -3,9 +3,9 @@
 F047 adds Developer API offerings for `gemini-3.8-flash` and `gemini-3.5-flash-lite`.
 The Flash-Lite offering is enabled in source for the explicitly authorized
 TellTale-tenant qualification. It remains live-unqualified until that Proxy
-operation passes. Gemini 3.8 Flash remains disabled for the Developer API.
+operation passes. Gemini 3.8 Flash is enabled after the November 28 qualification.
 F060 enables both models through the separate [Vertex provider](vertex-gemini.md).
-The Gemini provider default remains `gemini-3.5-flash`.
+The Developer API provider default is `gemini-3.6-flash`.
 
 ## Request contract
 
@@ -64,7 +64,7 @@ through the existing TellTale tenant. Local request/schema fixtures and consumer
 preflight pass; actual-tenant live acceptance remains pending. Catalog activation
 is global route availability, not a tenant-specific grant or a qualification
 result. Existing tenant assignments and defaults remain unchanged.
-Gemini 3.8 Flash remains disabled until its qualification passes.
+On November 28, the disposable proxy passed the complete Gemini 3.8 Flash text reasoning matrix, ordered PNG and JPEG input, structured text, and structured WAV recognition. The direct provider lifecycle probe passed creation, active retrieval, completion, cancellation, and deletion. [Current qualification and migrations](gemini-qualified-models.md)
 
 ### September 7 Vertex qualification
 
@@ -125,7 +125,7 @@ LLM_PROXY_LIVE_GEMINI_MODEL=gemini-3.5-flash-lite \
 ```
 
 The existing candidate harness accepts one exact model through `LLM_PROXY_LIVE_GEMINI_MODEL`.
-Without that selection, it retains the Gemini 3.6 and 3.7 matrix required by I233.
+Without that selection, it runs the exact Gemini 3.6 and 3.8 matrix.
 An unknown candidate fails before a provider request.
 
 For each disabled model, run the disposable proxy qualification:
@@ -137,7 +137,7 @@ make test-live-provider-candidate-media \
   LIVE_CANDIDATE_MODEL=gemini/MODEL_ID LIVE_ENV_FILE=configs/.env
 ```
 
-Activate a candidate only after reasoning, media, and its declared completion lifecycle pass.
+Activate a candidate after reasoning, media, and its declared completion lifecycle pass.
 For Gemini 3.8 Flash, also verify active retrieval, cancellation, and deletion.
 For Flash-Lite, verify synchronous key checks and text completion without stored interactions.
 Production deployment remains operator-owned.
@@ -166,5 +166,5 @@ Evidence: `/tmp/llm-proxy-b197-ci-verified.log`.
 ## Vertex qualification
 
 F060 adds qualified Vertex routes for Gemini 3.8 Flash, 3.5 Flash-Lite, and 3.1 Pro Preview.
-The Developer API offerings for Flash 3.8 and Flash-Lite remain disabled.
+Vertex acceptance describes the separate connection and project scope. The November Developer 3.8 Flash qualification is recorded above.
 The [Vertex contract](vertex-gemini.md) records service-account acceptance and the explicit tenant cutover.

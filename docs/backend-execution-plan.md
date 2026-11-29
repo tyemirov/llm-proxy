@@ -21,6 +21,8 @@ Singapore already has the transport and connection implementation needed for qua
 US East offers lower listed Global rates but still requires regional route work and workspace evidence.
 This sequence minimizes the implementation required before the first qualified low-cost route.
 
+On November 28, 2026, the existing Singapore qualification key gained approved access to standard `qwen4-max`. Text, reasoning, ordered image input, and strict schema passed through the disposable proxy. The source catalog enables the exact route. F094 retains production release, deployment, and tenant verification. [Current Qwen qualification](qwen-current-models.md#qwen4-max)
+
 ## Production readiness on November 13, 2026
 
 | Target | Verified evidence | Remaining production work |
@@ -35,10 +37,9 @@ The source catalog now enables Flash and retains the other four disabled candida
 Local qualification and source activation establish separate evidence from production model availability.
 The [production runbook](qwen-flash-production.md) records the selected TellTale tenant and remaining operations.
 
-Alibaba's current Qwen 4 offering is `qwen4-max-preview`.
-It requires Token Plan credentials and a separate endpoint. The existing pay-as-you-go key does not supply this access.
-Alibaba schedules the preview to retire after its November 25, 2026 preview period.
-The service usage contract must support the intended application backend before integration or production selection.
+On November 13, Alibaba's listed Qwen 4 offering was `qwen4-max-preview`.
+It required Token Plan credentials and a separate endpoint.
+Alibaba scheduled retirement after the November 25, 2026 preview period.
 Sources: [Qwen 4 model guide](https://www.alibabacloud.com/help/en/model-studio/qwen4-max-preview)
 and [Token Plan overview](https://www.alibabacloud.com/help/en/model-studio/token-plan-overview).
 
@@ -74,7 +75,7 @@ and [serverless service levels](https://docs.fireworks.ai/faq-new/deployment-inf
 Qualify any additional route against the same text, reasoning, media, usage, and task-quality matrix.
 Measure errors, rate limits, p50 and p95 latency, and actual cost under representative concurrency before changing the selected provider.
 The recommendation proposes explicitly selected provider offerings. It does not authorize a provider purchase or model activation.
-The providers inspected did not establish a durable Qwen 4 production route; F094 retains that external prerequisite.
+At the November 13 review, the providers inspected had yet to establish a durable Qwen 4 production route. The November 28 update records the standard offering and remaining F094 work.
 
 ## Initial cost comparison
 
@@ -109,8 +110,8 @@ SiliconFlow's [price list](https://www.siliconflow.com/pricing) does not establi
 1. F050 repository implementation, Flash qualification, final CI, and independent review are complete.
 2. Complete committed-source release, publication, operator deployment, and TellTale production acceptance under F095 through the Flash runbook.
 3. Obtain model grants and qualify the other requested Qwen 3.8 offerings before their activation.
-4. Establish Qwen 4 production access, eligibility, and model lifecycle under F094.
-5. Implement and qualify the supported Qwen 4 contract after those prerequisites are met.
+4. The restricted Singapore key grant, live Qwen4-Max qualification, and source activation are complete under F094.
+5. Verify production Qwen4-Max discovery and selected-tenant access after release and deployment.
 6. Compare quality, measured usage, and conditional cost within the requested model generations.
 7. Complete F064 regional restrictions and US East acceptance, then F036 price comparison.
 8. Resolve remaining back-end defects and continue client, tenant, and provider work in dependency order.

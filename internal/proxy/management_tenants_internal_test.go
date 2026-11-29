@@ -323,7 +323,7 @@ func TestManagedTenantKeyedRoutingDefaultsMigrationReconcilesExistingTenants(t *
 		TenantID:        tenantRecord.TenantID,
 		ProviderID:      ProviderNameDeepSeek,
 		EncryptedAPIKey: encryptedKey,
-		TextModel:       ModelNameDeepSeekV4Flash,
+		TextModel:       ModelNameDeepSeekFlash,
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
@@ -343,7 +343,7 @@ func TestManagedTenantKeyedRoutingDefaultsMigrationReconcilesExistingTenants(t *
 	}
 	expectedDefaults := TenantDefaults{
 		Provider: ProviderNameDeepSeek,
-		Model:    ModelNameDeepSeekV4Flash,
+		Model:    ModelNameDeepSeekFlash,
 	}
 	if migratedTenant.defaults() != expectedDefaults || !migratedTenant.UpdatedAt.Equal(now) {
 		t.Fatalf("migrated defaults=%+v updated_at=%s", migratedTenant.defaults(), migratedTenant.UpdatedAt)
@@ -386,7 +386,7 @@ func TestManagedTenantModelIdentityMigrationCanonicalizesCurrentRoutesAndPreserv
 	}})
 	canonicalTenant := fakeTenantRecord(users[1].UserID, "canonical-model-tenant", "Default", now.Add(time.Minute))
 	canonicalTenant.applyRoutingDefaults(managedRoutingDefaults{tenantDefaults: TenantDefaults{
-		Provider: ProviderNameDeepSeek, Model: ModelNameDeepSeekV4Flash,
+		Provider: ProviderNameDeepSeek, Model: ModelNameDeepSeekFlash,
 		SystemPrompt: "preserve canonical tenant prompt",
 	}})
 	if createError := database.Create(&[]managedTenantRecord{nativeTenant, canonicalTenant}).Error; createError != nil {
@@ -408,7 +408,7 @@ func TestManagedTenantModelIdentityMigrationCanonicalizesCurrentRoutesAndPreserv
 	providerKeys := []managedProviderAPIKeyRecord{
 		{TenantID: nativeTenant.TenantID, ProviderID: ProviderNameMiniMax, EncryptedAPIKey: encryptProviderKey(nativeTenant.TenantID, ProviderNameMiniMax, "sk-minimax", 1), TextModel: managedMiniMaxNativeModel, CreatedAt: now, UpdatedAt: now},
 		{TenantID: nativeTenant.TenantID, ProviderID: ProviderNameSiliconFlow, EncryptedAPIKey: encryptProviderKey(nativeTenant.TenantID, ProviderNameSiliconFlow, "sk-siliconflow", 2), TextModel: managedSiliconFlowDeepSeekNativeModel, CreatedAt: now, UpdatedAt: now},
-		{TenantID: canonicalTenant.TenantID, ProviderID: ProviderNameDeepSeek, EncryptedAPIKey: encryptProviderKey(canonicalTenant.TenantID, ProviderNameDeepSeek, "sk-deepseek", 3), TextModel: ModelNameDeepSeekV4Flash, CreatedAt: now, UpdatedAt: now},
+		{TenantID: canonicalTenant.TenantID, ProviderID: ProviderNameDeepSeek, EncryptedAPIKey: encryptProviderKey(canonicalTenant.TenantID, ProviderNameDeepSeek, "sk-deepseek", 3), TextModel: ModelNameDeepSeekFlash, CreatedAt: now, UpdatedAt: now},
 	}
 	if createError := database.Create(&providerKeys).Error; createError != nil {
 		t.Fatalf("seed provider keys: %v", createError)
@@ -450,7 +450,7 @@ func TestManagedTenantModelIdentityMigrationCanonicalizesCurrentRoutesAndPreserv
 	if modelsByProvider[ProviderNameMiniMax] != ModelNameMiniMaxM27 || modelsByProvider[ProviderNameSiliconFlow] != ModelNameSiliconFlowDeepSeek {
 		t.Fatalf("migrated provider models=%v", modelsByProvider)
 	}
-	if migratedCanonicalTenant.defaults() != canonicalTenant.defaults() || len(migratedCanonicalTenant.ConnectionAssignments) != 1 || len(migratedCanonicalTenant.ProviderProfiles) != 1 || migratedCanonicalTenant.ProviderProfiles[0].TextModel != ModelNameDeepSeekV4Flash {
+	if migratedCanonicalTenant.defaults() != canonicalTenant.defaults() || len(migratedCanonicalTenant.ConnectionAssignments) != 1 || len(migratedCanonicalTenant.ProviderProfiles) != 1 || migratedCanonicalTenant.ProviderProfiles[0].TextModel != ModelNameDeepSeekFlash {
 		t.Fatalf("canonical tenant changed=%+v", migratedCanonicalTenant)
 	}
 	var migratedUsage []managedUsageEventRecord
@@ -545,7 +545,7 @@ func TestManagedTenantQwenCloudRetirementMigrationReconcilesCurrentTenants(t *te
 	providerKeys := []managedProviderAPIKeyRecord{
 		{TenantID: qwenOnlyTenant.TenantID, ProviderID: retiredQwenCloudProviderIdentifier, EncryptedAPIKey: encryptProviderKey(qwenOnlyTenant.TenantID, retiredQwenCloudProviderIdentifier, "sk-qwen-only", 1), TextModel: retiredQwenCloudModelIdentifier, SystemPrompt: "delete qwen-only provider prompt", CreatedAt: now, UpdatedAt: now},
 		{TenantID: mixedTenant.TenantID, ProviderID: retiredQwenCloudProviderIdentifier, EncryptedAPIKey: encryptProviderKey(mixedTenant.TenantID, retiredQwenCloudProviderIdentifier, "sk-qwen-mixed", 2), TextModel: retiredQwenCloudModelIdentifier, SystemPrompt: "delete mixed provider prompt", CreatedAt: now, UpdatedAt: now},
-		{TenantID: mixedTenant.TenantID, ProviderID: ProviderNameDeepSeek, EncryptedAPIKey: encryptProviderKey(mixedTenant.TenantID, ProviderNameDeepSeek, "sk-deepseek", 3), TextModel: ModelNameDeepSeekV4Flash, SystemPrompt: "retain deepseek prompt", CreatedAt: now, UpdatedAt: now},
+		{TenantID: mixedTenant.TenantID, ProviderID: ProviderNameDeepSeek, EncryptedAPIKey: encryptProviderKey(mixedTenant.TenantID, ProviderNameDeepSeek, "sk-deepseek", 3), TextModel: ModelNameDeepSeekFlash, SystemPrompt: "retain deepseek prompt", CreatedAt: now, UpdatedAt: now},
 		{TenantID: mixedTenant.TenantID, ProviderID: ProviderNameDashScope, EncryptedAPIKey: encryptProviderKey(mixedTenant.TenantID, ProviderNameDashScope, "sk-dashscope", 4), TextModel: ModelNameDashScopeQwenPlus, SystemPrompt: "retain dashscope prompt", CreatedAt: now, UpdatedAt: now},
 	}
 	if createError := database.Create(&providerKeys).Error; createError != nil {
@@ -575,7 +575,7 @@ func TestManagedTenantQwenCloudRetirementMigrationReconcilesCurrentTenants(t *te
 	migratedMixed := migratedTenants[0]
 	migratedQwenOnly := migratedTenants[1]
 	expectedMixedDefaults := TenantDefaults{
-		Provider: ProviderNameDeepSeek, Model: ModelNameDeepSeekV4Flash,
+		Provider: ProviderNameDeepSeek, Model: ModelNameDeepSeekFlash,
 		SystemPrompt: "retain mixed tenant prompt",
 	}
 	if migratedMixed.defaults() != expectedMixedDefaults || !migratedMixed.UpdatedAt.Equal(mixedTenant.UpdatedAt) || len(migratedMixed.ConnectionAssignments) != 1 || len(migratedMixed.ProviderProfiles) != 1 {

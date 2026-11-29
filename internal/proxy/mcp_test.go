@@ -638,11 +638,11 @@ func TestMCPProviderRateLimit(t *testing.T) {
 	}))
 	owner := managementSessionCookie(t, "rate-owner")
 	tenant := requestManagementAccount(t, fixture.router, owner).Tenants[0].ID
-	response := putManagementProviderKey(t, fixture.router, owner, tenant, "deepseek", "rate-fixture-key", "deepseek-v4-flash", "", t.Context())
+	response := putManagementProviderKey(t, fixture.router, owner, tenant, "deepseek", "rate-fixture-key", "deepseek-flash", "", t.Context())
 	if response.Code != 200 {
 		t.Fatalf("configure rate provider=%d %s", response.Code, response.Body)
 	}
-	result := mcpCall(t, fixture.client(t, "rate-owner"), "llm_proxy.generate_text", map[string]any{"tenant_id": tenant, "provider": "deepseek", "model": "deepseek-v4-flash", "messages": []map[string]string{{"role": "user", "content": "rate fixture"}}})
+	result := mcpCall(t, fixture.client(t, "rate-owner"), "llm_proxy.generate_text", map[string]any{"tenant_id": tenant, "provider": "deepseek", "model": "deepseek-flash", "messages": []map[string]string{{"role": "user", "content": "rate fixture"}}})
 	if !result.IsError || result.Content[0].(*mcp.TextContent).Text != "rate_limited" {
 		t.Fatalf("rate result=%+v", result)
 	}
@@ -662,12 +662,12 @@ func TestMCPOrderedImageAndAudio(t *testing.T) {
 	}))
 	owner := managementSessionCookie(t, "audio-owner")
 	tenant := requestManagementAccount(t, fixture.router, owner).Tenants[0].ID
-	response := putManagementProviderKey(t, fixture.router, owner, tenant, "gemini", "audio-fixture-key", "gemini-3.5-flash", "", t.Context())
+	response := putManagementProviderKey(t, fixture.router, owner, tenant, "gemini", "audio-fixture-key", "gemini-3.6-flash", "", t.Context())
 	if response.Code != 200 {
 		t.Fatalf("configure audio provider=%d %s", response.Code, response.Body)
 	}
 	image, audio := []byte("first-image"), []byte("voice-track")
-	result := mcpCall(t, fixture.client(t, "audio-owner"), "llm_proxy.generate_text", map[string]any{"tenant_id": tenant, "provider": "gemini", "model": proxy.ModelNameGemini35Flash, "messages": []any{map[string]any{"role": "user", "content": "Inspect in order.", "attachments": []map[string]any{messageMediaPayload("image", "image/png", image), messageMediaPayload("audio", "audio/m4a", audio)}}}})
+	result := mcpCall(t, fixture.client(t, "audio-owner"), "llm_proxy.generate_text", map[string]any{"tenant_id": tenant, "provider": "gemini", "model": proxy.ModelNameGemini36Flash, "messages": []any{map[string]any{"role": "user", "content": "Inspect in order.", "attachments": []map[string]any{messageMediaPayload("image", "image/png", image), messageMediaPayload("audio", "audio/m4a", audio)}}}})
 	if result.IsError {
 		t.Fatalf("audio generation=%+v", result)
 	}

@@ -44,7 +44,7 @@ func TestV2RoutesExactOrderedImageAndAudioAttachmentsThroughGemini(testingInstan
 	firstImage := []byte("first-image")
 	secondImage := []byte("second-image")
 	audio := []byte("voice-track")
-	requestBody := mediaV2RequestBody(testingInstance, proxy.ModelNameGemini35Flash, "Inspect in exact order.", []map[string]any{
+	requestBody := mediaV2RequestBody(testingInstance, proxy.ModelNameGemini36Flash, "Inspect in exact order.", []map[string]any{
 		messageMediaPayload("image", "image/png", firstImage),
 		messageMediaPayload("image", "image/jpeg", secondImage),
 		messageMediaPayload("audio", "audio/m4a", audio),
@@ -451,22 +451,22 @@ func TestV2RejectsInvalidOrUnsupportedMediaBeforeUpstreamWork(testingInstance *t
 		role        string
 		attachments any
 	}{
-		{name: "null attachments", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini35Flash, role: "user", attachments: nil},
-		{name: "empty attachments", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini35Flash, role: "user", attachments: []any{}},
-		{name: "non-array attachments", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini35Flash, role: "user", attachments: "image"},
-		{name: "unknown attachment field", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini35Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": validImage["data"], "detail": "high"}}},
-		{name: "obsolete hash field", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini35Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": validImage["data"], "sha256": strings.Repeat("0", 64)}}},
-		{name: "unsupported type", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini35Flash, role: "user", attachments: []any{map[string]any{"type": "video", "mime_type": "video/mp4", "data": validImage["data"]}}},
-		{name: "unsupported image MIME", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini35Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "audio/mpeg", "data": validImage["data"]}}},
-		{name: "unsupported audio MIME", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini35Flash, role: "user", attachments: []any{map[string]any{"type": "audio", "mime_type": "image/png", "data": validAudio["data"]}}},
-		{name: "empty data", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini35Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": ""}}},
-		{name: "empty decoded data", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini35Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": "\n"}}},
-		{name: "noncanonical base64", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini35Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": validImage["data"].(string) + "\n"}}},
-		{name: "system attachment", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini35Flash, role: "system", attachments: []any{validImage}},
+		{name: "null attachments", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: nil},
+		{name: "empty attachments", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: []any{}},
+		{name: "non-array attachments", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: "image"},
+		{name: "unknown attachment field", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": validImage["data"], "detail": "high"}}},
+		{name: "obsolete hash field", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": validImage["data"], "sha256": strings.Repeat("0", 64)}}},
+		{name: "unsupported type", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: []any{map[string]any{"type": "video", "mime_type": "video/mp4", "data": validImage["data"]}}},
+		{name: "unsupported image MIME", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "audio/mpeg", "data": validImage["data"]}}},
+		{name: "unsupported audio MIME", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: []any{map[string]any{"type": "audio", "mime_type": "image/png", "data": validAudio["data"]}}},
+		{name: "empty data", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": ""}}},
+		{name: "empty decoded data", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": "\n"}}},
+		{name: "noncanonical base64", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": validImage["data"].(string) + "\n"}}},
+		{name: "system attachment", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "system", attachments: []any{validImage}},
 		{name: "text-only model", provider: proxy.ProviderNameXAI, model: proxy.ModelNameGrok43, role: "user", attachments: []any{validImage}},
 		{name: "provider MIME", provider: proxy.ProviderNameXAI, model: proxy.ModelNameGrok45, role: "user", attachments: []any{messageMediaPayload("image", "image/webp", []byte("webp"))}},
 		{name: "Moonshot unsupported audio", provider: proxy.ProviderNameMoonshot, model: proxy.ModelNameMoonshotKimiK3, role: "user", attachments: []any{validAudio}},
-		{name: "text-only provider", provider: proxy.ProviderNameDeepSeek, model: proxy.ModelNameDeepSeekV4Flash, role: "user", attachments: []any{validImage}},
+		{name: "text-only provider", provider: proxy.ProviderNameDeepSeek, model: proxy.ModelNameDeepSeekFlash, role: "user", attachments: []any{validImage}},
 		{name: "Qwen Plus text only", provider: proxy.ProviderNameDashScope, model: proxy.ModelNameDashScopeQwenPlus, role: "user", attachments: []any{validImage}},
 		{name: "Qwen 3.7 Max text only", provider: proxy.ProviderNameDashScope, model: proxy.ModelNameDashScopeQwen37Max, role: "user", attachments: []any{validImage}},
 	} {
@@ -532,7 +532,7 @@ func TestCompatibilityMessagesRejectMediaAndV2IgnoresCompatibilityBodyLimit(test
 		testingInstance.Fatalf("compatibility status=%d body=%s", compatibilityResponse.Code, compatibilityResponse.Body.String())
 	}
 
-	oversizedBody := mediaV2RequestBody(testingInstance, proxy.ModelNameGemini35Flash, strings.Repeat("x", 600), []map[string]any{validImage})
+	oversizedBody := mediaV2RequestBody(testingInstance, proxy.ModelNameGemini36Flash, strings.Repeat("x", 600), []map[string]any{validImage})
 	oversizedRequest := httptest.NewRequest(
 		http.MethodPost,
 		"/v2?key="+TestSecret+"&provider="+proxy.ProviderNameGemini,
@@ -557,25 +557,25 @@ func TestModelCatalogRejectsInvalidMediaInputDeclarations(testingInstance *testi
 		{
 			name: "unknown media input",
 			configure: func(catalogs proxy.ModelCatalog) {
-				setModelMediaInputs(catalogs, proxy.ProviderNameGemini, proxy.ModelNameGemini35Flash, []string{"video"})
+				setModelMediaInputs(catalogs, proxy.ProviderNameGemini, proxy.ModelNameGemini36Flash, []string{"video"})
 			},
 		},
 		{
 			name: "noncanonical media input",
 			configure: func(catalogs proxy.ModelCatalog) {
-				setModelMediaInputs(catalogs, proxy.ProviderNameGemini, proxy.ModelNameGemini35Flash, []string{" image"})
+				setModelMediaInputs(catalogs, proxy.ProviderNameGemini, proxy.ModelNameGemini36Flash, []string{" image"})
 			},
 		},
 		{
 			name: "duplicate media input",
 			configure: func(catalogs proxy.ModelCatalog) {
-				setModelMediaInputs(catalogs, proxy.ProviderNameGemini, proxy.ModelNameGemini35Flash, []string{"image", "image"})
+				setModelMediaInputs(catalogs, proxy.ProviderNameGemini, proxy.ModelNameGemini36Flash, []string{"image", "image"})
 			},
 		},
 		{
 			name: "unsupported provider adapter",
 			configure: func(catalogs proxy.ModelCatalog) {
-				setModelMediaInputs(catalogs, proxy.ProviderNameDeepSeek, proxy.ModelNameDeepSeekV4Flash, []string{"image"})
+				setModelMediaInputs(catalogs, proxy.ProviderNameDeepSeek, proxy.ModelNameDeepSeekFlash, []string{"image"})
 			},
 		},
 		{

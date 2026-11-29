@@ -1,4 +1,25 @@
-# Hosted Qwen 3.8 Models
+# Hosted Qwen Models
+
+## Qwen4-Max
+
+The source catalog enables exact `dashscope/qwen4-max` for standard pay-as-you-go access in Singapore International. The route uses synchronous Responses with `store:false`, text, ordered image inputs, and text-only native JSON Schema. Omission uses provider effort `high`. Explicit `low`, `high`, and `xhigh` are supported. The catalog declares a nominal one-million-token context and the 262,144-token limit for thinking output. The provider lists 131,072 output tokens for non-thinking requests. Singapore International list rates are $1.50 per million input tokens and $4.50 per million output tokens. [Qwen4-Max specifications and prices](https://www.alibabacloud.com/help/en/model-studio/qwen4-max)
+
+On November 28, 2026, the configured Singapore workspace showed invocation authorization for `qwen4-max`. The qualification key's custom Access Model Scope initially omitted it. Responses and Chat Completions returned HTTP 403 with `Access denied by API-Key restrictions.` The Responses request ID was `44538394-2a88-94b3-9223-e9b040adc420`. With the user's approval, the saved custom scope added `qwen4-max` alongside the four existing models. [Alibaba API key error reference](https://www.alibabacloud.com/help/en/model-studio/error-code-start)
+
+The disposable proxy passed connection verification and the following requests with HTTP 200. The ordered red PNG and blue JPEG produced `RED BLUE`. The strict schema returned the required constant `BLUE` when the prompt requested `RED`.
+
+| Case | Proxy request ID | Input tokens | Output tokens |
+| --- | --- | ---: | ---: |
+| Omitted effort | `CI47PAOB4PSWQ7INN6N2OBEJPR` | 66 | 17 |
+| Low effort | `MXBSZQARBYPIZJ33LXHCD2RAC4` | 66 | 17 |
+| High effort | `WXQUKLETT3NKMRNYAXPLFGBASM` | 66 | 14 |
+| Extra-high effort | `GG7ZKTIXBWJGVLHYC77K4QTJYV` | 67 | 23 |
+| Ordered images | `RGHD356VKI5SIOSYTL6SKBNFBR` | 212 | 20 |
+| Strict schema | `6BLYH3CQBMS464QKQ7IKAOQNDF` | 126 | 61 |
+
+F094 tracks the remaining production operations. After release and deployment, verify that production discovery lists the exact offering and that the selected tenant's assigned Singapore connection can execute it. The proxy uses `qwen-plus` for DashScope connection verification and as its default model.
+
+## Qwen 3.8
 
 F050 adds five models to the Singapore DashScope provider.
 Qwen 3.8 Flash passed live qualification on November 13, 2026 and is enabled in the source catalog.

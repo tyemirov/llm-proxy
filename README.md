@@ -129,6 +129,7 @@ OpenCode has recorded local acceptance. The [MCP client map](docs/mcp-clients.md
 | Run the local browser stack and configure the service | [Local setup](docs/local-setup.md) |
 | Install clients and make requests | [Client guide](docs/client-guide.md) |
 | Manage tenants, connections, and defaults | [Tenant connections](docs/tenant-connections.md) |
+| Find and use local provider credentials | [Provider credentials](docs/development.md#local-provider-credentials) |
 | Run tests, lint, and provider qualification | [Development](docs/development.md) |
 | Prepare, publish, and deploy a release | [Deployment](docs/deployment.md) |
 | Transfer a retained predecessor database | [Schema transition](docs/managed-schema-transition.md) |

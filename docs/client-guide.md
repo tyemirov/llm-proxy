@@ -128,7 +128,7 @@ request, err := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequest
         Content:     "Inspect this exact frame.",
         Attachments: []llmproxyclient.MessageAttachment{frame},
     }},
-    Model: "gemini-3.5-flash",
+    Model: "gemini-3.6-flash",
 })
 if err != nil {
     return err
@@ -294,7 +294,7 @@ nonblank string fields and never contains credentials or TAuth material:
 ```json
 {
   "provider": "gemini",
-  "model": "gemini-3.5-flash"
+  "model": "gemini-3.6-flash"
 }
 ```
 
@@ -402,7 +402,7 @@ text = client.post_messages(
                 attachments=(frame,),
             ),
         ),
-        model="gemini-3.5-flash",
+        model="gemini-3.6-flash",
     )
 )
 ```
@@ -429,7 +429,7 @@ chat_text = client.post_messages(
             ClientMessage(role="user", content="Summarize this", order=2),
             ClientMessage(role="system", content="Be concise.", order=1),
         ),
-        model="deepseek-v4-flash",
+        model="deepseek-flash",
     )
 )
 ```
@@ -492,7 +492,7 @@ curl --get \
   --data-urlencode "prompt=Summarize this cheaply" \
   --data-urlencode "key=mysecret" \
   --data-urlencode "provider=deepseek" \
-  --data-urlencode "model=deepseek-v4-flash" \
+  --data-urlencode "model=deepseek-flash" \
   "http://localhost:8080/"
 ```
 
@@ -515,7 +515,7 @@ curl --get \
   --data-urlencode "prompt=Summarize this with Gemini" \
   --data-urlencode "key=mysecret" \
   --data-urlencode "provider=gemini" \
-  --data-urlencode "model=gemini-3.5-flash" \
+  --data-urlencode "model=gemini-3.6-flash" \
   --data-urlencode "max_tokens=512" \
   "http://localhost:8080/"
 ```
@@ -577,7 +577,7 @@ Chat transcript on `POST /`:
 ```shell
 curl -X POST \
   -H "Content-Type: application/json" \
-  --data '{"messages":[{"role":"user","content":"Summarize this","order":2},{"role":"system","content":"Be concise.","order":1}],"model":"deepseek-v4-flash","max_tokens":4096}' \
+  --data '{"messages":[{"role":"user","content":"Summarize this","order":2},{"role":"system","content":"Be concise.","order":1}],"model":"deepseek-flash","max_tokens":4096}' \
   "http://localhost:8080/?key=mysecret&provider=deepseek"
 ```
 
@@ -586,7 +586,7 @@ Canonical v2 chat transcript:
 ```shell
 curl -X POST \
   -H "Content-Type: application/json" \
-  --data '{"messages":[{"role":"user","content":"Summarize this","order":2},{"role":"system","content":"Be concise.","order":1}],"model":"deepseek-v4-flash","max_tokens":4096}' \
+  --data '{"messages":[{"role":"user","content":"Summarize this","order":2},{"role":"system","content":"Be concise.","order":1}],"model":"deepseek-flash","max_tokens":4096}' \
   "http://localhost:8080/v2?key=mysecret&provider=deepseek"
 ```
 
@@ -657,7 +657,7 @@ Use the returned asset record in the canonical message:
       ]
     }
   ],
-  "model": "gemini-3.5-flash"
+  "model": "gemini-3.6-flash"
 }
 ```
 

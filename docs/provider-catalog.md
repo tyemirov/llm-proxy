@@ -21,12 +21,12 @@ The other four Alibaba Qwen 3.8 offerings remain disabled. The separate
 [Cerebras Qwen offering](cerebras.md) is enabled after native-body qualification.
 The two open models use the `qwen3-8` family with `open_weights` metadata.
 Gemini 3.5 Transcribe is enabled for file dictation. See the [transcription contract](gemini-transcription.md).
-Gemini 3.6 and 3.7 Flash are enabled. See [qualified Gemini models](gemini-qualified-models.md).
+Gemini 3.6 and 3.8 Flash are enabled on the Gemini Developer API. See [qualified Gemini models](gemini-qualified-models.md).
 Gemini 3.8 Flash and 3.5 Flash-Lite are enabled on Vertex after service-account qualification.
 The Developer API Flash-Lite offering is enabled for the authorized TellTale
-qualification; Developer API Gemini 3.8 Flash remains disabled.
+qualification.
 See the [Vertex contract and cutover procedure](vertex-gemini.md).
-Their [candidate contract](gemini-current-models.md) records current limits, prices, effort levels, and acceptance requirements.
+The [Gemini model guide](gemini-current-models.md) records limits, prices, effort levels, and acceptance requirements.
 The enabled [Muse Spark 1.3 offering](meta-current-model.md) adds Standard-tier text and six reasoning effort levels.
 The disabled [Grok 4.6 candidate](grok-current-model.md) adds xAI reasoning controls and current price tiers.
 
@@ -118,9 +118,9 @@ A migration target must reference an enabled offering.
 Model activation does not replace live acceptance for each provider offering and operation.
 MiniMax M3 remains disabled until live text and image qualification passes.
 
-The disposable live harness accepts `--candidate-model <provider/model>` for one disabled model.
-It enables that model only in its copied catalog and selects the exact provider offering.
-It rejects absent offerings, enabled models, and invalid selectors.
+The disposable live harness accepts `--candidate-model <provider/model>` for one disabled model or offering.
+It enables the selected model or offering only in its copied catalog.
+It rejects absent offerings, fully enabled routes, and invalid selectors.
 Candidate mode requires a disposable proxy and excludes the all-model matrix.
 Use `--write-config <path>` to inspect the copy without provider calls.
 Use `--media` to qualify image input through the copied catalog.
@@ -449,7 +449,7 @@ The initial local effective start is midnight UTC on the recorded verification d
 This start defines local catalog eligibility. It does not claim the provider first published a rate at that time.
 An explicit promotional end separates the promotional interval from the following list-price interval.
 
-Gemini 3.6, 3.7, and 3.8 Flash rates have a local eligibility end of `2027-01-01T00:00:00Z`.
+Gemini Developer 3.6 and 3.8 Flash rates have a local eligibility end of `2027-01-01T00:00:00Z`.
 The [official Google prices](https://ai.google.dev/gemini-api/docs/pricing) publish higher rates from January 1, 2027.
 The source gives a date without a time zone. The catalog end follows the local UTC eligibility convention.
 The catalog does not yet authorize the later rates. After this boundary, new paid admission needs a verified replacement schedule.
@@ -577,10 +577,8 @@ go run ./cmd/cli --config configs/config.yml --provider-catalog-only
 
 ## Gemini media request limits
 
-All six Gemini text offerings declare `inline_request_bytes` at 20,000,000 encoded bytes for image and audio requests.
-This includes `gemini-3.5-flash`, `gemini-3-flash-preview`, and both F047
-declarations. Flash-Lite is enabled for authorized qualification; Gemini 3.8
-Flash remains disabled on the Developer API.
+Gemini Developer text offerings declare `inline_request_bytes` at 20,000,000 encoded bytes for image and audio requests.
+This includes `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-3-flash-preview`, and `gemini-3.5-flash-lite`. Flash-Lite is enabled for authorized qualification.
 Both the [image guide](https://ai.google.dev/gemini-api/docs/image-understanding) and [audio guide](https://ai.google.dev/gemini-api/docs/audio) state this total request bound.
 The [general file guide](https://ai.google.dev/gemini-api/docs/file-input-methods) lists 100 MB but states that limits can vary by file type and model.
 The catalog uses the media-specific bound for the input types that these routes support.
@@ -679,13 +677,13 @@ adapters before they are available through `/dictate`.
 | `openai` | none | `openai_responses` | `pollable_resource` | `gpt-6.2-sol` | Account connection API key | `https://api.openai.com/v1` | Yes: `gpt-transcribe` | Yes, on marked OpenAI models |
 | `baidu` | none | `openai_chat_completions` | `synchronous_completion` | `ernie-5.0` | Account connection API key | `https://api.baiduqianfan.ai/v1` | No | No |
 | `meta` | none | `openai_chat_completions` | `synchronous_completion` | `muse-spark-1.1` | Account connection API key | `https://api.meta.ai/v1` | No | No |
-| `deepseek` | none | `openai_chat_completions` | `synchronous_completion` | `deepseek-v4-flash` | Account connection API key | `https://api.deepseek.com` | No | No |
+| `deepseek` | none | `openai_chat_completions` | `synchronous_completion` | `deepseek-flash` | Account connection API key | `https://api.deepseek.com` | No | No |
 | `dashscope` | `qwen` | `dashscope_responses` | `synchronous_completion` | `qwen-plus` | Account connection API key | Account connection Singapore workspace URL | No | No |
-| `moonshot` | `kimi` | `openai_chat_completions` | `synchronous_completion` | `kimi-k2.6` | Account connection API key | `https://api.moonshot.ai/v1` | No | No |
+| `moonshot` | `kimi` | `openai_chat_completions` | `synchronous_completion` | `kimi-k3` | Account connection API key | `https://api.moonshot.ai/v1` | No | No |
 | `minimax` | none | `openai_chat_completions` | `synchronous_completion` | `minimax-m2.7` | Account connection API key | `https://api.minimax.io/v1` | No | No |
 | `siliconflow` | none | `openai_chat_completions` | `synchronous_completion` | `deepseek-reasoner` | Account connection API key | `https://api.siliconflow.com/v1` | Yes: `sensevoice-small` | No |
 | `zai` | none | `openai_chat_completions` | `synchronous_completion` | `glm-5.1` | Account connection API key | `https://api.z.ai/api/paas/v4` | Yes: `glm-asr-2512` | No |
-| `gemini` | none | `gemini_interactions` | `pollable_resource` | `gemini-3.5-flash` | Account connection API key | `https://generativelanguage.googleapis.com/v1beta` | Yes: `gemini-3.5-transcribe` | No |
+| `gemini` | none | `gemini_interactions` | `pollable_resource` | `gemini-3.6-flash` | Account connection API key | `https://generativelanguage.googleapis.com/v1beta` | Yes: `gemini-3.5-transcribe` | No |
 | `anthropic` | `claude` | `anthropic_messages` | `synchronous_completion` | `claude-sonnet-4-6` | Account connection API key | `https://api.anthropic.com` | No | No |
 | `xai` | none | `xai_responses` | `synchronous_completion` | `grok-4.3` | Account connection API key | `https://api.x.ai/v1` | Yes: `xai-stt` | No |
 
@@ -706,14 +704,13 @@ Both models have a 1,000,000-token context and a 128,000-token output maximum.
 `claude-sonnet-4-6` remains the Anthropic default.
 See [current Claude models](claude-current-models.md) for prices, provider retention requirements, and live acceptance evidence.
 See [Opus 4.1 retirement](claude-retirement.md) for the bounded Opus 5 selection migration and operator procedure.
-Gemini 3.6 and 3.7 Flash are enabled after their live reasoning and stored interaction checks passed.
+Gemini 3.6 and 3.8 Flash are enabled on the Gemini Developer API after live qualification.
 See [qualified Gemini models](gemini-qualified-models.md) for the exact route controls.
 Gemini 3.8 Flash and 3.5 Flash-Lite are enabled through Vertex after service-account qualification.
 The Developer API Flash-Lite offering is enabled for authorized TellTale
-qualification; its exact-tenant live acceptance remains pending. Developer API
-Gemini 3.8 Flash remains disabled.
+qualification. Its exact-tenant live acceptance remains pending.
 See the [Vertex configuration and tenant cutover](vertex-gemini.md).
-See [current Gemini candidates](gemini-current-models.md) for their limits, prices, and acceptance checks.
+See the [Gemini model guide](gemini-current-models.md) for limits, prices, and acceptance checks.
 Grok 4.6 remains disabled until live qualification passes.
 See [the GLM 5.3 candidates](zai-current-models.md) for text and Flash image contracts, current prices, and qualification requirements.
 See [the Grok 4.6 candidate](grok-current-model.md) for its reasoning controls, image limits, and two price tiers.
@@ -803,11 +800,11 @@ Provider-specific details:
   missing-suffix loop and accepts the assembled text only after
   `finish_reason=stop`; `content_filter`, `tool_calls`, missing, and
   provider-specific non-stop reasons are upstream failures.
-* Moonshot Kimi K3 accepts exact public `reasoning_effort` values `low`,
+* Moonshot Kimi K3, K3.1 Pro, and K3.1 Pro Highspeed accept exact public `reasoning_effort` values `low`,
   `high`, and `max`. The adapter sends the selected value as the top-level
   provider field and omits it when no value is selected. Kimi K2.6 and both
   Kimi K2.7 Code routes keep Moonshot's thinking default because the proxy does
-  not send a `thinking` field. Kimi K3, K2.6, K2.7 Code, and K2.7 Code
+  not send a `thinking` field. Kimi K3.1 Pro and Highspeed, K3, K2.6, K2.7 Code, and K2.7 Code
   Highspeed accept ordered JPEG, PNG, or WebP inputs through canonical
   `POST /v2` messages. The adapter sends exact bytes as ordered Data URL blocks
   before message text. Only visible answer `content` enters the proxy response
@@ -817,9 +814,11 @@ Provider-specific details:
   Provider `reasoning_content` stays absent from public responses and logs. See
   Moonshot's
   [Kimi K3 guide](https://platform.kimi.ai/docs/guide/kimi-k3-quickstart),
+  [Kimi K3.1 Pro guide](https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart),
   [reasoning-effort guide](https://platform.kimi.ai/docs/guide/use-reasoning-effort),
   [vision guide](https://platform.kimi.ai/docs/guide/use-kimi-vision-model),
   and [Chat Completions reference](https://platform.kimi.ai/docs/api/chat).
+  On November 28, both `kimi-k3.1-pro` and `kimi-k3.1-pro-highspeed` passed account verification, omitted and all three explicit efforts, and PNG input through the disposable proxy with positive measured usage. The image request IDs were `CA4OKVKOW5ASFR4PHUGT3D6BDX` and `HYGLWE3YSIDZ6NXFXRTUD4CPWU`.
 * MiniMax uses selector `minimax`, a tenant-managed API key, and
   `https://api.minimax.io/v1`. `minimax-m2.7` remains the default. The catalog
   also includes M2.7 Highspeed, M2.5, M2.5 Highspeed, M2.1, M2.1 Highspeed,
@@ -950,9 +949,9 @@ See the [current OpenAI GPT-6 routes](gpt62-sol.md) for supported efforts, upstr
 
 ### DeepSeek model retirement
 
-Direct DeepSeek routes use `deepseek-v4-flash` and `deepseek-v4-pro`.
+Direct DeepSeek routes use `deepseek-flash` and `deepseek-v4-pro`. Baidu separately offers `deepseek-v4-flash`.
 Both routes accept `reasoning_effort` values `none`, `low`, `high`, and `max`.
-The schema-version-14 migration replaces saved direct selections and retains historical usage identities.
+Startup migrates retired direct selections and retains historical usage identities.
 See the [operator procedure](deepseek-retirement.md) for acceptance, migration checks, and conflicting profile settings.
 
 ### Exact models and controls

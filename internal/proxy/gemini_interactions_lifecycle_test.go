@@ -633,7 +633,7 @@ func assertGeminiLogsExcludeValues(testingInstance testing.TB, observedLogs *obs
 }
 
 func performGeminiInteractionsRequest(testingInstance testing.TB, router http.Handler, requestContext context.Context) *httptest.ResponseRecorder {
-	return performGeminiInteractionsRequestForModel(testingInstance, router, requestContext, proxy.ModelNameGemini35Flash)
+	return performGeminiInteractionsRequestForModel(testingInstance, router, requestContext, proxy.ModelNameGemini36Flash)
 }
 
 func performGeminiInteractionsRequestForModel(testingInstance testing.TB, router http.Handler, requestContext context.Context, model string) *httptest.ResponseRecorder {

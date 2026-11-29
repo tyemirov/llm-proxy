@@ -48,7 +48,7 @@ A failed, cancelled, skipped, or missing job result prevents success.
 | `make test-live-provider-harness` | Save a temporary managed OpenAI connection and route one request through a loopback provider. |
 | `make test-live-providers` | Start a disposable managed tenant, verify every available provider key through the canonical management operation, and run that provider's live text smoke only after verification succeeds; use `LIVE_ENV_FILE=/path/to/env` to load key values. |
 | `make test-live-provider-media` | Verify OpenAI, Anthropic, Gemini, Moonshot, and xAI keys, then send one paid canonical image request through each provider. |
-| `make test-live-gemini` | Run direct acceptance for the exact Gemini 3.6 Flash and Gemini 3.7 Flash candidates, then run registered Gemini routes through `make test-live-providers`. |
+| `make test-live-gemini` | Run direct acceptance for exact Gemini 3.6 Flash and Gemini 3.8 Flash, then run registered Gemini routes through `make test-live-providers`. |
 | `make test-live-minimax-m3` | Qualify MiniMax M3 text and image input through a disposable catalog with M3 enabled. Requires `MINIMAX_API_KEY`. |
 | `make test-live-provider-candidate` | Qualify one disabled model through a copied catalog. Set `LIVE_CANDIDATE_MODEL=provider/model` and `LIVE_ENV_FILE`. |
 | `make test-live-provider-candidate-media` | Qualify image input for one disabled model through a copied catalog. Set `LIVE_CANDIDATE_MODEL=provider/model` and `LIVE_ENV_FILE`. |
@@ -103,7 +103,7 @@ Compose:
 make test-live-local-gemini LIVE_ENV_FILE=/path/to/provider.env
 ```
 
-The Gemini wrapper first tests `gemini-3.6-flash` and `gemini-3.7-flash` directly through Interactions.
+The Gemini wrapper first tests `gemini-3.6-flash` and `gemini-3.8-flash` directly through Interactions.
 It sends one omitted thinking level and each explicit level that the exact model supports.
 It then proves active retrieval, completion, cancellation, and deletion for stored background interactions.
 Both models passed these checks and are registered through I207.
@@ -117,7 +117,7 @@ LLM_PROXY_LIVE_GEMINI_MODEL=gemini-3.1-pro-preview \
   make test-live-gemini-candidate LIVE_ENV_FILE=configs/.env
 ```
 
-The selector accepts `gemini-3.1-pro-preview`, `gemini-3.6-flash`, `gemini-3.7-flash`, `gemini-3.8-flash`, and `gemini-3.5-flash-lite`.
+The selector accepts `gemini-3.1-pro-preview`, `gemini-3.6-flash`, `gemini-3.8-flash`, and `gemini-3.5-flash-lite`.
 The harness does not register a model in the provider catalog.
 The preview model uses omitted, `low`, `medium`, and `high` thinking levels.
 Its September 5, 2026 acceptance request returned HTTP 429 before the lifecycle tests.
@@ -132,6 +132,37 @@ The runner requires both results before it continues to the remaining gates.
 Each invocation writes a new coverage artifact and verifies it after the final test gate.
 An incomplete run returns a nonzero status and identifies the active stage.
 An earlier coverage artifact cannot satisfy the completion check.
+
+### Local provider credentials
+
+Use the existing ignored provider inputs for paid qualification. The deployed proxy loads provider keys from each account's saved connections.
+
+| Provider | Saved local input | Use |
+| --- | --- | --- |
+| Moonshot and Kimi | LLM Proxy `configs/.env`, `MOONSHOT_API_KEY` | Use the Moonshot provider with this canonical name. |
+| Gemini Developer API | LLM Proxy `configs/.env`, `GEMINI_API_KEY` | Use for the Gemini Developer API. |
+| Vertex and Vertex Project | LLM Proxy `configs/.env`, `VERTEX_API_KEY` | The existing key was verified against the billed project `llm-proxy-499919` at `https://aiplatform.googleapis.com/v1/projects/llm-proxy-499919/locations/global`. |
+| ElevenLabs | MediaOps `configs/.env.mediaops`, `ELEVENLABS_API_KEY` | Use the existing key and a premade voice from the account's voice list. See the [ElevenLabs resource guide](elevenlabs-account-resources.md). |
+| MiniMax | LLM Proxy `configs/.env`, `MINIMAX_API_KEY` | The local input is missing. Use a pay-as-you-go key from the [MiniMax API Keys console](https://platform.minimax.io/console/keys). |
+
+The November 28 cleanup renamed the old Kimi entry to `MOONSHOT_API_KEY` and removed the identical `AI_STUDIO_API_KEY` alias for `GEMINI_API_KEY`. The MediaOps Vertex key is bound to a separate Cloud project. OpenAI and xAI currently have their own entries in both applications' runtime inputs because both applications consume them.
+
+Run an exact Kimi request from the saved input.
+
+```shell
+LLM_PROXY_LIVE_PROVIDERS=moonshot LLM_PROXY_LIVE_MOONSHOT_MODEL=kimi-k3 \
+  make test-live-providers LIVE_ENV_FILE=configs/.env
+```
+
+Run Argon against the existing billed project. Pass the saved Vertex key to the test process as `VERTEX_PROJECT_API_KEY` and provide the [acceptance WAV](vertex-gemini.md#repeat-acceptance).
+
+```shell
+LLM_PROXY_LIVE_VERTEX_ARGON=true \
+LLM_PROXY_LIVE_VERTEX_AUDIO=/absolute/path/acceptance.wav \
+VERTEX_PROJECT_BASE_URL=https://aiplatform.googleapis.com/v1/projects/llm-proxy-499919/locations/global \
+  uv run --env-file configs/.env -- sh -c \
+  'VERTEX_PROJECT_API_KEY="$VERTEX_API_KEY" GOFLAGS=-v make test-gemini-current'
+```
 
 | Provider | Key variable | Model override |
 |----------|--------------|----------------|
@@ -256,11 +287,11 @@ Its echo cases omit `model`, so they exercise each saved Default-tenant provider
 model. It runs echo markers for OpenAI, Anthropic, Meta, Gemini, and Moonshot.
 It sends the same deterministic request larger than 16 KiB through OpenAI,
 Anthropic, Meta, and Gemini. The long Gemini case explicitly selects
-`gemini-3.5-flash`. This selection proves the default background Interactions
+`gemini-3.6-flash`. This selection proves the default background Interactions
 path.
 
 The long request requires normalized output for every portfolio record before its
-final marker and uses a 900-second request budget. OpenAI and Gemini 3.5 keep
+final marker and uses a 900-second request budget. OpenAI and Gemini 3.6 keep
 the blocking caller request open while their resource adapters own background
 polling. Anthropic and Meta use their canonical
 synchronous completion paths, including shared output-continuation work when

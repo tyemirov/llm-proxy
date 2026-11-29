@@ -2,7 +2,10 @@
 
 ## Current contract
 
-The direct DeepSeek provider exposes `deepseek-v4-flash` and `deepseek-v4-pro`.
+The direct DeepSeek provider exposes `deepseek-flash` and `deepseek-v4-pro`.
+Verification and the default use `deepseek-flash`, the exact selector for DeepSeek V4.1 Flash 1017.
+The direct Flash text offering reports one million context tokens and a 393,216-token provider output ceiling. Omission of `max_tokens` uses the provider's mode-specific output budget.
+DeepSeek still accepts the old name upstream and serves the current Flash model. The proxy rejects the old direct selector and retains the separate Baidu `deepseek-v4-flash` offering. [Model details](https://api-docs.deepseek.com/quick_start/pricing/#model-details) [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)
 Both models accept `none`, `low`, `high`, and `max` as reasoning efforts.
 `none` disables thinking. The other values enable thinking and set the matching effort.
 An omitted effort enables thinking with the provider default of `high`.
@@ -12,20 +15,21 @@ The [provider change log](https://api-docs.deepseek.com/updates/) identifies the
 The [thinking guide](https://api-docs.deepseek.com/guides/thinking_mode/) defines the current controls.
 These sources were checked on September 5, 2026.
 
-The proxy rejects both retired direct routes before provider dispatch.
+The proxy rejects all three retired direct routes before provider dispatch.
 The separate SiliconFlow `deepseek-reasoner` route still uses `deepseek-ai/DeepSeek-R1`.
 
 ## Stored selections
 
-Schema version 14 applies these exact changes:
+Startup applies the following changes to saved direct-provider text selections.
 
-| Provider | Source selection | Target selection | Tenant default effort |
+| Schema version | Source selection | Current selection | Tenant default effort |
 |---|---|---|---|
-| `deepseek` | `deepseek-chat` | `deepseek-v4-flash` | `none` |
-| `deepseek` | `deepseek-reasoner` | `deepseek-v4-flash` | `high` |
+| 14 | `deepseek-chat` | `deepseek-flash` | `none` |
+| 14 | `deepseek-reasoner` | `deepseek-flash` | `high` |
+| 19 | `deepseek-v4-flash` | `deepseek-flash` | Preserves compatible saved effort |
 
 The transaction changes matching provider profiles and tenant defaults.
-It preserves credentials, prompts, unrelated settings, timestamps, and historical usage records.
+It preserves credentials, prompts, unrelated settings, timestamps, historical usage, and accepted request identities.
 Private migration records permit the retired identities in historical usage only.
 They do not create selectable routes.
 Repeated startup does not repeat the selection changes.
@@ -39,19 +43,7 @@ A separate provider effort setting requires an explicit product contract.
 
 ## Operator procedure
 
-1. List affected profiles and defaults in the selected management database.
-
-```sql
-SELECT provider_id, text_model, COUNT(*) AS profiles
-FROM managed_provider_profile_records
-WHERE provider_id = 'deepseek'
-  AND text_model IN ('deepseek-chat', 'deepseek-reasoner')
-GROUP BY provider_id, text_model;
-
-SELECT tenant_id, default_provider, default_model, default_reasoning_effort
-FROM managed_tenant_records
-WHERE default_provider = 'deepseek';
-```
+1. Review DeepSeek provider profiles and tenant text defaults through Settings before activation. Record any selection that uses a source identifier in the migration table.
 
 2. Record the required behavior for each affected profile and tenant default.
 3. Supply `DEEPSEEK_API_KEY` in the authorized environment file for live acceptance.
@@ -79,8 +71,18 @@ Repository tests exercise real HTTP handlers and SQLite startup.
 They cover explicit reasoning controls, retired-route rejection, default dispatch, repeated startup, rollback, and SiliconFlow isolation.
 Browser tests verify current model discovery and reasoning selection.
 
-Live acceptance requires a provider credential.
-On September 5, 2026, `DEEPSEEK_API_KEY` was absent from the process and the repository private environment files.
+On November 28, 2026, the authenticated Models API listed `deepseek-flash` and `deepseek-v4-pro`.
+The disposable proxy verified the key and completed five exact Flash requests with measured usage.
+
+| Effort | Proxy request ID | Total tokens |
+|---|---|---:|
+| Omitted | `6ISTU3UH2BY3RFKZ46YSI6OHF4` | 51 |
+| `none` | `FXDYVNNOM3LJ3TLYPHCTFHCF5C` | 13 |
+| `low` | `LSBC3QHNQKM3AU6B3J44TNDIW6` | 53 |
+| `high` | `FTNIYZZCQS2SVIJQTGU4BGXQVY` | 53 |
+| `max` | `233GESSYKQ6V6YMSNVRDKE2HIU` | 54 |
+
+Flash rates per million tokens are $0.15 input, $0.003 cached input, and $0.60 output off-peak. Peak rates are $0.30, $0.006, and $1.20 respectively. The provider's UTC schedule accounts for weekdays and Chinese public holidays. The catalog marks pricing unavailable because its rate conditions cannot express that schedule. [DeepSeek pricing](https://api-docs.deepseek.com/quick_start/pricing/#model-details)
 
 ## Production inventory on September 6, 2026
 

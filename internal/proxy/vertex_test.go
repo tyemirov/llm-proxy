@@ -51,7 +51,7 @@ func TestGeminiCurrentModelsVertexOfferingActivation(t *testing.T) {
 		}
 		for _, rawOffering := range provider["offerings"].([]any) {
 			offering := rawOffering.(map[string]any)
-			if offering["model"] == "gemini-3.8-flash" {
+			if offering["model"] == "gemini-3.5-flash-lite" {
 				offering["enabled"] = false
 			}
 		}
@@ -66,7 +66,7 @@ func TestGeminiCurrentModelsVertexOfferingActivation(t *testing.T) {
 	}
 	vertexFound := false
 	for _, offering := range catalog.ModelCatalog().Offerings {
-		if offering.Model == "gemini-3.8-flash" {
+		if offering.Model == "gemini-3.5-flash-lite" {
 			if offering.Provider == "gemini" {
 				t.Fatal("disabled Developer offering is active")
 			}
@@ -212,7 +212,7 @@ const vertexSuccess = `{"candidates":[{"content":{"parts":[{"text":"private thou
 
 func TestGeminiCurrentModelsVertexContract(t *testing.T) {
 	server, calls := vertexHTTPFixture(t, func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasSuffix(r.URL.Path, "/publishers/google/models/gemini-3.5-flash:generateContent") {
+		if !strings.HasSuffix(r.URL.Path, "/publishers/google/models/gemini-3.6-flash:generateContent") {
 			t.Errorf("path=%s", r.URL.Path)
 		}
 		var body map[string]any
@@ -278,7 +278,7 @@ func TestGeminiCurrentModelsVertexMediaAndSchema(t *testing.T) {
 		}
 		io.WriteString(w, `{"candidates":[{"content":{"parts":[{"text":"{\"answer\":\"OK\"}"}]},"finishReason":"STOP"}]}`)
 	})
-	payload := `{"model":"gemini-3.7-flash","reasoning_effort":"high","max_tokens":1024,"messages":[{"role":"system","content":"Be exact"},{"role":"assistant","content":"Earlier answer"},{"role":"user","content":"inspect","attachments":[{"type":"image","mime_type":"image/png","data":"aW1hZ2U="},{"type":"audio","mime_type":"audio/wav","data":"YXVkaW8="}]}],"structured_output":{"schema":{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}}}`
+	payload := `{"model":"gemini-3.8-flash","reasoning_effort":"high","max_tokens":1024,"messages":[{"role":"system","content":"Be exact"},{"role":"assistant","content":"Earlier answer"},{"role":"user","content":"inspect","attachments":[{"type":"image","mime_type":"image/png","data":"aW1hZ2U="},{"type":"audio","mime_type":"audio/wav","data":"YXVkaW8="}]}],"structured_output":{"schema":{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}}}`
 	request, err := http.NewRequest(http.MethodPost, server.URL+"/v2?key="+TestSecret+"&provider=gemini", strings.NewReader(payload))
 	if err != nil {
 		t.Fatal(err)

@@ -2,8 +2,7 @@
 
 I271 owns removal of completed managed-database transfers.
 The user selected a versionless current schema on September 13, 2026.
-Historical schema numbers describe predecessor inputs only.
-They do not control fresh creation or current account-connection validation.
+Historical schema numbers describe predecessor inputs and record bounded model-selection transfers. Fresh databases create the current schema directly.
 
 ## Read-only inventory
 
@@ -34,8 +33,25 @@ The temporary inspection container was removed after the query.
 The public router opens the managed store through `newGORMManagedTenantDatabase`.
 That function calls `initializeManagedTenantSchema`.
 Empty databases now create current records directly.
-Databases with account connections enter `validateAccountConnectionSchema` without a version query after any required capability transfer.
+Databases with account connections preflight the catalog's model-selection transfers before `validateAccountConnectionSchema`.
 The predecessor branch remains necessary for the inventoried data.
+
+### Current model-selection transfers
+
+Schema version 18 records the OpenAI text-model retirement. Version 19 records the November provider catalog cutover.
+The version 19 transfer matches saved text defaults and provider profiles by provider and exact model, ignoring model letter case and surrounding whitespace. It changes only their model columns.
+The transfer checks reasoning effort for affected defaults and assigned provider profiles. Predecessor databases use the effort and assignments that earlier migrations produce. Detached profiles still receive the replacement model.
+Hosted defaults and hosted profiles with exact text authorization for the retired model require exact text authorization for the replacement. A preflight conflict rolls back the startup transaction. Historical usage, accepted requests, credentials, and grant scopes retain their stored identities.
+
+| Provider | Former selection | Current selection |
+| --- | --- | --- |
+| Anthropic | `claude-sonnet-4-5`, `claude-sonnet-4-5-20250929` | `claude-sonnet-5` |
+| xAI | `grok-build-0.1`, `grok-code-fast`, `grok-code-fast-1`, `grok-code-fast-1-0825` | `grok-4.5` |
+| xAI | `grok-latest` | `grok-4.3` |
+| Direct DeepSeek | `deepseek-v4-flash` | `deepseek-flash` |
+| Gemini Developer API | `gemini-3.5-flash`, `gemini-3.7-flash` | `gemini-3.6-flash`, `gemini-3.8-flash` respectively |
+
+Pending schema 10 and 11 Developer API migrations select exact Gemini 3.6 Flash directly. Pending schema 14 migrations select direct `deepseek-flash` with the historical `none` and `high` efforts. The [Claude](claude-retirement.md), [Grok](xai-responses.md), [DeepSeek](deepseek-retirement.md), and [Gemini](gemini-qualified-models.md) guides record provider qualification and operating details.
 
 B236 corrects the capability transfer omitted from the transcription and speech change.
 The exact input has `owner_user_id`, both `default_dictation_*` columns, and none of the four current transcription and speech columns.
@@ -222,13 +238,13 @@ matching tenant default.
 Current-schema reads use only provider connection records and provider profile
 records.
 
-The bounded schema-version-10 migration replaces each stored Gemini 2.5 text
-model and same-provider tenant default with `gemini-3.5-flash`. It updates the
+The original schema-version-10 migration replaced each stored Gemini 2.5 text
+model and same-provider tenant default with `gemini-3.5-flash`. It updated the
 provider profile and current default in one transaction. It preserves tenant
 and profile timestamps and all historical usage model identifiers. Current
 startup rejects retired Gemini routes instead of accepting an alias or fallback.
 
-The bounded schema-version-11 migration replaces stored
+The original schema-version-11 migration replaced stored
 `gemini-3.1-flash-lite` and `gemini-3.1-pro-preview` selections with
 `gemini-3.5-flash`. It updates the provider profile and same-provider tenant
 default in one transaction. It preserves provider connections, system prompts,

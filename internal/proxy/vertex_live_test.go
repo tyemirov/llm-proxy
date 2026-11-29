@@ -104,7 +104,9 @@ func vertexLiveCatalogWithDictation(t *testing.T, models []string) *proxy.Provid
 // TestGeminiCurrentModelsVertexLive qualifies the public proxy with a real customer API key.
 // The normal suite skips paid requests unless the operator selects this lane.
 func TestGeminiCurrentModelsVertexLive(t *testing.T) {
-	gemini4 := os.Getenv("LLM_PROXY_LIVE_VERTEX_GEMINI4") == "true"
+	const argonModel = "gemini-4-argon"
+	argon := os.Getenv("LLM_PROXY_LIVE_VERTEX_ARGON") == "true"
+	gemini4 := argon || os.Getenv("LLM_PROXY_LIVE_VERTEX_GEMINI4") == "true"
 	if !gemini4 && os.Getenv("LLM_PROXY_LIVE_VERTEX") != "true" {
 		t.Skip("explicit Vertex acceptance required")
 	}
@@ -130,7 +132,12 @@ func TestGeminiCurrentModelsVertexLive(t *testing.T) {
 			t.Fatal("VERTEX_PROJECT_BASE_URL is required")
 		}
 		provider = vertexProjectProvider
-		config := proxy.Configuration{ProviderCatalog: testfixtures.ProviderCatalog(t), AssetStorePath: t.TempDir()}
+		catalog := testfixtures.ProviderCatalog(t)
+		if argon {
+			models = []string{argonModel}
+			catalog = enableExactPendingOffering(t, provider, argonModel)
+		}
+		config := proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir()}
 		router = newOperationalProviderKeyVerificationRouter(t, config, zap.NewNop().Sugar(), t.TempDir()+"/managed.db", 45)
 		secret = assignVertexProjectConnection(t, router, managementSessionCookie(t, "vertex-project-live"), apiKey, projectURL)
 	} else {
@@ -165,7 +172,7 @@ func TestGeminiCurrentModelsVertexLive(t *testing.T) {
 		if model == "gemini-3.5-flash-lite" {
 			cases = append(cases, "minimal")
 		}
-		if gemini4 && model != vertexProjectCarbonModel {
+		if gemini4 && model != vertexProjectCarbonModel && model != argonModel {
 			cases = append(cases, "xhigh")
 		}
 		for _, scenario := range cases {

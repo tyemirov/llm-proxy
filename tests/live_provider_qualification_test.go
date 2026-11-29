@@ -17,8 +17,9 @@ import (
 
 func TestOperationalLiveQualification(t *testing.T) {
 	for _, scenario := range []struct {
-		name, headers, answer string
-		media, accepted       bool
+		name, headers, answer, provider string
+		media, accepted                 bool
+		totalTokens                     int
 	}{
 		{name: "missing"},
 		{name: "zero", headers: "X-LLM-Proxy-Request-Tokens: 0\nX-LLM-Proxy-Response-Tokens: 2\nX-LLM-Proxy-Total-Tokens: 2"},
@@ -28,10 +29,18 @@ func TestOperationalLiveQualification(t *testing.T) {
 		{name: "missing_request_id", headers: qualificationUsageHeaders},
 		{name: "duplicate_request_id", headers: qualificationUsageHeaders + "\nX-LLM-Proxy-Request-ID: ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"},
 		{name: "text", headers: qualificationUsageHeaders, accepted: true},
+		{name: "gemini_exact", provider: "gemini", headers: qualificationUsageHeaders, accepted: true},
+		{name: "gemini_thought_tokens", provider: "gemini", headers: "X-LLM-Proxy-Request-Tokens: 3\nX-LLM-Proxy-Response-Tokens: 2\nX-LLM-Proxy-Total-Tokens: 9", accepted: true, totalTokens: 9},
+		{name: "gemini_short_total", provider: "gemini", headers: "X-LLM-Proxy-Request-Tokens: 3\nX-LLM-Proxy-Response-Tokens: 2\nX-LLM-Proxy-Total-Tokens: 4"},
 		{name: "images", headers: qualificationUsageHeaders, answer: "RED BLUE", media: true, accepted: true},
+		{name: "gemini_images_thought_tokens", provider: "gemini", headers: "X-LLM-Proxy-Request-Tokens: 3\nX-LLM-Proxy-Response-Tokens: 2\nX-LLM-Proxy-Total-Tokens: 9", answer: "RED BLUE", media: true, accepted: true, totalTokens: 9},
 		{name: "wrong_image_order", headers: qualificationUsageHeaders, answer: "BLUE RED", media: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
+			provider := scenario.provider
+			if provider == "" {
+				provider = "openai"
+			}
 			fixture := newOperationalLiveHarnessFixture(t)
 			curlPath := filepath.Join(fixture.toolDirectory, "curl")
 			source, err := os.ReadFile(curlPath)
@@ -63,7 +72,7 @@ func TestOperationalLiveQualification(t *testing.T) {
 			if scenario.media {
 				command.Args = append(command.Args, "--media")
 			}
-			command.Env = []string{"PATH=" + fixture.toolDirectory + string(os.PathListSeparator) + os.Getenv("PATH"), "GO=" + filepath.Join(fixture.toolDirectory, "go"), "PROXY_PID_CAPTURE=" + fixture.proxyPIDPath, "LLM_PROXY_LIVE_PORT=" + strconv.Itoa(operationalLoopbackPort(t)), "OPENAI_API_KEY=fixture-key", "LLM_PROXY_LIVE_PROVIDERS=openai", "LLM_PROXY_LIVE_QUALIFICATION=true", "LIVE_OPERATION_CAPTURE=" + capture}
+			command.Env = []string{"PATH=" + fixture.toolDirectory + string(os.PathListSeparator) + os.Getenv("PATH"), "GO=" + filepath.Join(fixture.toolDirectory, "go"), "PROXY_PID_CAPTURE=" + fixture.proxyPIDPath, "LLM_PROXY_LIVE_PORT=" + strconv.Itoa(operationalLoopbackPort(t)), strings.ToUpper(provider) + "_API_KEY=fixture-key", "LLM_PROXY_LIVE_PROVIDERS=" + provider, "LLM_PROXY_LIVE_QUALIFICATION=true", "LIVE_OPERATION_CAPTURE=" + capture}
 			output, err := command.CombinedOutput()
 			if (err == nil) != scenario.accepted {
 				t.Fatalf("accepted=%v err=%v output=%s", scenario.accepted, err, output)
@@ -79,8 +88,15 @@ func TestOperationalLiveQualification(t *testing.T) {
 					}
 				}
 			}
-			if evidence["request_tokens"] != float64(3) || evidence["response_tokens"] != float64(2) || evidence["total_tokens"] != float64(5) || evidence["request_id"] != "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567" {
+			totalTokens := scenario.totalTokens
+			if totalTokens == 0 {
+				totalTokens = 5
+			}
+			if evidence["provider"] != provider || evidence["request_tokens"] != float64(3) || evidence["response_tokens"] != float64(2) || evidence["total_tokens"] != float64(totalTokens) || evidence["request_id"] != "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567" {
 				t.Fatalf("missing safe evidence: %s", output)
+			}
+			if strings.Contains(string(output), "fixture-key") || strings.Contains(string(output), "live-generated-secret") {
+				t.Fatalf("qualification output exposed private credentials: %s", output)
 			}
 			elapsed, ok := evidence["elapsed_ms"].(float64)
 			if !ok || elapsed < 0 {

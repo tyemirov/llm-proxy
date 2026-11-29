@@ -564,7 +564,7 @@ done`,
       ["Startup guardrails", "A keyed provider must have a valid configured text default model.", "Invalid defaults fail before traffic starts."],
     ],
     examples: [
-      ["Provider trial", "A caller sets provider=gemini and omits model to use gemini-3.5-flash from config."],
+      ["Provider trial", "A caller sets provider=gemini and omits model to use gemini-3.6-flash from config."],
       ["Default route", "A client omits provider and model to use the tenant default OpenAI route."],
       ["Managed provider settings", "A user explicitly saves a text default in the tenant dashboard."],
     ],
@@ -1121,7 +1121,7 @@ return database.Transaction(func(transaction *gorm.DB) error {`,
       verifiedOn: CONNECTION_DASHBOARD_MODIFIED_DATE,
       code: `curl -X POST \\
   -H "Content-Type: application/json" \\
-  --data '{"messages":[{"role":"user","content":"Summarize this","order":2},{"role":"system","content":"Be concise.","order":1}],"model":"deepseek-v4-flash","max_tokens":4096}' \\
+  --data '{"messages":[{"role":"user","content":"Summarize this","order":2},{"role":"system","content":"Be concise.","order":1}],"model":"deepseek-flash","max_tokens":4096}' \\
   "http://localhost:8080/v2?key=mysecret&provider=deepseek"`,
     },
     quickVerdict: "Use the tenant secret on client-to-proxy calls; use the TAuth management session only to obtain or manage access, and never substitute an upstream provider API key for either one.",

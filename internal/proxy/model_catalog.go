@@ -551,7 +551,9 @@ func validateTextOffering(offering ProviderOffering, fieldPrefix string) error {
 				return fmt.Errorf("%w: field=%s.reasoning_effort adapter=%s", ErrInvalidModelCatalog, fieldPrefix, reasoningEffort.adapter)
 			}
 		case reasoningEffortAdapterOpenAIChatCompletions, reasoningEffortAdapterChatCompletionsThinking:
-			if capabilities != openAIChatCompletionsSynchronousRouteCapabilities || offering.RequestProfile != constants.EmptyString {
+			profile := modelRequestProfile(offering.RequestProfile)
+			minimaxEffort := profile == requestProfileMiniMaxChatCompletions && reasoningEffort.adapter == reasoningEffortAdapterOpenAIChatCompletions
+			if capabilities != openAIChatCompletionsSynchronousRouteCapabilities || (profile != constants.EmptyString && !minimaxEffort) {
 				return fmt.Errorf("%w: field=%s.reasoning_effort adapter=%s", ErrInvalidModelCatalog, fieldPrefix, reasoningEffort.adapter)
 			}
 		case reasoningEffortAdapterVertexGenerateContent:

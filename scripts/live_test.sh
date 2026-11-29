@@ -34,7 +34,7 @@ usage() {
     'The command first validates managed client-key retrieval without calling a provider.' \
     'The command sends one echo-marker request to OpenAI, Anthropic, Meta, Gemini, and Moonshot,' \
     'then sends matching large-completion requests through OpenAI, Anthropic, Meta, and Gemini.' \
-    'The Gemini long case selects gemini-3.5-flash so OpenAI and Gemini prove server-owned background polling.' \
+    'The Gemini long case selects gemini-3.6-flash so OpenAI and Gemini prove server-owned background polling.' \
     'It also verifies Jev Choice, Score, Noul, and Box answers through POST /v1/systemone with the TypeScript SDK.' \
     'The Default tenant must have a saved TypeSafe provider connection.'
 }
@@ -367,7 +367,7 @@ for provider_identifier in "${LONG_COMPLETION_PROVIDERS[@]}"; do
   fi
   if [[ "${provider_identifier}" == 'gemini' ]]; then
     case_identifier='gemini-background-polling'
-    model_identifier='gemini-3.5-flash'
+    model_identifier='gemini-3.6-flash'
     provider_request_body="${gemini_long_completion_request_body}"
   else
     model_identifier=''

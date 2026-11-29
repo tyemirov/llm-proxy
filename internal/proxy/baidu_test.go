@@ -258,10 +258,9 @@ func TestBaiduCatalog(t *testing.T) {
 		for _, exact := range public.Models {
 			if exact.Identifier == model {
 				count++
-				if index == 1 || index == 2 {
-					if !slices.Contains(exact.ProviderOfferings, "baidu:"+model) || !slices.Contains(exact.ProviderOfferings, "deepseek:"+model) {
-						t.Fatalf("shared model=%+v", exact)
-					}
+				directDeepSeek := slices.Contains(exact.ProviderOfferings, "deepseek:"+model)
+				if !slices.Contains(exact.ProviderOfferings, "baidu:"+model) || directDeepSeek != (model == "deepseek-v4-pro") {
+					t.Fatalf("provider offerings for %s: %v", model, exact.ProviderOfferings)
 				}
 			}
 		}

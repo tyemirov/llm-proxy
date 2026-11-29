@@ -4,7 +4,27 @@ F046 adds `claude-fable-5-1` and `claude-opus-5` through the existing Anthropic 
 Both models passed live qualification on 2026-09-05 and are enabled in the repository catalog.
 `claude-sonnet-4-6` remains the provider default. Existing tenant selections remain unchanged.
 Repository activation does not establish production deployment.
-The [Opus 4.1 retirement migration](claude-retirement.md) replaces retired direct API selections with Opus 5.
+The [Claude retirement migrations](claude-retirement.md) replace Opus 4.1 selections with Opus 5 and both Sonnet 4.5 selections with Sonnet 5.
+
+## November 28 qualification
+
+F106 enables `claude-sonnet-5-5`, `claude-opus-5-5`, and `claude-fable-5-2` through the Messages API revision `2023-06-01`. The authenticated Models API confirmed the exact IDs, one million input tokens, 128,000 output tokens, image input, native structured output, adaptive thinking, and the five existing explicit effort values. Omission uses the provider's default effort. Sonnet 5.5 and Fable 5.2 default to `high`. Opus 5.5 defaults to `medium`. [Claude models and controls](https://platform.claude.com/docs/en/models/overview) [Effort](https://platform.claude.com/docs/en/build-with-claude/effort)
+
+Each exact model passed key verification, omitted effort, all five explicit efforts, ordered red PNG and blue JPEG input, and an independent JSON Schema request through a disposable proxy. The Fable test used synthetic input. The following representative receipts report measured usage.
+
+| Model | Maximum effort | Ordered image input | Structured text |
+| --- | --- | --- | --- |
+| `claude-sonnet-5-5` | `Y6NEL4TTBD5C5GSPQVN34SS5GN` | `N5YPSMRGB6RQN42NHL5NAJPYJS` | `QSWOJY23DYP7RU236WCW4A3MUC` |
+| `claude-opus-5-5` | `CT5D6U4GGUVJDKEFQPK57B4IAE` | `PGZZ4K4C4ULS3PLH33TFZREJUO` | `TD5Q3O3S63FMIGS4VQFJM3BYEX` |
+| `claude-fable-5-2` | `LULFVGE7P3ZOFK5T2ENCC2O3TA` | `A56M5LBP6Z5S55LHZ676SA47OQ` | `TA4X3HIKZQZESYHKCETZNEPQIC` |
+
+| Model | Input | Output | Cache read | 5-minute cache write | 1-hour cache write |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sonnet 5.5 | 2 | 10 | 0.10 | 2.50 | 4 |
+| Opus 5.5 | 4 | 20 | 0.20 | 5 | 8 |
+| Fable 5.2 | 8 | 40 | 0.20 | 10 | 16 |
+
+Prices are standard USD per million tokens. Fable 5.2 requires 30-day provider retention or explicit Anthropic authorization. [Claude prices](https://platform.claude.com/docs/en/about-claude/pricing) [Fable 5.2](https://platform.claude.com/docs/en/models/fable-5-2/overview)
 
 ## Request contract
 

@@ -22,7 +22,9 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-var openAIRetirementMappings = []struct{ source, target, effort string }{
+type textRetirementMapping struct{ source, target, effort string }
+
+var openAIRetirementMappings = []textRetirementMapping{
 	{"gpt-4o-mini", "gpt-6-luna", "none"}, {"gpt-5-mini", "gpt-6-luna", "high"},
 	{"gpt-4o", "gpt-6.2-sol", "low"}, {"gpt-4.1", "gpt-6.2-sol", ""},
 	{"gpt-5", "gpt-6.2-sol", "medium"}, {"gpt-5.5", "gpt-6.2-sol", "xhigh"},
@@ -30,6 +32,11 @@ var openAIRetirementMappings = []struct{ source, target, effort string }{
 }
 
 func openAIRetirementDatabase(t *testing.T, predecessor bool) (*gorm.DB, []managedTenantRecord, []managedProviderProfileRecord, []managedUsageEventRecord) {
+	t.Helper()
+	return textRetirementDatabase(t, ProviderNameOpenAI, openAIRetirementMappings, 17, predecessor)
+}
+
+func textRetirementDatabase(t *testing.T, provider string, mappings []textRetirementMapping, predecessorVersion int, predecessor bool) (*gorm.DB, []managedTenantRecord, []managedProviderProfileRecord, []managedUsageEventRecord) {
 	t.Helper()
 	database, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "cutover.db")), &gorm.Config{})
 	if err != nil {
@@ -44,7 +51,7 @@ func openAIRetirementDatabase(t *testing.T, predecessor bool) (*gorm.DB, []manag
 		if err := database.AutoMigrate(&managedSchemaMigrationRecord{}); err != nil {
 			t.Fatal(err)
 		}
-		if err := database.Create(&managedSchemaMigrationRecord{Version: 17, AppliedAt: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)}).Error; err != nil {
+		if err := database.Create(&managedSchemaMigrationRecord{Version: predecessorVersion, AppliedAt: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -57,43 +64,43 @@ func openAIRetirementDatabase(t *testing.T, predecessor bool) (*gorm.DB, []manag
 	profiles := []managedProviderProfileRecord{}
 	usage := []managedUsageEventRecord{}
 	cipher := internalManagedProviderKeyCipher()
-	for index, mapping := range openAIRetirementMappings {
+	for index, mapping := range mappings {
 		tenant := fakeTenantRecord(owner.UserID, fmt.Sprintf("cutover-%d", index), fmt.Sprintf("Cutover %d", index), now)
-		tenant.DefaultProvider = ProviderNameOpenAI
+		tenant.DefaultProvider = provider
 		tenant.DefaultModel = mapping.source
 		tenant.DefaultReasoningEffort = mapping.effort
 		tenant.DefaultSystemPrompt = "Keep exact prompt"
 		if err := database.Create(&tenant).Error; err != nil {
 			t.Fatal(err)
 		}
-		profile := managedProviderProfileRecord{TenantID: tenant.TenantID, ProviderID: ProviderNameOpenAI, TextModel: mapping.source, SystemPrompt: "Keep profile prompt", CreatedAt: now, UpdatedAt: now}
+		profile := managedProviderProfileRecord{TenantID: tenant.TenantID, ProviderID: provider, TextModel: mapping.source, SystemPrompt: "Keep profile prompt", CreatedAt: now, UpdatedAt: now}
 		if err := database.Create(&profile).Error; err != nil {
 			t.Fatal(err)
 		}
 		if predecessor {
-			encrypted, err := cipher.encryptConnection(strings.NewReader(strings.Repeat("n", 64)), tenant.TenantID, ProviderNameOpenAI, "api_key", "cutover-key")
+			encrypted, err := cipher.encryptConnection(strings.NewReader(strings.Repeat("n", 64)), tenant.TenantID, provider, "api_key", "cutover-key")
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := database.Create(&managedProviderConnectionRecord{TenantID: tenant.TenantID, ProviderID: ProviderNameOpenAI, FieldID: "api_key", Value: encrypted, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+			if err := database.Create(&managedProviderConnectionRecord{TenantID: tenant.TenantID, ProviderID: provider, FieldID: "api_key", Value: encrypted, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 				t.Fatal(err)
 			}
 		} else {
 			id := fmt.Sprintf("cutover-connection-%d", index)
-			encrypted, err := cipher.encryptConnection(strings.NewReader(strings.Repeat("n", 64)), id, ProviderNameOpenAI, "api_key", "cutover-key")
+			encrypted, err := cipher.encryptConnection(strings.NewReader(strings.Repeat("n", 64)), id, provider, "api_key", "cutover-key")
 			if err != nil {
 				t.Fatal(err)
 			}
-			connection := managedAccountConnectionRecord{ID: id, OwnerUserID: owner.UserID, ProviderID: ProviderNameOpenAI, Name: tenant.Name, Version: 1, Fields: []managedConnectionFieldRecord{{ConnectionID: id, FieldID: "api_key", Value: encrypted, CreatedAt: now, UpdatedAt: now}}, CreatedAt: now, UpdatedAt: now}
+			connection := managedAccountConnectionRecord{ID: id, OwnerUserID: owner.UserID, ProviderID: provider, Name: tenant.Name, Version: 1, Fields: []managedConnectionFieldRecord{{ConnectionID: id, FieldID: "api_key", Value: encrypted, CreatedAt: now, UpdatedAt: now}}, CreatedAt: now, UpdatedAt: now}
 			if err := database.Omit("Owner", "Assignments").Create(&connection).Error; err != nil {
 				t.Fatal(err)
 			}
-			assignment := managedTenantConnectionRecord{TenantID: tenant.TenantID, ProviderID: ProviderNameOpenAI, ConnectionID: id, CreatedAt: now}
+			assignment := managedTenantConnectionRecord{TenantID: tenant.TenantID, ProviderID: provider, ConnectionID: id, CreatedAt: now}
 			if err := database.Omit("Connection").Create(&assignment).Error; err != nil {
 				t.Fatal(err)
 			}
 		}
-		event := managedUsageEventRecord{ID: uint(index + 1), TenantID: tenant.TenantID, Endpoint: usageEndpointV2, ProviderID: ProviderNameOpenAI, ModelID: mapping.source, StatusCode: 200, Disposition: managedUsageDispositionSucceeded, OutcomeCode: managedUsageOutcomeSuccess, TotalTokens: 12, CreatedAt: now}
+		event := managedUsageEventRecord{ID: uint(index + 1), TenantID: tenant.TenantID, Endpoint: usageEndpointV2, ProviderID: provider, ModelID: mapping.source, StatusCode: 200, Disposition: managedUsageDispositionSucceeded, OutcomeCode: managedUsageOutcomeSuccess, TotalTokens: 12, CreatedAt: now}
 		if err := database.Create(&event).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -210,6 +217,19 @@ func TestOpenAIGPT56RetirementPreflightAndRollback(t *testing.T) {
 }
 
 func TestOpenAIGPT56RetirementAcceptedRequestReconciliation(t *testing.T) {
+	testRetiredTextSelectionReadback(t, ProviderNameOpenAI, "gpt-4.1")
+}
+
+func TestClaudeRetirementSonnetAcceptedRequestReconciliation(t *testing.T) {
+	for _, model := range []string{"claude-sonnet-4-5", "claude-sonnet-4-5-20250929"} {
+		t.Run(model, func(t *testing.T) {
+			testRetiredTextSelectionReadback(t, ProviderNameAnthropic, model)
+		})
+	}
+}
+
+func testRetiredTextSelectionReadback(t *testing.T, provider, model string) {
+	t.Helper()
 	for _, initialState := range []string{structuredRequestStateDispatched, structuredRequestStateUncertain} {
 		t.Run(initialState, func(t *testing.T) {
 			root := t.TempDir()
@@ -219,8 +239,9 @@ func TestOpenAIGPT56RetirementAcceptedRequestReconciliation(t *testing.T) {
 				t.Fatal(err)
 			}
 			key := "retained-old-request"
-			intent := structuredRequestIntent(ProviderNameOpenAI, "gpt-4.1", []byte(`{"model":"gpt-4.1","messages":[{"role":"user","content":"original"}]}`))
-			accepted, created, err := store.begin(requestTenant, key, intent, ProviderNameOpenAI, "gpt-4.1", "original-provider-request")
+			payload := []byte(fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"original"}]}`, model))
+			intent := structuredRequestIntent(provider, model, payload)
+			accepted, created, err := store.begin(requestTenant, key, intent, provider, model, "original-provider-request")
 			if err != nil || !created {
 				t.Fatalf("accepted=%+v error=%v", accepted, err)
 			}
@@ -236,7 +257,7 @@ func TestOpenAIGPT56RetirementAcceptedRequestReconciliation(t *testing.T) {
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.WriteHeader(500) }))
 			t.Cleanup(upstream.Close)
 			endpoints := NewEndpoints()
-			endpoints.SetResponsesURL(upstream.URL)
+			endpoints.SetProviderBaseURL(provider, upstream.URL)
 			configuration := StandardManagedTenantTestConfiguration("old-request-secret")
 			configuration.ID = "old-request-tenant"
 			router, err := BuildRouterWithManagedTenantForTest(t, Configuration{AssetStorePath: root, AssetRetentionSeconds: 3600, Endpoints: endpoints}, zap.NewNop().Sugar(), configuration)
@@ -263,7 +284,7 @@ func TestOpenAIGPT56RetirementAcceptedRequestReconciliation(t *testing.T) {
 				t.Fatalf("body=%s", body)
 			}
 			retained, err := store.lookup(requestTenant, key)
-			if err != nil || retained.Model != "gpt-4.1" || retained.IntentSHA256 != intent || retained.ProxyRequestID != accepted.ProxyRequestID {
+			if err != nil || retained.Model != model || retained.IntentSHA256 != intent || retained.ProxyRequestID != accepted.ProxyRequestID {
 				t.Fatalf("original binding changed: %+v error=%v", retained, err)
 			}
 			// Inject the response evidence for the already accepted original execution.
@@ -274,7 +295,7 @@ func TestOpenAIGPT56RetirementAcceptedRequestReconciliation(t *testing.T) {
 				t.Fatalf("result changed: %s", body)
 			}
 			retained, err = store.lookup(requestTenant, key)
-			if err != nil || retained.Model != "gpt-4.1" || retained.IntentSHA256 != intent {
+			if err != nil || retained.Model != model || retained.IntentSHA256 != intent {
 				t.Fatal("reconciliation substituted a new route")
 			}
 		})
@@ -465,6 +486,7 @@ func TestOpenAIGPT56RetirementMetadataFailuresAreReadOnly(t *testing.T) {
 	}{
 		{"tenant rows", managedTenantTable, 1}, {"legacy tenant rows", managedTenantTable, 1}, {"provider profiles", managedProviderProfileTable, 1},
 		{"predecessor keys", managedProviderKeyTable, 1}, {"legacy predecessor keys", managedProviderKeyTable, 1}, {"cutover marker", managedSchemaMigrationTable, 1},
+		{"profile assignment", "managed_tenant_connection_records", 1},
 		{"predecessor marker count", managedSchemaMigrationTable, 2}, {"inspect_columns", "", 0},
 	} {
 		t.Run(failure.name, func(t *testing.T) {

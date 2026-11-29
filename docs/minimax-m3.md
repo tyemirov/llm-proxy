@@ -1,5 +1,21 @@
 # MiniMax M3
 
+## MiniMax M3.1 Flash candidate
+
+F111 stages `minimax/minimax-m3.1-flash` with exact upstream identifier `MiniMax-M3.1-Flash`. It uses the current Chat Completions adapter with text, inline images, and `low`, `medium`, `high`, `xhigh`, and `max` reasoning. The documented context and output limits are 1,000,000 and 524,288 tokens respectively. The provider publishes USD $0.15 input, $0.60 output, and $0.015 cache read per million tokens. The model remains disabled pending `MINIMAX_API_KEY`, exact text and image qualification, and provider-account inventory for the older M2 offerings. [MiniMax Chat Completions](https://platform.minimax.io/docs/api-reference/text-openai-api) [MiniMax pricing](https://platform.minimax.io/docs/pricing/overview)
+
+Use the existing pay-as-you-go account at the [MiniMax API Keys console](https://platform.minimax.io/console/keys). The local qualification harness reads `MINIMAX_API_KEY` from the ignored LLM Proxy `configs/.env` file. [MiniMax credential types](https://platform.minimax.io/docs/guides/quickstart-preparation)
+
+```shell
+LLM_PROXY_LIVE_QUALIFICATION=true LLM_PROXY_LIVE_REASONING_MATRIX=true \
+  make test-live-provider-candidate \
+  LIVE_CANDIDATE_MODEL=minimax/minimax-m3.1-flash LIVE_ENV_FILE=configs/.env
+
+LLM_PROXY_LIVE_QUALIFICATION=true \
+  make test-live-provider-candidate-media \
+  LIVE_CANDIDATE_MODEL=minimax/minimax-m3.1-flash LIVE_ENV_FILE=configs/.env
+```
+
 F045 adds exact model `minimax-m3` with upstream selector `MiniMax-M3`.
 The model uses the existing MiniMax provider connection and Chat Completions transport.
 Its separate `minimax-m3` family has open weights.

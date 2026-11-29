@@ -13,7 +13,8 @@ import (
 )
 
 func TestHostedModalityUsageRetainsProviderBreakdowns(t *testing.T) {
-	for _, provider := range []string{"gemini", "vertex"} {
+	for _, route := range []struct{ provider, model string }{{"gemini", "gemini-3.6-flash"}, {"vertex", "gemini-3.5-flash"}} {
+		provider, model := route.provider, route.model
 		for _, mode := range []string{"exact", "missing", "partial", "duplicate", "unknown_modality", "numeric_modality", "invalid_count", "exceeds_total", "cache_exceeds_modality", "zero", "wrong_array", "invalid_item", "missing_count", "default_text"} {
 			t.Run(provider+"/"+mode, func(t *testing.T) {
 				database, _, read := newJournalTransactionFixture(t)
@@ -29,9 +30,9 @@ func TestHostedModalityUsageRetainsProviderBreakdowns(t *testing.T) {
 					_, _ = writer.Write(fixture)
 				}))
 				t.Cleanup(upstream.Close)
-				server := newHostedTextProviderFixture(t, database, upstream.URL, provider, "gemini-3.5-flash")
+				server := newHostedTextProviderFixture(t, database, upstream.URL, provider, model)
 				for range 2 {
-					request, err := http.NewRequest(http.MethodPost, server.URL+"/?provider="+provider+"&model=gemini-3.5-flash", strings.NewReader(`{"prompt":"private prompt"}`))
+					request, err := http.NewRequest(http.MethodPost, server.URL+"/?provider="+provider+"&model="+model, strings.NewReader(`{"prompt":"private prompt"}`))
 					if err != nil {
 						t.Fatal(err)
 					}

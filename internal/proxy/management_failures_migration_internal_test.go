@@ -1047,7 +1047,7 @@ func TestManagedQwenCloudRetirementMigrationRejectsStageFailures(t *testing.T) {
 		{
 			name: "decrypt remaining provider", want: "operation=preflight",
 			configure: func(t *testing.T, fixture managedQwenCloudRetirementFixture) {
-				fixture.addProvider(t, ProviderNameDeepSeek, ModelNameDeepSeekV4Flash, "invalid")
+				fixture.addProvider(t, ProviderNameDeepSeek, ModelNameDeepSeekFlash, "invalid")
 			},
 		},
 		{
@@ -1197,7 +1197,7 @@ func TestManagedQwenCloudRetirementVerificationRejectsDrift(t *testing.T) {
 	})
 	t.Run("current routing validation", func(t *testing.T) {
 		fixture, dataset := verifiedFixture(t)
-		fixture.addProvider(t, ProviderNameDeepSeek, ModelNameDeepSeekV4Flash, "invalid")
+		fixture.addProvider(t, ProviderNameDeepSeek, ModelNameDeepSeekFlash, "invalid")
 		assertVerificationError(t, verifyManagedQwenCloudRetirement(fixture.database, fixture.providerKeyCipher, fixture.providers, dataset), "operation=validate")
 	})
 	t.Run("usage query", func(t *testing.T) {

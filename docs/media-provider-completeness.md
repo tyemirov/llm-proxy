@@ -117,7 +117,7 @@ Native identifiers below are source evidence, not permission to add runtime alia
 
 | Source family | Source model identifiers |
 | --- | --- |
-| OpenAI image | `gpt-image-2` |
+| OpenAI image | `gpt-image-2`, `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare` |
 | Vertex image | `gemini-3-pro-image` |
 | FAL image | `reve/2.1/text-to-image` |
 | Vertex video | `veo-3.1-generate-001`, `veo-3.1-fast-generate-001`, `gemini-omni-flash-preview` |
@@ -125,18 +125,20 @@ Native identifiers below are source evidence, not permission to add runtime alia
 | FAL video | `bytedance/seedance-2.0/reference-to-video`, `bytedance/seedance-2.0/fast/reference-to-video` |
 | Kling video | `kling-v3`, `kling-v3-omni` |
 | xAI video | `grok-imagine-video-1.5` |
-| ElevenLabs speech | `eleven_multilingual_v2`, `eleven_flash_v2_5`, `eleven_turbo_v2_5`, `eleven_v3` |
+| ElevenLabs speech | `eleven_multilingual_v2`, `eleven_flash_v2_5`, `eleven_turbo_v2_5`, `eleven_v3`, `eleven_v4`, `eleven_v4_turbo` |
 | ElevenLabs conversion | `eleven_english_sts_v2`, `eleven_multilingual_sts_v2` |
 | ElevenLabs music | `music_v1` |
 | Dictator speech | Source `qwen3` and `silero_ru` map to canonical `qwen3-tts` and `silero-ru`. |
 | Dictator transcription | `whisper-tiny`, `whisper-base`, `whisper-small`, `whisper-medium`, `whisper-large-v3` |
 
 The source marks `gpt-image-1` as deprecated.
-The forward-only contract uses `gpt-image-2` for current OpenAI image capability.
+The [current OpenAI image contract](request-execution.md#rest-contract) records both qualified GPT Image 2.6 variants and their exact Images surface controls.
 Deprecated records do not justify runtime compatibility paths.
 HeyGen, voice libraries, histories, dictionaries, and reusable elements also require resource contracts without invented model identifiers.
 
 ## ElevenLabs Coverage
+
+The single-voice offerings for `eleven_v4` and `eleven_v4_turbo` passed live qualification through the existing speech transport under F112. The same account passed native HTTP dialogue and Turbo WebSocket probes. The [speech guide](provider-speech.md#eleven-v4-qualification) records the tested controls, formats, and price evidence.
 
 F026 must include these source methods:
 

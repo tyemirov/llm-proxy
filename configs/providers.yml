@@ -1,5 +1,65 @@
 schema_version: 7
 model_migrations:
+    - managed_schema_version: 19
+      provider: anthropic
+      operation: text
+      source_model: claude-sonnet-4-5-20250929
+      target_model: claude-sonnet-5
+      preserve_source_usage: true
+    - managed_schema_version: 19
+      provider: anthropic
+      operation: text
+      source_model: claude-sonnet-4-5
+      target_model: claude-sonnet-5
+      preserve_source_usage: true
+    - managed_schema_version: 19
+      provider: xai
+      operation: text
+      source_model: grok-build-0.1
+      target_model: grok-4.5
+      preserve_source_usage: true
+    - managed_schema_version: 19
+      provider: xai
+      operation: text
+      source_model: grok-code-fast
+      target_model: grok-4.5
+      preserve_source_usage: true
+    - managed_schema_version: 19
+      provider: xai
+      operation: text
+      source_model: grok-code-fast-1
+      target_model: grok-4.5
+      preserve_source_usage: true
+    - managed_schema_version: 19
+      provider: xai
+      operation: text
+      source_model: grok-code-fast-1-0825
+      target_model: grok-4.5
+      preserve_source_usage: true
+    - managed_schema_version: 19
+      provider: xai
+      operation: text
+      source_model: grok-latest
+      target_model: grok-4.3
+      preserve_source_usage: true
+    - managed_schema_version: 19
+      provider: deepseek
+      operation: text
+      source_model: deepseek-v4-flash
+      target_model: deepseek-flash
+      preserve_source_usage: true
+    - managed_schema_version: 19
+      provider: gemini
+      operation: text
+      source_model: gemini-3.5-flash
+      target_model: gemini-3.6-flash
+      preserve_source_usage: true
+    - managed_schema_version: 19
+      provider: gemini
+      operation: text
+      source_model: gemini-3.7-flash
+      target_model: gemini-3.8-flash
+      preserve_source_usage: true
     - managed_schema_version: 18
       provider: openai
       operation: text
@@ -66,39 +126,39 @@ model_migrations:
       provider: gemini
       operation: text
       source_model: gemini-2.5-flash
-      target_model: gemini-3.5-flash
+      target_model: gemini-3.6-flash
     - managed_schema_version: 10
       provider: gemini
       operation: text
       source_model: gemini-2.5-flash-lite
-      target_model: gemini-3.5-flash
+      target_model: gemini-3.6-flash
     - managed_schema_version: 10
       provider: gemini
       operation: text
       source_model: gemini-2.5-pro
-      target_model: gemini-3.5-flash
+      target_model: gemini-3.6-flash
     - managed_schema_version: 11
       provider: gemini
       operation: text
       source_model: gemini-3.1-flash-lite
-      target_model: gemini-3.5-flash
+      target_model: gemini-3.6-flash
     - managed_schema_version: 11
       provider: gemini
       operation: text
       source_model: gemini-3.1-pro-preview
-      target_model: gemini-3.5-flash
+      target_model: gemini-3.6-flash
     - managed_schema_version: 14
       provider: deepseek
       operation: text
       source_model: deepseek-chat
-      target_model: deepseek-v4-flash
+      target_model: deepseek-flash
       target_reasoning_effort: none
       preserve_source_usage: true
     - managed_schema_version: 14
       provider: deepseek
       operation: text
       source_model: deepseek-reasoner
-      target_model: deepseek-v4-flash
+      target_model: deepseek-flash
       target_reasoning_effort: high
       preserve_source_usage: true
     - managed_schema_version: 15
@@ -300,10 +360,18 @@ families:
       publisher: moonshot
       label: Kimi K3
       weight_access: open_weights
+    - id: kimi-k3-1
+      publisher: moonshot
+      label: Kimi K3.1
+      weight_access: proprietary
     - id: minimax-m3
       publisher: minimax
       label: MiniMax M3
       weight_access: open_weights
+    - id: minimax-m3-1
+      publisher: minimax
+      label: MiniMax M3.1
+      weight_access: proprietary
     - id: minimax-m2
       publisher: minimax
       label: MiniMax M2
@@ -348,17 +416,17 @@ families:
       publisher: meta
       label: Muse Spark
       weight_access: proprietary
+    - id: muse-ember
+      publisher: meta
+      label: Muse Ember
+      weight_access: proprietary
+    - id: muse-wonder
+      publisher: meta
+      label: Muse Wonder
+      weight_access: proprietary
     - id: grok
       publisher: xai
       label: Grok
-      weight_access: proprietary
-    - id: grok-build
-      publisher: xai
-      label: Grok Build
-      weight_access: proprietary
-    - id: grok-code
-      publisher: xai
-      label: Grok Code
       weight_access: proprietary
     - id: grok-imagine
       publisher: xai
@@ -415,6 +483,18 @@ models:
       publisher: elevenlabs
       family: eleven-speech
       version: eleven_v3
+      operations: [speech_generation]
+    - id: eleven_v4
+      enabled: true
+      publisher: elevenlabs
+      family: eleven-speech
+      version: eleven_v4
+      operations: [speech_generation]
+    - id: eleven_v4_turbo
+      enabled: true
+      publisher: elevenlabs
+      family: eleven-speech
+      version: eleven_v4_turbo
       operations: [speech_generation]
     - id: eleven_english_sts_v2
       enabled: true
@@ -556,6 +636,14 @@ models:
       operations:
         - dictation
       media_inputs: []
+    - id: deepseek-flash
+      enabled: true
+      publisher: deepseek
+      family: deepseek-v4
+      version: DeepSeek-V4.1-Flash-1017
+      operations:
+        - text
+      media_inputs: []
     - id: deepseek-v4-flash
       enabled: true
       publisher: deepseek
@@ -614,6 +702,13 @@ models:
         - text
       media_inputs:
         - image
+    - id: qwen4-max
+      enabled: true
+      publisher: alibaba
+      family: qwen
+      version: qwen4-max
+      operations: [text]
+      media_inputs: [image]
     - id: qwen3.8-max
       enabled: false
       publisher: alibaba
@@ -834,16 +929,6 @@ models:
       media_inputs:
         - image
         - audio
-    - id: gemini-3.7-flash
-      enabled: true
-      publisher: google
-      family: gemini
-      version: gemini-3.7-flash
-      operations:
-        - text
-      media_inputs:
-        - image
-        - audio
     - id: gemini-3.1-pro-preview
       enabled: true
       publisher: google
@@ -924,6 +1009,27 @@ models:
       media_inputs:
         - image
         - audio
+    - id: claude-sonnet-5-5
+      enabled: true
+      publisher: anthropic
+      family: claude-sonnet
+      version: claude-sonnet-5-5
+      operations: [text]
+      media_inputs: [image]
+    - id: claude-opus-5-5
+      enabled: true
+      publisher: anthropic
+      family: claude-opus
+      version: claude-opus-5-5
+      operations: [text]
+      media_inputs: [image]
+    - id: claude-fable-5-2
+      enabled: true
+      publisher: anthropic
+      family: claude-fable
+      version: claude-fable-5-2
+      operations: [text]
+      media_inputs: [image]
     - id: claude-fable-5-1
       enabled: true
       publisher: anthropic
@@ -1005,24 +1111,6 @@ models:
         - text
       media_inputs:
         - image
-    - id: claude-sonnet-4-5-20250929
-      enabled: true
-      publisher: anthropic
-      family: claude-sonnet
-      version: claude-sonnet-4-5-20250929
-      operations:
-        - text
-      media_inputs:
-        - image
-    - id: claude-sonnet-4-5
-      enabled: true
-      publisher: anthropic
-      family: claude-sonnet
-      version: claude-sonnet-4-5
-      operations:
-        - text
-      media_inputs:
-        - image
     - id: muse-voice-transcribe-1.0
       enabled: false
       publisher: meta
@@ -1055,6 +1143,20 @@ models:
       operations:
         - text
       media_inputs: []
+    - id: muse-ember-1.0
+      enabled: true
+      publisher: meta
+      family: muse-ember
+      version: muse-ember-1.0
+      operations: [text]
+      media_inputs: []
+    - id: muse-wonder-1.0
+      enabled: true
+      publisher: meta
+      family: muse-wonder
+      version: muse-wonder-1.0
+      operations: [text]
+      media_inputs: []
     - id: grok-4.3
       enabled: true
       publisher: xai
@@ -1076,6 +1178,15 @@ models:
       publisher: xai
       family: grok
       version: grok-4.6
+      operations:
+        - text
+      media_inputs:
+        - image
+    - id: grok-4.7
+      enabled: true
+      publisher: xai
+      family: grok
+      version: grok-4.7
       operations:
         - text
       media_inputs:
@@ -1102,46 +1213,6 @@ models:
       publisher: xai
       family: grok
       version: grok-4.20-0309-non-reasoning
-      operations:
-        - text
-      media_inputs: []
-    - id: grok-latest
-      enabled: true
-      publisher: xai
-      family: grok
-      version: grok-latest
-      operations:
-        - text
-      media_inputs: []
-    - id: grok-build-0.1
-      enabled: true
-      publisher: xai
-      family: grok-build
-      version: grok-build-0.1
-      operations:
-        - text
-      media_inputs: []
-    - id: grok-code-fast
-      enabled: true
-      publisher: xai
-      family: grok-code
-      version: grok-code-fast
-      operations:
-        - text
-      media_inputs: []
-    - id: grok-code-fast-1
-      enabled: true
-      publisher: xai
-      family: grok-code
-      version: grok-code-fast-1
-      operations:
-        - text
-      media_inputs: []
-    - id: grok-code-fast-1-0825
-      enabled: true
-      publisher: xai
-      family: grok-code
-      version: grok-code-fast-1-0825
       operations:
         - text
       media_inputs: []
@@ -1244,6 +1315,48 @@ models:
       version: gpt-image-2
       operations: [image_generation, image_editing]
       media_inputs: []
+    - id: gpt-image-2.6-sunburst
+      enabled: true
+      publisher: openai
+      family: gpt-image
+      version: gpt-image-2.6-sunburst
+      operations: [image_generation, image_editing]
+      media_inputs: []
+    - id: gpt-image-2.6-flare
+      enabled: true
+      publisher: openai
+      family: gpt-image
+      version: gpt-image-2.6-flare
+      operations: [image_generation, image_editing]
+      media_inputs: []
+    - id: kimi-k3.1-pro
+      enabled: true
+      publisher: moonshot
+      family: kimi-k3-1
+      version: kimi-k3.1-pro
+      operations: [text]
+      media_inputs: [image]
+    - id: kimi-k3.1-pro-highspeed
+      enabled: true
+      publisher: moonshot
+      family: kimi-k3-1
+      version: kimi-k3.1-pro-highspeed
+      operations: [text]
+      media_inputs: [image]
+    - id: minimax-m3.1-flash
+      enabled: false
+      publisher: minimax
+      family: minimax-m3-1
+      version: minimax-m3.1-flash
+      operations: [text]
+      media_inputs: [image]
+    - id: gemini-4-argon
+      enabled: true
+      publisher: google
+      family: gemini
+      version: gemini-4-argon
+      operations: [text]
+      media_inputs: [image, audio]
 providers:
     - id: openai
       verification:
@@ -2713,10 +2826,252 @@ providers:
                     billing_mode: standard
                     service_tier: standard
                     effective_from: 2026-09-26T00:00:00Z
+        - model: gpt-image-2.6-sunburst
+          created: 1795824000
+          upstream_model: gpt-image-2.6-sunburst
+          transport: image
+          image_routes:
+            editing: image-edit
+          operations: [image_generation, image_editing]
+          controls:
+            - id: quality
+              kind: enum
+              values: [low, medium, high, xhigh, max, auto]
+            - id: size
+              kind: image_size
+              image_size:
+                automatic: true
+                dimension_multiple: 16
+                maximum_edge: 3840
+                minimum_pixels: 655360
+                maximum_pixels: 8294400
+                maximum_aspect_ratio: 3
+            - id: background
+              kind: enum
+              values: [opaque, transparent, auto]
+            - id: output_format
+              kind: enum
+              values: [png, jpeg, webp]
+            - id: output_compression
+              kind: integer
+              minimum: 0
+              maximum: 100
+            - id: output_count
+              kind: integer
+              minimum: 1
+              maximum: 10
+            - id: stream
+              kind: boolean
+            - id: partial_images
+              kind: integer
+              minimum: 0
+              maximum: 3
+            - id: surface
+              kind: enum
+              values: [images]
+          limits:
+            - id: prompt_characters
+              value: 32000
+              unit: characters
+            - id: output_bytes
+              value: 67108864
+              unit: bytes
+            - id: input_images
+              value: 16
+              unit: images
+            - id: input_image_bytes
+              value: 49999999
+              unit: bytes
+            - id: input_image_pixels
+              value: 67108864
+              unit: pixels
+            - id: stream_output_images
+              value: 1
+              unit: images
+          prices:
+            - operation: image_generation
+              available: true
+              source: https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst
+              last_verified: "2026-11-28"
+              rates:
+                - component: input_text
+                  currency: USD
+                  rate: '5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: input_image
+                  currency: USD
+                  rate: '8'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_image
+                  currency: USD
+                  rate: '30'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+            - operation: image_editing
+              available: true
+              source: https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst
+              last_verified: "2026-11-28"
+              rates:
+                - component: input_text
+                  currency: USD
+                  rate: '5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: input_image
+                  currency: USD
+                  rate: '8'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_image
+                  currency: USD
+                  rate: '30'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+        - model: gpt-image-2.6-flare
+          created: 1795824000
+          upstream_model: gpt-image-2.6-flare
+          transport: image
+          image_routes:
+            editing: image-edit
+          operations: [image_generation, image_editing]
+          controls:
+            - id: quality
+              kind: enum
+              values: [low, medium, high, xhigh, max, auto]
+            - id: size
+              kind: image_size
+              image_size:
+                automatic: true
+                dimension_multiple: 16
+                maximum_edge: 3840
+                minimum_pixels: 655360
+                maximum_pixels: 8294400
+                maximum_aspect_ratio: 3
+            - id: background
+              kind: enum
+              values: [opaque, transparent, auto]
+            - id: output_format
+              kind: enum
+              values: [png, jpeg, webp]
+            - id: output_compression
+              kind: integer
+              minimum: 0
+              maximum: 100
+            - id: output_count
+              kind: integer
+              minimum: 1
+              maximum: 10
+            - id: stream
+              kind: boolean
+            - id: partial_images
+              kind: integer
+              minimum: 0
+              maximum: 3
+            - id: surface
+              kind: enum
+              values: [images]
+          limits:
+            - id: prompt_characters
+              value: 32000
+              unit: characters
+            - id: output_bytes
+              value: 67108864
+              unit: bytes
+            - id: input_images
+              value: 16
+              unit: images
+            - id: input_image_bytes
+              value: 49999999
+              unit: bytes
+            - id: input_image_pixels
+              value: 67108864
+              unit: pixels
+            - id: stream_output_images
+              value: 1
+              unit: images
+          prices:
+            - operation: image_generation
+              available: true
+              source: https://developers.openai.com/api/docs/models/gpt-image-2.6-flare
+              last_verified: "2026-11-28"
+              rates:
+                - component: input_text
+                  currency: USD
+                  rate: '5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: input_image
+                  currency: USD
+                  rate: '8'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_image
+                  currency: USD
+                  rate: '30'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+            - operation: image_editing
+              available: true
+              source: https://developers.openai.com/api/docs/models/gpt-image-2.6-flare
+              last_verified: "2026-11-28"
+              rates:
+                - component: input_text
+                  currency: USD
+                  rate: '5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: input_image
+                  currency: USD
+                  rate: '8'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_image
+                  currency: USD
+                  rate: '30'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
     - id: deepseek
       verification:
         transport: text
-        model: deepseek-v4-flash
+        model: deepseek-flash
       connection_ownership: tenant
       label: DeepSeek
       api_service_label: DeepSeek API
@@ -2753,9 +3108,9 @@ providers:
             execution:
               id: synchronous_completion
       offerings:
-        - model: deepseek-v4-flash
-          created: 1787276456
-          upstream_model: deepseek-v4-flash
+        - model: deepseek-flash
+          created: 1792195200
+          upstream_model: deepseek-flash
           reasoning_effort:
             adapter: chat_completions_thinking
             efforts: [none, low, high, max]
@@ -2764,12 +3119,19 @@ providers:
             - text
           default_operations:
             - text
+          limits:
+            - id: context_tokens
+              value: 1000000
+              unit: tokens
+            - id: output_tokens
+              value: 393216
+              unit: tokens
           prices:
             - operation: text
               available: false
-              source: https://api-docs.deepseek.com/quick_start/pricing
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
+              source: https://api-docs.deepseek.com/quick_start/pricing/#model-details
+              last_verified: "2026-11-28"
+              unavailable_reason: DeepSeek prices depend on UTC time, weekday, and Chinese public holidays. The catalog cannot represent that schedule.
         - model: deepseek-v4-pro
           created: 1787276456
           upstream_model: deepseek-v4-pro
@@ -3434,10 +3796,81 @@ providers:
                       maximum_exclusive: 1000001
                     region: singapore
                     effective_from: 2026-09-05T00:00:00Z
+        - model: qwen4-max
+          created: 1795824000
+          upstream_model: qwen4-max
+          transport: text
+          operations: [text]
+          output_token_limit: 262144
+          controls:
+            - id: max_tokens
+              kind: integer
+              minimum: 16
+              maximum: 262144
+          structured_output: *dashscope_schema
+          reasoning_effort:
+            adapter: dashscope_responses
+            efforts: [low, high, xhigh]
+          limits:
+            - id: context_tokens
+              value: 1000000
+              unit: tokens
+          media_inputs: [image]
+          media_limits:
+            - id: inline_request_bytes
+              media_type: all
+              transport: inline
+              status: unknown
+              unit: bytes
+              scope: request_encoded_bytes
+              source: https://www.alibabacloud.com/help/en/model-studio/compatibility-with-openai-responses-api
+              last_verified: "2026-11-28"
+            - id: image_count
+              media_type: image
+              transport: any
+              status: bounded
+              value: 250
+              unit: files
+              scope: request
+              source: https://www.alibabacloud.com/help/en/model-studio/vision
+              last_verified: "2026-11-28"
+            - id: image_inline_bytes
+              media_type: image
+              transport: inline
+              status: bounded
+              value: 20000000
+              unit: bytes
+              scope: attachment_data_uri_bytes
+              source: https://www.alibabacloud.com/help/en/model-studio/vision
+              last_verified: "2026-11-28"
+          prices:
+            - operation: text
+              available: true
+              rates:
+                - component: input_tokens
+                  currency: USD
+                  rate: '1.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go_list
+                    region: singapore
+                    input_tokens: {maximum_exclusive: 1000001}
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '4.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go_list
+                    region: singapore
+                    input_tokens: {maximum_exclusive: 1000001}
+                    effective_from: 2026-11-28T00:00:00Z
+              source: https://www.alibabacloud.com/help/en/model-studio/qwen4-max
+              last_verified: "2026-11-28"
     - id: moonshot
       verification:
         transport: text
-        model: kimi-k2.6
+        model: kimi-k3
       connection_ownership: tenant
       label: Moonshot
       api_service_label: Moonshot API
@@ -3482,8 +3915,6 @@ providers:
           transport: text
           operations:
             - text
-          default_operations:
-            - text
           media_inputs:
             - image
           media_limits:
@@ -3523,6 +3954,8 @@ providers:
           upstream_model: kimi-k3
           transport: text
           operations:
+            - text
+          default_operations:
             - text
           reasoning_effort:
             adapter: openai_chat_completions
@@ -3644,6 +4077,158 @@ providers:
               source: https://platform.moonshot.ai/docs/pricing/chat
               last_verified: "2026-08-10"
               unavailable_reason: Exact published pricing has not been imported for this provider offering.
+        - model: kimi-k3.1-pro
+          created: 1795824000
+          upstream_model: kimi-k3.1-pro
+          transport: text
+          operations:
+            - text
+          reasoning_effort:
+            adapter: openai_chat_completions
+            efforts:
+                - low
+                - high
+                - max
+          output_token_limit: 131072
+          limits:
+            - id: context_tokens
+              value: 1048576
+              unit: tokens
+          media_inputs:
+            - image
+          media_limits:
+            - id: inline_request_bytes
+              media_type: all
+              transport: inline
+              status: bounded
+              value: 100000000
+              unit: bytes
+              scope: request_encoded_bytes
+              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
+              last_verified: "2026-11-28"
+            - id: image_count
+              media_type: image
+              transport: any
+              status: unbounded
+              unit: files
+              scope: request
+              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
+              last_verified: "2026-11-28"
+            - id: image_inline_bytes
+              media_type: image
+              transport: inline
+              status: unknown
+              unit: bytes
+              scope: attachment
+              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
+              last_verified: "2026-11-28"
+          prices:
+            - operation: text
+              available: true
+              source: https://platform.kimi.ai/
+              last_verified: "2026-11-28"
+              rates:
+                - component: input_tokens
+                  currency: USD
+                  rate: '2'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '10'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.2'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-11-28T00:00:00Z
+        - model: kimi-k3.1-pro-highspeed
+          created: 1795824000
+          upstream_model: kimi-k3.1-pro-highspeed
+          transport: text
+          operations:
+            - text
+          reasoning_effort:
+            adapter: openai_chat_completions
+            efforts:
+                - low
+                - high
+                - max
+          output_token_limit: 131072
+          limits:
+            - id: context_tokens
+              value: 1048576
+              unit: tokens
+          media_inputs:
+            - image
+          media_limits:
+            - id: inline_request_bytes
+              media_type: all
+              transport: inline
+              status: bounded
+              value: 100000000
+              unit: bytes
+              scope: request_encoded_bytes
+              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
+              last_verified: "2026-11-28"
+            - id: image_count
+              media_type: image
+              transport: any
+              status: unbounded
+              unit: files
+              scope: request
+              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
+              last_verified: "2026-11-28"
+            - id: image_inline_bytes
+              media_type: image
+              transport: inline
+              status: unknown
+              unit: bytes
+              scope: attachment
+              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
+              last_verified: "2026-11-28"
+          prices:
+            - operation: text
+              available: true
+              source: https://platform.kimi.ai/
+              last_verified: "2026-11-28"
+              rates:
+                - component: input_tokens
+                  currency: USD
+                  rate: '4'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '20'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.2'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-11-28T00:00:00Z
     - id: minimax
       verification:
         transport: text
@@ -3798,6 +4383,87 @@ providers:
                     effective_from: 2026-09-05T00:00:00Z
               source: https://platform.minimax.io/docs/guides/pricing-paygo
               last_verified: "2026-09-05"
+        - model: minimax-m3.1-flash
+          created: 1795824000
+          upstream_model: MiniMax-M3.1-Flash
+          request_profile: minimax_chat_completions
+          transport: text
+          operations:
+            - text
+          reasoning_effort:
+            adapter: openai_chat_completions
+            efforts: [low, medium, high, xhigh, max]
+          output_token_limit: 524288
+          controls:
+            - id: max_tokens
+              kind: integer
+              minimum: 1
+              maximum: 524288
+          limits:
+            - id: context_tokens
+              value: 1000000
+              unit: tokens
+          media_inputs:
+            - image
+          media_limits:
+            - id: inline_request_bytes
+              media_type: all
+              transport: inline
+              status: bounded
+              value: 64000000
+              unit: bytes
+              scope: request_encoded_bytes
+              source: https://platform.minimax.io/docs/api-reference/text-openai-api
+              last_verified: "2026-11-28"
+            - id: image_count
+              media_type: image
+              transport: any
+              status: bounded
+              value: 200
+              unit: files
+              scope: request
+              source: https://platform.minimax.io/docs/api-reference/text-openai-api
+              last_verified: "2026-11-28"
+            - id: image_inline_bytes
+              media_type: image
+              transport: inline
+              status: bounded
+              value: 10000000
+              unit: bytes
+              scope: attachment
+              source: https://platform.minimax.io/docs/api-reference/text-openai-api
+              last_verified: "2026-11-28"
+          prices:
+            - operation: text
+              available: true
+              source: https://platform.minimax.io/docs/pricing/overview
+              last_verified: "2026-11-28"
+              rates:
+                - component: input_tokens
+                  currency: USD
+                  rate: '0.15'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go_standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '0.6'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go_standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: prompt_cache_read_tokens
+                  currency: USD
+                  rate: '0.015'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go_standard
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-11-28T00:00:00Z
         - model: minimax-m2.7
           created: 1787276456
           upstream_model: MiniMax-M2.7
@@ -4552,7 +5218,7 @@ providers:
     - id: gemini
       verification:
         transport: text_pollable
-        model: gemini-3.5-flash
+        model: gemini-3.6-flash
       connection_ownership: tenant
       label: Gemini
       api_service_label: Gemini API
@@ -4686,6 +5352,8 @@ providers:
               large_enum_characters: 0
           operations:
             - text
+          default_operations:
+            - text
           output_token_limit: 65536
           controls:
             - id: max_tokens
@@ -4795,118 +5463,7 @@ providers:
                     effective_until: 2027-01-01T00:00:00Z
               source: https://ai.google.dev/gemini-api/docs/pricing
               last_verified: "2026-09-23"
-        - model: gemini-3.7-flash
-          created: 1788566400
-          upstream_model: gemini-3.7-flash
-          transport: text_pollable
-          structured_output: *gemini_schema
-          operations:
-            - text
-          output_token_limit: 65536
-          reasoning_effort:
-            adapter: gemini_interactions
-            efforts:
-                - low
-                - medium
-                - high
-          limits:
-            - id: context_tokens
-              value: 1048576
-              unit: tokens
-          media_inputs:
-            - image
-            - audio
-          media_limits:
-            - id: inline_request_bytes
-              media_type: all
-              transport: inline
-              status: bounded
-              value: 20000000
-              unit: bytes
-              scope: request_encoded_bytes
-              source: https://ai.google.dev/gemini-api/docs/image-understanding
-              last_verified: "2026-09-05"
-            - id: image_count
-              media_type: image
-              transport: any
-              status: bounded
-              value: 3600
-              unit: files
-              scope: request
-              source: https://ai.google.dev/gemini-api/docs/image-understanding
-              last_verified: "2026-09-05"
-            - id: audio_count
-              media_type: audio
-              transport: any
-              status: unknown
-              unit: files
-              scope: request
-              source: https://ai.google.dev/gemini-api/docs/audio
-              last_verified: "2026-09-05"
-            - id: image_file_bytes
-              media_type: image
-              transport: file
-              status: bounded
-              value: 2000000000
-              unit: bytes
-              scope: attachment
-              source: https://ai.google.dev/gemini-api/docs/files
-              last_verified: "2026-09-05"
-            - id: audio_file_bytes
-              media_type: audio
-              transport: file
-              status: bounded
-              value: 2000000000
-              unit: bytes
-              scope: attachment
-              source: https://ai.google.dev/gemini-api/docs/files
-              last_verified: "2026-09-05"
-          prices:
-            - operation: text
-              available: true
-              rates:
-                - component: input_text
-                  currency: USD
-                  rate: '0.75'
-                  unit: USD/1M_tokens
-                  conditions:
-                    billing_mode: standard
-                    service_tier: standard
-                    effective_from: 2026-09-05T00:00:00Z
-                    effective_until: 2027-01-01T00:00:00Z
-                - component: output_text
-                  currency: USD
-                  rate: '3.75'
-                  unit: USD/1M_tokens
-                  conditions:
-                    billing_mode: standard
-                    service_tier: standard
-                    effective_from: 2026-09-05T00:00:00Z
-                    effective_until: 2027-01-01T00:00:00Z
-                - component: cache_read
-                  currency: USD
-                  rate: '0.075'
-                  unit: USD/1M_tokens
-                  conditions:
-                    billing_mode: standard
-                    service_tier: standard
-                    cache_class: read
-                    effective_from: 2026-09-05T00:00:00Z
-                    effective_until: 2027-01-01T00:00:00Z
-                - component: cache_storage
-                  currency: USD
-                  rate: '0.5'
-                  unit: USD/1M_token_hours
-                  conditions:
-                    billing_mode: standard
-                    service_tier: standard
-                    cache_class: storage
-                    effective_from: 2026-09-05T00:00:00Z
-                    effective_until: 2027-01-01T00:00:00Z
-              source: https://ai.google.dev/gemini-api/docs/pricing
-              last_verified: "2026-09-23"
         - model: gemini-3.8-flash
-          enabled: false
           created: 1788307200
           upstream_model: gemini-3.8-flash
           transport: text_pollable
@@ -5124,70 +5681,6 @@ providers:
                     effective_from: 2026-09-05T00:00:00Z
               source: https://ai.google.dev/gemini-api/docs/pricing
               last_verified: "2026-09-05"
-        - model: gemini-3.5-flash
-          created: 1787276456
-          upstream_model: gemini-3.5-flash
-          transport: text_pollable
-          structured_output: *gemini_schema
-          operations:
-            - text
-          default_operations:
-            - text
-          output_token_limit: 65536
-          media_inputs:
-            - image
-            - audio
-          media_limits:
-            - id: inline_request_bytes
-              media_type: all
-              transport: inline
-              status: bounded
-              value: 20000000
-              unit: bytes
-              scope: request_encoded_bytes
-              source: https://ai.google.dev/gemini-api/docs/image-understanding
-              last_verified: "2026-09-05"
-            - id: image_count
-              media_type: image
-              transport: any
-              status: bounded
-              value: 3600
-              unit: files
-              scope: request
-              source: https://ai.google.dev/gemini-api/docs/image-understanding
-              last_verified: "2026-08-11"
-            - id: audio_count
-              media_type: audio
-              transport: any
-              status: unknown
-              unit: files
-              scope: request
-              source: https://ai.google.dev/gemini-api/docs/audio
-              last_verified: "2026-08-11"
-            - id: image_file_bytes
-              media_type: image
-              transport: file
-              status: bounded
-              value: 2000000000
-              unit: bytes
-              scope: attachment
-              source: https://ai.google.dev/gemini-api/docs/files
-              last_verified: "2026-08-11"
-            - id: audio_file_bytes
-              media_type: audio
-              transport: file
-              status: bounded
-              value: 2000000000
-              unit: bytes
-              scope: attachment
-              source: https://ai.google.dev/gemini-api/docs/files
-              last_verified: "2026-08-11"
-          prices:
-            - operation: text
-              available: false
-              source: https://ai.google.dev/gemini-api/docs/pricing
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
         - model: gemini-3-flash-preview
           created: 1787276456
           upstream_model: gemini-3-flash-preview
@@ -5747,6 +6240,318 @@ providers:
                     effective_from: 2026-09-05T00:00:00Z
               source: https://platform.claude.com/docs/en/about-claude/pricing
               last_verified: "2026-09-05"
+        - model: claude-sonnet-5-5
+          created: 1795824000
+          upstream_model: claude-sonnet-5-5
+          transport: text
+          structured_output: *anthropic_schema
+          operations:
+            - text
+          output_token_limit: 128000
+          reasoning_effort:
+            adapter: anthropic_messages
+            efforts:
+                - low
+                - medium
+                - high
+                - xhigh
+                - max
+          controls:
+            - id: max_tokens
+              kind: integer
+              minimum: 1
+              maximum: 128000
+          limits:
+            - id: context_tokens
+              value: 1000000
+              unit: tokens
+          media_inputs:
+            - image
+          media_limits:
+            - id: inline_request_bytes
+              media_type: all
+              transport: inline
+              status: bounded
+              value: 32000000
+              unit: bytes
+              scope: request_encoded_bytes
+              source: https://platform.claude.com/docs/en/build-with-claude/vision
+              last_verified: "2026-11-28"
+            - id: image_count
+              media_type: image
+              transport: any
+              status: bounded
+              value: 600
+              unit: files
+              scope: request
+              source: https://platform.claude.com/docs/en/build-with-claude/vision
+              last_verified: "2026-11-28"
+            - id: image_inline_bytes
+              media_type: image
+              transport: inline
+              status: bounded
+              value: 10000000
+              unit: bytes
+              scope: attachment_encoded_bytes
+              source: https://platform.claude.com/docs/en/build-with-claude/vision
+              last_verified: "2026-11-28"
+          prices:
+            - operation: text
+              available: true
+              rates:
+                - component: input_tokens
+                  currency: USD
+                  rate: '2'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '10'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: prompt_cache_read_tokens
+                  currency: USD
+                  rate: '0.1'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: prompt_cache_write_tokens
+                  currency: USD
+                  rate: '2.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: write_5m
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: prompt_cache_write_tokens
+                  currency: USD
+                  rate: '4'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: write_1h
+                    effective_from: 2026-11-28T00:00:00Z
+              source: https://platform.claude.com/docs/en/about-claude/pricing
+              last_verified: "2026-11-28"
+        - model: claude-opus-5-5
+          created: 1795824000
+          upstream_model: claude-opus-5-5
+          transport: text
+          structured_output: *anthropic_schema
+          operations:
+            - text
+          output_token_limit: 128000
+          reasoning_effort:
+            adapter: anthropic_messages
+            efforts:
+                - low
+                - medium
+                - high
+                - xhigh
+                - max
+          controls:
+            - id: max_tokens
+              kind: integer
+              minimum: 1
+              maximum: 128000
+          limits:
+            - id: context_tokens
+              value: 1000000
+              unit: tokens
+          media_inputs:
+            - image
+          media_limits:
+            - id: inline_request_bytes
+              media_type: all
+              transport: inline
+              status: bounded
+              value: 32000000
+              unit: bytes
+              scope: request_encoded_bytes
+              source: https://platform.claude.com/docs/en/build-with-claude/vision
+              last_verified: "2026-11-28"
+            - id: image_count
+              media_type: image
+              transport: any
+              status: bounded
+              value: 600
+              unit: files
+              scope: request
+              source: https://platform.claude.com/docs/en/build-with-claude/vision
+              last_verified: "2026-11-28"
+            - id: image_inline_bytes
+              media_type: image
+              transport: inline
+              status: bounded
+              value: 10000000
+              unit: bytes
+              scope: attachment_encoded_bytes
+              source: https://platform.claude.com/docs/en/build-with-claude/vision
+              last_verified: "2026-11-28"
+          prices:
+            - operation: text
+              available: true
+              rates:
+                - component: input_tokens
+                  currency: USD
+                  rate: '4'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '20'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: prompt_cache_read_tokens
+                  currency: USD
+                  rate: '0.2'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: prompt_cache_write_tokens
+                  currency: USD
+                  rate: '5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: write_5m
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: prompt_cache_write_tokens
+                  currency: USD
+                  rate: '8'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: write_1h
+                    effective_from: 2026-11-28T00:00:00Z
+              source: https://platform.claude.com/docs/en/about-claude/pricing
+              last_verified: "2026-11-28"
+        - model: claude-fable-5-2
+          created: 1795824000
+          upstream_model: claude-fable-5-2
+          transport: text
+          structured_output: *anthropic_schema
+          operations:
+            - text
+          output_token_limit: 128000
+          reasoning_effort:
+            adapter: anthropic_messages
+            efforts:
+                - low
+                - medium
+                - high
+                - xhigh
+                - max
+          controls:
+            - id: max_tokens
+              kind: integer
+              minimum: 1
+              maximum: 128000
+          limits:
+            - id: context_tokens
+              value: 1000000
+              unit: tokens
+          media_inputs:
+            - image
+          media_limits:
+            - id: inline_request_bytes
+              media_type: all
+              transport: inline
+              status: bounded
+              value: 32000000
+              unit: bytes
+              scope: request_encoded_bytes
+              source: https://platform.claude.com/docs/en/build-with-claude/vision
+              last_verified: "2026-11-28"
+            - id: image_count
+              media_type: image
+              transport: any
+              status: bounded
+              value: 600
+              unit: files
+              scope: request
+              source: https://platform.claude.com/docs/en/build-with-claude/vision
+              last_verified: "2026-11-28"
+            - id: image_inline_bytes
+              media_type: image
+              transport: inline
+              status: bounded
+              value: 10000000
+              unit: bytes
+              scope: attachment_encoded_bytes
+              source: https://platform.claude.com/docs/en/build-with-claude/vision
+              last_verified: "2026-11-28"
+          prices:
+            - operation: text
+              available: true
+              rates:
+                - component: input_tokens
+                  currency: USD
+                  rate: '8'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '40'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: prompt_cache_read_tokens
+                  currency: USD
+                  rate: '0.2'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: prompt_cache_write_tokens
+                  currency: USD
+                  rate: '10'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: write_5m
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: prompt_cache_write_tokens
+                  currency: USD
+                  rate: '16'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: write_1h
+                    effective_from: 2026-11-28T00:00:00Z
+              source: https://platform.claude.com/docs/en/about-claude/pricing
+              last_verified: "2026-11-28"
         - model: claude-fable-5
           created: 1787276456
           upstream_model: claude-fable-5
@@ -5799,6 +6604,13 @@ providers:
           operations:
             - text
           output_token_limit: 128000
+          reasoning_effort:
+            adapter: anthropic_messages
+            efforts: [low, medium, high, xhigh, max]
+          limits:
+            - id: context_tokens
+              value: 1000000
+              unit: tokens
           media_inputs:
             - image
           media_limits:
@@ -6013,94 +6825,6 @@ providers:
               source: https://docs.anthropic.com/en/docs/about-claude/pricing
               last_verified: "2026-08-10"
               unavailable_reason: Exact published pricing has not been imported for this provider offering.
-        - model: claude-sonnet-4-5-20250929
-          created: 1787276456
-          upstream_model: claude-sonnet-4-5-20250929
-          transport: text
-          structured_output: *anthropic_schema
-          operations:
-            - text
-          output_token_limit: 64000
-          media_inputs:
-            - image
-          media_limits:
-            - id: inline_request_bytes
-              media_type: all
-              transport: inline
-              status: bounded
-              value: 32000000
-              unit: bytes
-              scope: request_encoded_bytes
-              source: https://platform.claude.com/docs/en/build-with-claude/vision
-              last_verified: "2026-08-11"
-            - id: image_count
-              media_type: image
-              transport: any
-              status: bounded
-              value: 100
-              unit: files
-              scope: request
-              source: https://platform.claude.com/docs/en/build-with-claude/vision
-              last_verified: "2026-08-11"
-            - id: image_inline_bytes
-              media_type: image
-              transport: inline
-              status: bounded
-              value: 10000000
-              unit: bytes
-              scope: attachment_encoded_bytes
-              source: https://platform.claude.com/docs/en/build-with-claude/vision
-              last_verified: "2026-08-11"
-          prices:
-            - operation: text
-              available: false
-              source: https://docs.anthropic.com/en/docs/about-claude/pricing
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
-        - model: claude-sonnet-4-5
-          created: 1787276456
-          upstream_model: claude-sonnet-4-5
-          transport: text
-          structured_output: *anthropic_schema
-          operations:
-            - text
-          output_token_limit: 64000
-          media_inputs:
-            - image
-          media_limits:
-            - id: inline_request_bytes
-              media_type: all
-              transport: inline
-              status: bounded
-              value: 32000000
-              unit: bytes
-              scope: request_encoded_bytes
-              source: https://platform.claude.com/docs/en/build-with-claude/vision
-              last_verified: "2026-08-11"
-            - id: image_count
-              media_type: image
-              transport: any
-              status: bounded
-              value: 100
-              unit: files
-              scope: request
-              source: https://platform.claude.com/docs/en/build-with-claude/vision
-              last_verified: "2026-08-11"
-            - id: image_inline_bytes
-              media_type: image
-              transport: inline
-              status: bounded
-              value: 10000000
-              unit: bytes
-              scope: attachment_encoded_bytes
-              source: https://platform.claude.com/docs/en/build-with-claude/vision
-              last_verified: "2026-08-11"
-          prices:
-            - operation: text
-              available: false
-              source: https://docs.anthropic.com/en/docs/about-claude/pricing
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
     - id: meta
       verification:
         transport: text
@@ -6257,6 +6981,124 @@ providers:
                     service_tier: standard
                     cache_class: read
                     effective_from: 2026-09-05T00:00:00Z
+        - model: muse-ember-1.0
+          created: 1795824000
+          upstream_model: muse-ember-1.0
+          transport: text
+          operations: [text]
+          output_token_limit: 524288
+          reasoning_effort:
+            adapter: openai_chat_completions
+            efforts: [minimal, low, medium, high, xhigh, max]
+          limits:
+            - id: context_tokens
+              value: 1048576
+              unit: tokens
+          prices:
+            - operation: text
+              available: true
+              source: https://dev.meta.ai/docs/pricing-rate-limits
+              last_verified: "2026-11-28"
+              rates:
+                - component: input_tokens
+                  currency: USD
+                  rate: '0.1'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    input_tokens: {maximum_exclusive: 200001}
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '0.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    input_tokens: {maximum_exclusive: 200001}
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.004'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    input_tokens: {maximum_exclusive: 200001}
+                    cache_class: read
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: input_tokens
+                  currency: USD
+                  rate: '0.3'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    input_tokens: {minimum: 200001}
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '1.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    input_tokens: {minimum: 200001}
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.012'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    input_tokens: {minimum: 200001}
+                    cache_class: read
+                    effective_from: 2026-11-28T00:00:00Z
+        - model: muse-wonder-1.0
+          created: 1795824000
+          upstream_model: muse-wonder-1.0
+          transport: text
+          operations: [text]
+          reasoning_effort:
+            adapter: openai_chat_completions
+            efforts: [minimal, low, medium, high, xhigh, max]
+          limits:
+            - id: context_tokens
+              value: 1048576
+              unit: tokens
+          prices:
+            - operation: text
+              available: true
+              source: https://dev.meta.ai/docs/pricing-rate-limits
+              last_verified: "2026-11-28"
+              rates:
+                - component: input_tokens
+                  currency: USD
+                  rate: '4'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '20'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.2'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-11-28T00:00:00Z
     - id: xai
       verification:
         transport: text_responses
@@ -6484,6 +7326,121 @@ providers:
                     effective_from: 2026-09-05T00:00:00Z
               source: https://docs.x.ai/developers/pricing
               last_verified: "2026-09-05"
+        - model: grok-4.7
+          created: 1795824000
+          upstream_model: grok-4.7
+          transport: text_responses
+          structured_output: *openai_schema
+          operations:
+            - text
+          caller_tools: true
+          reasoning_effort:
+            adapter: xai_responses
+            efforts:
+                - low
+                - medium
+                - high
+                - xhigh
+          limits:
+            - id: context_tokens
+              value: 500000
+              unit: tokens
+          media_inputs:
+            - image
+          media_limits:
+            - id: inline_request_bytes
+              media_type: all
+              transport: inline
+              status: unknown
+              unit: bytes
+              scope: request_encoded_bytes
+              source: https://docs.x.ai/developers/model-capabilities/images/understanding
+              last_verified: "2026-11-28"
+            - id: image_count
+              media_type: image
+              transport: any
+              status: unbounded
+              unit: files
+              scope: request
+              source: https://docs.x.ai/developers/model-capabilities/images/understanding
+              last_verified: "2026-11-28"
+            - id: image_inline_bytes
+              media_type: image
+              transport: inline
+              status: bounded
+              value: 20971520
+              unit: bytes
+              scope: attachment
+              source: https://docs.x.ai/developers/model-capabilities/images/understanding
+              last_verified: "2026-11-28"
+          prices:
+            - operation: text
+              available: true
+              rates:
+                - component: input_tokens
+                  currency: USD
+                  rate: '2'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      maximum_exclusive: 200000
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '6'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      maximum_exclusive: 200000
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      maximum_exclusive: 200000
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: input_tokens
+                  currency: USD
+                  rate: '4'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      minimum: 200000
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '12'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      minimum: 200000
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '1'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      minimum: 200000
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-11-28T00:00:00Z
+              source: https://docs.x.ai/developers/models/grok-4.7
+              last_verified: "2026-11-28"
         - model: grok-4.5
           created: 1787276456
           upstream_model: grok-4.5
@@ -6541,71 +7498,6 @@ providers:
         - model: grok-4.20-0309-non-reasoning
           created: 1787276456
           upstream_model: grok-4.20-0309-non-reasoning
-          transport: text_responses
-          structured_output: *openai_schema
-          operations:
-            - text
-          prices:
-            - operation: text
-              available: false
-              source: https://docs.x.ai/developers/pricing
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
-        - model: grok-latest
-          created: 1787276456
-          upstream_model: grok-latest
-          transport: text_responses
-          structured_output: *openai_schema
-          operations:
-            - text
-          prices:
-            - operation: text
-              available: false
-              source: https://docs.x.ai/developers/pricing
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
-        - model: grok-build-0.1
-          created: 1787276456
-          upstream_model: grok-build-0.1
-          transport: text_responses
-          structured_output: *openai_schema
-          operations:
-            - text
-          prices:
-            - operation: text
-              available: false
-              source: https://docs.x.ai/developers/pricing
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
-        - model: grok-code-fast
-          created: 1787276456
-          upstream_model: grok-code-fast
-          transport: text_responses
-          structured_output: *openai_schema
-          operations:
-            - text
-          prices:
-            - operation: text
-              available: false
-              source: https://docs.x.ai/developers/pricing
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
-        - model: grok-code-fast-1
-          created: 1787276456
-          upstream_model: grok-code-fast-1
-          transport: text_responses
-          structured_output: *openai_schema
-          operations:
-            - text
-          prices:
-            - operation: text
-              available: false
-              source: https://docs.x.ai/developers/pricing
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
-        - model: grok-code-fast-1-0825
-          created: 1787276456
-          upstream_model: grok-code-fast-1-0825
           transport: text_responses
           structured_output: *openai_schema
           operations:
@@ -7614,6 +8506,140 @@ providers:
                     effective_from: 2026-12-01T00:00:00Z
                     cache_class: read
 
+        - model: gemini-4-argon
+          enabled: true
+          created: 1795824000
+          upstream_model: gemini-4-argon
+          transport: project_generate_content
+          structured_output: *gemini_schema
+          operations:
+            - text
+          output_token_limit: 32768
+          reasoning_effort:
+            adapter: vertex_generate_content
+            efforts:
+              - low
+              - medium
+              - high
+          limits:
+            - id: context_tokens
+              value: 1048576
+              unit: tokens
+          media_inputs:
+            - image
+            - audio
+          media_limits:
+            - id: inline_request_bytes
+              media_type: all
+              transport: inline
+              status: bounded
+              value: 20000000
+              unit: bytes
+              scope: request_encoded_bytes
+              source: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-argon
+              last_verified: '2026-11-28'
+            - id: image_count
+              media_type: image
+              transport: any
+              status: bounded
+              value: 3000
+              unit: files
+              scope: request
+              source: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-argon
+              last_verified: '2026-11-28'
+            - id: audio_count
+              media_type: audio
+              transport: any
+              status: bounded
+              value: 1000
+              unit: files
+              scope: request
+              source: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-argon
+              last_verified: '2026-11-28'
+            - id: image_inline_bytes
+              media_type: image
+              transport: inline
+              status: bounded
+              value: 256000000
+              unit: bytes
+              scope: attachment
+              source: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-argon
+              last_verified: '2026-11-28'
+            - id: audio_inline_bytes
+              media_type: audio
+              transport: inline
+              status: bounded
+              value: 256000000
+              unit: bytes
+              scope: attachment
+              source: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-argon
+              last_verified: '2026-11-28'
+          prices:
+            - operation: text
+              available: true
+              source: https://cloud.google.com/model-garden/pricing
+              last_verified: '2026-11-28'
+              rates:
+                - component: input_tokens
+                  currency: USD
+                  rate: '2'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    region: global
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                    effective_until: 2026-12-01T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '10'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    region: global
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                    effective_until: 2026-12-01T00:00:00Z
+                - component: prompt_cache_read_tokens
+                  currency: USD
+                  rate: '0.1'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    region: global
+                    service_tier: standard
+                    effective_from: 2026-11-28T00:00:00Z
+                    effective_until: 2026-12-01T00:00:00Z
+                    cache_class: read
+                - component: input_tokens
+                  currency: USD
+                  rate: '4'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    region: global
+                    service_tier: standard
+                    effective_from: 2026-12-01T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '20'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    region: global
+                    service_tier: standard
+                    effective_from: 2026-12-01T00:00:00Z
+                - component: prompt_cache_read_tokens
+                  currency: USD
+                  rate: '0.2'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    region: global
+                    service_tier: standard
+                    effective_from: 2026-12-01T00:00:00Z
+                    cache_class: read
+
     - id: dictator
       verification:
         transport: speech
@@ -8215,6 +9241,43 @@ providers:
               source: https://elevenlabs.io/docs/api-reference/text-to-speech/convert
               last_verified: "2026-09-20"
               unavailable_reason: Exact speech generation pricing has not been imported.
+        - model: eleven_v4
+          upstream_model: eleven_v4
+          transport: speech
+          created: 1795824000
+          operations: [speech_generation]
+          controls: &eleven_v4_controls
+            - {id: output_format, kind: enum, account_dependent: true, values: [mp3_44100_128, wav_16000]}
+            - {id: stability, kind: number, minimum: 0, maximum: 1}
+            - {id: style, kind: number, minimum: 0, maximum: 1}
+            - {id: speed, kind: number, minimum: 0.7, maximum: 1.2}
+            - {id: seed, kind: integer, minimum: 0, maximum: 4294967295}
+            - {id: timestamps, kind: boolean}
+            - {id: text_normalization, kind: enum, values: [auto, "on", "off"]}
+            - {id: language_code, kind: enum, values: [en]}
+          limits: &eleven_v4_limits
+            - {id: input_text_characters, value: 10000, unit: characters}
+            - {id: pronunciation_dictionaries, value: 3, unit: dictionaries}
+            - {id: continuity_operations, value: 3, unit: operations_per_direction}
+          prices:
+            - operation: speech_generation
+              available: false
+              source: https://elevenlabs.io/pricing/api
+              last_verified: "2026-11-28"
+              unavailable_reason: The published rate per input character does not establish the rate per native character-cost unit.
+        - model: eleven_v4_turbo
+          upstream_model: eleven_v4_turbo
+          transport: speech
+          created: 1795824000
+          operations: [speech_generation]
+          controls: *eleven_v4_controls
+          limits: *eleven_v4_limits
+          prices:
+            - operation: speech_generation
+              available: false
+              source: https://elevenlabs.io/pricing/api
+              last_verified: "2026-11-28"
+              unavailable_reason: The published rate per input character does not establish the rate per native character-cost unit.
         - model: eleven_english_sts_v2
           upstream_model: eleven_english_sts_v2
           transport: conversion

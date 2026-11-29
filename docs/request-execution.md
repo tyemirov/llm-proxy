@@ -38,6 +38,17 @@ format, and output count. JPEG and WebP also require explicit compression from
 `0` through `100`. PNG must omit compression. Read exact route limits from
 `GET /model/v1/capabilities`.
 
+OpenAI `gpt-image-2.6-sunburst` and `gpt-image-2.6-flare` expose raster generation and editing on the `images` surface. Both add `xhigh` and `max` quality and use the provider's default `high` complexity. Their PNG, JPEG, and WebP routes share the declared 16-pixel dimension multiple, 3,840-pixel edge limit, 655,360–8,294,400-pixel range, and 3:1 maximum aspect ratio. [OpenAI image generation](https://developers.openai.com/api/docs/guides/image-generation)
+
+On November 28, 2026, each exact model passed a paid generation and edit via a disposable proxy tenant. The checks decoded 640 × 1,024 assets and recovered the same completed operation and output on idempotent replay. A controlled managed-usage test verifies two requests per exact model after replay. The hosted Images meter tests verify token subdivisions for generation and editing. The live usage summary probe returned HTTP 400 for the invalid `interval=week` filter.
+
+| Model | Generation | Edit |
+| --- | --- | --- |
+| Sunburst | `mop_1b3cfb8aba176ab60b0efd412b2e0d81`, `xhigh` PNG | `mop_ec1e39bfeb154d5276857584ef12049c`, `low` JPEG |
+| Flare | `mop_f6138554aed4dbbde86c3131902261d2`, `max` WebP | `mop_422493bef46a6756fcd47719563888ca`, `low` PNG |
+
+Both direct Images price schedules use USD per million tokens of $5 for text input, $8 for image input, and $30 for image output. The model pages also publish cache-read prices of $1.25 for text and $2 for images. Direct Images metering covers ordinary input and output. Hosted reservations also require independently established native token ceilings. [Sunburst rates](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst) [Flare rates](https://developers.openai.com/api/docs/models/gpt-image-2.6-flare)
+
 Editing accepts ordered tenant `image_asset_ids`. The Images surface also accepts
 a PNG `mask_asset_id`. The Responses surface requires a catalog `responses_model`
 and produces one image. Use `previous_operation_id` for a follow-up request.

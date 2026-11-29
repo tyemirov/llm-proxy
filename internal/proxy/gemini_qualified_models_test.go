@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,7 +15,60 @@ import (
 	"go.uber.org/zap"
 )
 
-var qualifiedGeminiModels = []string{"gemini-3.6-flash", "gemini-3.7-flash"}
+var qualifiedGeminiModels = []string{"gemini-3.6-flash", "gemini-3.8-flash"}
+
+func TestGeminiQualifiedModelsExactDeveloperCutover(t *testing.T) {
+	var dispatched []string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			writeGeminiInteractionDeleted(t, w)
+			return
+		}
+		payload := decodeGeminiInteractionRequest(t, r)
+		if model, ok := payload["model"].(string); ok {
+			dispatched = append(dispatched, model)
+		}
+		writeGeminiInteractionSnapshot(t, w, "exact-flash", "completed", "qualified", nil)
+	}))
+	defer upstream.Close()
+	router, err := buildRouterWithCatalogs(t, proxy.Configuration{Endpoints: providerEndpointOverrides(map[string]string{"gemini": upstream.URL}, nil)}, zap.NewNop().Sugar())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		model string
+		want  int
+	}{{"", http.StatusOK}, {"gemini-3.8-flash", http.StatusOK}, {"gemini-3.5-flash", http.StatusBadRequest}, {"gemini-3.7-flash", http.StatusBadRequest}} {
+		response := httptest.NewRecorder()
+		path := "/?provider=gemini&key=" + TestSecret + "&prompt=test"
+		if c.model != "" {
+			path += "&model=" + c.model
+		}
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != c.want {
+			t.Errorf("Developer route model=%q status=%d want=%d", c.model, response.Code, c.want)
+		}
+	}
+	if !slices.Equal(dispatched, []string{"gemini-3.6-flash", "gemini-3.8-flash"}) {
+		t.Errorf("Developer models dispatched=%v", dispatched)
+	}
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, proxy.PublicCapabilitiesPath, nil))
+	var public proxy.PublicCapabilityCatalog
+	if err := json.Unmarshal(response.Body.Bytes(), &public); err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []struct {
+		provider, model string
+		want            bool
+	}{{"gemini", "gemini-3.5-flash", false}, {"gemini", "gemini-3.7-flash", false}, {"gemini", "gemini-3.8-flash", true}, {"vertex", "gemini-3.5-flash", true}, {"vertex", "gemini-3.8-flash", true}} {
+		if found := slices.ContainsFunc(public.Offerings, func(offering proxy.PublicProviderOffering) bool {
+			return offering.Provider == route.provider && offering.Model == route.model
+		}); found != route.want {
+			t.Errorf("discovery %s/%s=%t want=%t", route.provider, route.model, found, route.want)
+		}
+	}
+}
 
 func TestGeminiQualifiedModelsHTTP(t *testing.T) {
 	testGeminiModelsHTTP(t, testfixtures.ProviderCatalog(t), qualifiedGeminiModels)
@@ -57,7 +111,7 @@ func TestGeminiQualifiedModelsManagement(t *testing.T) {
 				switch r.Method {
 				case http.MethodPost:
 					payload := decodeGeminiInteractionRequest(t, r)
-					if payload["model"] != "gemini-3.5-flash" {
+					if payload["model"] != "gemini-3.6-flash" {
 						t.Errorf("model=%v", payload["model"])
 					}
 					writeGeminiInteractionSnapshot(t, w, "qualified-key", "in_progress", "", nil)
