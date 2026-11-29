@@ -385,7 +385,7 @@ func TestPublicCapabilityCatalogPublishesExactProviderMediaLimits(testingInstanc
 		proxy.ProviderNameOpenAI:    11,
 		"vertex":                    4,
 		"vertex-project":            3,
-		proxy.ProviderNameDashScope: 4,
+		proxy.ProviderNameDashScope: 5,
 		proxy.ProviderNameGemini:    4,
 		proxy.ProviderNameAnthropic: 12,
 		proxy.ProviderNameMoonshot:  4,
@@ -396,6 +396,7 @@ func TestPublicCapabilityCatalogPublishesExactProviderMediaLimits(testingInstanc
 		proxy.ModelNameDashScopeQwen36Flash: 250,
 		"qwen3.8-flash":                     250,
 		"qwen3.8-27b":                       250,
+		"qwen4-max":                         250,
 	}
 	observedOfferingCounts := map[string]int{}
 	for _, offering := range catalog.Offerings {
@@ -439,8 +440,11 @@ func TestPublicCapabilityCatalogPublishesExactProviderMediaLimits(testingInstanc
 				expectedVerificationDate = "2026-09-05"
 			} else if offering.Provider == proxy.ProviderNameDashScope {
 				expectedVerificationDate = "2026-09-05"
-				if offering.Model == "qwen3.8-flash" {
+				switch offering.Model {
+				case "qwen3.8-flash":
 					expectedVerificationDate = "2026-11-13"
+				case "qwen4-max":
+					expectedVerificationDate = "2026-11-28"
 				}
 			}
 			if limit.LastVerified != expectedVerificationDate {
