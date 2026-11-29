@@ -1507,6 +1507,7 @@ func TestManagementProfileListsCurrentCatalogModels(t *testing.T) {
 		proxy.ProviderNameZAI:       {"glm-5.2"},
 		proxy.ProviderNameGemini:    {"gemini-3-flash-preview", "gemini-3.5-flash-lite", proxy.ModelNameGemini36Flash, proxy.ModelNameGemini38Flash},
 		proxy.ProviderNameAnthropic: {"claude-fable-5", "claude-sonnet-5", "claude-haiku-5-5"},
+		proxy.ProviderNameMeta:      {"muse-ember-1.0", proxy.ModelNameMuseSpark11, proxy.ModelNameMuseSpark12, "muse-spark-1.3", "muse-wonder-1.0"},
 		"cerebras":                  {"qwen3.8-27b"},
 		proxy.ProviderNameXAI:       {"grok-4.5", "grok-4.20-0309-reasoning", "grok-4.20-0309-non-reasoning"},
 	}
@@ -2120,7 +2121,6 @@ func TestManagementMetaProviderRoutesWithEncryptedTenantKey(t *testing.T) {
 		`"label":"Meta"`,
 		`"text_model":"muse-spark-1.2"`,
 		`"text_default_model":"muse-spark-1.1"`,
-		`"text_models":[{"id":"muse-spark-1.1"},{"id":"muse-spark-1.2"},{"id":"muse-spark-1.3"`,
 		`"supports_dictation":false`,
 	} {
 		if !strings.Contains(saveKeyResponse.Body.String(), expectedFragment) {

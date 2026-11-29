@@ -486,6 +486,7 @@ func TestOpenAIGPT56RetirementMetadataFailuresAreReadOnly(t *testing.T) {
 	}{
 		{"tenant rows", managedTenantTable, 1}, {"legacy tenant rows", managedTenantTable, 1}, {"provider profiles", managedProviderProfileTable, 1},
 		{"predecessor keys", managedProviderKeyTable, 1}, {"legacy predecessor keys", managedProviderKeyTable, 1}, {"cutover marker", managedSchemaMigrationTable, 1},
+		{"profile assignment", "managed_tenant_connection_records", 1},
 		{"predecessor marker count", managedSchemaMigrationTable, 2}, {"inspect_columns", "", 0},
 	} {
 		t.Run(failure.name, func(t *testing.T) {

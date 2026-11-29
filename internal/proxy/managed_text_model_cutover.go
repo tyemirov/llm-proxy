@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -13,6 +14,9 @@ import (
 const (
 	managedOpenAIGPT56CutoverVersion = 18
 	managedCatalogRefreshVersion     = 19
+	textCutoverDefaultScope          = "default"
+	textCutoverProfileScope          = "provider_profile"
+	textCutoverHostedAssignmentTable = "managed_hosted_tenant_assignment_records"
 )
 
 type managedTextCutover struct {
@@ -48,9 +52,17 @@ type managedTextCutoverPlan struct {
 	record   bool
 }
 
+func textCutoverSourceKey(model string) string {
+	return strings.ToLower(newModelID(model).string())
+}
+
+func (cutover managedTextCutover) modelTarget(providers *providerRegistry, provider, source string) (string, bool) {
+	return providers.modelMigrationTarget(cutover.version, provider, ModelOperationText, textCutoverSourceKey(source))
+}
+
 func managedTextCutoverTarget(providers *providerRegistry, provider, model string) (string, bool) {
 	for _, cutover := range managedTextCutovers {
-		if target, changed := providers.modelMigrationTarget(cutover.version, cutover.canonicalProvider(provider), ModelOperationText, model); changed {
+		if target, changed := cutover.modelTarget(providers, cutover.canonicalProvider(provider), model); changed {
 			return target, true
 		}
 	}
@@ -96,6 +108,23 @@ func (cutover managedTextCutover) validateEffort(providers *providerRegistry, se
 	}
 	if err != nil {
 		return fmt.Errorf("%w: operation=preflight_%s_cutover tenant=%s provider=%s scope=%s source_model=%s target_model=%s effort=%q reason=provider_reasoning_decision_required: %w", errManagedTenantSchemaMigration, cutover.label, selection.tenantID, selection.provider, scope, selection.source, selection.target, effort, err)
+	}
+	return nil
+}
+
+func (cutover managedTextCutover) validateAssignedProfileEffort(database *gorm.DB, providers *providerRegistry, selection managedTextCutoverSelection, effort string) error {
+	assignments := []any{&managedTenantConnectionRecord{TenantID: selection.tenantID, ProviderID: selection.provider}}
+	if database.Migrator().HasTable(textCutoverHostedAssignmentTable) {
+		assignments = append(assignments, &managedHostedTenantAssignmentRecord{TenantID: selection.tenantID, ProviderID: selection.provider})
+	}
+	for _, assignment := range assignments {
+		var count int64
+		if err := database.Model(assignment).Where(assignment).Count(&count).Error; err != nil {
+			return fmt.Errorf("%w: operation=preflight_%s_cutover tenant=%s provider=%s scope=%s assignment: %w", errManagedTenantSchemaMigration, cutover.label, selection.tenantID, selection.provider, textCutoverProfileScope, err)
+		}
+		if count != 0 {
+			return cutover.validateEffort(providers, selection, effort, textCutoverProfileScope)
+		}
 	}
 	return nil
 }
@@ -154,10 +183,10 @@ func preflightManagedTextCutover(database *gorm.DB, providers *providerRegistry,
 	for _, tenant := range tenants {
 		byID[tenant.TenantID] = tenant
 		provider := cutover.canonicalProvider(tenant.DefaultProvider)
-		if target, changed := providers.modelMigrationTarget(cutover.version, provider, ModelOperationText, tenant.DefaultModel); changed {
+		if target, changed := cutover.modelTarget(providers, provider, tenant.DefaultModel); changed {
 			selection := managedTextCutoverSelection{tenant.TenantID, provider, tenant.DefaultModel, target}
 			if validateStoredEffort {
-				if err := cutover.validateEffort(providers, selection, tenant.DefaultReasoningEffort, "default"); err != nil {
+				if err := cutover.validateEffort(providers, selection, tenant.DefaultReasoningEffort, textCutoverDefaultScope); err != nil {
 					return plan, err
 				}
 			}
@@ -188,19 +217,25 @@ func preflightManagedTextCutover(database *gorm.DB, providers *providerRegistry,
 			return plan, fmt.Errorf("%w: operation=%s predecessor profiles table=%s: %w", errManagedTenantSchemaMigration, operation, managedProviderKeyTable, err)
 		}
 		for _, record := range predecessor {
-			profiles = append(profiles, managedProviderProfileRecord{TenantID: record.TenantID, ProviderID: record.ProviderID, TextModel: record.TextModel})
+			// The key-to-profile migration trims the value before the guarded update.
+			profiles = append(profiles, managedProviderProfileRecord{TenantID: record.TenantID, ProviderID: record.ProviderID, TextModel: strings.TrimSpace(record.TextModel)})
 		}
 	}
 	for _, profile := range profiles {
 		provider := cutover.canonicalProvider(profile.ProviderID)
-		if target, changed := providers.modelMigrationTarget(cutover.version, provider, ModelOperationText, profile.TextModel); changed {
+		if target, changed := cutover.modelTarget(providers, provider, profile.TextModel); changed {
 			tenant, exists := byID[profile.TenantID]
 			if !exists {
 				return plan, fmt.Errorf("%w: operation=%s orphan_tenant=%s", errManagedTenantSchemaMigration, operation, profile.TenantID)
 			}
 			selection := managedTextCutoverSelection{profile.TenantID, provider, profile.TextModel, target}
-			if validateStoredEffort {
-				if err := cutover.validateEffort(providers, selection, tenant.DefaultReasoningEffort, "provider_profile"); err != nil {
+			if currentSchema {
+				if err := cutover.validateAssignedProfileEffort(database, providers, selection, tenant.DefaultReasoningEffort); err != nil {
+					return plan, err
+				}
+			} else if validateStoredEffort {
+				// Predecessor profiles receive assignments during account-connection conversion.
+				if err := cutover.validateEffort(providers, selection, tenant.DefaultReasoningEffort, textCutoverProfileScope); err != nil {
 					return plan, err
 				}
 			}
@@ -228,8 +263,11 @@ func preflightManagedTextCutover(database *gorm.DB, providers *providerRegistry,
 	} else {
 		plan.record = affected
 	}
-	if cutover.version == managedCatalogRefreshVersion {
-		if err := validateTextCutoverHostedScopes(database, plan.tenants); err != nil {
+	if cutover.version == managedCatalogRefreshVersion && affected && database.Migrator().HasTable(textCutoverHostedAssignmentTable) {
+		if err := validateTextCutoverHostedScopes(database, plan.tenants, textCutoverDefaultScope); err != nil {
+			return plan, err
+		}
+		if err := validateTextCutoverHostedScopes(database, plan.profiles, textCutoverProfileScope); err != nil {
 			return plan, err
 		}
 	}
@@ -243,13 +281,19 @@ func (plan managedTextCutoverPlan) validateMigratedEfforts(database *gorm.DB, pr
 	for _, group := range []struct {
 		selections []managedTextCutoverSelection
 		scope      string
-	}{{plan.tenants, "default"}, {plan.profiles, "provider_profile"}} {
+	}{{plan.tenants, textCutoverDefaultScope}, {plan.profiles, textCutoverProfileScope}} {
 		for _, selection := range group.selections {
 			var tenant managedTenantRecord
 			if err := database.Select("default_reasoning_effort").Where(&managedTenantRecord{TenantID: selection.tenantID}).First(&tenant).Error; err != nil {
 				return fmt.Errorf("%w: operation=preflight_%s_cutover tenant=%s scope=%s migrated effort: %w", errManagedTenantSchemaMigration, plan.cutover.label, selection.tenantID, group.scope, err)
 			}
-			if err := plan.cutover.validateEffort(providers, selection, tenant.DefaultReasoningEffort, group.scope); err != nil {
+			var err error
+			if group.scope == textCutoverProfileScope {
+				err = plan.cutover.validateAssignedProfileEffort(database, providers, selection, tenant.DefaultReasoningEffort)
+			} else {
+				err = plan.cutover.validateEffort(providers, selection, tenant.DefaultReasoningEffort, group.scope)
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -257,11 +301,7 @@ func (plan managedTextCutoverPlan) validateMigratedEfforts(database *gorm.DB, pr
 	return nil
 }
 
-func validateTextCutoverHostedScopes(database *gorm.DB, selections []managedTextCutoverSelection) error {
-	// Inspect by table name before parsing hosted associations in a predecessor database.
-	if len(selections) == 0 || !database.Migrator().HasTable("managed_hosted_tenant_assignment_records") {
-		return nil
-	}
+func validateTextCutoverHostedScopes(database *gorm.DB, selections []managedTextCutoverSelection, scope string) error {
 	for _, selection := range selections {
 		identity := managedHostedTenantAssignmentRecord{TenantID: selection.tenantID, ProviderID: selection.provider}
 		var assignment managedHostedTenantAssignmentRecord
@@ -275,10 +315,16 @@ func validateTextCutoverHostedScopes(database *gorm.DB, selections []managedText
 		if err != nil {
 			return fmt.Errorf("%w: operation=preflight_catalog_cutover tenant=%s: %w", errManagedTenantSchemaMigration, selection.tenantID, err)
 		}
-		if !slices.ContainsFunc(grant.offerings, func(offering hostedGrantOffering) bool {
-			return offering.Model == selection.target && slices.Contains(offering.Operations, ModelOperationText)
-		}) {
-			return fmt.Errorf("%w: operation=preflight_catalog_cutover tenant=%s provider=%s grant=%s source_model=%s target_model=%s reason=hosted_scope_ineligible", errManagedTenantSchemaMigration, selection.tenantID, selection.provider, assignment.GrantID, selection.source, selection.target)
+		permitsTextModel := func(model string) bool {
+			return slices.ContainsFunc(grant.offerings, func(offering hostedGrantOffering) bool {
+				return offering.Model == model && slices.Contains(offering.Operations, ModelOperationText)
+			})
+		}
+		if scope == textCutoverProfileScope && !permitsTextModel(textCutoverSourceKey(selection.source)) {
+			continue
+		}
+		if !permitsTextModel(selection.target) {
+			return fmt.Errorf("%w: operation=preflight_catalog_cutover tenant=%s provider=%s scope=%s grant=%s source_model=%s target_model=%s reason=hosted_scope_ineligible", errManagedTenantSchemaMigration, selection.tenantID, selection.provider, scope, assignment.GrantID, selection.source, selection.target)
 		}
 	}
 	return nil
