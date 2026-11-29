@@ -44,6 +44,22 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B365] (P2) List the exact active Gemini Developer routes in the catalog guide.
+  The overview and Route execution sections listed 3.7 Flash as active and 3.8 Flash as disabled. The Developer catalog exposes exact 3.6 and 3.8 Flash.
+  Both sections now list the active Developer routes and identify Vertex separately. The focused provider catalog checks verify discovery and exact dispatch.
+
+- [x] [B364] (P2) Check hosted text grant scope before migrating provider profiles.
+  A Gemini 3.7 Flash provider profile migrated with a source-only text grant when the tenant default used DeepSeek. The replacement could not be authorized for a request that specified Gemini and omitted its model.
+  Version 19 requires exact replacement text scope for affected hosted defaults and previously authorized hosted profiles. Startup tests check exact operation scope, grant preservation, and zero writes after a preflight failure.
+
+- [x] [B363] (P1) Scope cutover effort checks to assigned provider profiles.
+  Startup rejected a detached Sonnet 4.5 profile when the tenant selected DeepSeek V4 Pro with `none` effort.
+  Version 19 migrates the saved profile while preserving the tenant's default, prompt, and assignments. Startup tests cover detached profiles, assigned profile conflicts, and effort validation after predecessor conversion.
+
+- [x] [B362] (P1) Migrate retired model selectors saved with case or whitespace variations.
+  The management API accepted mixed case and surrounding whitespace. Version 19 missed those values and startup rejected the retained retired selector.
+  Cutover lookup follows the text resolver's normalization. Guarded updates match the stored representation. Startup tests cover current and predecessor profiles, repeated startup, and rejection after the migration marker.
+
 - [ ] [B361] (P2) Restore ElevenLabs voice discovery for current US preview URLs.
   During F112, the native premade voice search for George returned HTTP 200 with a preview URL on `api.us.elevenlabs.io`. The same query through the proxy returned HTTP 502. The current ElevenLabs voice binding declares only the Google Cloud Storage preview origin. The premade Sarah query succeeds through the proxy with a preview on the declared origin.
   Verify the documented API preview origin and provider-authority requirements. Add focused coverage for the current preview, allowed origin and path checks, credential isolation, and continued rejection of unrelated origins.
@@ -2674,6 +2690,24 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Blocked: The operator must publish the qualified shared UI assets and complete cache convergence under mpr-ui I009.
 
 ## Improvements
+
+- [x] [I329] (P1) Verify all six ElevenLabs speech models in the authenticated dashboard.
+  The dashboard test expected four models after Eleven v4 and v4 Turbo were enabled. The speech-generation assertion now checks all six exact selectors on the real management stack.
+
+- [x] [I328] (P1) Align management and media tests with expanded route inventories.
+  Meta model discovery now checks the enabled Muse Ember and Wonder selectors alongside Muse Spark. The media lifecycle test checks exact image and video routes in the expanded inventory while retaining the durable operation and replay checks.
+
+- [x] [I327] (P1) Target capability migration fault injection after both model preflights.
+  The capability rollback fixture injected its inspection error during version 19 preflight. The fixture now reaches capability inspection and verifies the intended error context and rollback.
+
+- [x] [I326] (P1) Use the active Gemini Developer route in hosted rating tests.
+  The first full CI run returned HTTP 400 `unknown model: gemini-3.5-flash` in all three hosted thought-token rating cases. The fixture now uses `gemini-3.6-flash`. The focused test verifies the exact charge and both unresolved usage cases.
+
+- [x] [I325] (P1) Align catalog tests with current Claude and Baidu offerings.
+  Chromium checks that the Opus search returns exact `claude-opus-5` and `claude-opus-5-5` IDs. The Baidu fixture lists `deepseek-v4-flash`, and the Go discovery test checks that Baidu serves that exact model while both providers serve V4 Pro.
+
+- [x] [I324] (P1) Exercise live candidate selection with current activation states.
+  The focused Go contract expects rejection for enabled Argon. A disposable catalog verifies that activating a disabled Gemini offering changes only the copied flag for the selected provider.
 
 - [x] [I323] (P2) Remove obsolete output allowance defaults after router sizing.
   Resolution: Removed the unreachable continuation default and replaced private wire-cap injection with explicit boundary validation. Missing or malformed serialized allowances reject before reservation or dispatch. Unknown ceilings and valid explicit limits retain their public behavior; architect review and conservation checks pass.
