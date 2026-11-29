@@ -44,11 +44,15 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
-- [!] [B360] (P1) Move Moonshot connection verification off restricted Kimi K2.6.
+- [ ] [B361] (P2) Restore ElevenLabs voice discovery for current US preview URLs.
+  During F112, the native premade voice search for George returned HTTP 200 with a preview URL on `api.us.elevenlabs.io`. The same query through the proxy returned HTTP 502. The current ElevenLabs voice binding declares only the Google Cloud Storage preview origin. The premade Sarah query succeeds through the proxy with a preview on the declared origin.
+  Verify the documented API preview origin and provider-authority requirements. Add focused coverage for the current preview, allowed origin and path checks, credential isolation, and continued rejection of unrelated origins.
+
+- [-] [B360] (P1) Move Moonshot connection verification off restricted Kimi K2.6.
   Production advertises `kimi-k2.6` and the catalog selects it for both Moonshot text defaults and connection verification. The account connection handler always uses the catalog verification selector on creation and credential changes. Kimi restricts K2 access to accounts registered before November 1, 2026, so eligible K3 accounts can fail verification on the K2 probe. [Kimi model list](https://platform.kimi.ai/docs/models)
   Qualify the already enabled `kimi-k3` for verification and the provider text default. Prove that a provider fixture with K3 access and no K2 access can create and update a connection and use the current default. M026 tracks retirement of the K2 selectors.
   The K3-only provider fixture reproduced HTTP 422 `provider_key_rejected` before the cutover. The source now selects `kimi-k3` for verification and the provider text default. The same fixture passes connection creation, credential rotation, and omitted-model routing. Existing K2 offerings remain explicit selections under M026.
-  Blocked: An authorized `MOONSHOT_API_KEY` is required for exact live K3 acceptance. It is absent from the process and repository provider environment inputs. Final CI remains pending.
+  The existing Moonshot credential passed account model discovery, connection verification, and exact `kimi-k3` generation through a disposable tenant. The generation returned HTTP 200 and 124 measured tokens (request `FLUZ5TST2INXQLPS4OHBEC6RP3`). The private assignment now uses `MOONSHOT_API_KEY`. Final CI remains pending.
 
 - [-] [B359] (P1) Replace redirected Gemini Developer API model selectors.
   Production advertises `gemini/gemini-3.5-flash` and `gemini/gemini-3.7-flash` as exact models. Google routes those API calls to `gemini-3.6-flash` and `gemini-3.8-flash`, respectively. The Developer API verification and provider text default still select 3.5 Flash. The exact Developer API offering for 3.8 Flash remains disabled under F047. [Google Gemini API deprecations](https://aistudio.google.com/docs/deprecations#gemini-3-models)
@@ -4759,29 +4763,27 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Evaluate each exact Standard offering through the supported provider transport. Verify availability, reasoning controls, price tiers, and supported text behavior before activation. Record the preview lifecycle for Muse Wonder.
   The current Wonder model page records Model API availability. Exact Ember and Wonder both passed omitted and all six explicit live reasoning efforts with measured text usage. The source enables only their Standard text offerings. Focused HTTP tests cover exact dispatch, usage, private reasoning, and the Ember price boundary. The Meta model guide records receipts and rates. Final CI remains pending.
 
-- [!] [F112] (P2) Qualify Eleven v4 and v4 Turbo for speech generation.
+- [-] [F112] (P2) Qualify Eleven v4 and v4 Turbo for speech generation.
   The provider offers `eleven_v4` and `eleven_v4_turbo`. Production currently advertises v3 and v2-family speech models. [ElevenLabs launch](https://elevenlabs.io/docs/changelog/2026/9/28), [ElevenLabs model reference](https://elevenlabs.io/docs/overview/models)
   Verify the documented speech and dialogue endpoints for each exact model. Qualify the applicable voice settings, dictionary and continuity controls, timestamps, output formats, limits, and rates before exposing each offering.
-  The official model-reference and endpoint guides place `eleven_v4` on HTTP Text to Dialogue and `eleven_v4_turbo` on the Text to Dialogue WebSocket. Both require request and result contracts beyond the current Text to Speech adapter. Published rates per 1,000 characters are $0.08 and $0.04 respectively. [Dialogue HTTP](https://elevenlabs.io/docs/api-reference/text-to-dialogue/convert) [Dialogue WebSocket](https://elevenlabs.io/docs/eleven-api/guides/how-to/websockets/realtime-tdd) [API prices](https://elevenlabs.io/pricing/api)
-  Blocked: Supply the authorized `ELEVENLABS_API_KEY` and an eligible voice. Prove the exact native dialogue limits and controls against that account, then review the separate HTTP and WebSocket adapter changes. Neither model is selectable in the current speech catalog.
+  The authorized MediaOps key and a premade voice passed live verification. Official Text to Speech accepted both exact model IDs, and provider history confirmed the requested models. Each source offering passed a disposable proxy test for MP3, timestamped WAV, an owned alias dictionary, continuity, measured native character cost, and idempotent asset recovery. The temporary dictionary was archived. Both models reject language-specific normalization. The catalog and admission checks now declare that control per offering.
+  Native HTTP dialogue with and without timestamps passed for Eleven v4. The Turbo dialogue WebSocket returned audio and a final frame. The source enables the qualified single-voice path. The [speech guide](../docs/provider-speech.md#eleven-v4-qualification) records exact receipts, current API price references, and the managed rating limit. B361 tracks a separate voice-preview origin mismatch. Final CI remains pending.
 
 - [!] [F111] (P2) Qualify MiniMax M3.1 Flash through the existing connection.
   MiniMax documents `MiniMax-M3.1-Flash` and `MiniMax-M3` for its OpenAI-compatible API. The proxy has a disabled M3 candidate under F045 and no M3.1 Flash offering. [MiniMax Chat Completions guide](https://platform.minimax.io/docs/api-reference/text-openai-api)
   Verify the exact model, supported effort, media inputs, accounting, and context and output limits. Verify the existing M2 routes against account-visible availability before selecting a later default change.
   The source stages disabled `minimax/minimax-m3.1-flash` with exact upstream `MiniMax-M3.1-Flash`, the existing Chat Completions thinking profile, text and inline image input, and the provider's current list rates.
-  Blocked: The selected environment inputs have no `MINIMAX_API_KEY`. Text, image, accounting, and M2 entitlement checks require an authorized key.
+  Blocked: Neither documented local provider input contains a MiniMax key. The MiniMax Open Platform API Keys console prompted for sign-in in both checked profiles. Use the existing pay-as-you-go account, then qualify exact text, images, usage, and M2 entitlements. [MiniMax API Keys](https://platform.minimax.io/console/keys)
 
-- [!] [F110] (P2) Qualify Gemini 4 Argon on project-scoped Vertex.
+- [-] [F110] (P2) Qualify Gemini 4 Argon on project-scoped Vertex.
   Production exposes Gemini 4 Carbon, Neon, and Hydrogen through Vertex Project. Google Cloud documents `gemini-4-argon` and the Gemini Developer API documents its own Argon offering. [Google Cloud Argon reference](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-argon), [Gemini API Argon reference](https://aistudio.google.com/docs/models/gemini-4-argon)
   Verify exact dispatch through the project-scoped `generateContent` transport and test the synchronous token budget, reasoning, media inputs, structured output, and applicable prices. Qualify any Developer API offering separately.
-  The source stages disabled `vertex-project/gemini-4-argon` with exact `generateContent`, a 32,768-token synchronous output limit, low/medium/high efforts, text, images, audio, and the dated Global Standard prices.
-  Blocked: Provide `VERTEX_PROJECT_API_KEY` and `VERTEX_PROJECT_BASE_URL` for the existing billed project. Project-scoped live qualification is pending.
+  The previous billed Vertex project accepted the saved LLM Proxy Vertex key. All seven exact Argon cases passed through a disposable tenant, covering omitted, low, medium, and high effort, schema, PNG, and WAV. The project-scoped offering is enabled with a 32,768-token synchronous output limit and the dated Global Standard prices. The [Vertex guide](../docs/vertex-gemini.md) records the receipts. Final CI remains pending.
 
-- [!] [F109] (P1) Qualify current Kimi K3.1 Pro routes.
+- [-] [F109] (P1) Qualify current Kimi K3.1 Pro routes.
   Kimi lists `kimi-k3.1-pro` and `kimi-k3.1-pro-highspeed`. The proxy currently offers `kimi-k3` and three K2 routes. [Kimi model list](https://platform.kimi.ai/docs/models)
   Verify the standard and Highspeed account grants, exact thinking and media contract, supported limits, and each price schedule. Qualify each offering before public discovery.
-  The source stages both disabled exact models with the existing Chat Completions transport, text and inline image input, the three supported efforts, and the provider's published input, output, and cache-hit prices. [Kimi API platform](https://platform.kimi.ai/) [K3.1 guide](https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart)
-  Blocked: The selected environment inputs have no authorized `MOONSHOT_API_KEY`. Confirm paid grants and qualify both exact offerings through the provider.
+  The existing Moonshot account listed both exact models. Each passed connection verification, omitted, low, high, and max effort, and inline PNG through a disposable tenant with measured usage. Both source offerings are enabled through the existing Chat Completions transport. The [provider catalog guide](../docs/provider-catalog.md) records exact selectors and qualification. Final CI remains pending. [K3.1 guide](https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart)
 
 - [-] [F108] (P1) Add GPT Image 2.6 Sunburst and Flare.
   OpenAI recommends `gpt-image-2.6-sunburst` and `gpt-image-2.6-flare` for image generation and edits. Production currently exposes GPT Image 2 for those operations. [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation)
