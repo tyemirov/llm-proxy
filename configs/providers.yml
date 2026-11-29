@@ -484,6 +484,18 @@ models:
       family: eleven-speech
       version: eleven_v3
       operations: [speech_generation]
+    - id: eleven_v4
+      enabled: true
+      publisher: elevenlabs
+      family: eleven-speech
+      version: eleven_v4
+      operations: [speech_generation]
+    - id: eleven_v4_turbo
+      enabled: true
+      publisher: elevenlabs
+      family: eleven-speech
+      version: eleven_v4_turbo
+      operations: [speech_generation]
     - id: eleven_english_sts_v2
       enabled: true
       publisher: elevenlabs
@@ -1318,14 +1330,14 @@ models:
       operations: [image_generation, image_editing]
       media_inputs: []
     - id: kimi-k3.1-pro
-      enabled: false
+      enabled: true
       publisher: moonshot
       family: kimi-k3-1
       version: kimi-k3.1-pro
       operations: [text]
       media_inputs: [image]
     - id: kimi-k3.1-pro-highspeed
-      enabled: false
+      enabled: true
       publisher: moonshot
       family: kimi-k3-1
       version: kimi-k3.1-pro-highspeed
@@ -1339,7 +1351,7 @@ models:
       operations: [text]
       media_inputs: [image]
     - id: gemini-4-argon
-      enabled: false
+      enabled: true
       publisher: google
       family: gemini
       version: gemini-4-argon
@@ -8495,7 +8507,7 @@ providers:
                     cache_class: read
 
         - model: gemini-4-argon
-          enabled: false
+          enabled: true
           created: 1795824000
           upstream_model: gemini-4-argon
           transport: project_generate_content
@@ -9229,6 +9241,43 @@ providers:
               source: https://elevenlabs.io/docs/api-reference/text-to-speech/convert
               last_verified: "2026-09-20"
               unavailable_reason: Exact speech generation pricing has not been imported.
+        - model: eleven_v4
+          upstream_model: eleven_v4
+          transport: speech
+          created: 1795824000
+          operations: [speech_generation]
+          controls: &eleven_v4_controls
+            - {id: output_format, kind: enum, account_dependent: true, values: [mp3_44100_128, wav_16000]}
+            - {id: stability, kind: number, minimum: 0, maximum: 1}
+            - {id: style, kind: number, minimum: 0, maximum: 1}
+            - {id: speed, kind: number, minimum: 0.7, maximum: 1.2}
+            - {id: seed, kind: integer, minimum: 0, maximum: 4294967295}
+            - {id: timestamps, kind: boolean}
+            - {id: text_normalization, kind: enum, values: [auto, "on", "off"]}
+            - {id: language_code, kind: enum, values: [en]}
+          limits: &eleven_v4_limits
+            - {id: input_text_characters, value: 10000, unit: characters}
+            - {id: pronunciation_dictionaries, value: 3, unit: dictionaries}
+            - {id: continuity_operations, value: 3, unit: operations_per_direction}
+          prices:
+            - operation: speech_generation
+              available: false
+              source: https://elevenlabs.io/pricing/api
+              last_verified: "2026-11-28"
+              unavailable_reason: The published rate per input character does not establish the rate per native character-cost unit.
+        - model: eleven_v4_turbo
+          upstream_model: eleven_v4_turbo
+          transport: speech
+          created: 1795824000
+          operations: [speech_generation]
+          controls: *eleven_v4_controls
+          limits: *eleven_v4_limits
+          prices:
+            - operation: speech_generation
+              available: false
+              source: https://elevenlabs.io/pricing/api
+              last_verified: "2026-11-28"
+              unavailable_reason: The published rate per input character does not establish the rate per native character-cost unit.
         - model: eleven_english_sts_v2
           upstream_model: eleven_english_sts_v2
           transport: conversion
