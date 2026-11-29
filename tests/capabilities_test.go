@@ -172,7 +172,10 @@ func TestPublicCapabilityCatalogProjectsValidatedRuntimeRegistry(testingInstance
 		proxy.ModelNameMoonshotKimiK3:               {},
 		proxy.ModelNameMoonshotKimiK27Code:          {},
 		proxy.ModelNameMoonshotKimiK27CodeHighSpeed: {},
+		"kimi-k3.1-pro":                             {},
+		"kimi-k3.1-pro-highspeed":                   {},
 	}
+	gemini4ProjectModels := []string{"gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-argon"}
 	expectedQwenCapabilities := map[string][]string{
 		proxy.ModelNameDashScopeQwenPlus:    {proxy.PublicModelCapabilityText},
 		proxy.ModelNameDashScopeQwen37Max:   {proxy.PublicModelCapabilityText},
@@ -187,7 +190,7 @@ func TestPublicCapabilityCatalogProjectsValidatedRuntimeRegistry(testingInstance
 		if _, retired := retiredGeminiModels[model.Identifier]; retired {
 			testingInstance.Fatalf("public capability catalog exposed retired Gemini model=%s", model.Identifier)
 		}
-		if model.Publisher == "google" && !strings.HasPrefix(model.Identifier, "gemini-3") && !slices.Contains([]string{"gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon"}, model.Identifier) {
+		if model.Publisher == "google" && !strings.HasPrefix(model.Identifier, "gemini-3") && !slices.Contains(gemini4ProjectModels, model.Identifier) {
 			testingInstance.Fatalf("public capability catalog exposed retired Gemini model=%s", model.Identifier)
 		}
 		for _, capability := range model.Capabilities {
@@ -196,7 +199,7 @@ func TestPublicCapabilityCatalogProjectsValidatedRuntimeRegistry(testingInstance
 			}
 		}
 		switch model.Identifier {
-		case "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon":
+		case "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-argon":
 			if !slices.Equal(model.ProviderOfferings, []string{"vertex-project:" + model.Identifier}) ||
 				!slices.Equal(model.Capabilities, []string{proxy.PublicModelCapabilityAudioInput, proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityReasoning, proxy.PublicModelCapabilityStructuredOutput, proxy.PublicModelCapabilityText}) {
 				testingInstance.Fatalf("Gemini 4 project capability=%+v", model)
@@ -228,7 +231,7 @@ func TestPublicCapabilityCatalogProjectsValidatedRuntimeRegistry(testingInstance
 			}
 			if _, expected := expectedKimiModels[model.Identifier]; expected {
 				expectedCapabilities := []string{proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityText}
-				if model.Identifier == proxy.ModelNameMoonshotKimiK3 {
+				if model.Identifier == proxy.ModelNameMoonshotKimiK3 || strings.HasPrefix(model.Identifier, "kimi-k3.1-") {
 					expectedCapabilities = []string{proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityReasoning, proxy.PublicModelCapabilityText}
 				}
 				if !slices.Equal(model.Capabilities, expectedCapabilities) {
@@ -245,7 +248,7 @@ func TestPublicCapabilityCatalogProjectsValidatedRuntimeRegistry(testingInstance
 		if offering.Provider == proxy.ProviderNameOpenAI && offering.Model == proxy.DefaultTranscriptionModel {
 			openAIDictationCapabilityFound = true
 		}
-		if offering.Provider == proxy.ProviderNameMoonshot && offering.Model == proxy.ModelNameMoonshotKimiK3 {
+		if offering.Provider == proxy.ProviderNameMoonshot && (offering.Model == proxy.ModelNameMoonshotKimiK3 || strings.HasPrefix(offering.Model, "kimi-k3.1-")) {
 			if !reflect.DeepEqual(offering.ReasoningEfforts, []string{"low", "high", "max"}) {
 				testingInstance.Fatalf("Kimi K3 reasoning efforts=%v", offering.ReasoningEfforts)
 			}
@@ -384,11 +387,11 @@ func TestPublicCapabilityCatalogPublishesExactProviderMediaLimits(testingInstanc
 		proxy.ProviderNameTypeSafe:  1,
 		proxy.ProviderNameOpenAI:    11,
 		"vertex":                    4,
-		"vertex-project":            3,
+		"vertex-project":            4,
 		proxy.ProviderNameDashScope: 5,
 		proxy.ProviderNameGemini:    4,
 		proxy.ProviderNameAnthropic: 12,
-		proxy.ProviderNameMoonshot:  4,
+		proxy.ProviderNameMoonshot:  6,
 		proxy.ProviderNameXAI:       2,
 	}
 	expectedDashScopeImageCounts := map[string]int64{
@@ -422,6 +425,8 @@ func TestPublicCapabilityCatalogPublishesExactProviderMediaLimits(testingInstanc
 			}
 			if offering.Provider == proxy.ProviderNameOpenAI && slices.Contains([]string{"gpt-6-sol", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol"}, offering.Model) {
 				expectedVerificationDate = "2026-11-21"
+			} else if offering.Provider == "vertex-project" && offering.Model == "gemini-4-argon" {
+				expectedVerificationDate = "2026-11-28"
 			} else if offering.Provider == "vertex-project" && offering.Model == "gemini-4-carbon" {
 				expectedVerificationDate = "2026-11-21"
 			} else if offering.Provider == "vertex-project" {
@@ -430,6 +435,9 @@ func TestPublicCapabilityCatalogPublishesExactProviderMediaLimits(testingInstanc
 				expectedVerificationDate = "2026-09-07"
 			} else if offering.Provider == proxy.ProviderNameMoonshot {
 				expectedVerificationDate = "2026-08-13"
+				if strings.HasPrefix(offering.Model, "kimi-k3.1-") {
+					expectedVerificationDate = "2026-11-28"
+				}
 			} else if offering.Provider == proxy.ProviderNameAnthropic && slices.Contains([]string{"claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"}, offering.Model) {
 				expectedVerificationDate = "2026-11-28"
 			} else if offering.Provider == proxy.ProviderNameXAI && offering.Model == "grok-4.7" {
