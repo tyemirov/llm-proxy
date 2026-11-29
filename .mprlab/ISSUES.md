@@ -44,21 +44,26 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
-- [ ] [B360] (P1) Move Moonshot connection verification off restricted Kimi K2.6.
+- [!] [B360] (P1) Move Moonshot connection verification off restricted Kimi K2.6.
   Production advertises `kimi-k2.6` and the catalog selects it for both Moonshot text defaults and connection verification. The account connection handler always uses the catalog verification selector on creation and credential changes. Kimi restricts K2 access to accounts registered before November 1, 2026, so eligible K3 accounts can fail verification on the K2 probe. [Kimi model list](https://platform.kimi.ai/docs/models)
   Qualify the already enabled `kimi-k3` for verification and the provider text default. Prove that a provider fixture with K3 access and no K2 access can create and update a connection and use the current default. M026 tracks retirement of the K2 selectors.
+  The K3-only provider fixture reproduced HTTP 422 `provider_key_rejected` before the cutover. The source now selects `kimi-k3` for verification and the provider text default. The same fixture passes connection creation, credential rotation, and omitted-model routing. Existing K2 offerings remain explicit selections under M026.
+  Blocked: An authorized `MOONSHOT_API_KEY` is required for exact live K3 acceptance. It is absent from the process and repository provider environment inputs. Final CI remains pending.
 
-- [ ] [B359] (P1) Replace redirected Gemini Developer API model selectors.
+- [-] [B359] (P1) Replace redirected Gemini Developer API model selectors.
   Production advertises `gemini/gemini-3.5-flash` and `gemini/gemini-3.7-flash` as exact models. Google routes those API calls to `gemini-3.6-flash` and `gemini-3.8-flash`, respectively. The Developer API verification and provider text default still select 3.5 Flash. The exact Developer API offering for 3.8 Flash remains disabled under F047. [Google Gemini API deprecations](https://aistudio.google.com/docs/deprecations#gemini-3-models)
   Move verification and the provider default to a qualified exact Developer API offering. Qualify the 3.8 Flash replacement through F047 before migrating its workloads. Validate exact dispatch, compatible controls, price provenance, and bounded migration of saved selections. Scope the cutover to the Developer API and preserve the separately documented Vertex offerings.
+  Live disposable-proxy qualification passed key verification and the full reasoning matrix for exact 3.6 and 3.8 Flash. The 3.8 route also passed ordered image input, native schema output, structured WAV recognition, and the direct stored lifecycle. The source selects 3.6 for verification and the default. The startup migration updates both Developer selections with their compatible efforts and preserves Vertex routes, usage, and retained requests. The live harness now accepts Gemini's metered thought tokens in the provider total and tracks returned interaction IDs for cleanup immediately. Final CI remains pending.
 
-- [ ] [B358] (P1) Correct the direct DeepSeek Flash model identity.
+- [-] [B358] (P1) Correct the direct DeepSeek Flash model identity.
   Production advertises `deepseek/deepseek-v4-flash` and the catalog uses it for verification and default text. DeepSeek retired the original model and serves that ID with DeepSeek V4.1 Flash 1017. `deepseek-flash` is the documented current API selector. Baidu still lists its own V4 Flash offering. [DeepSeek model details](https://api-docs.deepseek.com/quick_start/pricing/#model-details), [Baidu international model list](https://intl.cloud.baidu.com/en/doc/qianfan/s/7m95lyy43-intl-en)
   Qualify exact `deepseek-flash` dispatch, controls, limits, and applicable price evidence. Migrate direct-provider selections, default, and verification in a bounded operation. Verify that historical usage and the Baidu route retain their correct provider and model identities.
+  The authenticated model inventory lists `deepseek-flash` and `deepseek-v4-pro`. The exact Flash route passed key verification and omitted, `none`, `low`, `high`, and `max` text requests through the disposable proxy. The source catalog and bounded migration select the exact route for direct DeepSeek. Local HTTP reproduces the obsolete dispatch and now verifies rejection alongside retained Baidu dispatch. The provider's timed prices are recorded in the retirement guide, and catalog quoting is unavailable for that schedule. Final CI remains pending.
 
-- [ ] [B357] (P1) Remove retired Grok Build and reconcile Code Fast selectors.
+- [-] [B357] (P1) Remove retired Grok Build and reconcile Code Fast selectors.
   Production still advertises `xai/grok-build-0.1`, which xAI shut down on November 19, 2026. The earlier `grok-code-fast-1` migration redirected to Grok Build. Production also exposes `grok-code-fast` and `grok-code-fast-1-0825`. The current targets of all three Code Fast selectors require account-scoped verification. [xAI release notes](https://docs.x.ai/developers/release-notes), [xAI Code Fast migration](https://docs.x.ai/developers/migration/may-15-retirement)
   Remove the retired offering, resolve each Code Fast selector against the current account-visible model inventory, and migrate saved selections to an approved, qualified exact offering. Verify public rejection of retired selectors, successful replacement routing, and retained historical usage and accepted request identities.
+  The authenticated inventory returned HTTP 404 for Grok Build, all three Code Fast selectors, and `grok-latest`. The source catalog removes all five. The startup migration selects qualified exact `grok-4.5` for Build and Code Fast and the exact provider default `grok-4.3` for `grok-latest`. Live text passed for both. Focused tests pass current and predecessor migrations, unchanged accounting and request identities, and public discovery and dispatch. Final CI remains pending.
 
 - [x] [B352] (P1) Resolve every browser checkout through current funding admission.
   Evidence: Ordinary resume can open a retained Paddle transaction with cached funding offers after the live gate closes. A saved link resolves the same order through a separate flow that reloads offers.
@@ -4555,9 +4560,11 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   OpenAI lists February 10, 2027 for retirement of `gpt-image-2`, the sole OpenAI model that the proxy currently offers for image generation and editing. [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations#upcoming-deprecations)
   Select qualified GPT Image 2.6 replacements for both operations before the cutoff. Migrate affected defaults and saved selections, check known exact-ID clients, and verify that retained jobs can reconcile under their accepted identities and price snapshots.
 
-- [ ] [M024] (P0) Migrate Claude Sonnet 4.5 before the November 30 shutdown.
+- [-] [M024] (P0) Migrate Claude Sonnet 4.5 before the November 30 shutdown.
   Production advertises both `claude-sonnet-4-5` and `claude-sonnet-4-5-20250929`. Anthropic retires both on November 30, 2026 and recommends Sonnet 5.5, which F106 tracks. `claude-sonnet-5` is already enabled and is a candidate for the immediate cutover. [Anthropic retirement notice](https://platform.claude.com/docs/en/about-claude/model-deprecations)
   Confirm the replacement contract for affected tenants and explicit callers. Use a bounded migration for saved routes, verify both old selectors are absent from discovery, and preserve historical usage and accepted request identities.
+  Progress (2026-11-28): Verified Sonnet 5 through the Anthropic Models API and disposable proxy with text, all five explicit efforts, omitted effort, and mixed image input. Version 19 migrates both source selections to Sonnet 5. Focused migration, hosted authorization, rollback, retained request and catalog checks pass. Final full CI is pending at the catalog refresh checkpoint.
+  Implementation files include `configs/providers.yml`, `internal/proxy/managed_text_model_cutover.go`, `internal/proxy/management_store.go`, `internal/proxy/provider_types.go`, the retirement tests, `tests/capabilities_test.go`, and the Claude model and retirement runbooks. Public event schemas remain unchanged.
 
 - [ ] [M023R] (P0) Keep external integrations current with LLM Proxy releases.
   Goal: Keep consumer configuration and promotional claims consistent with the current contract.
@@ -4747,37 +4754,49 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Features
 
-- [ ] [F113] (P2) Qualify Meta Muse Ember and Muse Wonder Standard offerings.
+- [-] [F113] (P2) Qualify Meta Muse Ember and Muse Wonder Standard offerings.
   Meta documents `muse-ember-1.0` and the preview `muse-wonder-1.0` through its pay-as-you-go Model API. Production offers the Muse Spark versions through the Meta connection. [Meta model selection](https://dev.meta.ai/docs/choose-a-model), [Muse Wonder availability](https://dev.meta.ai/docs/muse-wonder)
   Evaluate each exact Standard offering through the supported provider transport. Verify availability, reasoning controls, price tiers, and supported text behavior before activation. Record the preview lifecycle for Muse Wonder.
+  The current Wonder model page records Model API availability. Exact Ember and Wonder both passed omitted and all six explicit live reasoning efforts with measured text usage. The source enables only their Standard text offerings. Focused HTTP tests cover exact dispatch, usage, private reasoning, and the Ember price boundary. The Meta model guide records receipts and rates. Final CI remains pending.
 
-- [ ] [F112] (P2) Qualify Eleven v4 and v4 Turbo for speech generation.
+- [!] [F112] (P2) Qualify Eleven v4 and v4 Turbo for speech generation.
   The provider offers `eleven_v4` and `eleven_v4_turbo`. Production currently advertises v3 and v2-family speech models. [ElevenLabs launch](https://elevenlabs.io/docs/changelog/2026/9/28), [ElevenLabs model reference](https://elevenlabs.io/docs/overview/models)
   Verify the documented speech and dialogue endpoints for each exact model. Qualify the applicable voice settings, dictionary and continuity controls, timestamps, output formats, limits, and rates before exposing each offering.
+  The official model-reference and endpoint guides place `eleven_v4` on HTTP Text to Dialogue and `eleven_v4_turbo` on the Text to Dialogue WebSocket. Both require request and result contracts beyond the current Text to Speech adapter. Published rates per 1,000 characters are $0.08 and $0.04 respectively. [Dialogue HTTP](https://elevenlabs.io/docs/api-reference/text-to-dialogue/convert) [Dialogue WebSocket](https://elevenlabs.io/docs/eleven-api/guides/how-to/websockets/realtime-tdd) [API prices](https://elevenlabs.io/pricing/api)
+  Blocked: Supply the authorized `ELEVENLABS_API_KEY` and an eligible voice. Prove the exact native dialogue limits and controls against that account, then review the separate HTTP and WebSocket adapter changes. Neither model is selectable in the current speech catalog.
 
-- [ ] [F111] (P2) Qualify MiniMax M3.1 Flash through the existing connection.
+- [!] [F111] (P2) Qualify MiniMax M3.1 Flash through the existing connection.
   MiniMax documents `MiniMax-M3.1-Flash` and `MiniMax-M3` for its OpenAI-compatible API. The proxy has a disabled M3 candidate under F045 and no M3.1 Flash offering. [MiniMax Chat Completions guide](https://platform.minimax.io/docs/api-reference/text-openai-api)
   Verify the exact model, supported effort, media inputs, accounting, and context and output limits. Verify the existing M2 routes against account-visible availability before selecting a later default change.
+  The source stages disabled `minimax/minimax-m3.1-flash` with exact upstream `MiniMax-M3.1-Flash`, the existing Chat Completions thinking profile, text and inline image input, and the provider's current list rates.
+  Blocked: The selected environment inputs have no `MINIMAX_API_KEY`. Text, image, accounting, and M2 entitlement checks require an authorized key.
 
-- [ ] [F110] (P2) Qualify Gemini 4 Argon on project-scoped Vertex.
+- [!] [F110] (P2) Qualify Gemini 4 Argon on project-scoped Vertex.
   Production exposes Gemini 4 Carbon, Neon, and Hydrogen through Vertex Project. Google Cloud documents `gemini-4-argon` and the Gemini Developer API documents its own Argon offering. [Google Cloud Argon reference](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-argon), [Gemini API Argon reference](https://aistudio.google.com/docs/models/gemini-4-argon)
   Verify exact dispatch through the project-scoped `generateContent` transport and test the synchronous token budget, reasoning, media inputs, structured output, and applicable prices. Qualify any Developer API offering separately.
+  The source stages disabled `vertex-project/gemini-4-argon` with exact `generateContent`, a 32,768-token synchronous output limit, low/medium/high efforts, text, images, audio, and the dated Global Standard prices.
+  Blocked: Provide `VERTEX_PROJECT_API_KEY` and `VERTEX_PROJECT_BASE_URL` for the existing billed project. Project-scoped live qualification is pending.
 
-- [ ] [F109] (P1) Qualify current Kimi K3.1 Pro routes.
+- [!] [F109] (P1) Qualify current Kimi K3.1 Pro routes.
   Kimi lists `kimi-k3.1-pro` and `kimi-k3.1-pro-highspeed`. The proxy currently offers `kimi-k3` and three K2 routes. [Kimi model list](https://platform.kimi.ai/docs/models)
   Verify the standard and Highspeed account grants, exact thinking and media contract, supported limits, and each price schedule. Qualify each offering before public discovery.
+  The source stages both disabled exact models with the existing Chat Completions transport, text and inline image input, the three supported efforts, and the provider's published input, output, and cache-hit prices. [Kimi API platform](https://platform.kimi.ai/) [K3.1 guide](https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart)
+  Blocked: The selected environment inputs have no authorized `MOONSHOT_API_KEY`. Confirm paid grants and qualify both exact offerings through the provider.
 
-- [ ] [F108] (P1) Add GPT Image 2.6 Sunburst and Flare.
+- [-] [F108] (P1) Add GPT Image 2.6 Sunburst and Flare.
   OpenAI recommends `gpt-image-2.6-sunburst` and `gpt-image-2.6-flare` for image generation and edits. Production currently exposes GPT Image 2 for those operations. [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation)
   Qualify both exact models through the implemented image operations. Verify supported quality controls, image formats, usage, price evidence, and durable result recovery. M025 owns the GPT Image 2 cutover.
+  Both exact models passed live Images generation and editing, image download and decoding, and idempotent result recovery. The requests exercised `xhigh` and `max`, PNG, JPEG, and WebP. Exact model request counts and measured token metering are covered by the focused local usage fixtures. The source enables both image offerings. The request execution guide records receipts, pricing, and the failed live usage-summary filter. Final CI remains pending.
 
-- [ ] [F107] (P1) Qualify Grok 4.7 through xAI Responses.
+- [-] [F107] (P1) Qualify Grok 4.7 through xAI Responses.
   xAI offers `grok-4.7` for text and image input, reasoning, functions, and structured output. The proxy lacks an exact 4.7 offering. The earlier 4.6 candidate remains disabled under F048. [xAI model reference](https://docs.x.ai/developers/models/grok-4.7), [xAI release notes](https://docs.x.ai/developers/release-notes)
   Verify exact synchronous Responses dispatch, reasoning controls and private output, including the encrypted reasoning item, and the current price tiers. Prove caller tools, structured output, image handling, and text continuation before activation.
+  Exact Grok 4.7 passed key verification, omitted and all four explicit efforts, measured usage, ordered images, schema output, caller-function round trip, and bounded stateless text continuation. Local tests cover encrypted reasoning exclusion and the exact 200,000-token price boundary. The route is enabled in source. The Grok guide records receipts and the semantic text fixture used after the fixed-phrase probe. Final CI remains pending.
 
-- [ ] [F106] (P1) Qualify Claude Sonnet 5.5, Opus 5.5, and Fable 5.2.
+- [-] [F106] (P1) Qualify Claude Sonnet 5.5, Opus 5.5, and Fable 5.2.
   Anthropic lists `claude-sonnet-5-5`, `claude-opus-5-5`, and `claude-fable-5-2` as current Claude API models. Production already advertises Haiku 5.5 and earlier Fable, Opus, and Sonnet offerings. [Anthropic models overview](https://platform.claude.com/docs/en/models/overview)
   Verify each exact Messages model, API version, reasoning and supported controls, structured output, image inputs, usage, and standard prices. Qualify Sonnet 5.5 first as the recommended Sonnet 4.5 successor. M024 owns the dated Sonnet 4.5 cutover.
+  All three exact workspace models passed Messages key verification, omitted and all five explicit efforts, ordered image inputs, measured usage, and schema output. Focused HTTP and catalog tests pass exact dispatch, control and price metadata, and discovery. The three models are enabled in source. The Claude guide records request receipts and pricing. Final CI remains pending.
 
 - [ ] [F105] Add opt-in PII filtering for tenant text requests.
   Goal:
@@ -4916,7 +4935,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Implementation history: F050. This activation issue does not reopen completed development work.
   Blocked: Native TellTale acceptance awaits selection of its existing private tenant client-key input and verification of the Alibaba connection and its tenant assignment.
 
-- [ ] [F094] (P0) Add supported Qwen 4 application access.
+- [!] [F094] (P0) Add supported Qwen 4 application access.
   Goal:
   Add an exact Qwen 4 model through a provider contract that supports application backends.
   Requirements:
@@ -4941,6 +4960,8 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Source: https://www.alibabacloud.com/help/en/model-studio/qwen4-max-preview.
   - Source: https://www.alibabacloud.com/help/en/model-studio/token-plan-overview.
   Audit update (2026-11-28): Alibaba now documents `qwen4-max` on pay-as-you-go Model Studio in Singapore with International deployment scope and OpenAI-compatible Responses. Alibaba retired `qwen4-max-preview` and routes its calls to the standard offering. The supported application contract permits catalog and protocol work. Verify the selected workspace's exact model access before live qualification. [Qwen4-Max model reference](https://www.alibabacloud.com/help/en/model-studio/qwen4-max), [Model Studio Responses API](https://www.alibabacloud.com/help/en/model-studio/compatibility-with-openai-responses-api)
+  The disabled source candidate declares exact `qwen4-max`, distinct efforts, text-only native schema, image input, limits, and Singapore International prices. Focused HTTP tests pass exact dispatch, reasoning isolation, schema, images, and disabled public discovery.
+  Blocked: The configured Singapore workspace verifies its existing connection and returns upstream HTTP 403 for exact `qwen4-max`. A direct diagnostic through the same workspace returned `PERMISSION_DENIED`, request `42dbd791-5769-9e76-b397-908f5f75efb5`. Enable exact model access for the approved workspace/key before running the text, schema, and image qualification.
 
 - [ ] [F093] (P2) Add the cost-efficient Qwen 3.7 Flash candidate.
   Priority update:
@@ -7061,6 +7082,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 - [!] [F047] (P1) Add Gemini 3.8 Flash and 3.5 Flash-Lite.
   Goal:
   Expose both current Gemini models through the existing text and media contract after live qualification.
+  November 28 update: Developer 3.8 Flash completed its exact live qualification under B359 and is enabled in source. TellTale-tenant Flash-Lite acceptance remains pending. See the current Gemini qualification guide for receipts.
   Requirements:
   - Add exact IDs `gemini-3.8-flash` and `gemini-3.5-flash-lite` as disabled candidates.
   - Declare their 1,048,576-token input context and 65,536-token output limit.
