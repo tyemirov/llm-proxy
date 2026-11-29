@@ -3631,36 +3631,79 @@ func TestOperationalLiveCandidateCatalogIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, candidate := range []string{"minimax/minimax-m3", "vertex-project/gemini-4-argon", "gemini/gemini-3.8-flash", "vertex/gemini-3.8-flash", "minimax/missing", "openai/minimax-m3", "minimax/minimax-m2.7", "../minimax-m3"} {
-		t.Run(candidate, func(t *testing.T) {
-			output := filepath.Join(t.TempDir(), "config.yml")
-			command := exec.Command("bash", filepath.Join(root, "scripts", "test_live_providers.sh"), "--write-config", output, "--candidate-model", candidate)
-			command.Dir = root
-			command.Env = []string{"PATH=" + os.Getenv("PATH"), "GO=/does/not/exist"}
-			result, err := command.CombinedOutput()
-			if candidate != "minimax/minimax-m3" && candidate != "vertex-project/gemini-4-argon" {
-				if err == nil {
-					t.Fatalf("invalid candidate accepted: %s", result)
-				}
-				return
+	checkCandidate := func(t *testing.T, sourceRoot, candidate, expectedCatalog, expectedError string) {
+		t.Helper()
+		output := filepath.Join(t.TempDir(), "config.yml")
+		command := exec.Command("bash", filepath.Join(sourceRoot, "scripts", "test_live_providers.sh"), "--write-config", output, "--candidate-model", candidate)
+		command.Dir = sourceRoot
+		command.Env = []string{"PATH=" + os.Getenv("PATH"), "GO=/does/not/exist"}
+		result, err := command.CombinedOutput()
+		if expectedError != "" {
+			if err == nil || !strings.Contains(string(result), expectedError) {
+				t.Fatalf("candidate should fail with %q: error=%v output=%s", expectedError, err, result)
 			}
-			if err != nil {
-				t.Fatalf("candidate config error=%v output=%s", err, result)
-			}
-			copied, err := os.ReadFile(filepath.Join(filepath.Dir(output), "providers.yml"))
+			return
+		}
+		if err != nil {
+			t.Fatalf("candidate config error=%v output=%s", err, result)
+		}
+		copied, err := os.ReadFile(filepath.Join(filepath.Dir(output), "providers.yml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(copied) != expectedCatalog {
+			t.Fatal("candidate must change only its copied activation flags")
+		}
+	}
+	t.Run("minimax/minimax-m3", func(t *testing.T) {
+		expected := strings.Replace(string(original), "    - id: minimax-m3\n      enabled: false", "    - id: minimax-m3\n      enabled: true", 1)
+		if expected == string(original) {
+			t.Fatal("fixture must contain a disabled MiniMax M3 model")
+		}
+		checkCandidate(t, root, "minimax/minimax-m3", expected, "")
+	})
+
+	const enabledCandidateError = "candidate must name a disabled model or offering"
+	const absentCandidateError = "candidate offering is absent from the selected provider"
+	for _, scenario := range []struct{ route, reason string }{
+		{"vertex-project/gemini-4-argon", enabledCandidateError},
+		{"gemini/gemini-3.8-flash", enabledCandidateError},
+		{"vertex/gemini-3.8-flash", enabledCandidateError},
+		{"minimax/missing", absentCandidateError},
+		{"openai/minimax-m3", absentCandidateError},
+		{"minimax/minimax-m2.7", enabledCandidateError},
+		{"../minimax-m3", "candidate must be an exact provider/model selector"},
+	} {
+		t.Run(scenario.route, func(t *testing.T) {
+			checkCandidate(t, root, scenario.route, "", scenario.reason)
+		})
+	}
+	t.Run("disabled offering on an enabled model", func(t *testing.T) {
+		fixtureRoot := t.TempDir()
+		for _, path := range []string{"scripts/test_live_providers.sh", "scripts/render_nonpayment_config.py", "configs/config.yml"} {
+			contents, err := os.ReadFile(filepath.Join(root, path))
 			if err != nil {
 				t.Fatal(err)
 			}
-			expected := strings.Replace(string(original), "    - id: minimax-m3\n      enabled: false", "    - id: minimax-m3\n      enabled: true", 1)
-			if candidate == "vertex-project/gemini-4-argon" {
-				expected = strings.Replace(string(original), "    - id: gemini-4-argon\n      enabled: false", "    - id: gemini-4-argon\n      enabled: true", 1)
-				expected = strings.Replace(expected, "        - model: gemini-4-argon\n          enabled: false", "        - model: gemini-4-argon\n          enabled: true", 1)
-			}
-			if string(copied) != expected || string(copied) == string(original) {
-				t.Fatal("candidate must change only its copied activation flags")
-			}
-		})
-	}
+			writeOperationalFile(t, filepath.Join(fixtureRoot, path), string(contents), 0o666)
+		}
+		const vertexProvider = "\n    - id: vertex\n"
+		const flashOffering = "        - model: gemini-3.8-flash\n"
+		developer, vertex, found := strings.Cut(string(original), vertexProvider)
+		if !found || !strings.Contains(developer, flashOffering) || !strings.Contains(vertex, flashOffering) {
+			t.Fatal("fixture must declare Gemini 3.8 Flash on Developer and Vertex")
+		}
+		developer = strings.Replace(developer, flashOffering, flashOffering+"          enabled: false\n", 1)
+		input := developer + vertexProvider + strings.Replace(vertex, flashOffering, flashOffering+"          enabled: false\n", 1)
+		expected := developer + vertexProvider + strings.Replace(vertex, flashOffering, flashOffering+"          enabled: true\n", 1)
+		fixturePath := filepath.Join(fixtureRoot, "configs", "providers.yml")
+		writeOperationalFile(t, fixturePath, input, 0o666)
+		checkCandidate(t, fixtureRoot, "vertex/gemini-3.8-flash", expected, "")
+		retained, err := os.ReadFile(fixturePath)
+		if err != nil || string(retained) != input {
+			t.Fatalf("candidate changed its source catalog: %v", err)
+		}
+	})
 	after, err := os.ReadFile(originalPath)
 	if err != nil {
 		t.Fatal(err)

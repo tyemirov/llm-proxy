@@ -5521,7 +5521,7 @@ function managementProfile(isAdmin = false, hasSecret = true) {
       value: "https://api.baiduqianfan.ai/v1",
     }],
     text_model: "ernie-5.0", system_prompt: "", text_default_model: "ernie-5.0",
-    text_models: ["ernie-5.0", "deepseek-v4-pro", "deepseek-flash", "deepseek-v3.2"].map((id) => ({ id })),
+    text_models: ["ernie-5.0", "deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v3.2"].map((id) => ({ id })),
     supports_dictation: false, transcription_models: [],
   });
   profile.providers.push({
