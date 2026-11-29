@@ -117,7 +117,7 @@ Native identifiers below are source evidence, not permission to add runtime alia
 
 | Source family | Source model identifiers |
 | --- | --- |
-| OpenAI image | `gpt-image-2` |
+| OpenAI image | `gpt-image-2`, `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare` |
 | Vertex image | `gemini-3-pro-image` |
 | FAL image | `reve/2.1/text-to-image` |
 | Vertex video | `veo-3.1-generate-001`, `veo-3.1-fast-generate-001`, `gemini-omni-flash-preview` |
@@ -132,11 +132,13 @@ Native identifiers below are source evidence, not permission to add runtime alia
 | Dictator transcription | `whisper-tiny`, `whisper-base`, `whisper-small`, `whisper-medium`, `whisper-large-v3` |
 
 The source marks `gpt-image-1` as deprecated.
-The forward-only contract uses `gpt-image-2` for current OpenAI image capability.
+The [current OpenAI image contract](request-execution.md#rest-contract) records both qualified GPT Image 2.6 variants and their exact Images surface controls.
 Deprecated records do not justify runtime compatibility paths.
 HeyGen, voice libraries, histories, dictionaries, and reusable elements also require resource contracts without invented model identifiers.
 
 ## ElevenLabs Coverage
+
+F112 tracks `eleven_v4` and `eleven_v4_turbo`. The provider specifies HTTP Text to Dialogue for the first model and a Text to Dialogue WebSocket for Turbo. Qualification requires an authorized account and voice to verify limits, voice settings, continuity, diction, timestamps, and formats on the respective endpoints. Published API rates are $0.08 and $0.04 per 1,000 characters. [ElevenLabs models](https://elevenlabs.io/docs/overview/models) [Dialogue HTTP](https://elevenlabs.io/docs/api-reference/text-to-dialogue/convert) [Dialogue WebSocket](https://elevenlabs.io/docs/eleven-api/guides/how-to/websockets/realtime-tdd) [API pricing](https://elevenlabs.io/pricing/api)
 
 F026 must include these source methods:
 

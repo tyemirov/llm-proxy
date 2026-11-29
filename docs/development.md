@@ -48,7 +48,7 @@ A failed, cancelled, skipped, or missing job result prevents success.
 | `make test-live-provider-harness` | Save a temporary managed OpenAI connection and route one request through a loopback provider. |
 | `make test-live-providers` | Start a disposable managed tenant, verify every available provider key through the canonical management operation, and run that provider's live text smoke only after verification succeeds; use `LIVE_ENV_FILE=/path/to/env` to load key values. |
 | `make test-live-provider-media` | Verify OpenAI, Anthropic, Gemini, Moonshot, and xAI keys, then send one paid canonical image request through each provider. |
-| `make test-live-gemini` | Run direct acceptance for the exact Gemini 3.6 Flash and Gemini 3.7 Flash candidates, then run registered Gemini routes through `make test-live-providers`. |
+| `make test-live-gemini` | Run direct acceptance for exact Gemini 3.6 Flash and Gemini 3.8 Flash, then run registered Gemini routes through `make test-live-providers`. |
 | `make test-live-minimax-m3` | Qualify MiniMax M3 text and image input through a disposable catalog with M3 enabled. Requires `MINIMAX_API_KEY`. |
 | `make test-live-provider-candidate` | Qualify one disabled model through a copied catalog. Set `LIVE_CANDIDATE_MODEL=provider/model` and `LIVE_ENV_FILE`. |
 | `make test-live-provider-candidate-media` | Qualify image input for one disabled model through a copied catalog. Set `LIVE_CANDIDATE_MODEL=provider/model` and `LIVE_ENV_FILE`. |
@@ -103,7 +103,7 @@ Compose:
 make test-live-local-gemini LIVE_ENV_FILE=/path/to/provider.env
 ```
 
-The Gemini wrapper first tests `gemini-3.6-flash` and `gemini-3.7-flash` directly through Interactions.
+The Gemini wrapper first tests `gemini-3.6-flash` and `gemini-3.8-flash` directly through Interactions.
 It sends one omitted thinking level and each explicit level that the exact model supports.
 It then proves active retrieval, completion, cancellation, and deletion for stored background interactions.
 Both models passed these checks and are registered through I207.
@@ -117,7 +117,7 @@ LLM_PROXY_LIVE_GEMINI_MODEL=gemini-3.1-pro-preview \
   make test-live-gemini-candidate LIVE_ENV_FILE=configs/.env
 ```
 
-The selector accepts `gemini-3.1-pro-preview`, `gemini-3.6-flash`, `gemini-3.7-flash`, `gemini-3.8-flash`, and `gemini-3.5-flash-lite`.
+The selector accepts `gemini-3.1-pro-preview`, `gemini-3.6-flash`, `gemini-3.8-flash`, and `gemini-3.5-flash-lite`.
 The harness does not register a model in the provider catalog.
 The preview model uses omitted, `low`, `medium`, and `high` thinking levels.
 Its September 5, 2026 acceptance request returned HTTP 429 before the lifecycle tests.
@@ -256,11 +256,11 @@ Its echo cases omit `model`, so they exercise each saved Default-tenant provider
 model. It runs echo markers for OpenAI, Anthropic, Meta, Gemini, and Moonshot.
 It sends the same deterministic request larger than 16 KiB through OpenAI,
 Anthropic, Meta, and Gemini. The long Gemini case explicitly selects
-`gemini-3.5-flash`. This selection proves the default background Interactions
+`gemini-3.6-flash`. This selection proves the default background Interactions
 path.
 
 The long request requires normalized output for every portfolio record before its
-final marker and uses a 900-second request budget. OpenAI and Gemini 3.5 keep
+final marker and uses a 900-second request budget. OpenAI and Gemini 3.6 keep
 the blocking caller request open while their resource adapters own background
 polling. Anthropic and Meta use their canonical
 synchronous completion paths, including shared output-continuation work when

@@ -62,14 +62,14 @@ Versions, reasoning levels, and capabilities do not receive separate brand artwo
 | `ernie-5` | Baidu paw | `baidu-color.svg` |
 | `deepseek-v3`, `deepseek-v4`, `deepseek-r1` | DeepSeek whale | `deepseek-color.svg` |
 | `qwen`, `qwen3-8`, `qwen3` | Qwen symbol | `qwen-color.svg` |
-| `kimi-k2`, `kimi-k3` | Kimi symbol | `kimi-color.svg` |
-| `minimax-m2`, `minimax-m3` | MiniMax symbol | `minimax-color.svg` |
+| `kimi-k2`, `kimi-k3`, `kimi-k3-1` | Kimi symbol | `kimi-color.svg` |
+| `minimax-m2`, `minimax-m3`, `minimax-m3-1` | MiniMax symbol | `minimax-color.svg` |
 | `sensevoice` | Explicit text-only presentation | No verified small logo |
 | `glm-5`, `glm-asr` | Z.AI symbol | `zai.svg` |
 | `gemini` | Gemini sparkle | `gemini-color.svg` |
 | `claude-fable`, `claude-sonnet`, `claude-opus`, `claude-haiku` | Claude starburst | `claude-color.svg` |
-| `muse-spark`, `muse-voice` | Meta infinity symbol | `meta-color.svg` |
-| `grok`, `grok-build`, `grok-code`, `grok-imagine` | Grok symbol | `grok.svg` |
+| `muse-ember`, `muse-spark`, `muse-voice`, `muse-wonder` | Meta infinity symbol | `meta-color.svg` |
+| `grok`, `grok-imagine` | Grok symbol | `grok.svg` |
 | `xai-stt` | xAI symbol | `xai.svg` |
 | `silero` | Explicit text-only presentation | No verified small logo |
 | `reve` | Explicit text-only presentation | No reviewed logo asset |

@@ -47,11 +47,22 @@ Stored responses have a 30-day retention period. This integration sets `store:fa
 | `grok-4.5` | [Grok 4.5](https://docs.x.ai/developers/models/grok-4.5) |
 | `grok-4.20-0309-reasoning` | [Grok 4.20 reasoning](https://docs.x.ai/developers/models/grok-4.20-0309-reasoning) |
 | `grok-4.20-0309-non-reasoning` | [Grok 4.20 non-reasoning](https://docs.x.ai/developers/models/grok-4.20-0309-non-reasoning) |
-| `grok-build-0.1`, `grok-code-fast`, `grok-code-fast-1`, `grok-code-fast-1-0825` | [Grok Build and its published aliases](https://docs.x.ai/developers/models/grok-build-0.1) |
-| `grok-latest` | Existing catalog selection. Exact current target requires live verification. |
 
-Local HTTP tests prove serialization and parsing for all ten configured text offerings.
-These tests do not prove model access through the provider account.
+## November catalog retirement
+
+The authenticated model inventory on 2026-11-28 returned HTTP 404 for all five removed selectors.
+The account exposes `grok-build-latest` as an alias of the exact model `grok-4.5`.
+The catalog maps saved text defaults and profiles as follows.
+
+| Removed selectors | Exact replacement | Live text request |
+| --- | --- | --- |
+| `grok-build-0.1`, `grok-code-fast`, `grok-code-fast-1`, `grok-code-fast-1-0825` | `grok-4.5` | `JBEV4CRJYG6ZCNIOFBERFUUVKY` |
+| `grok-latest` | `grok-4.3` | `CMRVMBCLLT76L74BEOPBTRC65F` |
+
+The disposable proxy verified the key and completed a text call for each replacement using omitted effort.
+The bounded startup migration preserves compatible saved effort, historical usage, and accepted request identities.
+Startup reports an incompatible inherited effort or hosted grant and rolls back the transaction.
+Local HTTP tests cover exact dispatch and rejection of all five removed selectors. [xAI release notes](https://docs.x.ai/developers/release-notes)
 
 ## Live acceptance
 

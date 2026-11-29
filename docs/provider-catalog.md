@@ -577,10 +577,8 @@ go run ./cmd/cli --config configs/config.yml --provider-catalog-only
 
 ## Gemini media request limits
 
-All six Gemini text offerings declare `inline_request_bytes` at 20,000,000 encoded bytes for image and audio requests.
-This includes `gemini-3.5-flash`, `gemini-3-flash-preview`, and both F047
-declarations. Flash-Lite is enabled for authorized qualification; Gemini 3.8
-Flash remains disabled on the Developer API.
+Gemini Developer text offerings declare `inline_request_bytes` at 20,000,000 encoded bytes for image and audio requests.
+This includes `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-3-flash-preview`, and `gemini-3.5-flash-lite`. Flash-Lite is enabled for authorized qualification.
 Both the [image guide](https://ai.google.dev/gemini-api/docs/image-understanding) and [audio guide](https://ai.google.dev/gemini-api/docs/audio) state this total request bound.
 The [general file guide](https://ai.google.dev/gemini-api/docs/file-input-methods) lists 100 MB but states that limits can vary by file type and model.
 The catalog uses the media-specific bound for the input types that these routes support.
@@ -679,13 +677,13 @@ adapters before they are available through `/dictate`.
 | `openai` | none | `openai_responses` | `pollable_resource` | `gpt-6.2-sol` | Account connection API key | `https://api.openai.com/v1` | Yes: `gpt-transcribe` | Yes, on marked OpenAI models |
 | `baidu` | none | `openai_chat_completions` | `synchronous_completion` | `ernie-5.0` | Account connection API key | `https://api.baiduqianfan.ai/v1` | No | No |
 | `meta` | none | `openai_chat_completions` | `synchronous_completion` | `muse-spark-1.1` | Account connection API key | `https://api.meta.ai/v1` | No | No |
-| `deepseek` | none | `openai_chat_completions` | `synchronous_completion` | `deepseek-v4-flash` | Account connection API key | `https://api.deepseek.com` | No | No |
+| `deepseek` | none | `openai_chat_completions` | `synchronous_completion` | `deepseek-flash` | Account connection API key | `https://api.deepseek.com` | No | No |
 | `dashscope` | `qwen` | `dashscope_responses` | `synchronous_completion` | `qwen-plus` | Account connection API key | Account connection Singapore workspace URL | No | No |
-| `moonshot` | `kimi` | `openai_chat_completions` | `synchronous_completion` | `kimi-k2.6` | Account connection API key | `https://api.moonshot.ai/v1` | No | No |
+| `moonshot` | `kimi` | `openai_chat_completions` | `synchronous_completion` | `kimi-k3` | Account connection API key | `https://api.moonshot.ai/v1` | No | No |
 | `minimax` | none | `openai_chat_completions` | `synchronous_completion` | `minimax-m2.7` | Account connection API key | `https://api.minimax.io/v1` | No | No |
 | `siliconflow` | none | `openai_chat_completions` | `synchronous_completion` | `deepseek-reasoner` | Account connection API key | `https://api.siliconflow.com/v1` | Yes: `sensevoice-small` | No |
 | `zai` | none | `openai_chat_completions` | `synchronous_completion` | `glm-5.1` | Account connection API key | `https://api.z.ai/api/paas/v4` | Yes: `glm-asr-2512` | No |
-| `gemini` | none | `gemini_interactions` | `pollable_resource` | `gemini-3.5-flash` | Account connection API key | `https://generativelanguage.googleapis.com/v1beta` | Yes: `gemini-3.5-transcribe` | No |
+| `gemini` | none | `gemini_interactions` | `pollable_resource` | `gemini-3.6-flash` | Account connection API key | `https://generativelanguage.googleapis.com/v1beta` | Yes: `gemini-3.5-transcribe` | No |
 | `anthropic` | `claude` | `anthropic_messages` | `synchronous_completion` | `claude-sonnet-4-6` | Account connection API key | `https://api.anthropic.com` | No | No |
 | `xai` | none | `xai_responses` | `synchronous_completion` | `grok-4.3` | Account connection API key | `https://api.x.ai/v1` | Yes: `xai-stt` | No |
 
@@ -950,9 +948,9 @@ See the [current OpenAI GPT-6 routes](gpt62-sol.md) for supported efforts, upstr
 
 ### DeepSeek model retirement
 
-Direct DeepSeek routes use `deepseek-v4-flash` and `deepseek-v4-pro`.
+Direct DeepSeek routes use `deepseek-flash` and `deepseek-v4-pro`. Baidu separately offers `deepseek-v4-flash`.
 Both routes accept `reasoning_effort` values `none`, `low`, `high`, and `max`.
-The schema-version-14 migration replaces saved direct selections and retains historical usage identities.
+Startup migrates retired direct selections and retains historical usage identities.
 See the [operator procedure](deepseek-retirement.md) for acceptance, migration checks, and conflicting profile settings.
 
 ### Exact models and controls

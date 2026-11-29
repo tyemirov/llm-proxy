@@ -1,11 +1,29 @@
-# Claude Opus 4.1 Retirement
+# Claude Model Retirements
+
+## Claude Sonnet 4.5
+
+Anthropic retires `claude-sonnet-4-5` and `claude-sonnet-4-5-20250929` on November 30, 2026. M024 replaces both direct API selections with the verified `claude-sonnet-5` offering. Anthropic recommends Sonnet 5.5, which F106 tracks separately. [Anthropic retirement notice](https://platform.claude.com/docs/en/about-claude/model-deprecations), [Sonnet 5 specifications](https://platform.claude.com/docs/en/models/sonnet-5/overview)
+
+Schema version 19 updates matching Anthropic tenant defaults and provider profiles in one startup transaction. It preserves omission and compatible explicit reasoning efforts, system prompts, credentials, assignments, and timestamps. Historical usage and accepted structured requests keep their original model IDs. New requests and management selections reject both retired selectors before provider dispatch. The Anthropic provider default remains `claude-sonnet-4-6`.
+
+Before activation, inventory affected tenant defaults, profiles, inherited efforts, and hosted grant scopes through the ORM. Resolve an incompatible inherited effort or a hosted default whose exact authorized scope excludes Sonnet 5. Startup checks inherited effort after earlier schema normalization and rolls back the transaction if a selection conflicts. Use `claude-sonnet-5` in explicit callers and verify the migrated defaults and historical usage after activation.
+
+### Sonnet 5 qualification
+
+On November 28, 2026, Anthropic's authenticated Models API confirmed the exact ID, a 1,000,000-token context, a 128,000-token output limit, image input, structured output, and all five effort levels. Provider request ID `req_011ChWMVuzSZSJMeg4xLgoWP`.
+
+The disposable proxy passed credential verification, omitted effort, all five explicit efforts, and ordered PNG and JPEG input. Text requests each reported 26 tokens, and the image request reported 258 tokens. The proxy returned exact fixture answers. Representative proxy request IDs are `64AS6DLPCUJH4L6VPZNAXBZJ7O` for omitted effort, `OPAYSFP5PGN6ZK7YZXU64HGF42` for maximum effort, and `DGAGXRSYLXPIVO3JE2IVY4BQVP` for image input.
+
+`make test-claude-retirement` covers the new request rejection, discovery, persisted selection migration, and retained structured-request readback against controlled service boundaries.
+
+## Claude Opus 4.1
 
 The direct Anthropic catalog excludes `claude-opus-4-1` and `claude-opus-4-1-20250805`.
 New requests and management selections reject these IDs before provider dispatch.
 Anthropic marks Opus 4.1 as retired from the direct Claude API in its [pricing documentation](https://platform.claude.com/docs/en/about-claude/pricing).
 The authenticated Models API response on September 5, 2026, omitted both IDs.
 
-## Stored selections
+### Stored selections
 
 Schema version 15 applies this bounded migration:
 
@@ -30,7 +48,7 @@ The repository inventory found both IDs in the catalog, a routing test, and READ
 These active references are removed.
 Private migration records and retirement tests retain the source IDs to identify persisted data.
 
-## Operator procedure
+### Operator procedure
 
 1. Query the selected management database for affected profiles and defaults.
 
@@ -64,7 +82,7 @@ GROUP BY model_id;
 A failed migration rolls back its database changes and prevents startup.
 Restore the verified database backup with its matching release when an operator rollback is required.
 
-## Acceptance evidence
+### Acceptance evidence
 
 F046 qualified Opus 5 through live key verification, text, all five efforts, and image requests.
 See [current Claude models](claude-current-models.md) for the provider qualification receipts and current limits.

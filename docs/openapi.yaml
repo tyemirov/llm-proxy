@@ -10321,7 +10321,8 @@ components:
           minLength: 1
           description: Catalog-selected text model for the Responses surface.
         quality:
-          enum: [low, medium, high, auto]
+          enum: [low, medium, high, xhigh, max, auto]
+          description: The selected offering declares its supported quality values.
         size:
           type: string
           pattern: '^(auto|[1-9][0-9]*x[1-9][0-9]*)$'

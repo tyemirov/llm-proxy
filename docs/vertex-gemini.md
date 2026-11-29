@@ -135,6 +135,10 @@ GOFLAGS=-v make test-gemini-current
 
 Use the audio phrase specified in [Repeat Acceptance](#repeat-acceptance).
 
+F110 stages exact `vertex-project/gemini-4-argon` in the project-scoped catalog. The synchronous route declares a 1,048,576-token combined context, a 32,768-token output limit, `low`, `medium`, and `high` reasoning, and text, structured output, images, and audio. The published Global Standard rates per million tokens are $2 input, $10 output, and $0.10 cached input through November 30. From December 1 they are $4, $20, and $0.20. [Argon specification](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-argon) [Global Standard pricing](https://cloud.google.com/model-garden/pricing)
+
+Select `LLM_PROXY_LIVE_VERTEX_ARGON=true` in place of the Gemini 4 matrix flag to qualify only the disabled Argon candidate in a disposable proxy. Use the documented project environment and WAV fixture. Argon remains disabled pending the billed project acceptance.
+
 See the [Neon specification](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-neon),
 [Carbon specification](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-carbon),
 [Hydrogen specification](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/4-hydrogen),

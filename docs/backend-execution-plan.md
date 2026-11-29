@@ -21,6 +21,8 @@ Singapore already has the transport and connection implementation needed for qua
 US East offers lower listed Global rates but still requires regional route work and workspace evidence.
 This sequence minimizes the implementation required before the first qualified low-cost route.
 
+On November 28, 2026, Alibaba documented the standard `qwen4-max` Singapore International route and the source catalog staged it. The configured workspace returned `PERMISSION_DENIED` during exact-model qualification. F094 requires a workspace grant before activation. [Current Qwen qualification](qwen-current-models.md#qwen4-max)
+
 ## Production readiness on November 13, 2026
 
 | Target | Verified evidence | Remaining production work |

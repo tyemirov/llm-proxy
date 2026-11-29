@@ -2,7 +2,7 @@
 
 F053 enables `gemini-3.5-transcribe` for the existing file-dictation contract.
 The route uses the tenant Gemini API key.
-The Gemini text default remains `gemini-3.5-flash`.
+The Gemini Developer API text default is `gemini-3.6-flash`.
 Existing tenant defaults remain unchanged, including an empty dictation selection.
 An empty dictation pair remains valid after a catalog capability change.
 A tenant can select Gemini and `gemini-3.5-transcribe` as its dictation default in Settings.

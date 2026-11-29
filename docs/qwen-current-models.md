@@ -1,4 +1,12 @@
-# Hosted Qwen 3.8 Models
+# Hosted Qwen Models
+
+## Qwen4-Max
+
+The source catalog stages exact `dashscope/qwen4-max` for standard pay-as-you-go access in Singapore International. The route uses synchronous Responses with `store:false`, text, ordered image inputs, and text-only native JSON Schema. Omission uses provider effort `high`. Explicit `low`, `high`, and `xhigh` are supported. The catalog declares a nominal one-million-token context and the 262,144-token limit for thinking output. The provider lists 131,072 output tokens for non-thinking requests. Singapore International list rates are $1.50 per million input tokens and $4.50 per million output tokens. [Qwen4-Max specifications and prices](https://www.alibabacloud.com/help/en/model-studio/qwen4-max)
+
+The disposable proxy verified the existing Singapore connection on November 28, 2026. Exact Qwen4-Max inference returned upstream 403. The direct diagnostic identified `PERMISSION_DENIED` with provider request `42dbd791-5769-9e76-b397-908f5f75efb5`. Local protocol tests passed. The candidate is disabled pending an exact workspace grant, the paid reasoning and image matrices, and a structured text request. The existing `qwen-plus` verification and default continue to serve the current connection.
+
+## Qwen 3.8
 
 F050 adds five models to the Singapore DashScope provider.
 Qwen 3.8 Flash passed live qualification on November 13, 2026 and is enabled in the source catalog.
