@@ -4935,7 +4935,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Implementation history: F050. This activation issue does not reopen completed development work.
   Blocked: Native TellTale acceptance awaits selection of its existing private tenant client-key input and verification of the Alibaba connection and its tenant assignment.
 
-- [!] [F094] (P0) Add supported Qwen 4 application access.
+- [-] [F094] (P0) Add supported Qwen 4 application access.
   Goal:
   Add an exact Qwen 4 model through a provider contract that supports application backends.
   Requirements:
@@ -4960,8 +4960,8 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Source: https://www.alibabacloud.com/help/en/model-studio/qwen4-max-preview.
   - Source: https://www.alibabacloud.com/help/en/model-studio/token-plan-overview.
   Audit update (2026-11-28): Alibaba now documents `qwen4-max` on pay-as-you-go Model Studio in Singapore with International deployment scope and OpenAI-compatible Responses. Alibaba retired `qwen4-max-preview` and routes its calls to the standard offering. The supported application contract permits catalog and protocol work. Verify the selected workspace's exact model access before live qualification. [Qwen4-Max model reference](https://www.alibabacloud.com/help/en/model-studio/qwen4-max), [Model Studio Responses API](https://www.alibabacloud.com/help/en/model-studio/compatibility-with-openai-responses-api)
-  The disabled source candidate declares exact `qwen4-max`, distinct efforts, text-only native schema, image input, limits, and Singapore International prices. Focused HTTP tests pass exact dispatch, reasoning isolation, schema, images, and disabled public discovery.
-  Blocked: The configured Singapore workspace verifies its existing connection and returns upstream HTTP 403 for exact `qwen4-max`. A direct diagnostic through the same workspace returned `PERMISSION_DENIED`, request `42dbd791-5769-9e76-b397-908f5f75efb5`. Enable exact model access for the approved workspace/key before running the text, schema, and image qualification.
+  The configured Singapore workspace authorized invocation. The qualification key's custom scope initially omitted `qwen4-max` and both API routes returned HTTP 403 with `Access denied by API-Key restrictions.` On November 28, the user approved adding `qwen4-max` to the key's Access Model Scope. The console confirmed the five selected models after saving. [Alibaba API key error reference](https://www.alibabacloud.com/help/en/model-studio/error-code-start)
+  The disposable proxy passed exact `dashscope/qwen4-max` text with omitted, `low`, `high`, and `xhigh` reasoning, ordered PNG/JPEG input, and strict text-only JSON Schema with a conflicting prompt. All six requests returned HTTP 200 and consistent measured usage. `configs/providers.yml` enables the exact offering with supported reasoning, images, schema, limits, and Singapore International prices. Focused catalog, dispatch, management profile, media-limit, and schema tests pass. The [current Qwen guide](../docs/qwen-current-models.md#qwen4-max) records the receipts and operator activation. Final CI and production acceptance remain pending.
 
 - [ ] [F093] (P2) Add the cost-efficient Qwen 3.7 Flash candidate.
   Priority update:
