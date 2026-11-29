@@ -3358,21 +3358,21 @@ test("model previews require an explicit save and preserve the other capability 
   await page.goto(baseURL + applicationPath);
   const dashboard = page.locator("connection-dashboard");
   await dashboard.getByRole("button",{name:"Default DeepSeek",exact:true}).click();
-  await dashboard.locator('[data-model="deepseek-v4-flash"]').click();
+  await dashboard.locator('[data-model="deepseek-flash"]').click();
   await dashboard.locator('summary').filter({hasText:'Tenant system prompt'}).click();
   await dashboard.getByRole("textbox",{name:"Tenant system prompt",exact:true}).fill("Use tenant guidance.");
   await page.keyboard.press("Tab");
   expect(mutations).toHaveLength(0);
-  await expect(dashboard.locator('[data-model="deepseek-v4-flash"]')).not.toContainText("Default model");
+  await expect(dashboard.locator('[data-model="deepseek-flash"]')).not.toContainText("Default model");
   await dashboard.getByRole("button",{name:"Save text default"}).click();
-  await expect(dashboard.locator('[data-model="deepseek-v4-flash"]')).toContainText("Default model");
-  expect(mutations[0]).toMatchObject({provider:"deepseek",model:"deepseek-v4-flash",transcription_provider:"openai",transcription_model:"gpt-transcribe",system_prompt:"Use tenant guidance."});
+  await expect(dashboard.locator('[data-model="deepseek-flash"]')).toContainText("Default model");
+  expect(mutations[0]).toMatchObject({provider:"deepseek",model:"deepseek-flash",transcription_provider:"openai",transcription_model:"gpt-transcribe",system_prompt:"Use tenant guidance."});
   await dashboard.getByRole("button",{name:"Default xAI",exact:true}).click();
   await dashboard.locator('[data-model="xai-stt"]').click();
   expect(mutations).toHaveLength(1);
   await dashboard.getByRole("button",{name:"Save transcription default"}).click();
   await expect(dashboard.locator('[data-model="xai-stt"]')).toContainText("Default model");
-  expect(mutations[1]).toMatchObject({provider:"deepseek",model:"deepseek-v4-flash",transcription_provider:"xai",transcription_model:"xai-stt",system_prompt:"Use tenant guidance."});
+  expect(mutations[1]).toMatchObject({provider:"deepseek",model:"deepseek-flash",transcription_provider:"xai",transcription_model:"xai-stt",system_prompt:"Use tenant guidance."});
   for (const mutation of mutations) {
     expect(mutation).toMatchObject({speech_provider:"dictator",speech_model:"silero-ru"});
     expect(mutation).not.toHaveProperty("dictation_provider");
@@ -3384,7 +3384,7 @@ test("model previews require an explicit save and preserve the other capability 
   await expect(dashboard.getByRole('button', {name:'Save text default'})).toHaveCount(0);
   await page.reload();
   await dashboard.getByRole("button",{name:"Default DeepSeek",exact:true}).click();
-  await expect(dashboard.locator('[data-model="deepseek-v4-flash"]')).toContainText("Default model");
+  await expect(dashboard.locator('[data-model="deepseek-flash"]')).toContainText("Default model");
 });
 
 
@@ -3548,14 +3548,14 @@ test("reasoning effort follows exact models and persists only after an explicit 
   const effort=dashboard.getByRole("combobox",{name:"Reasoning effort"});
   for(const [connection,model,efforts] of [
     ["Gemini","gemini-3.6-flash",["minimal","low","medium","high"]],
-    ["Gemini","gemini-3.7-flash",["low","medium","high"]],
+    ["Gemini","gemini-3.8-flash",["low","medium","high"]],
     ["Moonshot","kimi-k2.6",[]],
     ["Moonshot","kimi-k3",["low","high","max"]],
     ...publicCapabilities.offerings
       .filter(offering => offering.provider === "openai" && offering.capabilities.includes("text"))
       .map(offering => ["OpenAI",offering.model,offering.reasoning_efforts]),
     ["Meta","muse-spark-1.3",["minimal","low","medium","high","xhigh","max"]],
-    ["DeepSeek","deepseek-v4-flash",["none","low","high","max"]],
+    ["DeepSeek","deepseek-flash",["none","low","high","max"]],
     ["Anthropic","claude-sonnet-4-6",[]],
     ["Anthropic","claude-fable-5-1",["low","medium","high","xhigh","max"]],
     ["Anthropic","claude-opus-5",["low","medium","high","xhigh","max"]],
@@ -5371,11 +5371,11 @@ function managementProfile(isAdmin = false, hasSecret = true) {
         aliases: [],
         configured: true,
         fields: [providerAPIKeyField("DeepSeek API key", true, "sk-...5678")],
-        text_model: "deepseek-v4-flash",
+        text_model: "deepseek-flash",
         system_prompt: "",
-        text_default_model: "deepseek-v4-flash",
+        text_default_model: "deepseek-flash",
         text_models: [
-          { id: "deepseek-v4-flash", reasoning_effort: { adapter: "chat_completions_thinking", efforts: ["none", "low", "high", "max"] } },
+          { id: "deepseek-flash", reasoning_effort: { adapter: "chat_completions_thinking", efforts: ["none", "low", "high", "max"] } },
           { id: "deepseek-v4-pro", reasoning_effort: { adapter: "chat_completions_thinking", efforts: ["none", "low", "high", "max"] } },
         ],
         supports_dictation: false,
@@ -5387,13 +5387,12 @@ function managementProfile(isAdmin = false, hasSecret = true) {
         aliases: [],
         configured: false,
         fields: [providerAPIKeyField("Gemini API key")],
-        text_model: "gemini-3.5-flash",
+        text_model: "gemini-3.6-flash",
         system_prompt: "",
-        text_default_model: "gemini-3.5-flash",
+        text_default_model: "gemini-3.6-flash",
         text_models: [
- { id: "gemini-3.5-flash" },
  { id: "gemini-3.6-flash", reasoning_effort: { adapter: "gemini_interactions", efforts: ["minimal", "low", "medium", "high"] } },
- { id: "gemini-3.7-flash", reasoning_effort: { adapter: "gemini_interactions", efforts: ["low", "medium", "high"] } },
+ { id: "gemini-3.8-flash", reasoning_effort: { adapter: "gemini_interactions", efforts: ["low", "medium", "high"] } },
  ],
         supports_dictation: true,
         transcription_default_model: "gemini-3.5-transcribe",
@@ -5457,9 +5456,9 @@ function managementProfile(isAdmin = false, hasSecret = true) {
         aliases: ["kimi"],
         configured: false,
         fields: [providerAPIKeyField("Moonshot API key")],
-        text_model: "kimi-k2.6",
+        text_model: "kimi-k3",
         system_prompt: "",
-        text_default_model: "kimi-k2.6",
+        text_default_model: "kimi-k3",
         text_models: [
           { id: "kimi-k2.6" },
           { id: "kimi-k2.7-code" },
@@ -5519,7 +5518,7 @@ function managementProfile(isAdmin = false, hasSecret = true) {
       value: "https://api.baiduqianfan.ai/v1",
     }],
     text_model: "ernie-5.0", system_prompt: "", text_default_model: "ernie-5.0",
-    text_models: ["ernie-5.0", "deepseek-v4-pro", "deepseek-v4-flash", "deepseek-v3.2"].map((id) => ({ id })),
+    text_models: ["ernie-5.0", "deepseek-v4-pro", "deepseek-flash", "deepseek-v3.2"].map((id) => ({ id })),
     supports_dictation: false, transcription_models: [],
   });
   profile.providers.push({

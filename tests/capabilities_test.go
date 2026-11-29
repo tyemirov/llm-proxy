@@ -149,7 +149,7 @@ func TestPublicCapabilityCatalogProjectsValidatedRuntimeRegistry(testingInstance
 	}
 	expectedGeminiModels := map[string][]string{
 		proxy.ModelNameGemini36Flash: {proxy.PublicModelCapabilityAudioInput, proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityReasoning, proxy.PublicModelCapabilityStructuredOutput, proxy.PublicModelCapabilityText},
-		proxy.ModelNameGemini37Flash: {proxy.PublicModelCapabilityAudioInput, proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityReasoning, proxy.PublicModelCapabilityStructuredOutput, proxy.PublicModelCapabilityText},
+		proxy.ModelNameGemini38Flash: {proxy.PublicModelCapabilityAudioInput, proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityReasoning, proxy.PublicModelCapabilityStructuredOutput, proxy.PublicModelCapabilityText},
 		proxy.ModelNameGemini35Flash: {
 			proxy.PublicModelCapabilityAudioInput,
 			proxy.PublicModelCapabilityImageInput,
@@ -263,7 +263,7 @@ func TestPublicCapabilityCatalogProjectsValidatedRuntimeRegistry(testingInstance
 			if offering.Model == proxy.ModelNameGemini36Flash || offering.Model == "gemini-3.5-flash-lite" {
 				expectedEfforts = []string{"minimal", "low", "medium", "high"}
 			}
-			if offering.Model == proxy.ModelNameGemini37Flash {
+			if offering.Model == proxy.ModelNameGemini38Flash {
 				expectedEfforts = []string{"low", "medium", "high"}
 			}
 			if !reflect.DeepEqual(offering.ReasoningEfforts, expectedEfforts) || offering.OutputTokenLimit != 65536 {
@@ -386,10 +386,10 @@ func TestPublicCapabilityCatalogPublishesExactProviderMediaLimits(testingInstanc
 		"vertex":                    4,
 		"vertex-project":            3,
 		proxy.ProviderNameDashScope: 4,
-		proxy.ProviderNameGemini:    5,
-		proxy.ProviderNameAnthropic: 11,
+		proxy.ProviderNameGemini:    4,
+		proxy.ProviderNameAnthropic: 12,
 		proxy.ProviderNameMoonshot:  4,
-		proxy.ProviderNameXAI:       1,
+		proxy.ProviderNameXAI:       2,
 	}
 	expectedDashScopeImageCounts := map[string]int64{
 		proxy.ModelNameDashScopeQwen37Plus:  250,
@@ -429,9 +429,13 @@ func TestPublicCapabilityCatalogPublishesExactProviderMediaLimits(testingInstanc
 				expectedVerificationDate = "2026-09-07"
 			} else if offering.Provider == proxy.ProviderNameMoonshot {
 				expectedVerificationDate = "2026-08-13"
+			} else if offering.Provider == proxy.ProviderNameAnthropic && slices.Contains([]string{"claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"}, offering.Model) {
+				expectedVerificationDate = "2026-11-28"
+			} else if offering.Provider == proxy.ProviderNameXAI && offering.Model == "grok-4.7" {
+				expectedVerificationDate = "2026-11-28"
 			} else if offering.Provider == proxy.ProviderNameAnthropic && (offering.Model == "claude-fable-5-1" || offering.Model == "claude-opus-5" || offering.Model == "claude-haiku-5-5") {
 				expectedVerificationDate = "2026-09-05"
-			} else if offering.Provider == proxy.ProviderNameGemini && (limit.ID == proxy.CatalogMediaLimitIDInlineRequestBytes || offering.Model == proxy.ModelNameGemini36Flash || offering.Model == proxy.ModelNameGemini37Flash || offering.Model == "gemini-3.5-flash-lite") {
+			} else if offering.Provider == proxy.ProviderNameGemini && (limit.ID == proxy.CatalogMediaLimitIDInlineRequestBytes || offering.Model == proxy.ModelNameGemini36Flash || offering.Model == proxy.ModelNameGemini38Flash || offering.Model == "gemini-3.5-flash-lite") {
 				expectedVerificationDate = "2026-09-05"
 			} else if offering.Provider == proxy.ProviderNameDashScope {
 				expectedVerificationDate = "2026-09-05"
@@ -596,7 +600,7 @@ func TestPublicCapabilityCatalogRejectsNoncanonicalRuntimeRegistries(testingInst
 			name: "missing media limits",
 			mutate: func(catalogs *proxy.ModelCatalog) {
 				for offeringIndex := range catalogs.Offerings {
-					if catalogs.Offerings[offeringIndex].Provider == proxy.ProviderNameGemini && catalogs.Offerings[offeringIndex].Model == proxy.ModelNameGemini35Flash {
+					if catalogs.Offerings[offeringIndex].Provider == proxy.ProviderNameGemini && catalogs.Offerings[offeringIndex].Model == proxy.ModelNameGemini36Flash {
 						catalogs.Offerings[offeringIndex].MediaLimits = nil
 						return
 					}
@@ -608,7 +612,7 @@ func TestPublicCapabilityCatalogRejectsNoncanonicalRuntimeRegistries(testingInst
 			name: "bounded media limit without value",
 			mutate: func(catalogs *proxy.ModelCatalog) {
 				for offeringIndex := range catalogs.Offerings {
-					if catalogs.Offerings[offeringIndex].Provider == proxy.ProviderNameGemini && catalogs.Offerings[offeringIndex].Model == proxy.ModelNameGemini35Flash {
+					if catalogs.Offerings[offeringIndex].Provider == proxy.ProviderNameGemini && catalogs.Offerings[offeringIndex].Model == proxy.ModelNameGemini36Flash {
 						catalogs.Offerings[offeringIndex].MediaLimits[0].Value = nil
 						return
 					}

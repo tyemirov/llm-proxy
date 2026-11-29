@@ -1763,7 +1763,7 @@ builtin printf '%s' '200'
 			testingInstance.Fatalf("production live-test call %d used unexpected tenant or route query: %s", captureIndex, requestURL)
 		}
 		if captureIndex == 10 {
-			if query.Get("model") != "gemini-3.5-flash" {
+			if query.Get("model") != "gemini-3.6-flash" {
 				testingInstance.Fatalf("production Gemini background call used model=%q", query.Get("model"))
 			}
 		} else if query.Has("model") {
@@ -2210,7 +2210,7 @@ if method == "POST" and url == base_url and background is False:
         response["steps"][0]["content"][0]["text"] = os.environ.get("GEMINI_FAKE_TRANSCRIPTION_TEXT", "OK")
         status_code = os.environ.get("GEMINI_FAKE_TRANSCRIPTION_HTTP_STATUS", "200")
 elif method == "POST" and url == base_url and background is True:
-    response = {"id": interaction_id, "status": "in_progress"}
+    response = {"id": interaction_id, "status": os.environ.get("GEMINI_FAKE_BACKGROUND_STATUS", "in_progress")}
 elif method == "GET" and url.startswith(base_url + "/"):
     interaction_id = url.rsplit("/", 1)[-1]
     if interaction_id.endswith("-completion"):
@@ -2261,10 +2261,10 @@ sys.stdout.write(status_code)
 	)
 	for _, expectedFragment := range []string{
 		"model=gemini-3.6-flash reasoning_effort=minimal status=200",
-		"model=gemini-3.7-flash reasoning_effort=high status=200",
+		"model=gemini-3.8-flash reasoning_effort=high status=200",
 		"completion lifecycle passed: model=gemini-3.6-flash status=completed",
-		"cancellation lifecycle passed: model=gemini-3.7-flash status=cancelled",
-		"live Gemini candidate acceptance passed: models=gemini-3.6-flash,gemini-3.7-flash",
+		"cancellation lifecycle passed: model=gemini-3.8-flash status=cancelled",
+		"live Gemini candidate acceptance passed: models=gemini-3.6-flash,gemini-3.8-flash",
 	} {
 		if !strings.Contains(output, expectedFragment) {
 			testingInstance.Fatalf("candidate output omitted %q:\n%s", expectedFragment, output)
@@ -2281,17 +2281,17 @@ sys.stdout.write(status_code)
 		"model=gemini-3.6-flash background=False thinking_level=low",
 		"model=gemini-3.6-flash background=False thinking_level=medium",
 		"model=gemini-3.6-flash background=False thinking_level=high",
-		"model=gemini-3.7-flash background=False thinking_level=omitted",
-		"model=gemini-3.7-flash background=False thinking_level=low",
-		"model=gemini-3.7-flash background=False thinking_level=medium",
-		"model=gemini-3.7-flash background=False thinking_level=high",
+		"model=gemini-3.8-flash background=False thinking_level=omitted",
+		"model=gemini-3.8-flash background=False thinking_level=low",
+		"model=gemini-3.8-flash background=False thinking_level=medium",
+		"model=gemini-3.8-flash background=False thinking_level=high",
 	} {
 		if !strings.Contains(capture, exactCase) {
 			testingInstance.Fatalf("candidate request capture omitted %q:\n%s", exactCase, capture)
 		}
 	}
-	if strings.Contains(capture, "model=gemini-3.7-flash background=False thinking_level=minimal") {
-		testingInstance.Fatalf("candidate request capture sent unsupported Gemini 3.7 minimal thinking:\n%s", capture)
+	if strings.Contains(capture, "model=gemini-3.8-flash background=False thinking_level=minimal") {
+		testingInstance.Fatalf("candidate request capture sent unsupported Gemini 3.8 minimal thinking:\n%s", capture)
 	}
 	if strings.Count(capture, " POST ") != 0 || strings.Count(capture, "POST ") != 15 || strings.Count(capture, "GET ") != 6 || strings.Count(capture, "DELETE ") != 4 {
 		testingInstance.Fatalf("candidate request capture has an unexpected lifecycle matrix:\n%s", capture)
@@ -2313,7 +2313,7 @@ sys.stdout.write(status_code)
 			testingInstance.Fatal(err)
 		}
 		candidateOutput := runOperationalCommand(testingInstance, repositoryRoot,
-			append(environment, "LLM_PROXY_LIVE_GEMINI_MODEL="+candidate.model),
+			append(environment, "LLM_PROXY_LIVE_GEMINI_MODEL="+candidate.model, "GEMINI_FAKE_STATE="+testingInstance.TempDir()),
 			filepath.Join(repositoryRoot, operationalScriptsDirectory, "test_live_providers.sh"), "--gemini-candidates")
 		if !strings.Contains(candidateOutput, "live Gemini candidate acceptance passed: models="+candidate.model) {
 			testingInstance.Fatalf("selected candidate output=%s", candidateOutput)
@@ -2338,6 +2338,21 @@ sys.stdout.write(status_code)
 		if strings.Count(candidateCapture, "POST ") != posts || strings.Count(candidateCapture, "GET ") != gets || strings.Count(candidateCapture, "DELETE ") != deletes {
 			testingInstance.Fatalf("selected candidate lifecycle=%s", candidateCapture)
 		}
+	}
+
+	if err := os.Truncate(capturePath, 0); err != nil {
+		testingInstance.Fatal(err)
+	}
+	immediateCompletionCommand := exec.Command(filepath.Join(repositoryRoot, operationalScriptsDirectory, "test_live_providers.sh"), "--gemini-candidates")
+	immediateCompletionCommand.Dir = repositoryRoot
+	immediateCompletionCommand.Env = append(environment, "LLM_PROXY_LIVE_GEMINI_MODEL=gemini-3.8-flash", "GEMINI_FAKE_BACKGROUND_STATUS=completed")
+	immediateCompletionOutput, immediateCompletionError := immediateCompletionCommand.CombinedOutput()
+	immediateCompletionCapture, captureError := os.ReadFile(capturePath)
+	if immediateCompletionError == nil || !strings.Contains(string(immediateCompletionOutput), "background create returned an invalid resource") || captureError != nil ||
+		strings.Count(string(immediateCompletionCapture), "DELETE ") != 1 ||
+		!strings.Contains(string(immediateCompletionCapture), "DELETE https://generativelanguage.googleapis.com/v1beta/interactions/gemini-3.8-flash-completion") ||
+		strings.Contains(string(immediateCompletionOutput), providerCredential) {
+		testingInstance.Fatalf("immediate completion cleanup: error=%v output=%s capture=%s capture_error=%v", immediateCompletionError, immediateCompletionOutput, immediateCompletionCapture, captureError)
 	}
 
 	diagnosticCommand := exec.Command(filepath.Join(repositoryRoot, operationalScriptsDirectory, "test_live_providers.sh"), "--gemini-candidates")
@@ -2932,7 +2947,7 @@ func TestOperationalLiveHarnessRunsCatalogSelectedImageMatrixAfterVerification(t
 		testingInstance.Fatalf("live provider image matrix failed: %v\n%s", commandError, output)
 	}
 	outputText := string(output)
-	expectedModels := []string{"gpt-4.1", "kimi-k2.6", "kimi-k2.7-code", "kimi-k2.7-code-highspeed", "kimi-k3", "gemini-3.5-flash", "claude-sonnet-4-6", "grok-4.5"}
+	expectedModels := []string{"gpt-4.1", "kimi-k2.6", "kimi-k2.7-code", "kimi-k2.7-code-highspeed", "kimi-k3", "gemini-3.6-flash", "claude-sonnet-4-6", "grok-4.5"}
 	expectedProviders := []string{"openai", "moonshot", "moonshot", "moonshot", "moonshot", "gemini", "anthropic", "xai"}
 	for index, provider := range expectedProviders {
 		expectedVerification := "live provider verification passed: provider=" + provider + " model=" + expectedModels[index] + " status=200"
@@ -3264,7 +3279,7 @@ write_response_headers() {
 
 case "${request_url}" in
   */api/public/capabilities)
-    builtin printf '%s' '{"offerings":[{"provider":"openai","model":"gpt-4.1","capabilities":["image_input","text"]},{"provider":"anthropic","model":"claude-sonnet-4-6","capabilities":["image_input","text"]},{"provider":"gemini","model":"gemini-3.5-flash","capabilities":["audio_input","image_input","text"]},{"provider":"moonshot","model":"kimi-k2.6","capabilities":["image_input","text"]},{"provider":"moonshot","model":"kimi-k2.7-code","capabilities":["image_input","text"]},{"provider":"moonshot","model":"kimi-k2.7-code-highspeed","capabilities":["image_input","text"]},{"provider":"moonshot","model":"kimi-k3","capabilities":["image_input","text"]},{"provider":"xai","model":"grok-4.5","capabilities":["image_input","text"]},{"provider":"dashscope","model":"qwen-plus","capabilities":["text"]},{"provider":"dashscope","model":"qwen3.6-flash","capabilities":["image_input","text"]},{"provider":"dashscope","model":"qwen3.7-max","capabilities":["text"]},{"provider":"dashscope","model":"qwen3.7-plus","capabilities":["image_input","text"]},{"provider":"minimax","model":"minimax-m2","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.1","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.1-highspeed","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.5","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.5-highspeed","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.7","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.7-highspeed","capabilities":["text"]}]}' >"${output_path}"
+    builtin printf '%s' '{"offerings":[{"provider":"openai","model":"gpt-4.1","capabilities":["image_input","text"]},{"provider":"anthropic","model":"claude-sonnet-4-6","capabilities":["image_input","text"]},{"provider":"gemini","model":"gemini-3.6-flash","capabilities":["audio_input","image_input","text"]},{"provider":"moonshot","model":"kimi-k2.6","capabilities":["image_input","text"]},{"provider":"moonshot","model":"kimi-k2.7-code","capabilities":["image_input","text"]},{"provider":"moonshot","model":"kimi-k2.7-code-highspeed","capabilities":["image_input","text"]},{"provider":"moonshot","model":"kimi-k3","capabilities":["image_input","text"]},{"provider":"xai","model":"grok-4.5","capabilities":["image_input","text"]},{"provider":"dashscope","model":"qwen-plus","capabilities":["text"]},{"provider":"dashscope","model":"qwen3.6-flash","capabilities":["image_input","text"]},{"provider":"dashscope","model":"qwen3.7-max","capabilities":["text"]},{"provider":"dashscope","model":"qwen3.7-plus","capabilities":["image_input","text"]},{"provider":"minimax","model":"minimax-m2","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.1","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.1-highspeed","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.5","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.5-highspeed","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.7","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.7-highspeed","capabilities":["text"]}]}' >"${output_path}"
     builtin printf '%s' 200
     ;;
   */api/management/account)
@@ -3272,7 +3287,7 @@ case "${request_url}" in
     builtin printf '%s' 200
     ;;
   */api/management/tenants/tenant-live/secrets)
-    builtin printf '%s' '{"secret":"live-generated-secret","profile":{"providers":[{"id":"openai","text_default_model":"gpt-4.1"},{"id":"anthropic","text_default_model":"claude-sonnet-4-6"},{"id":"gemini","text_default_model":"gemini-3.5-flash"},{"id":"moonshot","text_default_model":"kimi-k2.6"},{"id":"minimax","text_default_model":"minimax-m2.7"},{"id":"xai","text_default_model":"grok-4.3"},{"id":"deepseek","text_default_model":"deepseek-v4-flash"}]}}' >"${output_path}"
+    builtin printf '%s' '{"secret":"live-generated-secret","profile":{"providers":[{"id":"openai","text_default_model":"gpt-4.1"},{"id":"anthropic","text_default_model":"claude-sonnet-4-6"},{"id":"gemini","text_default_model":"gemini-3.6-flash"},{"id":"moonshot","text_default_model":"kimi-k3"},{"id":"minimax","text_default_model":"minimax-m2.7"},{"id":"xai","text_default_model":"grok-4.3"},{"id":"deepseek","text_default_model":"deepseek-flash"}]}}' >"${output_path}"
     builtin printf '%s' 200
     ;;
   */api/management/connections)
@@ -3616,14 +3631,14 @@ func TestOperationalLiveCandidateCatalogIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, candidate := range []string{"minimax/minimax-m3", "gemini/gemini-3.8-flash", "vertex/gemini-3.8-flash", "minimax/missing", "openai/minimax-m3", "minimax/minimax-m2.7", "../minimax-m3"} {
+	for _, candidate := range []string{"minimax/minimax-m3", "vertex-project/gemini-4-argon", "gemini/gemini-3.8-flash", "vertex/gemini-3.8-flash", "minimax/missing", "openai/minimax-m3", "minimax/minimax-m2.7", "../minimax-m3"} {
 		t.Run(candidate, func(t *testing.T) {
 			output := filepath.Join(t.TempDir(), "config.yml")
 			command := exec.Command("bash", filepath.Join(root, "scripts", "test_live_providers.sh"), "--write-config", output, "--candidate-model", candidate)
 			command.Dir = root
 			command.Env = []string{"PATH=" + os.Getenv("PATH"), "GO=/does/not/exist"}
 			result, err := command.CombinedOutput()
-			if candidate != "minimax/minimax-m3" && candidate != "gemini/gemini-3.8-flash" {
+			if candidate != "minimax/minimax-m3" && candidate != "vertex-project/gemini-4-argon" {
 				if err == nil {
 					t.Fatalf("invalid candidate accepted: %s", result)
 				}
@@ -3637,11 +3652,12 @@ func TestOperationalLiveCandidateCatalogIsolation(t *testing.T) {
 				t.Fatal(err)
 			}
 			expected := strings.Replace(string(original), "    - id: minimax-m3\n      enabled: false", "    - id: minimax-m3\n      enabled: true", 1)
-			if candidate == "gemini/gemini-3.8-flash" {
-				expected = strings.Replace(string(original), "        - model: gemini-3.8-flash\n          enabled: false", "        - model: gemini-3.8-flash\n          enabled: true", 1)
+			if candidate == "vertex-project/gemini-4-argon" {
+				expected = strings.Replace(string(original), "    - id: gemini-4-argon\n      enabled: false", "    - id: gemini-4-argon\n      enabled: true", 1)
+				expected = strings.Replace(expected, "        - model: gemini-4-argon\n          enabled: false", "        - model: gemini-4-argon\n          enabled: true", 1)
 			}
 			if string(copied) != expected || string(copied) == string(original) {
-				t.Fatal("candidate must change exactly its copied activation flag")
+				t.Fatal("candidate must change only its copied activation flags")
 			}
 		})
 	}
