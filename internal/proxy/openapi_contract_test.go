@@ -144,6 +144,47 @@ func TestOpenAPIContractDocumentsActualAuthenticationBoundaries(t *testing.T) {
 	}
 }
 
+func TestOpenAPIContractDistinguishesStructuredStatusRateLimits(t *testing.T) {
+	contract, err := openapitest.Load(filepath.Join("..", "..", openapitest.CanonicalDocumentPath))
+	if err != nil {
+		t.Fatalf("load canonical OpenAPI contract: %v", err)
+	}
+	ingress := http.Header{"Retry-After": {"120"}}
+	ingressWithState := ingress.Clone()
+	ingressWithState.Set(llmproxycontract.HeaderStructuredRequestState, "failed")
+	terminal := http.Header{"Cache-Control": {"no-store"}, "Content-Type": {"application/json; charset=utf-8"}}
+	terminal.Set(llmproxycontract.HeaderStructuredRequestState, "failed")
+	terminalWithoutState := terminal.Clone()
+	terminalWithoutState.Del(llmproxycontract.HeaderStructuredRequestState)
+	terminalWithRetry := terminal.Clone()
+	terminalWithRetry.Set("Retry-After", "120")
+	const failureBody = `{"error":{"code":"` + llmproxycontract.ErrorCodeStructuredRequestFailed +
+		`","state":"failed","cause":"` + llmproxycontract.ErrorCodeProviderRateLimited + `","proxy_request_id":"proxy-existing"}}`
+
+	for _, example := range []struct {
+		name    string
+		status  int
+		headers http.Header
+		body    string
+		valid   bool
+	}{
+		{"ingress delay", http.StatusTooManyRequests, ingress, "", true},
+		{"ingress without a delay", http.StatusTooManyRequests, http.Header{}, "", false},
+		{"empty failure claiming durable state", http.StatusTooManyRequests, ingressWithState, "", false},
+		{"terminal provider rate limit", http.StatusTooManyRequests, terminal, failureBody, true},
+		{"terminal body without state header", http.StatusTooManyRequests, terminalWithoutState, failureBody, false},
+		{"malformed nonempty body with retry header", http.StatusTooManyRequests, terminalWithRetry, "{", false},
+		{"empty ordinary response with retry header", http.StatusBadGateway, terminalWithRetry, "", false},
+	} {
+		t.Run(example.name, func(t *testing.T) {
+			err := contract.ValidateResponse(llmproxycontract.StructuredRequestPath, http.MethodGet, example.status, example.headers, []byte(example.body))
+			if example.valid != (err == nil) {
+				t.Fatalf("HTTP %d validation: %v", example.status, err)
+			}
+		})
+	}
+}
+
 func TestOpenAPIContractEnforcesCanonicalWebSearchQuery(t *testing.T) {
 	contract, loadError := openapitest.Load(filepath.Join("..", "..", openapitest.CanonicalDocumentPath))
 	if loadError != nil {
