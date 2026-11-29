@@ -691,7 +691,7 @@ models:
       media_inputs:
         - image
     - id: qwen4-max
-      enabled: false
+      enabled: true
       publisher: alibaba
       family: qwen
       version: qwen4-max
