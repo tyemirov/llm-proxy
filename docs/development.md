@@ -37,6 +37,7 @@ A failed, cancelled, skipped, or missing job result prevents success.
 | `make ci-backend` | Run the portable Go suite and require 100% statement coverage. |
 | `make test-installed-gateway` | Require an installed Gateway executable and run the real selected-manifest planner plus the portable facade test. |
 | `make test-coverage-contract` | Verify all Go test groups, merged coverage counts, and executable probe inputs. |
+| `make test-structured-poll-wire` | Verify that the Go client retains `Retry-After` when a local HTTP server sends a truncated status response. |
 | `make ci-backend-checks` | Run release checks, Go and Python analysis, protocol acceptance, admission race tests, Python tests, and local provider preflight. |
 | `make ci-frontend` | Run frontend analysis, browser tests, the Pages artifact check, and the management authentication test. |
 | `make up` | Require the ignored private `configs/.env.local`, then build and run the complete local browser orchestration: ghttp static UI and same-origin TAuth routes on `localhost:4179`, plus the API on `localhost:8080`. It waits for Compose startup before verifying the static/config/auth/API boundaries and reporting ready. |

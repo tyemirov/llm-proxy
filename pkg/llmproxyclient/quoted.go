@@ -324,12 +324,19 @@ func (client Client) quotedExecution(ctx context.Context, method string, quote F
 	metadata := &quotedMetadata{transport: client.httpClient}
 	client.httpClient = metadata
 	response, err := client.doMediaResource(request, http.StatusOK, http.StatusAccepted)
-	if err != nil {
+	if _, completed := err.(*HTTPFailure); completed {
 		return QuotedExecution{}, err
+	}
+	retryAfter := parseRetryAfter(metadata.header.Get(headerRetryAfter))
+	unconfirmedResponse := func(err error) (QuotedExecution, error) {
+		return QuotedExecution{}, withResponseRetryAfter(err, retryAfter)
+	}
+	if err != nil {
+		return unconfirmedResponse(err)
 	}
 	snapshot := quote.snapshot
 	if metadata.header.Get(llmproxycontract.HeaderFinancialQuoteID) != snapshot.ID || metadata.header.Get(llmproxycontract.HeaderFinancialProcessingDigest) != snapshot.ProcessingDigest || metadata.header.Get(llmproxycontract.HeaderFinancialRequestDigest) != snapshot.RequestDigest {
-		return QuotedExecution{}, fmt.Errorf("%w: execution response belongs to another quoted intent", ErrClientHTTPFailure)
+		return unconfirmedResponse(fmt.Errorf("%w: execution response belongs to another quoted intent", ErrClientHTTPFailure))
 	}
 	result := QuotedExecution{quoteID: snapshot.ID, processingDigest: snapshot.ProcessingDigest, requestDigest: snapshot.RequestDigest, valid: true}
 	if snapshot.ExecutionKind == FinancialQuoteNative {
@@ -337,14 +344,15 @@ func (client Client) quotedExecution(ctx context.Context, method string, quote F
 		if metadata.status == http.StatusAccepted {
 			native, err = decodeStructuredRequestPending(response)
 			if err != nil {
-				return QuotedExecution{}, err
+				return unconfirmedResponse(err)
 			}
+			native.retryAfter = retryAfter
 			if snapshot.ExecutionID != "" && native.ProxyRequestID != snapshot.ExecutionID {
-				return QuotedExecution{}, fmt.Errorf("%w: native execution identity differs from quote", ErrClientHTTPFailure)
+				return unconfirmedResponse(fmt.Errorf("%w: native execution identity differs from quote", ErrClientHTTPFailure))
 			}
 		} else {
 			if !json.Valid(response) {
-				return QuotedExecution{}, fmt.Errorf("%w: invalid structured quoted result", ErrClientHTTPFailure)
+				return unconfirmedResponse(fmt.Errorf("%w: invalid structured quoted result", ErrClientHTTPFailure))
 			}
 			native = StructuredRequestResult{State: "succeeded", Output: string(response)}
 		}
@@ -356,17 +364,17 @@ func (client Client) quotedExecution(ctx context.Context, method string, quote F
 		Model json.RawMessage `json:"model"`
 	}
 	if err = decodeExactJSON(response, &wire); err != nil {
-		return QuotedExecution{}, fmt.Errorf("%w: invalid quoted media response", ErrClientHTTPFailure)
+		return unconfirmedResponse(fmt.Errorf("%w: invalid quoted media response", ErrClientHTTPFailure))
 	}
 	operation := wire.MediaOperation
 	if len(wire.Model) > 0 && (json.Unmarshal(wire.Model, &operation.Model) != nil || strings.TrimSpace(operation.Model) == "") {
-		return QuotedExecution{}, fmt.Errorf("%w: invalid quoted media model", ErrClientHTTPFailure)
+		return unconfirmedResponse(fmt.Errorf("%w: invalid quoted media model", ErrClientHTTPFailure))
 	}
 	if !validMediaOperation(operation) || !mediaOperationIdentifierPattern.MatchString(operation.OperationID) || !financialEnum(operation.Capability, "image.generate", "image.edit") || !diagnosticProviderPattern.MatchString(operation.Provider) || strings.TrimSpace(operation.Model) == "" || !financialEnum(operation.CancellationState, "not_requested", "requested", "confirmed", "unsupported") || snapshot.ExecutionID != "" && operation.OperationID != snapshot.ExecutionID {
-		return QuotedExecution{}, fmt.Errorf("%w: quoted media identity or state invalid", ErrClientHTTPFailure)
+		return unconfirmedResponse(fmt.Errorf("%w: quoted media identity or state invalid", ErrClientHTTPFailure))
 	}
 	if len(quote.boundInput.payload) > 0 && (operation.Provider != quote.boundInput.provider || operation.Model != quote.boundInput.model || operation.Capability != quote.boundInput.capability) {
-		return QuotedExecution{}, fmt.Errorf("%w: quoted media route differs from frozen intent", ErrClientHTTPFailure)
+		return unconfirmedResponse(fmt.Errorf("%w: quoted media route differs from frozen intent", ErrClientHTTPFailure))
 	}
 	result.media = &operation
 	return result, nil

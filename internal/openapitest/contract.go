@@ -383,6 +383,15 @@ func (contract *Contract) ValidateResponse(path string, method string, statusCod
 			return responseError
 		}
 	}
+	if requiredHeader, allowsEmpty := response["x-llm-proxy-empty-response-required-header"].(string); allowsEmpty && len(body) == 0 {
+		if strings.TrimSpace(headers.Get(requiredHeader)) == "" {
+			return fmt.Errorf("%w: %s %s empty response %s missing required header %s", errInvalidContract, strings.ToUpper(method), path, status, requiredHeader)
+		}
+		if absentHeader, declared := response["x-llm-proxy-empty-response-absent-header"].(string); declared && len(headers.Values(absentHeader)) != 0 {
+			return fmt.Errorf("%w: %s %s empty response %s includes unexpected header %s", errInvalidContract, strings.ToUpper(method), path, status, absentHeader)
+		}
+		return nil
+	}
 	if rawHeaders, hasHeaders := response["headers"]; hasHeaders {
 		responseHeaders, headersError := contractObject(rawHeaders, strings.ToUpper(method)+" "+path+" response "+status+" headers")
 		if headersError != nil {

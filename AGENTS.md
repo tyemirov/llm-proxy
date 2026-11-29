@@ -160,12 +160,9 @@ If any checklist item is incomplete, do not claim completion. Complete the missi
 
 ### Testing Philosophy
 
-- Testing follows an **inverted test pyramid**: heavy bias to high-value black-box integration and end-to-end tests that exercise external public APIs.
-- We **strive for (approximately) 100% test coverage**, with CI enforcing an agreed threshold. If coverage drops, add scenarios at the public entry points; do not chase coverage with isolated unit tests.
-- For CLI and backend services, tests compile or run the real program/CLI entrypoints or run the service and call real HTTP endpoints, capture exit codes and output (stdout/stderr, files, side effects), and assert observable results—not internal functions.
-- For web/UI, tests run the app and backing web server, drive flows through the browser, and assert against the rendered page, DOM state, events, and other user-visible behavior.
-- Use focused unit tests for complex algorithms, calculations, and isolated logic when useful.
-- Require integration coverage of public behavior for product acceptance.
+- Apply the [test pyramid](.mprlab/POLICY.md#test-pyramid).
+- Cover business behavior and measure coverage with fast, deterministic unit tests in the routine development and CI lane.
+- Select separate, one-off integration or end-to-end checks when the task needs evidence from real boundaries.
 
 ## Tech Stack Guides
 

@@ -1485,8 +1485,8 @@ paths:
       description: >-
         Returns the terminal JSON result, a safe in-progress receipt, or a safe
         terminal failure for the authenticated tenant and exact Idempotency-Key.
-        This operation never dispatches provider work. Every response sets
-        Cache-Control to no-store.
+        This operation never dispatches provider work. Durable status responses
+        set Cache-Control to no-store.
       tags:
         - Proxy
       security:
@@ -1509,7 +1509,7 @@ paths:
         '409':
           $ref: '#/components/responses/StructuredRequestConflict'
         '429':
-          $ref: '#/components/responses/StructuredRequestFailed'
+          $ref: '#/components/responses/StructuredRequestRateLimited'
         '500':
           $ref: '#/components/responses/StructuredRequestStoreFailure'
         '502':
@@ -5843,6 +5843,29 @@ components:
     StructuredRequestFailed:
       description: The durable request reached a safe terminal provider failure.
       headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        X-LLM-Proxy-Structured-Request-State:
+          $ref: '#/components/headers/StructuredRequestState'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
+    StructuredRequestRateLimited:
+      description: >-
+        An empty response with Retry-After means ingress throttled the status
+        read. The original request state remains unconfirmed. Repeat
+        GET /v2/requests with the original Idempotency-Key after the cooldown.
+        A JSON response with error.code structured_request_failed and
+        error.state failed reports a terminal provider failure for that key.
+      x-llm-proxy-empty-response-required-header: Retry-After
+      x-llm-proxy-empty-response-absent-header: X-LLM-Proxy-Structured-Request-State
+      headers:
+        Retry-After:
+          description: Present on the empty ingress response. Specifies when to read status again.
+          schema:
+            type: string
+            minLength: 1
         Cache-Control:
           $ref: '#/components/headers/NoStore'
         X-LLM-Proxy-Structured-Request-State:

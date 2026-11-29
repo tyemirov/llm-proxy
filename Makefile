@@ -71,6 +71,10 @@ TEST_SKIP ?= ^$$
 test-go-focused: frontend-dependencies
 	$(GO) test ./... -run '$(TEST_PATTERN)' -skip '$(TEST_SKIP)' -count=1 $(GO_TEST_ARGS)
 
+.PHONY: test-structured-poll-wire
+test-structured-poll-wire:
+	$(GO) test -tags=structured_poll_wire ./pkg/llmproxyclient -run '^TestStructuredRequestRetryAfterTruncatedHTTPBody$$' -count=1
+
 .PHONY: test-hosted-admission-errors
 test-hosted-admission-errors:
 	$(GO) test ./internal/proxy -run='^TestHostedJournalAdmissionEntropyFailuresPreserveUnreservedFunds$$' -count=100 -race

@@ -230,20 +230,39 @@ mprlab_resources:
         ingress:
             caddy:
                 routes:
-                    - access:
-                        rate_limit:
-                            events: 120
-                            window_seconds: 60
-                        trusted_networks:
-                            - 127.0.0.1/32
-                            - 172.19.0.0/16
-                            - 192.168.1.158/32
-                      handlers:
+                    - handlers:
                         - access:
                             browser:
                                 allow_credentials: true
                                 allowed_origins:
                                     - https://llm-proxy.mprlab.com
+                            rate_limit:
+                                events: 30
+                                window_seconds: 60
+                            trusted_networks:
+                                - 127.0.0.1/32
+                                - 172.19.0.0/16
+                                - 192.168.1.158/32
+                          id: structured-status
+                          path_prefix: /v2/requests
+                          transport:
+                            dial_timeout_seconds: 10
+                            protocol: http
+                            read_timeout_seconds: 3660
+                            response_header_timeout_seconds: 3660
+                          upstream: llm-proxy.http
+                        - access:
+                            browser:
+                                allow_credentials: true
+                                allowed_origins:
+                                    - https://llm-proxy.mprlab.com
+                            rate_limit:
+                                events: 90
+                                window_seconds: 60
+                            trusted_networks:
+                                - 127.0.0.1/32
+                                - 172.19.0.0/16
+                                - 192.168.1.158/32
                           id: default
                           path_prefix: /
                           transport:
