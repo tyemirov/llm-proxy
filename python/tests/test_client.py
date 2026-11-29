@@ -893,7 +893,7 @@ def test_client_posts_v2_messages_body(running_server: RunningServer) -> None:
                 ClientMessage(role="assistant", content="Hi.", order=2),
                 ClientMessage(role="user", content="Hello", order=1),
             ),
-            model="deepseek-v4-flash",
+            model="deepseek-flash",
             web_search=True,
         )
     )
@@ -910,7 +910,7 @@ def test_client_posts_v2_messages_body(running_server: RunningServer) -> None:
             {"role": "assistant", "content": "Hi.", "order": 2},
         ],
         "web_search": True,
-        "model": "deepseek-v4-flash",
+        "model": "deepseek-flash",
     }
 
 
