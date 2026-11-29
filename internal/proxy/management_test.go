@@ -395,7 +395,7 @@ func TestManagementRejectsInvalidSessionsAndRequests(t *testing.T) {
 		t.Fatalf("save short key status=%d body=%s", saveResponse.Code, saveResponse.Body.String())
 	}
 
-	dictationDefaults := `{"provider":"openai","model":"gpt-6.2-sol","transcription_provider":"deepseek","transcription_model":"deepseek-v4-flash","system_prompt":"","reasoning_effort":""}`
+	dictationDefaults := `{"provider":"openai","model":"gpt-6.2-sol","transcription_provider":"deepseek","transcription_model":"deepseek-flash","system_prompt":"","reasoning_effort":""}`
 	dictationDefaultsRequest := authenticatedJSONRequest(http.MethodPut, tenantPath+"/defaults", dictationDefaults, sessionCookie)
 	dictationDefaultsResponse := httptest.NewRecorder()
 	router.ServeHTTP(dictationDefaultsResponse, dictationDefaultsRequest)
@@ -405,11 +405,11 @@ func TestManagementRejectsInvalidSessionsAndRequests(t *testing.T) {
 
 	deepSeekOnlyCookie := managementSessionCookie(t, "tauth-deepseek-only")
 	deepSeekTenantPath := managementDefaultTenantTestPath(t, router, deepSeekOnlyCookie, "")
-	saveDeepSeekResponse := putManagementProviderKey(t, router, deepSeekOnlyCookie, strings.TrimPrefix(deepSeekTenantPath, "/api/management/tenants/"), "deepseek", testManagementDeepSeekKey, proxy.ModelNameDeepSeekV4Flash, "", context.Background())
+	saveDeepSeekResponse := putManagementProviderKey(t, router, deepSeekOnlyCookie, strings.TrimPrefix(deepSeekTenantPath, "/api/management/tenants/"), "deepseek", testManagementDeepSeekKey, proxy.ModelNameDeepSeekFlash, "", context.Background())
 	if saveDeepSeekResponse.Code != http.StatusOK {
 		t.Fatalf("save deepseek key status=%d body=%s", saveDeepSeekResponse.Code, saveDeepSeekResponse.Body.String())
 	}
-	blankDictationDefaults := `{"provider":"deepseek","model":"` + proxy.ModelNameDeepSeekV4Flash + `","transcription_provider":"","transcription_model":"","system_prompt":"","reasoning_effort":""}`
+	blankDictationDefaults := `{"provider":"deepseek","model":"` + proxy.ModelNameDeepSeekFlash + `","transcription_provider":"","transcription_model":"","system_prompt":"","reasoning_effort":""}`
 	blankDictationDefaultsRequest := authenticatedJSONRequest(http.MethodPut, deepSeekTenantPath+"/defaults", blankDictationDefaults, deepSeekOnlyCookie)
 	blankDictationDefaultsResponse := httptest.NewRecorder()
 	router.ServeHTTP(blankDictationDefaultsResponse, blankDictationDefaultsRequest)
@@ -475,7 +475,7 @@ func TestManagementConnectionPersistsUpdatedCredential(t *testing.T) {
 	ownerCookie := managementSessionCookie(t, "tauth-reveal-persistence-owner")
 	ownerTenantID := managementDefaultTenantTestID(t, router, ownerCookie)
 	ownerTenantPath := "/api/management/tenants/" + url.PathEscape(ownerTenantID)
-	saveOriginalResponse := putManagementProviderKey(t, router, ownerCookie, strings.TrimPrefix(ownerTenantPath, "/api/management/tenants/"), "deepseek", testManagementDeepSeekKey, proxy.ModelNameDeepSeekV4Flash, "", context.Background())
+	saveOriginalResponse := putManagementProviderKey(t, router, ownerCookie, strings.TrimPrefix(ownerTenantPath, "/api/management/tenants/"), "deepseek", testManagementDeepSeekKey, proxy.ModelNameDeepSeekFlash, "", context.Background())
 	if saveOriginalResponse.Code != http.StatusOK {
 		t.Fatalf("save original key status=%d body=%s", saveOriginalResponse.Code, saveOriginalResponse.Body.String())
 	}
@@ -496,7 +496,7 @@ func TestManagementConnectionPersistsUpdatedCredential(t *testing.T) {
 		t.Fatalf("original reveal status=%d body=%s", originalRevealResponse.Code, originalRevealResponse.Body.String())
 	}
 
-	saveUpdatedResponse := putManagementProviderKey(t, router, ownerCookie, strings.TrimPrefix(ownerTenantPath, "/api/management/tenants/"), "deepseek", updatedProviderKey, proxy.ModelNameDeepSeekV4Flash, "", context.Background())
+	saveUpdatedResponse := putManagementProviderKey(t, router, ownerCookie, strings.TrimPrefix(ownerTenantPath, "/api/management/tenants/"), "deepseek", updatedProviderKey, proxy.ModelNameDeepSeekFlash, "", context.Background())
 	if saveUpdatedResponse.Code != http.StatusOK || strings.Contains(saveUpdatedResponse.Body.String(), updatedProviderKey) {
 		t.Fatalf("save updated key status=%d body=%s", saveUpdatedResponse.Code, saveUpdatedResponse.Body.String())
 	}
@@ -531,7 +531,7 @@ func TestManagementConnectionPersistsUpdatedCredential(t *testing.T) {
 
 	requestWithUpdatedKey := func(proxyRouter http.Handler) {
 		t.Helper()
-		proxyRequest := httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(secretPayload.Secret)+"&provider=deepseek&model="+proxy.ModelNameDeepSeekV4Flash+"&prompt=hello", nil)
+		proxyRequest := httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(secretPayload.Secret)+"&provider=deepseek&model="+proxy.ModelNameDeepSeekFlash+"&prompt=hello", nil)
 		proxyResponse := httptest.NewRecorder()
 		proxyRouter.ServeHTTP(proxyResponse, proxyRequest)
 		if proxyResponse.Code != http.StatusOK || strings.TrimSpace(proxyResponse.Body.String()) != "updated key ok" {
@@ -623,7 +623,7 @@ func TestManagementRoutingDefaultsRequireCompleteCanonicalPairs(t *testing.T) {
 		apiKey   string
 		model    string
 	}{
-		{provider: proxy.ProviderNameDeepSeek, apiKey: testManagementDeepSeekKey, model: proxy.ModelNameDeepSeekV4Flash},
+		{provider: proxy.ProviderNameDeepSeek, apiKey: testManagementDeepSeekKey, model: proxy.ModelNameDeepSeekFlash},
 		{provider: proxy.ProviderNameOpenAI, apiKey: testManagementOpenAIKey, model: "gpt-6.2-sol"},
 	}
 	for _, providerKeyRequest := range providerKeyRequests {
@@ -635,7 +635,7 @@ func TestManagementRoutingDefaultsRequireCompleteCanonicalPairs(t *testing.T) {
 
 	expectedDefaults := managementTenantDefaultsTestResponse{
 		Provider:              proxy.ProviderNameDeepSeek,
-		Model:                 proxy.ModelNameDeepSeekV4Flash,
+		Model:                 proxy.ModelNameDeepSeekFlash,
 		TranscriptionProvider: proxy.ProviderNameOpenAI,
 		TranscriptionModel:    proxy.DefaultTranscriptionModel,
 	}
@@ -677,15 +677,15 @@ func TestManagementRoutingDefaultsRequireCompleteCanonicalPairs(t *testing.T) {
 		{
 			name:              "unsupported dictation provider",
 			provider:          proxy.ProviderNameDeepSeek,
-			model:             proxy.ModelNameDeepSeekV4Flash,
+			model:             proxy.ModelNameDeepSeekFlash,
 			dictationProvider: proxy.ProviderNameDeepSeek,
-			dictationModel:    proxy.ModelNameDeepSeekV4Flash,
-			expectedPair:      "endpoint=dictation provider=deepseek model=deepseek-v4-flash",
+			dictationModel:    proxy.ModelNameDeepSeekFlash,
+			expectedPair:      "endpoint=dictation provider=deepseek model=deepseek-flash",
 		},
 		{
 			name:              "blank dictation model",
 			provider:          proxy.ProviderNameDeepSeek,
-			model:             proxy.ModelNameDeepSeekV4Flash,
+			model:             proxy.ModelNameDeepSeekFlash,
 			dictationProvider: proxy.ProviderNameOpenAI,
 			dictationModel:    "",
 			expectedPair:      "endpoint=dictation provider=openai model=",
@@ -722,12 +722,12 @@ func TestManagementRoutingDefaultsRequireExplicitConnectionChoices(t *testing.T)
 	saveProviderKey := func(provider string, apiKey string, model string) *httptest.ResponseRecorder {
 		return putManagementProviderKey(t, router, sessionCookie, strings.TrimPrefix(tenantPath, "/api/management/tenants/"), provider, apiKey, model, "", context.Background())
 	}
-	if response := saveProviderKey(proxy.ProviderNameDeepSeek, testManagementDeepSeekKey, proxy.ModelNameDeepSeekV4Flash); response.Code != http.StatusOK {
+	if response := saveProviderKey(proxy.ProviderNameDeepSeek, testManagementDeepSeekKey, proxy.ModelNameDeepSeekFlash); response.Code != http.StatusOK {
 		t.Fatalf("save text-only provider status=%d body=%s", response.Code, response.Body.String())
 	}
 	textOnlyDefaults := managementTenantDefaultsTestResponse{
 		Provider: proxy.ProviderNameDeepSeek,
-		Model:    proxy.ModelNameDeepSeekV4Flash,
+		Model:    proxy.ModelNameDeepSeekFlash,
 	}
 	assertManagementProfileDefaults(t, router, sessionCookie, managementTenantDefaultsTestResponse{})
 	selected := httptest.NewRecorder()
@@ -896,7 +896,7 @@ func TestManagementRoutingDefaultsRequireAnExactTextRouteReasoningEffort(t *test
 		model    string
 	}{
 		{provider: proxy.ProviderNameOpenAI, apiKey: testManagementOpenAIKey, model: "gpt-6.1-sol"},
-		{provider: proxy.ProviderNameDeepSeek, apiKey: testManagementDeepSeekKey, model: proxy.ModelNameDeepSeekV4Flash},
+		{provider: proxy.ProviderNameDeepSeek, apiKey: testManagementDeepSeekKey, model: proxy.ModelNameDeepSeekFlash},
 		{provider: proxy.ProviderNameMoonshot, apiKey: "sk-moonshot", model: proxy.ModelNameMoonshotKimiK3},
 	} {
 		response := putManagementProviderKey(t, router, sessionCookie, strings.TrimPrefix(tenantPath, "/api/management/tenants/"), providerKeyRequest.provider, providerKeyRequest.apiKey, providerKeyRequest.model, "", context.Background())
@@ -1016,7 +1016,7 @@ func TestManagementRoutingDefaultsRequireAnExactTextRouteReasoningEffort(t *test
 	if incompatibleResponse.Code != http.StatusBadRequest || !strings.Contains(incompatibleResponse.Body.String(), "managed_routing_defaults_invalid") {
 		t.Fatalf("incompatible GPT-5 reasoning effort status=%d body=%s", incompatibleResponse.Code, incompatibleResponse.Body.String())
 	}
-	unsupportedResponse := saveReasoningDefault(proxy.ProviderNameDeepSeek, proxy.ModelNameDeepSeekV4Flash, "medium")
+	unsupportedResponse := saveReasoningDefault(proxy.ProviderNameDeepSeek, proxy.ModelNameDeepSeekFlash, "medium")
 	if unsupportedResponse.Code != http.StatusBadRequest || !strings.Contains(unsupportedResponse.Body.String(), "managed_routing_defaults_invalid") {
 		t.Fatalf("unsupported-route reasoning effort status=%d body=%s", unsupportedResponse.Code, unsupportedResponse.Body.String())
 	}
@@ -1097,11 +1097,11 @@ func TestManagementRoutingDefaultsRequireSavedProviderKeys(t *testing.T) {
 
 	textOnlyCookie := managementSessionCookie(t, "tauth-routing-defaults-text-only")
 	textOnlyTenantPath := managementDefaultTenantTestPath(t, router, textOnlyCookie, "")
-	saveDeepSeekKeyResponse := putManagementProviderKey(t, router, textOnlyCookie, strings.TrimPrefix(textOnlyTenantPath, "/api/management/tenants/"), "deepseek", testManagementDeepSeekKey, proxy.ModelNameDeepSeekV4Flash, "", context.Background())
+	saveDeepSeekKeyResponse := putManagementProviderKey(t, router, textOnlyCookie, strings.TrimPrefix(textOnlyTenantPath, "/api/management/tenants/"), "deepseek", testManagementDeepSeekKey, proxy.ModelNameDeepSeekFlash, "", context.Background())
 	if saveDeepSeekKeyResponse.Code != http.StatusOK {
 		t.Fatalf("save deepseek key status=%d body=%s", saveDeepSeekKeyResponse.Code, saveDeepSeekKeyResponse.Body.String())
 	}
-	missingDictationKeyRequest := authenticatedJSONRequest(http.MethodPut, textOnlyTenantPath+"/defaults", managementDefaultsRequestBody(t, proxy.ProviderNameDeepSeek, proxy.ModelNameDeepSeekV4Flash, proxy.ProviderNameOpenAI, proxy.DefaultTranscriptionModel, ""), textOnlyCookie)
+	missingDictationKeyRequest := authenticatedJSONRequest(http.MethodPut, textOnlyTenantPath+"/defaults", managementDefaultsRequestBody(t, proxy.ProviderNameDeepSeek, proxy.ModelNameDeepSeekFlash, proxy.ProviderNameOpenAI, proxy.DefaultTranscriptionModel, ""), textOnlyCookie)
 	missingDictationKeyResponse := httptest.NewRecorder()
 	router.ServeHTTP(missingDictationKeyResponse, missingDictationKeyRequest)
 	if missingDictationKeyResponse.Code != http.StatusBadRequest || !strings.Contains(missingDictationKeyResponse.Body.String(), "management_defaults_invalid") {
@@ -1145,7 +1145,7 @@ func TestManagementDatabasePersistenceAndOpenFailures(t *testing.T) {
 	router := newManagementRouterWithDatabasePath(t, proxy.Configuration{Endpoints: providerEndpoints(upstreamServer.URL, proxy.ProviderNameDeepSeek)}, databasePath)
 	sessionCookie := managementSessionCookie(t, "tauth-persisted-user")
 	tenantPath := managementDefaultTenantTestPath(t, router, sessionCookie, "")
-	saveKeyResponse := putManagementProviderKey(t, router, sessionCookie, strings.TrimPrefix(tenantPath, "/api/management/tenants/"), "deepseek", testManagementDeepSeekKey, proxy.ModelNameDeepSeekV4Flash, "", context.Background())
+	saveKeyResponse := putManagementProviderKey(t, router, sessionCookie, strings.TrimPrefix(tenantPath, "/api/management/tenants/"), "deepseek", testManagementDeepSeekKey, proxy.ModelNameDeepSeekFlash, "", context.Background())
 	if saveKeyResponse.Code != http.StatusOK {
 		t.Fatalf("save key status=%d body=%s", saveKeyResponse.Code, saveKeyResponse.Body.String())
 	}
@@ -1153,7 +1153,7 @@ func TestManagementDatabasePersistenceAndOpenFailures(t *testing.T) {
 	if saveOpenAIKeyResponse.Code != http.StatusOK {
 		t.Fatalf("save openai key status=%d body=%s", saveOpenAIKeyResponse.Code, saveOpenAIKeyResponse.Body.String())
 	}
-	defaultsBody := `{"provider":"deepseek","model":"` + proxy.ModelNameDeepSeekV4Flash + `","transcription_provider":"openai","transcription_model":"` + proxy.DefaultTranscriptionModel + `","system_prompt":"","reasoning_effort":""}`
+	defaultsBody := `{"provider":"deepseek","model":"` + proxy.ModelNameDeepSeekFlash + `","transcription_provider":"openai","transcription_model":"` + proxy.DefaultTranscriptionModel + `","system_prompt":"","reasoning_effort":""}`
 	defaultsRequest := authenticatedJSONRequest(http.MethodPut, tenantPath+"/defaults", defaultsBody, sessionCookie)
 	defaultsResponse := httptest.NewRecorder()
 	router.ServeHTTP(defaultsResponse, defaultsRequest)
@@ -1180,8 +1180,8 @@ func TestManagementDatabasePersistenceAndOpenFailures(t *testing.T) {
 	if reloadedResponse.Code != http.StatusOK || strings.TrimSpace(reloadedResponse.Body.String()) != "persisted ok" {
 		t.Fatalf("reloaded status=%d body=%s", reloadedResponse.Code, reloadedResponse.Body.String())
 	}
-	if len(requestedModels) != 1 || requestedModels[0] != proxy.ModelNameDeepSeekV4Flash {
-		t.Fatalf("persisted default models=%v want=[%s]", requestedModels, proxy.ModelNameDeepSeekV4Flash)
+	if len(requestedModels) != 1 || requestedModels[0] != proxy.ModelNameDeepSeekFlash {
+		t.Fatalf("persisted default models=%v want=[%s]", requestedModels, proxy.ModelNameDeepSeekFlash)
 	}
 	waitForManagementRequestCount(t, reloadedRouter, sessionCookie, 1)
 
@@ -1504,7 +1504,7 @@ func TestManagementProfileListsCurrentCatalogModels(t *testing.T) {
 			proxy.ModelNameMiniMaxM27HighSpeed,
 		},
 		proxy.ProviderNameZAI:       {"glm-5.2"},
-		proxy.ProviderNameGemini:    {"gemini-3-flash-preview", proxy.ModelNameGemini35Flash, "gemini-3.5-flash-lite", proxy.ModelNameGemini36Flash, proxy.ModelNameGemini37Flash},
+		proxy.ProviderNameGemini:    {"gemini-3-flash-preview", "gemini-3.5-flash-lite", proxy.ModelNameGemini36Flash, proxy.ModelNameGemini38Flash},
 		proxy.ProviderNameAnthropic: {"claude-fable-5", "claude-sonnet-5", "claude-haiku-5-5"},
 		"cerebras":                  {"qwen3.8-27b"},
 		proxy.ProviderNameXAI:       {"grok-4.5", "grok-4.20-0309-reasoning", "grok-4.20-0309-non-reasoning"},
@@ -1531,8 +1531,8 @@ func TestManagementProfileListsCurrentCatalogModels(t *testing.T) {
 	if !reflect.DeepEqual(configuredMoonshotModels, expectedModels[proxy.ProviderNameMoonshot]) {
 		t.Fatalf("profile provider=%s models=%v want=%v", proxy.ProviderNameMoonshot, configuredMoonshotModels, expectedModels[proxy.ProviderNameMoonshot])
 	}
-	if textDefaultsByProvider[proxy.ProviderNameMoonshot] != proxy.ModelNameMoonshotKimiK26 {
-		t.Fatalf("profile provider=%s default=%s want=%s", proxy.ProviderNameMoonshot, textDefaultsByProvider[proxy.ProviderNameMoonshot], proxy.ModelNameMoonshotKimiK26)
+	if textDefaultsByProvider[proxy.ProviderNameMoonshot] != proxy.ModelNameMoonshotKimiK3 {
+		t.Fatalf("profile provider=%s default=%s want=%s", proxy.ProviderNameMoonshot, textDefaultsByProvider[proxy.ProviderNameMoonshot], proxy.ModelNameMoonshotKimiK3)
 	}
 	if configuredDashScopeModels := modelsByProvider[proxy.ProviderNameDashScope]; !reflect.DeepEqual(configuredDashScopeModels, expectedModels[proxy.ProviderNameDashScope]) {
 		t.Fatalf("profile provider=%s models=%v want=%v", proxy.ProviderNameDashScope, configuredDashScopeModels, expectedModels[proxy.ProviderNameDashScope])
@@ -1660,7 +1660,7 @@ func TestManagementUsageSummaryRecordsManagedProxyRequests(t *testing.T) {
 		t.Fatalf("empty usage=%+v buckets=%d", emptyUsage, len(emptyUsage.Buckets))
 	}
 
-	saveDeepSeekKeyResponse := putManagementProviderKey(t, router, userOneCookie, strings.TrimPrefix(userOneTenantPath, "/api/management/tenants/"), "deepseek", testManagementDeepSeekKey, proxy.ModelNameDeepSeekV4Flash, "", context.Background())
+	saveDeepSeekKeyResponse := putManagementProviderKey(t, router, userOneCookie, strings.TrimPrefix(userOneTenantPath, "/api/management/tenants/"), "deepseek", testManagementDeepSeekKey, proxy.ModelNameDeepSeekFlash, "", context.Background())
 	if saveDeepSeekKeyResponse.Code != http.StatusOK {
 		t.Fatalf("save deepseek key status=%d body=%s", saveDeepSeekKeyResponse.Code, saveDeepSeekKeyResponse.Body.String())
 	}
@@ -1668,7 +1668,7 @@ func TestManagementUsageSummaryRecordsManagedProxyRequests(t *testing.T) {
 	if saveOpenAIKeyResponse.Code != http.StatusOK {
 		t.Fatalf("save openai key status=%d body=%s", saveOpenAIKeyResponse.Code, saveOpenAIKeyResponse.Body.String())
 	}
-	defaultsBody := `{"provider":"deepseek","model":"` + proxy.ModelNameDeepSeekV4Flash + `","transcription_provider":"openai","transcription_model":"` + proxy.DefaultTranscriptionModel + `","system_prompt":"","reasoning_effort":""}`
+	defaultsBody := `{"provider":"deepseek","model":"` + proxy.ModelNameDeepSeekFlash + `","transcription_provider":"openai","transcription_model":"` + proxy.DefaultTranscriptionModel + `","system_prompt":"","reasoning_effort":""}`
 	defaultsRequest := authenticatedJSONRequest(http.MethodPut, userOneTenantPath+"/defaults", defaultsBody, userOneCookie)
 	defaultsResponse := httptest.NewRecorder()
 	router.ServeHTTP(defaultsResponse, defaultsRequest)
@@ -1757,7 +1757,7 @@ func TestManagementUsageSummaryRecordsManagedProxyRequests(t *testing.T) {
 	if len(usage.Providers) != 2 || usage.Providers[0].Provider != proxy.ProviderNameDeepSeek || usage.Providers[0].Data.Requests != 1 || usage.Providers[1].Provider != proxy.ProviderNameOpenAI || usage.Providers[1].Data.Requests != 1 {
 		t.Fatalf("providers=%+v", usage.Providers)
 	}
-	if len(usage.Models) != 2 || usage.Models[0].Provider != proxy.ProviderNameDeepSeek || usage.Models[0].Model != proxy.ModelNameDeepSeekV4Flash || usage.Models[0].Data.Requests != 1 || usage.Models[1].Provider != proxy.ProviderNameOpenAI || usage.Models[1].Model != proxy.DefaultTranscriptionModel || usage.Models[1].Data.Requests != 1 {
+	if len(usage.Models) != 2 || usage.Models[0].Provider != proxy.ProviderNameDeepSeek || usage.Models[0].Model != proxy.ModelNameDeepSeekFlash || usage.Models[0].Data.Requests != 1 || usage.Models[1].Provider != proxy.ProviderNameOpenAI || usage.Models[1].Model != proxy.DefaultTranscriptionModel || usage.Models[1].Data.Requests != 1 {
 		t.Fatalf("models=%+v", usage.Models)
 	}
 	if len(usage.StatusCodes) != 2 || usage.StatusCodes[0].StatusCode != http.StatusOK || usage.StatusCodes[0].Requests != 1 || usage.StatusCodes[1].StatusCode != http.StatusBadGateway || usage.StatusCodes[1].Requests != 1 {
@@ -1950,7 +1950,7 @@ func TestManagementUnconfiguredProviderRequestsAreRejectedWithCanonicalRoutes(t 
 		t.Fatalf("rejections=%+v", rejections)
 	}
 	for _, rejection := range rejections.Rejections {
-		if rejection.OutcomeCode != "provider_not_configured" || rejection.Provider != proxy.ProviderNameGemini || rejection.Model != proxy.ModelNameGemini35Flash || rejection.StatusCode != http.StatusConflict {
+		if rejection.OutcomeCode != "provider_not_configured" || rejection.Provider != proxy.ProviderNameGemini || rejection.Model != proxy.ModelNameGemini36Flash || rejection.StatusCode != http.StatusConflict {
 			t.Fatalf("rejection=%+v", rejection)
 		}
 	}
@@ -1969,7 +1969,7 @@ func TestManagementAdminUsersDashboard(t *testing.T) {
 	adminCookie := managementSessionCookieWithEmail(t, "admin-user", testManagementAdminEmail)
 	userOneTenantPath := managementDefaultTenantTestPath(t, router, userOneCookie, "")
 
-	saveKeyResponse := putManagementProviderKey(t, router, userOneCookie, strings.TrimPrefix(userOneTenantPath, "/api/management/tenants/"), "deepseek", testManagementDeepSeekKey, proxy.ModelNameDeepSeekV4Flash, "", context.Background())
+	saveKeyResponse := putManagementProviderKey(t, router, userOneCookie, strings.TrimPrefix(userOneTenantPath, "/api/management/tenants/"), "deepseek", testManagementDeepSeekKey, proxy.ModelNameDeepSeekFlash, "", context.Background())
 	if saveKeyResponse.Code != http.StatusOK {
 		t.Fatalf("save key status=%d body=%s", saveKeyResponse.Code, saveKeyResponse.Body.String())
 	}
@@ -1977,7 +1977,7 @@ func TestManagementAdminUsersDashboard(t *testing.T) {
 	if saveOpenAIKeyResponse.Code != http.StatusOK {
 		t.Fatalf("save openai key status=%d body=%s", saveOpenAIKeyResponse.Code, saveOpenAIKeyResponse.Body.String())
 	}
-	defaultsBody := `{"provider":"deepseek","model":"` + proxy.ModelNameDeepSeekV4Flash + `","transcription_provider":"openai","transcription_model":"` + proxy.DefaultTranscriptionModel + `","system_prompt":"","reasoning_effort":""}`
+	defaultsBody := `{"provider":"deepseek","model":"` + proxy.ModelNameDeepSeekFlash + `","transcription_provider":"openai","transcription_model":"` + proxy.DefaultTranscriptionModel + `","system_prompt":"","reasoning_effort":""}`
 	defaultsRequest := authenticatedJSONRequest(http.MethodPut, userOneTenantPath+"/defaults", defaultsBody, userOneCookie)
 	defaultsResponse := httptest.NewRecorder()
 	router.ServeHTTP(defaultsResponse, defaultsRequest)

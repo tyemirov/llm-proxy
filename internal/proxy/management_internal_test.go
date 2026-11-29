@@ -264,7 +264,7 @@ func TestTextRequestDefaultsForProviderInternalEdges(t *testing.T) {
 		ModelCatalog: internalTestModelCatalog(
 			internalTestOffering(ProviderNameOpenAI, ModelNameGPT41, []string{ModelOperationText}, []string{ModelOperationText}),
 			internalTestOffering(ProviderNameOpenAI, ModelNameGPT55, []string{ModelOperationText}, nil),
-			internalTestOffering(ProviderNameDeepSeek, ModelNameDeepSeekV4Flash, []string{ModelOperationText}, []string{ModelOperationText}),
+			internalTestOffering(ProviderNameDeepSeek, ModelNameDeepSeekFlash, []string{ModelOperationText}, []string{ModelOperationText}),
 		),
 	})
 	requestTenant := tenant{
@@ -275,7 +275,7 @@ func TestTextRequestDefaultsForProviderInternalEdges(t *testing.T) {
 		}),
 	}
 	explicitDefaults := textRequestDefaultsForProvider(ProviderNameDeepSeek, requestTenant, providers)
-	if explicitDefaults.model != ModelNameDeepSeekV4Flash || explicitDefaults.systemPrompt != "tenant system" {
+	if explicitDefaults.model != ModelNameDeepSeekFlash || explicitDefaults.systemPrompt != "tenant system" {
 		t.Fatalf("explicit defaults=%+v", explicitDefaults)
 	}
 

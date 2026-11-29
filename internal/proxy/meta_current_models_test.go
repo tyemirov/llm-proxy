@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
@@ -16,6 +17,93 @@ import (
 )
 
 const currentMetaModel = "muse-spark-1.3"
+
+func TestMetaCurrentEmberAndWonderStandard(t *testing.T) {
+	models := []string{"muse-ember-1.0", "muse-wonder-1.0"}
+	efforts := []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+	schema := testfixtures.ProviderCatalog(t).Schema()
+	for _, model := range models {
+		index := slices.IndexFunc(schema.Models, func(entry proxy.ProviderCatalogModel) bool { return entry.ID == model })
+		if index < 0 {
+			t.Fatalf("Meta Standard model is missing: %s", model)
+		}
+		schema.Models[index].Enabled = proxy.ModelEnabled
+	}
+	catalog, err := proxy.NewProviderCatalog(schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed := make(chan map[string]any, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/chat/completions" {
+			t.Errorf("unexpected Meta endpoint %s %s", r.Method, r.URL.Path)
+		}
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Error(err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		observed <- payload
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"visible","reasoning_content":"private"},"finish_reason":"stop"}],"usage":{"prompt_tokens":2,"completion_tokens":5,"total_tokens":7}}`)
+	}))
+	defer upstream.Close()
+	router, err := buildRouterWithCatalogs(t, proxy.Configuration{ProviderCatalog: catalog, Endpoints: providerEndpointOverrides(map[string]string{"meta": upstream.URL}, nil)}, zap.NewNop().Sugar())
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, err := proxy.NewPublicCapabilityCatalog(proxy.Configuration{ProviderCatalog: catalog})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := proxy.NewCatalogService(catalog.ModelCatalog())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, model := range models {
+		t.Run(model, func(t *testing.T) {
+			index := slices.IndexFunc(public.Offerings, func(offering proxy.PublicProviderOffering) bool {
+				return offering.Provider == "meta" && offering.Model == model
+			})
+			if index < 0 {
+				t.Fatal("missing Standard route")
+			}
+			offering := public.Offerings[index]
+			if !slices.Equal(offering.ReasoningEfforts, efforts) || !slices.Equal(offering.Capabilities, []string{"reasoning", "text"}) || len(offering.Limits) != 1 || offering.Limits[0].Value == nil || *offering.Limits[0].Value != 1048576 {
+				t.Fatalf("unexpected exact controls or limits: %+v", offering)
+			}
+			for _, effort := range append([]string{""}, efforts...) {
+				body := map[string]any{"model": model, "max_tokens": 64, "messages": []map[string]string{{"role": "user", "content": "fixture"}}}
+				if effort != "" {
+					body["reasoning_effort"] = effort
+				}
+				response := httptest.NewRecorder()
+				router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v2?provider=meta&key="+TestSecret, strings.NewReader(string(metaCurrentJSON(t, body)))))
+				if response.Code != http.StatusOK || response.Body.String() != "visible" || response.Header().Get("X-LLM-Proxy-Total-Tokens") != "7" {
+					t.Fatalf("effort=%q status=%d body=%q", effort, response.Code, response.Body.String())
+				}
+				payload := <-observed
+				actualEffort, _ := payload["reasoning_effort"].(string)
+				if payload["model"] != model || payload["max_completion_tokens"] != float64(64) || payload["max_tokens"] != nil || actualEffort != effort {
+					t.Fatalf("exact model request payload=%v", payload)
+				}
+			}
+		})
+	}
+	for _, price := range []struct {
+		model  string
+		tokens uint64
+		amount proxy.CatalogDecimal
+	}{{models[0], 200000, "0.1"}, {models[0], 200001, "0.3"}, {models[1], 200000, "4"}, {models[1], 200001, "4"}} {
+		conditions := proxy.CatalogPriceConditions{BillingMode: "standard", ServiceTier: "standard"}
+		at := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+		got := service.SelectApplicablePrice("meta", price.model, "text", "input_tokens", conditions, price.tokens, at)
+		if !got.Available || got.Rate.Rate != price.amount {
+			t.Fatalf("standard price %s input=%d got=%+v", price.model, price.tokens, got)
+		}
+	}
+}
 
 func currentMetaCatalog(t *testing.T) *proxy.ProviderCatalog {
 	t.Helper()

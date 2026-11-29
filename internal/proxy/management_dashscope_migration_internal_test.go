@@ -72,7 +72,7 @@ func newManagedDashScopeSettingsMigrationFixtureWithDialector(t *testing.T, dial
 		{
 			TenantID: tenantRecord.TenantID, ProviderID: ProviderNameDeepSeek,
 			EncryptedAPIKey: encryptProviderKey(ProviderNameDeepSeek, "sk-deepseek", "e"),
-			TextModel:       ModelNameDeepSeekV4Flash, SystemPrompt: "retained settings",
+			TextModel:       ModelNameDeepSeekFlash, SystemPrompt: "retained settings",
 			CreatedAt: now, UpdatedAt: now,
 		},
 	}
@@ -137,7 +137,7 @@ func TestManagedDashScopeSettingsMigrationRemovesIncompleteSettingsAndPreservesU
 		t.Fatalf("load migrated DashScope tenant: %v", queryError)
 	}
 	expectedDefaults := TenantDefaults{
-		Provider: ProviderNameDeepSeek, Model: ModelNameDeepSeekV4Flash,
+		Provider: ProviderNameDeepSeek, Model: ModelNameDeepSeekFlash,
 		SystemPrompt: fixture.tenant.DefaultSystemPrompt,
 	}
 	if tenantRecord.defaults() != expectedDefaults || !tenantRecord.UpdatedAt.Equal(fixture.tenant.UpdatedAt) || len(tenantRecord.ConnectionAssignments) != 1 || len(tenantRecord.ProviderProfiles) != 1 || tenantRecord.ConnectionAssignments[0].ProviderID != ProviderNameDeepSeek || tenantRecord.ProviderProfiles[0].ProviderID != ProviderNameDeepSeek {

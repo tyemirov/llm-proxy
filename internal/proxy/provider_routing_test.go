@@ -346,7 +346,7 @@ func TestProviderRoutingSupportsDeepSeekChatCompletions(t *testing.T) {
 	queryParameters.Set("key", TestSecret)
 	queryParameters.Set("prompt", TestPrompt)
 	queryParameters.Set("provider", proxy.ProviderNameDeepSeek)
-	queryParameters.Set("model", proxy.ModelNameDeepSeekV4Flash)
+	queryParameters.Set("model", proxy.ModelNameDeepSeekFlash)
 	request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
 	responseRecorder := httptest.NewRecorder()
 
@@ -358,8 +358,8 @@ func TestProviderRoutingSupportsDeepSeekChatCompletions(t *testing.T) {
 	if strings.TrimSpace(responseRecorder.Body.String()) != "deepseek partial deepseek ok" {
 		t.Fatalf("body=%q want=%q", responseRecorder.Body.String(), "deepseek partial deepseek ok")
 	}
-	if capturedPayload["model"] != proxy.ModelNameDeepSeekV4Flash {
-		t.Fatalf("model=%v want=%s", capturedPayload["model"], proxy.ModelNameDeepSeekV4Flash)
+	if capturedPayload["model"] != proxy.ModelNameDeepSeekFlash {
+		t.Fatalf("model=%v want=%s", capturedPayload["model"], proxy.ModelNameDeepSeekFlash)
 	}
 	if _, exists := capturedPayload["max_tokens"]; exists {
 		t.Fatalf("max_tokens must be omitted by default: %v", capturedPayload)
@@ -1228,7 +1228,7 @@ func TestProviderRoutingRejectsInvalidReasoningEffortCatalogCapabilities(t *test
 		{
 			name: "Moonshot adapter is provider exact",
 			configure: func(catalogs proxy.ModelCatalog) {
-				catalogs.Offerings[catalogOfferingIndex(catalogs, proxy.ProviderNameDeepSeek, proxy.ModelNameDeepSeekV4Flash)].ReasoningEffort = moonshotChatReasoningEffortCapability()
+				catalogs.Offerings[catalogOfferingIndex(catalogs, proxy.ProviderNameDeepSeek, proxy.ModelNameDeepSeekFlash)].ReasoningEffort = moonshotChatReasoningEffortCapability()
 			},
 		},
 		{
@@ -1305,7 +1305,7 @@ func TestProviderRoutingTranslatesMaxTokensForOpenAICompatibleChat(t *testing.T)
 	queryParameters.Set("key", TestSecret)
 	queryParameters.Set("prompt", TestPrompt)
 	queryParameters.Set("provider", proxy.ProviderNameDeepSeek)
-	queryParameters.Set("model", proxy.ModelNameDeepSeekV4Flash)
+	queryParameters.Set("model", proxy.ModelNameDeepSeekFlash)
 	queryParameters.Set("max_tokens", "444")
 	request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
 	responseRecorder := httptest.NewRecorder()
@@ -1347,7 +1347,7 @@ func TestProviderRoutingSupportsMessagesJSONPostForOpenAICompatibleChat(t *testi
 		t.Fatalf(messageBuildRouterError, buildError)
 	}
 
-	requestBody := bytes.NewBufferString(`{"messages":[{"role":"user","content":"Continue.","order":3},{"role":"user","content":"Hello","order":1},{"role":"assistant","content":"Hi.","order":2}],"model":"` + proxy.ModelNameDeepSeekV4Flash + `"}`)
+	requestBody := bytes.NewBufferString(`{"messages":[{"role":"user","content":"Continue.","order":3},{"role":"user","content":"Hello","order":1},{"role":"assistant","content":"Hi.","order":2}],"model":"` + proxy.ModelNameDeepSeekFlash + `"}`)
 	request := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret+"&provider="+proxy.ProviderNameDeepSeek+"&format=application/json", requestBody)
 	request.Header.Set("Content-Type", "application/json")
 	responseRecorder := httptest.NewRecorder()
@@ -1393,7 +1393,7 @@ func TestProviderRoutingSupportsMessagesJSONPostForOpenAICompatibleChat(t *testi
 	if decodeError := json.Unmarshal(responseRecorder.Body.Bytes(), &response); decodeError != nil {
 		t.Fatalf("decode response: %v", decodeError)
 	}
-	if response.Object != "chat.completion" || response.Model != proxy.ModelNameDeepSeekV4Flash || response.Response != "chat messages ok" {
+	if response.Object != "chat.completion" || response.Model != proxy.ModelNameDeepSeekFlash || response.Response != "chat messages ok" {
 		t.Fatalf("response=%+v", response)
 	}
 	if response.Choices[0].Message.Role != "assistant" || response.Choices[0].Message.Content != "chat messages ok" {
@@ -1432,7 +1432,7 @@ func TestProviderRoutingSurfacesChatCompletionTokenUsage(t *testing.T) {
 	queryParameters.Set("key", TestSecret)
 	queryParameters.Set("prompt", TestPrompt)
 	queryParameters.Set("provider", proxy.ProviderNameDeepSeek)
-	queryParameters.Set("model", proxy.ModelNameDeepSeekV4Flash)
+	queryParameters.Set("model", proxy.ModelNameDeepSeekFlash)
 	queryParameters.Set("format", "application/json")
 	request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
 	responseRecorder := httptest.NewRecorder()
@@ -1612,7 +1612,7 @@ func TestProviderRoutingDoesNotReplayGeminiIncompleteResponse(t *testing.T) {
 
 	request := httptest.NewRequest(
 		http.MethodGet,
-		"/?key="+TestSecret+"&prompt=hello&provider="+proxy.ProviderNameGemini+"&model="+proxy.ModelNameGemini35Flash+"&max_tokens=1000",
+		"/?key="+TestSecret+"&prompt=hello&provider="+proxy.ProviderNameGemini+"&model="+proxy.ModelNameGemini36Flash+"&max_tokens=1000",
 		nil,
 	)
 	responseRecorder := httptest.NewRecorder()
@@ -1696,7 +1696,7 @@ func TestProviderRoutingUsesGeminiDefaultModelForJSONPosts(t *testing.T) {
 			}
 		})
 	}
-	if !reflect.DeepEqual(capturedModels, []string{proxy.ModelNameGemini35Flash, proxy.ModelNameGemini35Flash}) || deleteCount != 2 {
+	if !reflect.DeepEqual(capturedModels, []string{proxy.ModelNameGemini36Flash, proxy.ModelNameGemini36Flash}) || deleteCount != 2 {
 		t.Fatalf("capturedModels=%v deletes=%d", capturedModels, deleteCount)
 	}
 }
@@ -1761,7 +1761,7 @@ func TestProviderRoutingSelectsDefaultsByTenantSecret(t *testing.T) {
 	geminiTenant.ID = "gemini"
 	geminiTenant.Defaults = proxy.TenantDefaults{
 		Provider:              proxy.ProviderNameGemini,
-		Model:                 proxy.ModelNameGemini35Flash,
+		Model:                 proxy.ModelNameGemini36Flash,
 		TranscriptionProvider: proxy.ProviderNameOpenAI,
 		TranscriptionModel:    proxy.DefaultTranscriptionModel,
 		SystemPrompt:          "gemini tenant system",
@@ -1788,7 +1788,7 @@ func TestProviderRoutingSelectsDefaultsByTenantSecret(t *testing.T) {
 	if strings.TrimSpace(geminiResponse.Body.String()) != "gemini tenant ok" {
 		t.Fatalf("gemini body=%q", geminiResponse.Body.String())
 	}
-	if geminiPath != testGeminiInteractionsPath || geminiPayload["model"] != proxy.ModelNameGemini35Flash || geminiDeleteCount != 1 {
+	if geminiPath != testGeminiInteractionsPath || geminiPayload["model"] != proxy.ModelNameGemini36Flash || geminiDeleteCount != 1 {
 		t.Fatalf("gemini path=%s", geminiPath)
 	}
 	if geminiPayload["system_instruction"] != "gemini tenant system" {
@@ -1861,7 +1861,7 @@ func TestProviderRoutingSupportsGeminiJSONPost(t *testing.T) {
 		t.Fatalf(messageBuildRouterError, buildError)
 	}
 
-	requestBody := bytes.NewBufferString(`{"prompt":"hello json","model":"` + proxy.ModelNameGemini35Flash + `","system_prompt":"system json","max_tokens":222}`)
+	requestBody := bytes.NewBufferString(`{"prompt":"hello json","model":"` + proxy.ModelNameGemini36Flash + `","system_prompt":"system json","max_tokens":222}`)
 	request := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret+"&provider="+proxy.ProviderNameGemini, requestBody)
 	request.Header.Set("Content-Type", "application/json")
 	responseRecorder := httptest.NewRecorder()
@@ -1874,7 +1874,7 @@ func TestProviderRoutingSupportsGeminiJSONPost(t *testing.T) {
 	if strings.TrimSpace(responseRecorder.Body.String()) != "gemini json ok" {
 		t.Fatalf("body=%q want=%q", responseRecorder.Body.String(), "gemini json ok")
 	}
-	if capturedPath != testGeminiInteractionsPath || capturedPayload["model"] != proxy.ModelNameGemini35Flash || deleteCount != 1 || capturedPayload["background"] != true || capturedPayload["store"] != true {
+	if capturedPath != testGeminiInteractionsPath || capturedPayload["model"] != proxy.ModelNameGemini36Flash || deleteCount != 1 || capturedPayload["background"] != true || capturedPayload["store"] != true {
 		t.Fatalf("path=%s payload=%v deletes=%d", capturedPath, capturedPayload, deleteCount)
 	}
 	if capturedPayload["system_instruction"] != "system json" {
@@ -1917,7 +1917,7 @@ func TestProviderRoutingSupportsMessagesJSONPostForGemini(t *testing.T) {
 		t.Fatalf(messageBuildRouterError, buildError)
 	}
 
-	requestBody := bytes.NewBufferString(`{"messages":[{"role":"user","content":"Continue.","order":4},{"role":"system","content":"Gemini system","order":1},{"role":"user","content":"Hello","order":2}],"model":"` + proxy.ModelNameGemini35Flash + `"}`)
+	requestBody := bytes.NewBufferString(`{"messages":[{"role":"user","content":"Continue.","order":4},{"role":"system","content":"Gemini system","order":1},{"role":"user","content":"Hello","order":2}],"model":"` + proxy.ModelNameGemini36Flash + `"}`)
 	request := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret+"&provider="+proxy.ProviderNameGemini, requestBody)
 	request.Header.Set("Content-Type", "application/json")
 	responseRecorder := httptest.NewRecorder()
@@ -1968,7 +1968,7 @@ func TestProviderRoutingRejectsAssistantHistoryForAllGeminiRoutes(t *testing.T) 
 		t.Fatalf(messageBuildRouterError, buildError)
 	}
 	models := []string{
-		proxy.ModelNameGemini35Flash,
+		proxy.ModelNameGemini36Flash,
 		"gemini-3-flash-preview",
 	}
 	for _, model := range models {
@@ -1981,7 +1981,7 @@ func TestProviderRoutingRejectsAssistantHistoryForAllGeminiRoutes(t *testing.T) 
 			t.Fatalf("model=%s status=%d body=%q", model, response.Code, response.Body.String())
 		}
 	}
-	legacyRequest := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret+"&provider=gemini", strings.NewReader(`{"messages":[{"role":"user","content":"Review."},{"role":"assistant","content":"Draft."}],"model":"`+proxy.ModelNameGemini35Flash+`"}`))
+	legacyRequest := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret+"&provider=gemini", strings.NewReader(`{"messages":[{"role":"user","content":"Review."},{"role":"assistant","content":"Draft."}],"model":"`+proxy.ModelNameGemini36Flash+`"}`))
 	legacyRequest.Header.Set("Content-Type", "application/json")
 	legacyResponse := httptest.NewRecorder()
 	router.ServeHTTP(legacyResponse, legacyRequest)
@@ -1991,7 +1991,7 @@ func TestProviderRoutingRejectsAssistantHistoryForAllGeminiRoutes(t *testing.T) 
 	if upstreamRequests != 0 {
 		t.Fatalf("Gemini assistant history reached upstream=%d", upstreamRequests)
 	}
-	userRequest := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret+"&provider=gemini", strings.NewReader(`{"messages":[{"role":"user","content":"Review."}],"model":"`+proxy.ModelNameGemini35Flash+`"}`))
+	userRequest := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret+"&provider=gemini", strings.NewReader(`{"messages":[{"role":"user","content":"Review."}],"model":"`+proxy.ModelNameGemini36Flash+`"}`))
 	userRequest.Header.Set("Content-Type", "application/json")
 	userResponse := httptest.NewRecorder()
 	router.ServeHTTP(userResponse, userRequest)
@@ -2226,7 +2226,7 @@ func TestProviderRoutingSupportsGrokResponses(t *testing.T) {
 	queryParameters.Set("key", TestSecret)
 	queryParameters.Set("prompt", TestPrompt)
 	queryParameters.Set("provider", "xai")
-	queryParameters.Set("model", proxy.ModelNameGrokCodeFast)
+	queryParameters.Set("model", proxy.ModelNameGrok45)
 	queryParameters.Set("format", "application/json")
 	request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
 	responseRecorder := httptest.NewRecorder()
@@ -2236,8 +2236,8 @@ func TestProviderRoutingSupportsGrokResponses(t *testing.T) {
 	if responseRecorder.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", responseRecorder.Code, responseRecorder.Body.String())
 	}
-	if capturedPayload["model"] != proxy.ModelNameGrokCodeFast {
-		t.Fatalf("model=%v want=%s", capturedPayload["model"], proxy.ModelNameGrokCodeFast)
+	if capturedPayload["model"] != proxy.ModelNameGrok45 {
+		t.Fatalf("model=%v want=%s", capturedPayload["model"], proxy.ModelNameGrok45)
 	}
 	if responseRecorder.Header().Get(testHeaderLLMProxyTotalTokens) != "13" {
 		t.Fatalf("total tokens header=%q", responseRecorder.Header().Get(testHeaderLLMProxyTotalTokens))
@@ -2261,7 +2261,7 @@ func TestProviderRoutingRejectsGeminiJSONPostMaxTokensAboveModelLimit(t *testing
 		t.Fatalf(messageBuildRouterError, buildError)
 	}
 
-	requestBody := bytes.NewBufferString(`{"prompt":"hello json","model":"` + proxy.ModelNameGemini35Flash + `","max_tokens":262144}`)
+	requestBody := bytes.NewBufferString(`{"prompt":"hello json","model":"` + proxy.ModelNameGemini36Flash + `","max_tokens":262144}`)
 	request := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret+"&provider="+proxy.ProviderNameGemini, requestBody)
 	request.Header.Set("Content-Type", "application/json")
 	responseRecorder := httptest.NewRecorder()
@@ -2297,7 +2297,7 @@ func TestProviderRoutingRejectsGeminiQueryMaxTokensAboveModelLimit(t *testing.T)
 	queryParameters.Set("key", TestSecret)
 	queryParameters.Set("prompt", TestPrompt)
 	queryParameters.Set("provider", proxy.ProviderNameGemini)
-	queryParameters.Set("model", proxy.ModelNameGemini35Flash)
+	queryParameters.Set("model", proxy.ModelNameGemini36Flash)
 	queryParameters.Set("max_tokens", "262144")
 	request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
 	responseRecorder := httptest.NewRecorder()
@@ -2573,7 +2573,7 @@ func TestProviderRoutingMapsGeminiProviderErrors(t *testing.T) {
 				subTest.Fatalf(messageBuildRouterError, buildError)
 			}
 
-			request := httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&prompt=hello&provider=gemini&model="+proxy.ModelNameGemini35Flash, nil)
+			request := httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&prompt=hello&provider=gemini&model="+proxy.ModelNameGemini36Flash, nil)
 			responseRecorder := httptest.NewRecorder()
 
 			router.ServeHTTP(responseRecorder, request)
@@ -2711,7 +2711,7 @@ func TestProviderRoutingRejectsUnsupportedWebSearch(t *testing.T) {
 		t.Fatalf(messageBuildRouterError, buildError)
 	}
 
-	request := httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&prompt=hello&provider=deepseek&model="+proxy.ModelNameDeepSeekV4Flash+"&web_search=true", nil)
+	request := httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&prompt=hello&provider=deepseek&model="+proxy.ModelNameDeepSeekFlash+"&web_search=true", nil)
 	responseRecorder := httptest.NewRecorder()
 
 	router.ServeHTTP(responseRecorder, request)
@@ -2735,7 +2735,7 @@ func TestProviderRoutingRejectsMissingProviderCredential(t *testing.T) {
 		t.Fatalf(messageBuildRouterError, buildError)
 	}
 
-	request := httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&prompt=hello&provider=deepseek&model="+proxy.ModelNameDeepSeekV4Flash, nil)
+	request := httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&prompt=hello&provider=deepseek&model="+proxy.ModelNameDeepSeekFlash, nil)
 	responseRecorder := httptest.NewRecorder()
 
 	router.ServeHTTP(responseRecorder, request)

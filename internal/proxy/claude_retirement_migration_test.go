@@ -18,7 +18,54 @@ import (
 	"github.com/glebarez/sqlite"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+func TestClaudeRetirementSonnetStartup(t *testing.T) {
+	mappings := []textRetirementMapping{
+		{source: "claude-sonnet-4-5", target: "claude-sonnet-5"},
+		{source: "claude-sonnet-4-5-20250929", target: "claude-sonnet-5"},
+		{source: ModelNameClaudeSonnet46, target: ModelNameClaudeSonnet46},
+	}
+	for _, predecessor := range []bool{false, true} {
+		t.Run(fmt.Sprintf("predecessor-%t", predecessor), func(t *testing.T) {
+			database, previousTenants, previousProfiles, previousUsage := textRetirementDatabase(t, ProviderNameAnthropic, mappings, 18, predecessor)
+			for attempt := range 2 {
+				if err := initializeManagedTenantSchema(database, internalManagedProviderKeyCipher(), internalManagementProviderRegistry()); err != nil {
+					t.Fatalf("startup %d: %v", attempt, err)
+				}
+				for index, mapping := range mappings {
+					wantTenant := previousTenants[index]
+					wantTenant.DefaultModel = mapping.target
+					wantProfile := previousProfiles[index]
+					wantProfile.TextModel = mapping.target
+					var tenant managedTenantRecord
+					if err := database.Where(&managedTenantRecord{TenantID: wantTenant.TenantID}).First(&tenant).Error; err != nil {
+						t.Fatal(err)
+					}
+					var profile managedProviderProfileRecord
+					if err := database.Where(&managedProviderProfileRecord{TenantID: wantProfile.TenantID, ProviderID: wantProfile.ProviderID}).First(&profile).Error; err != nil {
+						t.Fatal(err)
+					}
+					if !reflect.DeepEqual(tenant, wantTenant) || !reflect.DeepEqual(profile, wantProfile) {
+						t.Fatalf("source %s: default=%q profile=%q, want model-only migration to %q", mapping.source, tenant.DefaultModel, profile.TextModel, mapping.target)
+					}
+				}
+				var usage []managedUsageEventRecord
+				if err := database.Order(clause.OrderByColumn{Column: clause.Column{Name: managedUsageIDColumn}}).Find(&usage).Error; err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(usage, previousUsage) {
+					t.Fatal("historical usage changed")
+				}
+				var marker managedSchemaMigrationRecord
+				if err := database.Where(&managedSchemaMigrationRecord{Version: 19}).First(&marker).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
 
 func TestClaudeRetirementStartup(t *testing.T) {
 	for _, scenario := range []string{"success", "record failure", "completion record failure", "missing policy", "profile failure", "tenant failure", "conflicting profile reasoning", "profile read failure"} {

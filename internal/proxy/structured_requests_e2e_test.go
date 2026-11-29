@@ -91,7 +91,7 @@ func TestStructuredRequestRejectsInvalidContractsBeforeProviderDispatch(testingI
 	tenantConfiguration := proxy.StandardManagedTenantTestConfiguration(TestSecret)
 	tenantConfiguration.ID = "structured-invalid"
 	tenantConfiguration.Defaults.Provider = proxy.ProviderNameDeepSeek
-	tenantConfiguration.Defaults.Model = proxy.ModelNameDeepSeekV4Flash
+	tenantConfiguration.Defaults.Model = proxy.ModelNameDeepSeekFlash
 	router, buildError := buildRouterWithManagedTenant(testingInstance, proxy.Configuration{
 		UpstreamCapacity: testfixtures.UpstreamCapacity(1, 2), RequestTimeoutSeconds: TestTimeout, Endpoints: endpoints,
 		AssetStorePath: testingInstance.TempDir(), AssetRetentionSeconds: 3600,
@@ -108,12 +108,12 @@ func TestStructuredRequestRejectsInvalidContractsBeforeProviderDispatch(testingI
 		provider string
 	}{
 		{name: "invalid schema", body: `{"messages":[{"role":"user","content":"review"}],"structured_output":{"schema":{"type":"missing"}}}`, key: "review:invalid", want: "invalid structured_output"},
-		{name: "missing key", body: structuredV2Body("review", false, "deepseek-v4-flash"), want: "invalid Idempotency-Key"},
+		{name: "missing key", body: structuredV2Body("review", false, "deepseek-flash"), want: "invalid Idempotency-Key"},
 		{name: "key without schema", body: `{"messages":[{"role":"user","content":"review"}]}`, key: "review:extra", want: "invalid Idempotency-Key"},
 		{name: "web search", body: structuredV2Body("review", true, "gpt-6-sol"), key: "review:web", want: "structured_output does not support web_search", provider: proxy.ProviderNameOpenAI},
 		{name: "OpenAI open object", body: `{"messages":[{"role":"user","content":"review"}],"model":"gpt-6-sol","structured_output":{"schema":{"type":"object","properties":{"decision":{"type":"string"}},"required":["decision"]}}}`, key: "review:open-object", want: "structured_output is unsupported", provider: proxy.ProviderNameOpenAI},
 		{name: "OpenAI optional property", body: `{"messages":[{"role":"user","content":"review"}],"model":"gpt-6-sol","structured_output":{"schema":{"type":"object","additionalProperties":false,"properties":{"decision":{"type":"string"}}}}}`, key: "review:optional", want: "structured_output is unsupported", provider: proxy.ProviderNameOpenAI},
-		{name: "unsupported wire", body: structuredV2Body("review", false, "deepseek-v4-flash"), key: "review:chat", want: "structured_output is unsupported"},
+		{name: "unsupported wire", body: structuredV2Body("review", false, "deepseek-flash"), key: "review:chat", want: "structured_output is unsupported"},
 	}
 	for _, testCase := range testCases {
 		testingInstance.Run(testCase.name, func(subtest *testing.T) {

@@ -39,7 +39,7 @@ func TestGeminiTranscriptionPreservesEmptyDictationAtRestart(t *testing.T) {
 	previous := newManagementRouterWithDatabasePath(t, proxy.Configuration{ProviderCatalog: previousCatalog}, databasePath)
 	cookie := managementSessionCookie(t, "gemini-transcription-restart")
 	tenantID := managementDefaultTenantTestID(t, previous, cookie)
-	response := putManagementProviderKey(t, previous, cookie, tenantID, "gemini", "test-gemini-key", "gemini-3.5-flash", "", context.Background())
+	response := putManagementProviderKey(t, previous, cookie, tenantID, "gemini", "test-gemini-key", "gemini-3.6-flash", "", context.Background())
 	if response.Code != 200 {
 		t.Fatalf("initial provider status=%d", response.Code)
 	}
@@ -126,7 +126,7 @@ func TestGeminiTranscriptionManagement(t *testing.T) {
 	cookie := managementSessionCookie(t, "gemini-transcription")
 	tenantID := managementDefaultTenantTestID(t, router, cookie)
 	tenantPath := managementDefaultTenantTestPath(t, router, cookie, "")
-	connection := putManagementProviderKey(t, router, cookie, tenantID, "gemini", "test-gemini-transcription-key", "gemini-3.5-flash", geminiTranscriptionModel, context.Background())
+	connection := putManagementProviderKey(t, router, cookie, tenantID, "gemini", "test-gemini-transcription-key", "gemini-3.6-flash", geminiTranscriptionModel, context.Background())
 	if connection.Code != 200 {
 		t.Fatalf("connection: %d %s", connection.Code, connection.Body)
 	}

@@ -49,7 +49,7 @@ func TestXAIResponsesRoutes(t *testing.T) {
 	}
 	server := httptest.NewServer(router)
 	defer server.Close()
-	models := []string{"grok-4.3", "grok-4.3-latest", "grok-4.5", "grok-4.20-0309-reasoning", "grok-4.20-0309-non-reasoning", "grok-latest", "grok-build-0.1", "grok-code-fast", "grok-code-fast-1", "grok-code-fast-1-0825"}
+	models := []string{"grok-4.3", "grok-4.3-latest", "grok-4.5", "grok-4.20-0309-reasoning", "grok-4.20-0309-non-reasoning"}
 	for _, model := range models {
 		t.Run(model, func(t *testing.T) {
 			body := fmt.Sprintf(`{"model":%q,"max_tokens":32,"messages":[{"role":"system","content":"Be concise"},{"role":"assistant","content":"Prior answer"},{"role":"user","content":"Next"}]}`, model)
@@ -72,6 +72,32 @@ func TestXAIResponsesRoutes(t *testing.T) {
 	}
 	if calls != len(models) {
 		t.Fatalf("upstream calls=%d", calls)
+	}
+	retired := []string{"grok-latest", "grok-build-0.1", "grok-code-fast", "grok-code-fast-1", "grok-code-fast-1-0825"}
+	for _, model := range retired {
+		t.Run("retired/"+model, func(t *testing.T) {
+			previousCalls := calls
+			body := fmt.Sprintf(`{"model":%q,"max_tokens":32,"messages":[{"role":"system","content":"Be concise"},{"role":"assistant","content":"Prior answer"},{"role":"user","content":"Next"}]}`, model)
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v2?provider=xai&key="+TestSecret, strings.NewReader(body)))
+			if response.Code != http.StatusBadRequest || calls != previousCalls {
+				t.Fatalf("retired route status=%d upstream calls=%d", response.Code, calls-previousCalls)
+			}
+		})
+	}
+	for _, path := range []string{proxy.PublicCapabilitiesPath, "/v1/models"} {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		request.Header.Set("Authorization", "Bearer "+TestSecret)
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("discovery path=%s status=%d", path, response.Code)
+		}
+		for _, model := range retired {
+			if strings.Contains(response.Body.String(), model) {
+				t.Errorf("discovery path=%s still exposes %s", path, model)
+			}
+		}
 	}
 	for _, offering := range testfixtures.ProviderCatalog(t).ModelCatalog().Offerings {
 		if offering.Provider == "xai" && len(offering.Operations) == 1 && offering.Operations[0] == "text" && offering.WireContract != "xai_responses" {

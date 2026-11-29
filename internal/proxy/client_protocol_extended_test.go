@@ -29,7 +29,7 @@ func TestClientProtocolsProviderToolContract(t *testing.T) {
 			schema := testfixtures.ProviderCatalog(t).Schema()
 			provider, model := "openai", "gpt-5.6"
 			if protocol == "chat" {
-				provider, model = "deepseek", "deepseek-v4-flash"
+				provider, model = "deepseek", "deepseek-flash"
 				for p := range schema.Providers {
 					if schema.Providers[p].ID == provider {
 						for o := range schema.Providers[p].Offerings {
@@ -121,7 +121,7 @@ func TestClientProtocolsProviderToolContract(t *testing.T) {
 			}
 			if protocol == "chat" {
 				result = `{"choices":[{"message":{"content":"invalid stop","tool_calls":[{"id":"a","type":"function","function":{"name":"read","arguments":"{}"}}]},"finish_reason":"stop"}]}`
-				req, _ := http.NewRequest("POST", server.URL+"/v1/responses", strings.NewReader(`{"model":"deepseek/deepseek-v4-flash","input":"hi"}`))
+				req, _ := http.NewRequest("POST", server.URL+"/v1/responses", strings.NewReader(`{"model":"deepseek/deepseek-flash","input":"hi"}`))
 				req.Header.Set("Content-Type", "application/json")
 				req.Header.Set("Authorization", "Bearer "+TestSecret)
 				response, err := server.Client().Do(req)

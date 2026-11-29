@@ -27,11 +27,11 @@ func TestDeepSeekRetirementHTTP(t *testing.T) {
 		io.WriteString(w, `{"choices":[{"message":{"content":"qualified result","reasoning_content":"private reasoning"},"finish_reason":"stop"}],"usage":{"prompt_tokens":2,"completion_tokens":3,"total_tokens":5}}`)
 	}))
 	defer upstream.Close()
-	router, err := buildRouterWithCatalogs(t, proxy.Configuration{Endpoints: providerEndpointOverrides(map[string]string{proxy.ProviderNameDeepSeek: upstream.URL, proxy.ProviderNameSiliconFlow: upstream.URL}, nil)}, zap.NewNop().Sugar())
+	router, err := buildRouterWithCatalogs(t, proxy.Configuration{Endpoints: providerEndpointOverrides(map[string]string{proxy.ProviderNameDeepSeek: upstream.URL, proxy.ProviderNameBaidu: upstream.URL, proxy.ProviderNameSiliconFlow: upstream.URL}, nil)}, zap.NewNop().Sugar())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, model := range []string{"deepseek-v4-flash", "deepseek-v4-pro"} {
+	for _, model := range []string{"deepseek-flash", "deepseek-v4-pro"} {
 		for _, effort := range []string{"", "none", "low", "high", "max", "medium", "xhigh"} {
 			t.Run(model+"/"+effort, func(t *testing.T) {
 				path := "/?key=" + TestSecret + "&provider=deepseek&model=" + model + "&prompt=test"
@@ -68,7 +68,7 @@ func TestDeepSeekRetirementHTTP(t *testing.T) {
 			})
 		}
 	}
-	for _, model := range []string{"deepseek-chat", "deepseek-reasoner"} {
+	for _, model := range []string{"deepseek-chat", "deepseek-reasoner", "deepseek-v4-flash"} {
 		t.Run("retired/"+model, func(t *testing.T) {
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=deepseek&model="+model+"&prompt=test", nil))
@@ -81,6 +81,17 @@ func TestDeepSeekRetirementHTTP(t *testing.T) {
 			}
 		})
 	}
+	t.Run("Baidu V4 Flash remains available", func(t *testing.T) {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=baidu&model=deepseek-v4-flash&prompt=test", nil))
+		if response.Code != 200 {
+			t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+		}
+		payload := <-requests
+		if payload["model"] != "deepseek-v4-flash" || payload["thinking"] != nil {
+			t.Fatalf("Baidu payload=%v", payload)
+		}
+	})
 	t.Run("SiliconFlow R1 remains available", func(t *testing.T) {
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=siliconflow&model=deepseek-reasoner&prompt=test", nil))

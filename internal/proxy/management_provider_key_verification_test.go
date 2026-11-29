@@ -74,12 +74,12 @@ func (failingVerificationReadCloser) Close() error {
 func TestManagementProviderKeyVerificationUsesEveryCanonicalTransportBeforePersistence(t *testing.T) {
 	transportCases := []providerKeyVerificationTransportCase{
 		{provider: proxy.ProviderNameOpenAI, model: "gpt-6.2-sol", transport: verificationTransportOpenAI},
-		{provider: proxy.ProviderNameDeepSeek, model: proxy.ModelNameDeepSeekV4Flash, transport: verificationTransportChat, tokenLimitField: "max_tokens"},
+		{provider: proxy.ProviderNameDeepSeek, model: proxy.ModelNameDeepSeekFlash, transport: verificationTransportChat, tokenLimitField: "max_tokens"},
 		{provider: proxy.ProviderNameDashScope, model: proxy.ModelNameDashScopeQwenPlus, transport: verificationTransportResponses},
 		{provider: proxy.ProviderNameDashScope, model: proxy.ModelNameDashScopeQwen37Max, transport: verificationTransportResponses},
 		{provider: proxy.ProviderNameDashScope, model: proxy.ModelNameDashScopeQwen37Plus, transport: verificationTransportResponses},
 		{provider: proxy.ProviderNameDashScope, model: proxy.ModelNameDashScopeQwen36Flash, transport: verificationTransportResponses},
-		{provider: proxy.ProviderNameMoonshot, model: proxy.ModelNameMoonshotKimiK26, transport: verificationTransportChat, tokenLimitField: "max_completion_tokens"},
+		{provider: proxy.ProviderNameMoonshot, model: proxy.ModelNameMoonshotKimiK3, transport: verificationTransportChat, tokenLimitField: "max_completion_tokens"},
 		{provider: proxy.ProviderNameMiniMax, model: proxy.ModelNameMiniMaxM27, providerModel: "MiniMax-M2.7", transport: verificationTransportChat, tokenLimitField: "max_completion_tokens"},
 		{provider: proxy.ProviderNameMiniMax, model: proxy.ModelNameMiniMaxM27HighSpeed, providerModel: "MiniMax-M2.7-highspeed", transport: verificationTransportChat, tokenLimitField: "max_completion_tokens"},
 		{provider: proxy.ProviderNameMiniMax, model: proxy.ModelNameMiniMaxM25, providerModel: "MiniMax-M2.5", transport: verificationTransportChat, tokenLimitField: "max_completion_tokens"},
@@ -200,7 +200,7 @@ func TestManagementPollableGeminiProviderKeyVerificationCompletesStoredLifecycle
 			payload := decodeGeminiInteractionRequest(t, request)
 			generationConfig, generationConfigOK := payload["generation_config"].(map[string]any)
 			input, inputOK := payload["input"].([]any)
-			if payload["model"] != proxy.ModelNameGemini35Flash ||
+			if payload["model"] != proxy.ModelNameGemini36Flash ||
 				payload["background"] != true ||
 				payload["store"] != true ||
 				!generationConfigOK || generationConfig["max_output_tokens"] != float64(16) ||
@@ -261,7 +261,7 @@ func TestManagementPollableGeminiProviderKeyVerificationCompletesStoredLifecycle
 		tenantID,
 		proxy.ProviderNameGemini,
 		candidateKey,
-		proxy.ModelNameGemini35Flash,
+		proxy.ModelNameGemini36Flash,
 		"pollable Gemini prompt",
 		context.Background(),
 	)
@@ -280,7 +280,7 @@ func TestManagementPollableGeminiProviderKeyVerificationCompletesStoredLifecycle
 	}
 	profile := decodeProviderKeyVerificationProfile(t, response.Body.Bytes())
 	savedProvider := verificationProfileProvider(t, profile, proxy.ProviderNameGemini)
-	if !savedProvider.HasKey || savedProvider.TextModel != proxy.ModelNameGemini35Flash || savedProvider.SystemPrompt != "pollable Gemini prompt" {
+	if !savedProvider.HasKey || savedProvider.TextModel != proxy.ModelNameGemini36Flash || savedProvider.SystemPrompt != "pollable Gemini prompt" {
 		t.Fatalf("saved provider=%+v", savedProvider)
 	}
 }
@@ -354,7 +354,7 @@ func TestManagementPollableGeminiProviderKeyVerificationRejectsRetrievalAndPrese
 		tenantID,
 		proxy.ProviderNameGemini,
 		verifiedKey,
-		proxy.ModelNameGemini35Flash,
+		proxy.ModelNameGemini36Flash,
 		"retained Gemini prompt",
 		context.Background(),
 	)
@@ -379,7 +379,7 @@ func TestManagementPollableGeminiProviderKeyVerificationRejectsRetrievalAndPrese
 		tenantID,
 		proxy.ProviderNameGemini,
 		candidateKey,
-		proxy.ModelNameGemini35Flash,
+		proxy.ModelNameGemini36Flash,
 		"must not persist",
 		context.Background(),
 	)
@@ -391,14 +391,14 @@ func TestManagementPollableGeminiProviderKeyVerificationRejectsRetrievalAndPrese
 		t.Fatalf("load provider record after replacement: %v", queryError)
 	}
 	if beforeReplacement.EncryptedAPIKey != afterReplacement.EncryptedAPIKey ||
-		afterReplacement.TextModel != proxy.ModelNameGemini35Flash ||
+		afterReplacement.TextModel != proxy.ModelNameGemini36Flash ||
 		afterReplacement.SystemPrompt != "retained Gemini prompt" ||
 		!beforeReplacement.UpdatedAt.Equal(afterReplacement.UpdatedAt) {
 		t.Fatalf("provider record changed before=%+v after=%+v", beforeReplacement, afterReplacement)
 	}
 	profile := requestProviderKeyVerificationProfile(t, router, sessionCookie, tenantID)
 	retainedProvider := verificationProfileProvider(t, profile, proxy.ProviderNameGemini)
-	if !retainedProvider.HasKey || retainedProvider.TextModel != proxy.ModelNameGemini35Flash || retainedProvider.SystemPrompt != "retained Gemini prompt" {
+	if !retainedProvider.HasKey || retainedProvider.TextModel != proxy.ModelNameGemini36Flash || retainedProvider.SystemPrompt != "retained Gemini prompt" {
 		t.Fatalf("retained provider=%+v", retainedProvider)
 	}
 	revealRequest := authenticatedProviderKeyRevealRequest(
@@ -551,7 +551,7 @@ func TestManagementPollableGeminiProviderKeyVerificationRejectsIncompleteLifecyc
 				tenantID,
 				proxy.ProviderNameGemini,
 				candidateKey,
-				proxy.ModelNameGemini35Flash,
+				proxy.ModelNameGemini36Flash,
 				"must not persist",
 				context.Background(),
 			)
@@ -660,7 +660,7 @@ func TestManagementPollableGeminiProviderKeyVerificationDoesNotRetryLostLifecycl
 				tenantID,
 				proxy.ProviderNameGemini,
 				candidateKey,
-				proxy.ModelNameGemini35Flash,
+				proxy.ModelNameGemini36Flash,
 				"must not persist",
 				context.Background(),
 			)
@@ -773,7 +773,7 @@ func TestManagementPollableGeminiProviderKeyVerificationRejectsOversizedLifecycl
 				tenantID,
 				proxy.ProviderNameGemini,
 				candidateKey,
-				proxy.ModelNameGemini35Flash,
+				proxy.ModelNameGemini36Flash,
 				"must not persist",
 				context.Background(),
 			)
@@ -923,8 +923,8 @@ func TestManagementDashScopeWorkspaceChangeVerifiesRetainedKeyAndRoutesWithStore
 func TestManagementProviderKeyVerificationRejectsSafeFailuresWithoutPersistence(t *testing.T) {
 	transportCases := []providerKeyVerificationTransportCase{
 		{provider: proxy.ProviderNameOpenAI, model: "gpt-6.2-sol", transport: verificationTransportOpenAI},
-		{provider: proxy.ProviderNameDeepSeek, model: proxy.ModelNameDeepSeekV4Flash, transport: verificationTransportChat, tokenLimitField: "max_tokens"},
-		{provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini35Flash},
+		{provider: proxy.ProviderNameDeepSeek, model: proxy.ModelNameDeepSeekFlash, transport: verificationTransportChat, tokenLimitField: "max_tokens"},
+		{provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash},
 		{provider: proxy.ProviderNameAnthropic, model: proxy.ModelNameClaudeSonnet46, transport: verificationTransportAnthropic},
 	}
 	failureCases := []struct {
@@ -1071,7 +1071,7 @@ func TestManagementProviderKeyVerificationPreservesVerifiedReplacementAndCoversT
 			tenantID,
 			proxy.ProviderNameDeepSeek,
 			verifiedKey,
-			proxy.ModelNameDeepSeekV4Flash,
+			proxy.ModelNameDeepSeekFlash,
 			"initial provider prompt",
 			context.Background(),
 		)
@@ -1085,7 +1085,7 @@ func TestManagementProviderKeyVerificationPreservesVerifiedReplacementAndCoversT
 			tenantID,
 			proxy.ProviderNameDeepSeek,
 			"",
-			proxy.ModelNameDeepSeekV4Flash,
+			proxy.ModelNameDeepSeekFlash,
 			retainedText,
 			context.Background(),
 		)
@@ -1117,7 +1117,7 @@ func TestManagementProviderKeyVerificationPreservesVerifiedReplacementAndCoversT
 			subTest.Fatalf("load provider record after replacement: %v", queryError)
 		}
 		if beforeReplacement.EncryptedAPIKey != afterReplacement.EncryptedAPIKey ||
-			afterReplacement.TextModel != proxy.ModelNameDeepSeekV4Flash ||
+			afterReplacement.TextModel != proxy.ModelNameDeepSeekFlash ||
 			afterReplacement.SystemPrompt != retainedText ||
 			!beforeReplacement.UpdatedAt.Equal(afterReplacement.UpdatedAt) {
 			subTest.Fatalf("provider record changed before=%+v after=%+v", beforeReplacement, afterReplacement)
@@ -1125,7 +1125,7 @@ func TestManagementProviderKeyVerificationPreservesVerifiedReplacementAndCoversT
 		profile := requestProviderKeyVerificationProfile(subTest, router, sessionCookie, tenantID)
 		retainedProvider := verificationProfileProvider(subTest, profile, proxy.ProviderNameDeepSeek)
 		if !retainedProvider.HasKey ||
-			retainedProvider.TextModel != proxy.ModelNameDeepSeekV4Flash ||
+			retainedProvider.TextModel != proxy.ModelNameDeepSeekFlash ||
 			retainedProvider.SystemPrompt != retainedText ||
 			profile.Tenant.Defaults.Provider != "" ||
 			profile.Tenant.Defaults.Model != "" {
