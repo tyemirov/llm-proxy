@@ -192,9 +192,14 @@ The durable record has these states:
 Use authenticated `GET /v2/requests` with the same `Idempotency-Key` header.
 A successful record returns the exact saved JSON with status `200`. An active
 record returns safe timestamps and elapsed time with status `202`. A failed
-record returns its safe failure with the recorded status. An uncertain record
-returns `409 structured_request_outcome_unknown`. Every reconciliation response
-sets `Cache-Control: no-store` because its content depends on the tenant and key.
+record returns its safe failure with the recorded status. This can be a
+`429` with `error.code: structured_request_failed` and `error.state: failed`.
+An uncertain record returns `409 structured_request_outcome_unknown`.
+Durable status responses set `Cache-Control: no-store`.
+
+An empty `429` with `Retry-After` means ingress throttled the status read.
+The original request state remains unconfirmed. Repeat the status read with
+the original `Idempotency-Key` after the indicated cooldown.
 
 An identical `POST /v2` submission reuses a succeeded or active record.
 For customer-owned credentials, a failed record permits an explicit new attempt with the same request intent.

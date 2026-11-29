@@ -190,7 +190,9 @@ and tenant configuration. `GetStructuredRequest(ctx, originalKey)` sends one
 Both `HTTPFailure.RetryAfter(now)` and `StructuredRequestResult.RetryAfter(now)`
 return a future deadline from the response's `Retry-After` header, or zero when
 no future deadline is available. This includes empty-body HTTP failures such as
-an ingress `429`. The snapshot retains this timing after a response-body read
+an ingress `429`. If a status read receives an empty `429` with `Retry-After`,
+keep the request unresolved and read the same key after the indicated cooldown.
+The snapshot retains this timing after a response-body read
 failure and when the caller handles a classified error. Delta seconds are
 relative to the supplied `now`. HTTP dates retain their absolute deadline.
 Malformed values, zero seconds and past dates give zero. Delta seconds too
@@ -207,11 +209,11 @@ nextReadAt := llmproxyclient.StructuredRequestPollAt(time.Now(), attempt, result
 Attempts are 1-based. Zero also selects the first delay. The minimum delays are
 10, 20, 40, then 60 seconds, capped at 60 seconds for subsequent attempts.
 A valid `Retry-After` raises the minimum, including above 60 seconds. Use
-`ResponseRetryAfter(now, err)` to check for an explicit wait after the initial
-POST. It reads wrapped errors and retains the deadline when the POST body is
-truncated or the pending payload is invalid. The caller owns scheduling,
-cancellation, terminal-state handling and settlement. Each structured read
-issues one HTTP request.
+`ResponseRetryAfter(now, err)` to check for an explicit wait after a submission
+or a quoted execution call. It reads wrapped errors and retains the deadline
+when a response body is truncated or a pending payload is invalid. The caller
+owns scheduling, cancellation, terminal-state handling and settlement. Each
+structured read issues one HTTP request.
 
 ## Media client cutover
 
