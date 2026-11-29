@@ -1285,11 +1285,14 @@ test("visitors can disclose filters, search every characteristic, and sort throu
     await expect(visibleRows).toHaveAttribute("data-model", model);
   }
 
-  for (const model of ["claude-fable-5-1", "claude-opus-5"]) {
-    await searchInput.fill(`${model} 128000 xhigh`);
-    await expect(resultCount).toHaveText(publicCatalogResultCount(1));
-    await expect(visibleRows).toHaveAttribute("data-model", model);
-  }
+  await searchInput.fill("claude-fable-5-1 128000 xhigh");
+  await expect(resultCount).toHaveText(publicCatalogResultCount(1));
+  await expect(visibleRows).toHaveAttribute("data-model", "claude-fable-5-1");
+
+  await searchInput.fill("claude-opus-5 128000 xhigh");
+  await expect(resultCount).toHaveText(publicCatalogResultCount(2));
+  expect(await visibleRows.evaluateAll(elements => elements.map(element => element.getAttribute("data-model")).sort()))
+    .toEqual(["claude-opus-5", "claude-opus-5-5"]);
 
   await searchInput.fill("qwen3.7-plus dashscope_responses image_input");
   await expect(resultCount).toHaveText(publicCatalogResultCount(1));

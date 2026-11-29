@@ -22,7 +22,7 @@ func TestHostedRatingGeminiBillsSeparateThoughtsWithoutExplicitStorage(t *testin
 
 func testHostedGeminiRating(t *testing.T, mode string) {
 	database, _, management, _ := newHostedRatingFixture(t)
-	catalog := internalTestModelCatalog(internalTestOffering("gemini", "gemini-3.5-flash", []string{"text"}, []string{"text"}))
+	catalog := internalTestModelCatalog(internalTestOffering(ProviderNameGemini, ModelNameGemini36Flash, []string{"text"}, []string{"text"}))
 	catalog.Revision = "journal-catalog"
 	inputLimit := 1000
 	catalog.Offerings[0].OutputTokenLimit = 1000
@@ -30,7 +30,7 @@ func testHostedGeminiRating(t *testing.T, mode string) {
 	conditions := CatalogPriceConditions{ServiceTier: "standard", EffectiveFrom: "2026-09-01T00:00:00Z"}
 	cache, storage := conditions, conditions
 	cache.CacheClass, storage.CacheClass = "read", "storage"
-	catalog.Prices[0] = CatalogPriceDescriptor{Provider: "gemini", Model: "gemini-3.5-flash", Operation: "text", Available: true, Source: "https://example.com/prices", LastVerified: "2026-09-22", Rates: []CatalogPriceRate{
+	catalog.Prices[0] = CatalogPriceDescriptor{Provider: ProviderNameGemini, Model: ModelNameGemini36Flash, Operation: ModelOperationText, Available: true, Source: "https://example.com/prices", LastVerified: "2026-09-22", Rates: []CatalogPriceRate{
 		{Component: "input_text", Currency: "USD", Rate: "2", Unit: "USD/1M_tokens", Conditions: conditions},
 		{Component: "output_text", Currency: "USD", Rate: "8", Unit: "USD/1M_tokens", Conditions: conditions},
 		{Component: "cache_read", Currency: "USD", Rate: "0.5", Unit: "USD/1M_tokens", Conditions: cache},
@@ -57,14 +57,14 @@ func testHostedGeminiRating(t *testing.T, mode string) {
 		_, _ = io.WriteString(writer, payload)
 	}))
 	t.Cleanup(upstream.Close)
-	server := newHostedTextProviderFixture(t, database, upstream.URL, "gemini", "gemini-3.5-flash", func(dependencies *hostedTextRequestDependencies) {
+	server := newHostedTextProviderFixture(t, database, upstream.URL, ProviderNameGemini, ModelNameGemini36Flash, func(dependencies *hostedTextRequestDependencies) {
 		dependencies.now = func() time.Time { return ratingTestAcceptanceTime() }
 		dependencies.authorize = fixedHostedCompletionAdmission(reserve)
 	})
 	if err := database.database.Model(&managedPlatformCredentialRecord{}).Where("connection_id = ?", "platform-text").Update("qualified_at", ratingTestAcceptanceTime().Add(-time.Hour)).Error; err != nil {
 		t.Fatal(err)
 	}
-	httpRequest, err := http.NewRequest(http.MethodPost, server.URL+"/?provider=gemini&model=gemini-3.5-flash", strings.NewReader(`{"prompt":"private prompt"}`))
+	httpRequest, err := http.NewRequest(http.MethodPost, server.URL+"/?provider="+ProviderNameGemini+"&model="+ModelNameGemini36Flash, strings.NewReader(`{"prompt":"private prompt"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
