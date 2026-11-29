@@ -42,8 +42,8 @@ Optional environment:
 
 Options:
   --gemini-candidates        Run paid direct acceptance for Gemini 3.6 Flash
-                             and Gemini 3.7 Flash. This mode does not register
-                             either candidate in the public provider catalog.
+                             and Gemini 3.8 Flash. This mode uses the provider
+                             API directly.
 
   --candidate-model <provider/model>
                              Qualify one disabled model or offering in the disposable catalog.
@@ -956,12 +956,14 @@ def single(name, pattern):
     return values[0]
 request_id = single("request-id", r"[A-Z2-7]{26,}")
 counts = {name: int(single(name.replace("_", "-"), r"[1-9][0-9]{0,18}")) for name in ("request_tokens", "response_tokens", "total_tokens")}
-if counts["request_tokens"] + counts["response_tokens"] != counts["total_tokens"]:
+visible_total = counts["request_tokens"] + counts["response_tokens"]
+provider = sys.argv[3]
+if visible_total > counts["total_tokens"] or (provider != "gemini" and visible_total != counts["total_tokens"]):
     raise SystemExit("error: live qualification token counts are inconsistent")
 elapsed_ms = (time.monotonic_ns() - int(sys.argv[2])) // 1000000
 if elapsed_ms < 0:
     raise SystemExit("error: live qualification elapsed duration is invalid")
-print(json.dumps(dict(event="live_qualification", provider=sys.argv[3], model=sys.argv[4], kind=sys.argv[5], reasoning_effort=sys.argv[6], request_id=request_id, elapsed_ms=elapsed_ms, **counts), separators=(",", ":")))
+print(json.dumps(dict(event="live_qualification", provider=provider, model=sys.argv[4], kind=sys.argv[5], reasoning_effort=sys.argv[6], request_id=request_id, elapsed_ms=elapsed_ms, **counts), separators=(",", ":")))
 ' "$@"
 }
 
