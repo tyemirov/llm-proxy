@@ -14,7 +14,7 @@ import (
 )
 
 func TestDashScopeMediaImageCount(t *testing.T) {
-	for _, model := range []string{"qwen3.7-plus", "qwen3.6-flash", "qwen3.8-flash", "qwen3.8-27b"} {
+	for _, model := range []string{"qwen3.7-plus", "qwen3.6-flash", "qwen3.8-flash", "qwen3.8-27b", qwen4MaxModel} {
 		t.Run(model, func(t *testing.T) {
 			calls := 0
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +61,7 @@ func TestDashScopeMediaImageCount(t *testing.T) {
 }
 
 func TestDashScopeMediaDataURIBoundary(t *testing.T) {
-	for _, model := range []string{"qwen3.7-plus", "qwen3.6-flash", "qwen3.8-flash", "qwen3.8-27b"} {
+	for _, model := range []string{"qwen3.7-plus", "qwen3.6-flash", "qwen3.8-flash", "qwen3.8-27b", qwen4MaxModel} {
 		t.Run(model, func(t *testing.T) {
 			calls := 0
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -110,12 +110,19 @@ func TestDashScopeMediaCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := map[string]bool{"qwen3.7-plus": true, "qwen3.6-flash": true, "qwen3.8-flash": true, "qwen3.8-27b": true}
+	expected := map[string]string{
+		"qwen3.7-plus":  "2026-09-05",
+		"qwen3.6-flash": "2026-09-05",
+		"qwen3.8-flash": "2026-11-13",
+		"qwen3.8-27b":   "2026-09-05",
+		qwen4MaxModel:   "2026-11-28",
+	}
 	for _, offering := range public.Offerings {
 		if offering.Provider != "dashscope" || len(offering.MediaLimits) == 0 {
 			continue
 		}
-		if !expected[offering.Model] {
+		verified, found := expected[offering.Model]
+		if !found {
 			t.Fatalf("unexpected or duplicate image offering=%s", offering.Model)
 		}
 		delete(expected, offering.Model)
@@ -125,10 +132,6 @@ func TestDashScopeMediaCatalog(t *testing.T) {
 					t.Errorf("request limit=%+v", limit)
 				}
 				continue
-			}
-			verified := "2026-09-05"
-			if offering.Model == "qwen3.8-flash" {
-				verified = "2026-11-13"
 			}
 			if limit.Source != "https://www.alibabacloud.com/help/en/model-studio/vision" || limit.LastVerified != verified || limit.Status != "bounded" || limit.Value == nil {
 				t.Fatalf("source/status=%+v", limit)

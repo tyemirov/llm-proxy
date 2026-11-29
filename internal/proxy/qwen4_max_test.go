@@ -56,22 +56,28 @@ func qwen4MaxCatalog(t *testing.T, enabled bool) *proxy.ProviderCatalog {
 	return catalog
 }
 
-func TestQwen4MaxCandidateDiscovery(t *testing.T) {
-	for _, enabled := range []bool{false, true} {
-		catalog, err := proxy.NewPublicCapabilityCatalog(proxy.Configuration{ProviderCatalog: qwen4MaxCatalog(t, enabled)})
+func TestQwen4MaxDisclosureFollowsActivation(t *testing.T) {
+	for _, scenario := range []struct {
+		catalog *proxy.ProviderCatalog
+		enabled bool
+	}{
+		{testfixtures.ProviderCatalog(t), true},
+		{qwen4MaxCatalog(t, false), false},
+	} {
+		catalog, err := proxy.NewPublicCapabilityCatalog(proxy.Configuration{ProviderCatalog: scenario.catalog})
 		if err != nil {
 			t.Fatal(err)
 		}
 		index := slices.IndexFunc(catalog.Offerings, func(offering proxy.PublicProviderOffering) bool {
 			return offering.Provider == proxy.ProviderNameDashScope && offering.Model == qwen4MaxModel
 		})
-		if (index >= 0) != enabled {
-			t.Fatalf("enabled=%t exact offering discovery=%t", enabled, index >= 0)
+		if (index >= 0) != scenario.enabled {
+			t.Fatalf("enabled=%t exact offering discovery=%t", scenario.enabled, index >= 0)
 		}
-		if enabled && !reflect.DeepEqual(catalog.Offerings[index].ReasoningEfforts, []string{"low", "high", "xhigh"}) {
+		if scenario.enabled && !reflect.DeepEqual(catalog.Offerings[index].ReasoningEfforts, []string{"low", "high", "xhigh"}) {
 			t.Fatalf("Qwen4 efforts=%v", catalog.Offerings[index].ReasoningEfforts)
 		}
-		if enabled {
+		if scenario.enabled {
 			for _, capability := range []string{"text", "image_input", "structured_output"} {
 				if !slices.Contains(catalog.Offerings[index].Capabilities, capability) {
 					t.Fatalf("missing Qwen4 capability=%s", capability)
