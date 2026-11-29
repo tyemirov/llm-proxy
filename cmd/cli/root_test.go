@@ -166,7 +166,7 @@ PAYMENT_TEST_WEBHOOK_SECRET=paddle-webhook-fixture
 		t.Fatalf("management api origins=%q %q", capturedConfiguration.Management.ManagementAPIOrigin, capturedConfiguration.Management.ProxyOrigin)
 	}
 	deepSeekDefault, deepSeekDefaultFound := configuredDefaultOffering(capturedConfiguration.ModelCatalog, proxy.ProviderNameDeepSeek, proxy.ModelOperationText)
-	if !deepSeekDefaultFound || deepSeekDefault.Model != "deepseek-v4-flash" {
+	if !deepSeekDefaultFound || deepSeekDefault.Model != "deepseek-flash" {
 		t.Fatalf("deepseek default offering=%+v found=%t", deepSeekDefault, deepSeekDefaultFound)
 	}
 	miniMaxOfferings := configuredProviderOfferings(capturedConfiguration.ModelCatalog, proxy.ProviderNameMiniMax)
@@ -476,8 +476,9 @@ PADDLE_WEBHOOK_SECRET=packaged-paddle-webhook-fixture
 	}
 	metaOfferings := configuredProviderOfferings(capturedConfiguration.ModelCatalog, proxy.ProviderNameMeta)
 	metaDefault, metaDefaultFound := configuredDefaultOffering(capturedConfiguration.ModelCatalog, proxy.ProviderNameMeta, proxy.ModelOperationText)
-	if !metaDefaultFound || metaDefault.Model != proxy.ModelNameMuseSpark11 || len(metaOfferings) != 3 ||
-		metaOfferings[0].Model != proxy.ModelNameMuseSpark11 || metaOfferings[1].Model != proxy.ModelNameMuseSpark12 {
+	if !metaDefaultFound || metaDefault.Model != proxy.ModelNameMuseSpark11 || len(metaOfferings) != 5 ||
+		metaOfferings[0].Model != proxy.ModelNameMuseSpark11 || metaOfferings[1].Model != proxy.ModelNameMuseSpark12 ||
+		metaOfferings[3].Model != "muse-ember-1.0" || metaOfferings[4].Model != "muse-wonder-1.0" {
 		t.Fatalf("meta offerings=%+v default=%+v", metaOfferings, metaDefault)
 	}
 }
