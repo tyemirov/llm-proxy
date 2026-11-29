@@ -14,7 +14,7 @@ incomplete result and never continues partial JSON.
 Its execution remains synchronous. Requests use `store:false` and omit `background`.
 Local protocol tests establish code behavior. The live acceptance requirements below remain separate.
 
-All six active Qwen offerings in the source catalog use `dashscope_responses` with
+All seven active Qwen offerings in the source catalog use `dashscope_responses` with
 `synchronous_completion`. The default remains `qwen-plus`.
 
 | Model | Input |
@@ -25,6 +25,7 @@ All six active Qwen offerings in the source catalog use `dashscope_responses` wi
 | `qwen3.6-flash` | Text and images |
 | `qwen3.8-flash` | Text and images |
 | `qwen3.8-27b` | Text and images |
+| `qwen4-max` | Text and images |
 
 The private catalog also contains three disabled [Qwen 3.8 candidates](qwen-current-models.md).
 Those models add explicit reasoning control through the same Responses codec.
@@ -48,7 +49,7 @@ Each complete image Data URI can contain at most 20,000,000 bytes.
 The `attachment_data_uri_bytes` scope includes the MIME type, URI prefix, and Base64 content.
 This encoded limit also keeps each raw image below the provider's 20 MB raw limit.
 The total request bound remains unknown in the catalog.
-B195 applies these limits to all four active DashScope image offerings.
+B195 applies these limits to all five active DashScope image offerings.
 
 The codec reads assistant `output_text` content and native usage totals.
 It retains the optional `usage.output_tokens_details.reasoning_tokens` count;
@@ -73,7 +74,7 @@ These diagnostics do not change public response or SDK usage representations.
 
 ## Structured generation
 
-Only the exact `qwen3.8-flash` offering declares strict JSON Schema support.
+The exact `qwen3.8-flash` and `qwen4-max` offerings declare strict JSON Schema support.
 The native structured request sends `text.format` with `type: json_schema`,
 `strict: true`, and the supplied supported schema through the same Responses codec.
 The proxy validates the completed JSON against that schema before returning success.
@@ -86,7 +87,7 @@ Schema-constrained requests must contain only text.
 The proxy rejects image inputs with a schema because Alibaba documents a downgrade
 from JSON Schema to JSON object mode for multimodal input.
 This restriction also applies to compatible client protocols and stored media assets.
-Ordinary Flash image requests retain their existing contract.
+Ordinary image requests use the documented image limits.
 
 Use explicit reasoning effort `none` for the cost-oriented TellTale route.
 The provider output limit includes reasoning and visible tokens; incomplete structured
@@ -147,6 +148,7 @@ On 2026-11-13, the approved Singapore connection passed account verification.
 Qwen 3.8 Flash passed omitted and all four explicit reasoning cases plus ordered PNG/JPEG input through the disposable proxy.
 All six generation requests reported positive, consistent token usage.
 Flash is enabled in source; [production activation](qwen-flash-production.md) remains separate.
+On 2026-11-28, Qwen4-Max passed live text, reasoning, ordered PNG/JPEG input, and strict text-only JSON Schema through the disposable proxy. [Qwen4-Max qualification](qwen-current-models.md#qwen4-max)
 The complete active-route matrix needs the remaining I226 model grants and live checks.
 See the [execution plan](backend-execution-plan.md) for the current scope and next model priority.
 
