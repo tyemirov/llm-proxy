@@ -233,7 +233,7 @@ func newHostedMCPIdentityServer(t *testing.T, database *gormManagedTenantDatabas
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := registerMCPRoutes(router, configuration, management, providers, newTenantAssetStore(root, 4096, 60), nil); err != nil {
+	if _, err := registerMCPRoutes(router, configuration, management, providers, newTenantAssetStore(root, 4096, 60), nil); err != nil {
 		t.Fatal(err)
 	}
 	server.Start()

@@ -21,6 +21,7 @@ const hostedFundsReconciliationInterval = time.Second
 
 type proxyApplication struct {
 	router     *gin.Engine
+	mcpIngress *mcpIngressHandler
 	database   managedTenantDatabase
 	address    string
 	now        func() time.Time
@@ -72,15 +73,24 @@ func (application *proxyApplication) serve(ctx context.Context, listener net.Lis
 			return errors.Join(fmt.Errorf("initialize payment reconciliation: %w", err), listener.Close())
 		}
 	}
+	var mcpListener net.Listener
+	if application.mcpIngress != nil {
+		binding, err := application.mcpIngress.resolveBinding(ctx)
+		if err != nil {
+			return errors.Join(err, listener.Close())
+		}
+		mcpListener, err = net.Listen("tcp", binding.address.String())
+		if err != nil {
+			return errors.Join(fmt.Errorf("listen for private MCP ingress: %w", err), listener.Close())
+		}
+		application.mcpIngress.trustedProxyNetwork = binding.trustedProxyNetwork
+	}
 	application.startMedia()
 	group, running := errgroup.WithContext(ctx)
-	server := &http.Server{Handler: application.router, BaseContext: func(net.Listener) context.Context { return running }}
-	group.Go(func() error {
-		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			return fmt.Errorf("serve proxy requests: %w", err)
-		}
-		return nil
-	})
+	serveHTTP(group, running, listener, application.router, "proxy")
+	if mcpListener != nil {
+		serveHTTP(group, running, mcpListener, application.mcpIngress, "private MCP ingress")
+	}
 	group.Go(func() error {
 		ticker := time.NewTicker(hostedFundsReconciliationInterval)
 		defer ticker.Stop()
@@ -105,16 +115,26 @@ func (application *proxyApplication) serve(ctx context.Context, listener net.Lis
 			}
 		})
 	}
+	return group.Wait()
+}
+
+func serveHTTP(group *errgroup.Group, running context.Context, listener net.Listener, handler http.Handler, name string) {
+	server := &http.Server{Handler: handler, BaseContext: func(net.Listener) context.Context { return running }}
+	group.Go(func() error {
+		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("serve %s requests: %w", name, err)
+		}
+		return nil
+	})
 	group.Go(func() error {
 		<-running.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), journalPersistenceTimeout)
 		defer cancel()
 		if err := server.Shutdown(shutdown); err != nil {
-			return errors.Join(fmt.Errorf("stop proxy requests: %w", err), server.Close())
+			return errors.Join(fmt.Errorf("stop %s requests: %w", name, err), server.Close())
 		}
 		return nil
 	})
-	return group.Wait()
 }
 
 func (application *proxyApplication) reconcileFunds(ctx context.Context, ticks <-chan time.Time) error {

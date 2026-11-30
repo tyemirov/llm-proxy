@@ -1,5 +1,6 @@
 server:
   qualification_budget: ${LLM_PROXY_QUALIFICATION_BUDGET}
+  mcp_ingress: ${LLM_PROXY_MCP_INGRESS}
   port: 8080
   log_level: info
   upstream_capacity:

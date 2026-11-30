@@ -98,6 +98,48 @@ must run with `management.public_origin: "https://llm-proxy.mprlab.com"` so
 `/config-ui.yaml` and `/api/management/*` return credentialed CORS headers only
 to the static frontend.
 
+### Ingress rate limits
+
+Caddy applies a separate 60-second limit per source IP to these handlers for
+traffic outside the manifest's trusted networks.
+
+| API handler | Requests per 60 seconds |
+|-------------|-------------------------|
+| Dashboard management (`/api/management`) | 90 |
+| Dashboard startup configuration (`/config-ui.yaml`) | 90 |
+| Dashboard model discovery (`/api/public/capabilities`) | 90 |
+| Health (`/healthz`) | 90 |
+| Structured request status (`/v2/requests`) | 30 |
+| Default API handler, including model submissions | 90 |
+
+An exhausted handler returns an empty `429` with `Retry-After`. The browser
+origin receives credentialed CORS headers that expose `Retry-After`. A dashboard
+limit leaves the health and model submission limits available to the same IP.
+
+The `/mcp` and `/.well-known/oauth-protected-resource/mcp` handlers use the
+application's private MCP listener at `llm-proxy-mcp:8081`. The application
+applies independent 90-request, 60-second limits for connection reads,
+authorized MCP POSTs, and unauthorized MCP POSTs. Connection reads include OAuth
+metadata reads, `GET /mcp`, and unsupported methods or child paths. The limits
+count admitted requests. A rejected request retains the original expiry and
+returns `Retry-After`.
+The private listener stops reading an unfinished upload when it throttles the
+request. Public HTTP/1.1 responses can still wait for Caddy to finish reading
+the client upload.
+Each process tracks up to 4,096 source IPs per MCP limit. When all entries
+hold unexpired request reservations, a new source IP receives `429` until an
+entry expires.
+
+The selected manifest supplies `LLM_PROXY_MCP_INGRESS` with the listener port,
+the same-host capability's `gateway_network_alias`, and the exempt client
+networks. At startup the alias must resolve to one address on a local private
+IPv4 interface. The listener binds that address and uses its current interface
+subnet to validate gateway peers. This listener has no published host port.
+Caddy replaces incoming public forwarding headers before supplying one
+authoritative `X-Forwarded-For` client IP. The exemption check uses that IP.
+Members of the Gateway bridge share this forwarding trust boundary.
+OAuth validation and tenant authorization still apply to MCP POST calls.
+
 
 ## Production lifecycle
 

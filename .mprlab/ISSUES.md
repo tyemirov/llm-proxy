@@ -44,6 +44,16 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B366] (P1) Isolate health checks and model submissions from dashboard throttling.
+  The public `GET /healthz` returned HTTP 429 on November 29, 2026. A later public check and a direct check both returned HTTP 200. The health contract uses HTTP 200 for a healthy backend and HTTP 503 for a failed database check.
+  The active v1.12.21 Caddy route shares a 90-request, 60-second source IP limit among dashboard reads, model submissions, and health checks. A local fixture using the deployed Caddy image accepted 90 dashboard reads, then rejected the first health check and first model submission with empty 429 responses and `Retry-After: 60`. Direct backend health remained 200. Structured status reads used their separate 30-request limit.
+  Give health checks an independent ingress policy and isolate model submissions from dashboard traffic. Keep ingress limits bounded and preserve `Retry-After` for throttled requests.
+  Verify that saturating the dashboard route leaves health and model submissions available from the same source IP. Verify each route's limit and response through isolated Caddy with a controlled backend.
+  Added independent 90-request limits for dashboard management, startup configuration, model discovery, and health. The default handler accepts 90 requests and structured status accepts 30 in their own 60-second windows.
+  The lifecycle regression reported two rate-limited handlers where it expected six, then passed after the manifest change. The installed Gateway accepted the corrected manifest. A local fixture used the deployed Caddy image and the installed Gateway template. It reproduced HTTP 429 on health and model submissions after 90 mixed dashboard requests. The corrected configuration returned 429 on all three exhausted dashboard paths while serving health with 200 and forwarding native, OpenAI-compatible, and media model submissions from the same test IP. The fixture exercised each handler's own limit and verified CORS and `Retry-After` on throttled dashboard reads and preflights.
+  Independent review cleared the change. Final `CI=1 make ci` passed all 15 gates with 100.0% Go statement coverage.
+  Files: `.mprlab/deploy/resources.yml`, `docs/deployment.md`, `tests/lifecycle_contract_test.go`.
+
 - [x] [B365] (P2) List the exact active Gemini Developer routes in the catalog guide.
   The overview and Route execution sections listed 3.7 Flash as active and 3.8 Flash as disabled. The Developer catalog exposes exact 3.6 and 3.8 Flash.
   Both sections now list the active Developer routes and identify Vertex separately. The focused provider catalog checks verify discovery and exact dispatch.
@@ -2690,6 +2700,21 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Blocked: The operator must publish the qualified shared UI assets and complete cache convergence under mpr-ui I009.
 
 ## Improvements
+
+- [x] [I330] (P1) Isolate MCP connection traffic from model submission limits.
+  On November 29, 2026, production v1.12.21 admitted 90 requests from one public IP in 1.37 seconds. They were 48 `GET /mcp` requests with HTTP 405 and 42 MCP OAuth metadata reads with HTTP 200. Caddy recorded 96 default-handler throttles for that IP in the same minute and 2,353 during the observed runtime window. The logs identify the source IP and request pattern. Client identity is unresolved.
+  The B366 manifest gives health and dashboard routes independent limits. MCP connection traffic still shares the default ingress quota with model submissions.
+  Give MCP discovery reads a separate bounded ingress quota. Preserve the MCP OAuth metadata and method responses. Include `Retry-After` on throttled reads. Verify that bursts of `GET /mcp` and OAuth metadata reads from one IP leave native, OpenAI-compatible, and authenticated MCP model submissions available.
+  Public MCP paths now reach a private same-host listener with two independent 90-request rolling limits. It validates the gateway peer and forwarded client IP, bounds retained client windows, and preserves the existing OAuth flow. Rejections record `mcp ingress rate limit exceeded` with the quota class, client IP, and retry delay.
+  The B366-only manifest returned 429 on native, OpenAI-compatible, and authenticated MCP generation after 90 mixed discovery reads. The corrected manifest returned 429 with `Retry-After` only for exhausted discovery reads while all three generation paths returned 200 with the controlled provider's result from the same IP. Local Caddy used the installed Gateway template and deployed image. The MCP POST limit exhausted independently. OAuth errors, `/mcp/` redirects, allowed-origin CORS, and forwarding spoof checks passed. After 142 denied discovery probes, the next read reached the MCP handler 60.011 seconds after the original admission.
+  The Pages artifact first failed because the public-only configuration decoded `mcp_ingress` as a string. The renderer now disables that runtime setting in its fixture. The artifact build, installed Gateway plan, Go race checks, and schema checks pass. Independent review cleared the implementation and Pages correction.
+  Final `CI=1 make ci` passed all 15 gates with 100% Go statement coverage, including the MCP OAuth browser test.
+  Files include the deployment manifest, CLI configuration, proxy lifecycle and MCP admission, MCP and deployment guides, OpenAPI and generated Pages documentation, and the lifecycle and MCP regressions.
+  Follow-up review replaced the fixed Docker subnet with startup binding to the manifest's same-host alias, split authorized and unauthorized MCP POST limits, bounded the read on an early throttle, and rejected an explicitly empty ingress mapping.
+  The new checks first failed on the literal old subnet, `MCP ingress configuration=<nil>`, `authenticated POST status=429 after the unauthorized pool filled`, and an unfinished upload `i/o timeout`. Focused Go tests, race checks, installed Gateway qualification, and API and Pages contract checks passed after the corrections.
+  The installed Gateway template and deployed Caddy image passed local readiness on two distinct Docker bridges. On one source IP, 90 mixed discovery reads and 90 unauthorized POSTs independently exhausted their limits. The official MCP client with a validated OAuth token returned the controlled provider response during eight denied discovery retries. An incomplete throttled upload returned `429` in 1 ms at the private listener and 5 ms through Caddy over HTTP/2. The Caddy HTTP/1.1 test received `429` after completing its upload.
+  Follow-up `CI=1 make ci` passed all 15 gates with 100% Go statement coverage.
+  PR 376's Ubuntu backend job rejected the IPv4-mapped resolver result `::ffff:127.0.0.1`. The binding now normalizes the result before matching the local interface. The focused regression reproduced the rejection and passes with the expected IPv4 listener and trust prefix.
 
 - [x] [I329] (P1) Verify all six ElevenLabs speech models in the authenticated dashboard.
   The dashboard test expected four models after Eleven v4 and v4 Turbo were enabled. The speech-generation assertion now checks all six exact selectors on the real management stack.

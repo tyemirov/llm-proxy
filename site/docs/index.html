@@ -6,7 +6,7 @@
     <title>LLM Proxy HTTP API | LLM Proxy</title>
     <meta name="description" content="Human-readable API reference derived from the canonical LLM Proxy OpenAPI contract.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/docs/">
-    <meta name="openapi-source-sha256" content="6f261f61d5f65363d653d1911156eda49e791d1f40e2cf86a0ab0ed7f86a5534">
+    <meta name="openapi-source-sha256" content="d5afc9c735f4643ebcde46afc8116c5cee736b3e6fc9f1fbc54c47a0271c3603">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="6f261f61d5f65363d653d1911156eda49e791d1f40e2cf86a0ab0ed7f86a5534">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="d5afc9c735f4643ebcde46afc8116c5cee736b3e6fc9f1fbc54c47a0271c3603">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -50,7 +50,7 @@
         <div class="api-contract-meta" aria-label="Contract provenance">
           <span>OpenAPI 3.1.0</span>
           <span>API server https://llm-proxy-api.mprlab.com</span>
-          <span>Source SHA-256 <code>6f261f61d5f65363d653d1911156eda49e791d1f40e2cf86a0ab0ed7f86a5534</code></span>
+          <span>Source SHA-256 <code>d5afc9c735f4643ebcde46afc8116c5cee736b3e6fc9f1fbc54c47a0271c3603</code></span>
         </div>
         <div class="resource-actions" aria-label="OpenAPI schema actions">
           <a class="resource-button" href="#openapi-yaml">View YAML</a>
@@ -169,6 +169,7 @@ paths:
     get:
       operationId: getMCPResourceMetadata
       summary: Read OAuth metadata for the MCP resource.
+      description: The public ingress groups this read with MCP connection discovery.
       security: []
       responses:
         &#39;200&#39;:
@@ -198,6 +199,8 @@ paths:
                     items:
                       type: string
                       const: header
+        &#39;429&#39;:
+          $ref: &#39;#/components/responses/MCPIngressRateLimited&#39;
   /mcp:
     post:
       operationId: postMCPRequest
@@ -208,6 +211,7 @@ paths:
         The 2026 revision uses server/discover and per-request protocol metadata.
         TAuth issues tokens for the API origin with the llm-proxy:use scope.
         Each request requires a bearer token.
+        The public ingress has separate quotas for authorized and unauthorized MCP POSTs and for discovery reads.
         The body must arrive within server.request_timeout_seconds and cannot exceed 8 MiB.
         An upload timeout returns HTTP 408 before tool execution.
         Generation uses a separate request_timeout_seconds budget after the upload.
@@ -274,6 +278,8 @@ paths:
           description: The request exceeds the configured message limit.
         &#39;415&#39;:
           description: The request content type is unsupported.
+        &#39;429&#39;:
+          $ref: &#39;#/components/responses/MCPIngressRateLimited&#39;
         &#39;500&#39;:
           description: The requested resource is unavailable because of a server error.
   /healthz:
@@ -5511,6 +5517,17 @@ components:
           schema:
             $ref: &#39;#/components/schemas/EmptyObject&#39;
   responses:
+    MCPIngressRateLimited:
+      description: The request&#39;s MCP ingress quota is exhausted. The response has no body.
+      headers:
+        Cache-Control:
+          $ref: &#39;#/components/headers/NoStore&#39;
+        Retry-After:
+          description: Wait this many seconds before retrying.
+          schema:
+            type: string
+            pattern: &#39;^[1-9][0-9]*$&#39;
+          x-required: true
     PaymentEventError:
       description: The payment event was rejected or could not be retained.
       headers:
@@ -13509,6 +13526,7 @@ components:
           <span class="api-operation-id">getMCPResourceMetadata</span>
         </header>
         <h2>Read OAuth metadata for the MCP resource.</h2>
+        <p>The public ingress groups this read with MCP connection discovery.</p>
         <p class="api-security"><strong>Authentication:</strong> None</p>
         <div class="api-contract-block"><h3>Parameters</h3><p>None.</p></div>
         <div class="api-contract-block"><h3>Request body</h3><p>None.</p></div>
@@ -13519,6 +13537,7 @@ components:
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
                 <tr><td><code>200</code></td><td>application/json</td><td>none</td><td>The metadata identifies the TAuth issuer and required scope.</td></tr>
+<tr><td><code>429</code></td><td>none</td><td>Cache-Control, Retry-After</td><td>The request&#39;s MCP ingress quota is exhausted. The response has no body.</td></tr>
               </tbody>
             </table>
           </div>
@@ -16217,7 +16236,7 @@ components:
           <span class="api-operation-id">postMCPRequest</span>
         </header>
         <h2>Use an owned tenant through MCP.</h2>
-        <p>Stateless Streamable HTTP supports 2026-07-28, 2025-11-25, 2025-06-18, and 2025-03-26 with JSON responses. The 2025 revisions use initialize and notifications/initialized. The 2026 revision uses server/discover and per-request protocol metadata. TAuth issues tokens for the API origin with the llm-proxy:use scope. Each request requires a bearer token. The body must arrive within server.request_timeout_seconds and cannot exceed 8 MiB. An upload timeout returns HTTP 408 before tool execution. Generation uses a separate request_timeout_seconds budget after the upload. The llm_proxy.list_tenants tool provides all owned tenant summaries. The llm_proxy.generate_text tool requires tenant_id and messages. Hosted text also requires idempotency_key and returns the original execution identifier for identical requests. A concurrent hosted request returns state dispatched without generated text. The llm-proxy://tenants/{tenant_id}/routes resource template provides configured text routes. Tool execution failures use isError with a sanitized code. Resource errors and protocol errors use JSON-RPC errors with the protocol HTTP status.</p>
+        <p>Stateless Streamable HTTP supports 2026-07-28, 2025-11-25, 2025-06-18, and 2025-03-26 with JSON responses. The 2025 revisions use initialize and notifications/initialized. The 2026 revision uses server/discover and per-request protocol metadata. TAuth issues tokens for the API origin with the llm-proxy:use scope. Each request requires a bearer token. The public ingress has separate quotas for authorized and unauthorized MCP POSTs and for discovery reads. The body must arrive within server.request_timeout_seconds and cannot exceed 8 MiB. An upload timeout returns HTTP 408 before tool execution. Generation uses a separate request_timeout_seconds budget after the upload. The llm_proxy.list_tenants tool provides all owned tenant summaries. The llm_proxy.generate_text tool requires tenant_id and messages. Hosted text also requires idempotency_key and returns the original execution identifier for identical requests. A concurrent hosted request returns state dispatched without generated text. The llm-proxy://tenants/{tenant_id}/routes resource template provides configured text routes. Tool execution failures use isError with a sanitized code. Resource errors and protocol errors use JSON-RPC errors with the protocol HTTP status.</p>
         <p class="api-security"><strong>Authentication:</strong> MCPAccessToken (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
         <div class="api-contract-block">
           <h3>Parameters</h3>
@@ -16262,6 +16281,7 @@ components:
 <tr><td><code>408</code></td><td>none</td><td>none</td><td>The request body did not arrive within the server timeout or the request was canceled.</td></tr>
 <tr><td><code>413</code></td><td>none</td><td>none</td><td>The request exceeds the configured message limit.</td></tr>
 <tr><td><code>415</code></td><td>none</td><td>none</td><td>The request content type is unsupported.</td></tr>
+<tr><td><code>429</code></td><td>none</td><td>Cache-Control, Retry-After</td><td>The request&#39;s MCP ingress quota is exhausted. The response has no body.</td></tr>
 <tr><td><code>500</code></td><td>none</td><td>none</td><td>The requested resource is unavailable because of a server error.</td></tr>
               </tbody>
             </table>

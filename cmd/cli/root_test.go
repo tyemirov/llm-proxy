@@ -375,6 +375,36 @@ management:
 	}
 }
 
+func TestMCPIngressCLIConfiguration(t *testing.T) {
+	for _, test := range []struct{ name, value, errorText string }{
+		{"enabled", `{"port":8081,"gateway_network_alias":"llm-proxy-mcp","exempt_networks":["127.0.0.1/32"]}`, ""},
+		{"empty mapping", `{}`, "server.mcp_ingress.port"},
+		{"invalid port", `{"port":8080,"gateway_network_alias":"llm-proxy-mcp"}`, "server.mcp_ingress.port"},
+		{"unknown field", `{"port":8081,"gateway_network_alias":"llm-proxy-mcp","unexpected":true}`, "unexpected"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("LLM_PROXY_MCP_INGRESS", test.value)
+			path := writeTestConfig(t, t.TempDir(), "server:\n  port: 8080\n  mcp_ingress: ${LLM_PROXY_MCP_INGRESS}\n"+completeManagementYAML())
+			started := false
+			withServeProxy(t, func(configuration proxy.Configuration, _ *zap.SugaredLogger) error {
+				started = true
+				if got := configuration.MCPIngress; got == nil || got.Port != 8081 || got.GatewayNetworkAlias != "llm-proxy-mcp" || len(got.ExemptNetworks) != 1 {
+					t.Fatalf("MCP ingress configuration=%+v", got)
+				}
+				return nil
+			})
+			err := executeRootCommand(t, "--config", path)
+			if test.errorText == "" {
+				if err != nil || !started {
+					t.Fatalf("proxy start=%t, error=%v", started, err)
+				}
+			} else if err == nil || started || !strings.Contains(err.Error(), test.errorText) {
+				t.Fatalf("proxy start=%t, error=%v, expected %q", started, err, test.errorText)
+			}
+		})
+	}
+}
+
 func TestRootCommandLoadsPackagedConfigWithManagementEnvironment(t *testing.T) {
 	originalProcessEnvironment := processEnvironment
 	processEnvironment = func() []string { return nil }
@@ -433,6 +463,9 @@ PADDLE_WEBHOOK_SECRET=packaged-paddle-webhook-fixture
 	executeError := executeRootCommand(t, "--config", configPath)
 	if executeError != nil {
 		t.Fatalf("ExecuteC error: %v", executeError)
+	}
+	if capturedConfiguration.MCPIngress != nil {
+		t.Fatal("the packaged configuration enabled private MCP ingress without a deployment policy")
 	}
 	if capturedConfiguration.Management.PublicOrigin != "https://llm-proxy.mprlab.com" {
 		t.Fatalf("public origin=%q", capturedConfiguration.Management.PublicOrigin)
