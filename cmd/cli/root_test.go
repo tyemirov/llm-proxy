@@ -377,9 +377,10 @@ management:
 
 func TestMCPIngressCLIConfiguration(t *testing.T) {
 	for _, test := range []struct{ name, value, errorText string }{
-		{"enabled", `{"port":8081,"trusted_proxy_network":"127.0.0.0/8","exempt_networks":["127.0.0.1/32"]}`, ""},
-		{"invalid port", `{"port":8080,"trusted_proxy_network":"127.0.0.0/8"}`, "server.mcp_ingress.port"},
-		{"unknown field", `{"port":8081,"trusted_proxy_network":"127.0.0.0/8","unexpected":true}`, "unexpected"},
+		{"enabled", `{"port":8081,"gateway_network_alias":"llm-proxy-mcp","exempt_networks":["127.0.0.1/32"]}`, ""},
+		{"empty mapping", `{}`, "server.mcp_ingress.port"},
+		{"invalid port", `{"port":8080,"gateway_network_alias":"llm-proxy-mcp"}`, "server.mcp_ingress.port"},
+		{"unknown field", `{"port":8081,"gateway_network_alias":"llm-proxy-mcp","unexpected":true}`, "unexpected"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("LLM_PROXY_MCP_INGRESS", test.value)
@@ -387,7 +388,7 @@ func TestMCPIngressCLIConfiguration(t *testing.T) {
 			started := false
 			withServeProxy(t, func(configuration proxy.Configuration, _ *zap.SugaredLogger) error {
 				started = true
-				if got := configuration.MCPIngress; got == nil || got.Port != 8081 || got.TrustedProxyNetwork != "127.0.0.0/8" || len(got.ExemptNetworks) != 1 {
+				if got := configuration.MCPIngress; got == nil || got.Port != 8081 || got.GatewayNetworkAlias != "llm-proxy-mcp" || len(got.ExemptNetworks) != 1 {
 					t.Fatalf("MCP ingress configuration=%+v", got)
 				}
 				return nil

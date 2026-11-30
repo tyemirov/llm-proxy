@@ -131,6 +131,9 @@ func loadRuntimeConfiguration(rawConfigPath string) (proxy.Configuration, error)
 	if configReader.IsSet("server.qualification_budget") {
 		parsedConfiguration.Server.QualificationBudget = &proxy.QualificationBudgetConfiguration{}
 	}
+	if configReader.IsSet("server.mcp_ingress") {
+		parsedConfiguration.Server.MCPIngress = &proxy.MCPIngressConfiguration{}
+	}
 	if configReader.IsSet("payments") {
 		parsedConfiguration.Payments = &proxy.PaymentConfiguration{}
 	}
