@@ -218,6 +218,17 @@ Hosted failed records retain their execution identity and do not start another p
 An uncertain record never starts provider work again. A process restart changes
 each interrupted `dispatched` record to `uncertain`.
 
+Customer-owned structured requests can send `Prefer: respond-async` to start
+the same operation asynchronously. Use it without
+`X-LLM-Proxy-Request-Timeout-Seconds`. The proxy acknowledges accepted work
+with `202 Accepted` and `Preference-Applied: respond-async`. Use the original
+idempotency key to read `GET /v2/requests` until it returns a terminal result.
+The HTTP admission deadline covers only the submission. The accepted worker has
+no overall execution deadline and continues after the HTTP connection closes.
+Changing the execution preference for a retained key causes an intent conflict.
+An asynchronous key identifies one provider attempt. The proxy retains that
+identity after the result expires and returns `410` for an expired result.
+
 The proxy stores private records under
 `server.asset_store_path/structured-requests`. A record contains tenant, key, and intent hashes. It
 also contains routing, timing, state, safe failure, and successful result data.
