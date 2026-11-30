@@ -4817,6 +4817,10 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Features
 
+- [ ] [F114] (P1) Add opt-in retries for Go structured status reads.
+  Set the retry policy when constructing the client. The SDK defaults to one
+  attempt and offers the same retry policy to durable job schedulers.
+
 - [-] [F113] (P2) Qualify Meta Muse Ember and Muse Wonder Standard offerings.
   Meta documents `muse-ember-1.0` and the preview `muse-wonder-1.0` through its pay-as-you-go Model API. Production offers the Muse Spark versions through the Meta connection. [Meta model selection](https://dev.meta.ai/docs/choose-a-model), [Muse Wonder availability](https://dev.meta.ai/docs/muse-wonder)
   Evaluate each exact Standard offering through the supported provider transport. Verify availability, reasoning controls, price tiers, and supported text behavior before activation. Record the preview lifecycle for Muse Wonder.

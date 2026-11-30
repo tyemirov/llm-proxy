@@ -383,6 +383,21 @@ mprlab_resources:
                                 - 127.0.0.1/32
                                 - 172.19.0.0/16
                                 - 192.168.1.158/32
+                          id: system-one
+                          path_prefix: /v1/systemone
+                          upstream: llm-proxy.http
+                        - access:
+                            browser:
+                                allow_credentials: true
+                                allowed_origins:
+                                    - https://llm-proxy.mprlab.com
+                            rate_limit:
+                                events: 90
+                                window_seconds: 60
+                            trusted_networks:
+                                - 127.0.0.1/32
+                                - 172.19.0.0/16
+                                - 192.168.1.158/32
                           id: default
                           path_prefix: /
                           transport:
