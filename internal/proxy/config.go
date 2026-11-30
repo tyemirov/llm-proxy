@@ -65,6 +65,7 @@ type Configuration struct {
 	Management                        ManagementConfiguration
 	Payments                          *PaymentConfiguration
 	Hosted                            *HostedConfiguration
+	MCPIngress                        *MCPIngressConfiguration
 	Port                              int
 	LogLevel                          string
 	UpstreamCapacity                  UpstreamCapacityConfiguration
@@ -96,6 +97,7 @@ type Configuration struct {
 	validated                         bool
 	payments                          *paymentSettings
 	hosted                            *hostedRuntimeSettings
+	mcpIngress                        *mcpIngressPolicy
 }
 
 // ManagementConfiguration holds authenticated browser UI and self-service tenant settings.
@@ -144,6 +146,11 @@ func NewConfiguration(configuration Configuration) (Configuration, error) {
 	if validationError := validateConfig(configuration); validationError != nil {
 		return Configuration{}, validationError
 	}
+	mcpIngress, mcpIngressError := newMCPIngressPolicy(configuration.MCPIngress, configuration.Port)
+	if mcpIngressError != nil {
+		return Configuration{}, mcpIngressError
+	}
+	configuration.mcpIngress = mcpIngress
 	capacity, capacityError := newUpstreamCapacity(configuration.UpstreamCapacity, upstreamRateLimits)
 	if capacityError != nil {
 		return Configuration{}, capacityError

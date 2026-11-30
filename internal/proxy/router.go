@@ -144,6 +144,9 @@ func buildProxyApplication(configuration Configuration, structuredLogger *zap.Su
 		return nil, storeError
 	}
 	application := &proxyApplication{router: router, database: managedTenants.database, address: fmt.Sprintf(":%d", configuration.Port), now: time.Now, closeStore: managedTenants.close}
+	if configuration.mcpIngress != nil {
+		application.mcpIngress = newMCPIngressHandler(*configuration.mcpIngress, router, configuration.Management.PublicOrigin, application.now, structuredLogger)
+	}
 	budgetDatabase, _ := managedTenants.database.(*gormManagedTenantDatabase)
 	budget, budgetError := newQualificationBudget(configuration.QualificationBudget, budgetDatabase, configuration.ModelCatalog)
 	if budgetError != nil {
