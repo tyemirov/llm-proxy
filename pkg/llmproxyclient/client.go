@@ -85,16 +85,20 @@ type ConfigInput struct {
 	Provider           string
 	ModelProfilePath   string
 	ModelProfileReader ModelProfileReader
+
+	// StructuredReadRetry configures GetStructuredRequest retries. The zero value makes one attempt.
+	StructuredReadRetry RetryPolicy
 }
 
 // Config is validated llm-proxy client configuration.
 type Config struct {
-	protocol           Protocol
-	baseURL            *url.URL
-	secret             string
-	provider           string
-	modelProfilePath   string
-	modelProfileReader ModelProfileReader
+	protocol            Protocol
+	baseURL             *url.URL
+	secret              string
+	provider            string
+	modelProfilePath    string
+	modelProfileReader  ModelProfileReader
+	structuredReadRetry RetryPolicy
 }
 
 // NewConfig validates external client configuration.
@@ -148,12 +152,13 @@ func NewConfig(input ConfigInput) (Config, error) {
 		return Config{}, fmt.Errorf("%w: missing secret", ErrInvalidClientConfig)
 	}
 	return Config{
-		protocol:           protocol,
-		baseURL:            parsedBaseURL,
-		secret:             trimmedSecret,
-		provider:           trimmedProvider,
-		modelProfilePath:   trimmedModelProfilePath,
-		modelProfileReader: input.ModelProfileReader,
+		protocol:            protocol,
+		baseURL:             parsedBaseURL,
+		secret:              trimmedSecret,
+		provider:            trimmedProvider,
+		modelProfilePath:    trimmedModelProfilePath,
+		modelProfileReader:  input.ModelProfileReader,
+		structuredReadRetry: input.StructuredReadRetry,
 	}, nil
 }
 

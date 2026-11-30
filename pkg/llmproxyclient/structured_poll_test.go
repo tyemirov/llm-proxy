@@ -276,7 +276,13 @@ func TestStructuredRequestPostRetryAfterOnInvalidResponse(testingInstance *testi
 
 func newPollTestClient(testingInstance *testing.T, baseURL string, transport llmproxyclient.HTTPDoer) llmproxyclient.Client {
 	testingInstance.Helper()
-	configuration, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{BaseURL: baseURL, Secret: "controlled-tenant-key"})
+	return newPollTestClientWithConfig(testingInstance, llmproxyclient.ConfigInput{BaseURL: baseURL}, transport)
+}
+
+func newPollTestClientWithConfig(testingInstance *testing.T, input llmproxyclient.ConfigInput, transport llmproxyclient.HTTPDoer) llmproxyclient.Client {
+	testingInstance.Helper()
+	input.Secret = "controlled-tenant-key"
+	configuration, err := llmproxyclient.NewConfig(input)
 	if err != nil {
 		testingInstance.Fatal(err)
 	}
