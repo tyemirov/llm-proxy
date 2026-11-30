@@ -167,6 +167,7 @@ command: [make, ci]`)
 		{"dashboard-config", "/config-ui.yaml", 90},
 		{"dashboard-capabilities", "/api/public/capabilities", 90},
 		{"health", "/healthz", 90},
+		{"system-one", "/v1/systemone", 90},
 		{"default", "/", 90},
 	}
 	if len(handlers) != len(expectedHandlers)+2 {
@@ -181,6 +182,9 @@ command: [make, ci]`)
 		})
 		requireCurrentContractYAML(testingInstance, expected.id+" browser access", access["browser"], `{allow_credentials: true, allowed_origins: [https://llm-proxy.mprlab.com]}`)
 	}
+	systemOne := currentContractMap(testingInstance, handlers["system-one"])
+	requireCurrentContractValue(testingInstance, "System One caller-owned response duration", systemOne["transport"], nil)
+	requireCurrentContractValue(testingInstance, "System One upstream", systemOne["upstream"], "llm-proxy.http")
 	for _, expected := range []struct{ id, path string }{
 		{"mcp", "/mcp"},
 		{"mcp-oauth-metadata", "/.well-known/oauth-protected-resource/mcp"},
