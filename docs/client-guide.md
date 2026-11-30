@@ -182,8 +182,8 @@ read failures preserve `ErrClientHTTPFailure` without fabricating a completed
 HTTP status.
 
 For a structured request, retain its original `MessagesRequestInput.IdempotencyKey`
-and tenant configuration. `GetStructuredRequest(ctx, originalKey)` sends one
-`GET /v2/requests` with that exact key. A pending `202` read returns a
+and tenant configuration. By default, `GetStructuredRequest(ctx, originalKey)`
+sends one `GET /v2/requests` with that exact key. A pending `202` read returns a
 `StructuredRequestResult`; a pending `202` POST returns a
 `StructuredRequestPendingError`, whose `Snapshot()` carries the same metadata.
 
@@ -198,22 +198,56 @@ relative to the supplied `now`. HTTP dates retain their absolute deadline.
 Malformed values, zero seconds and past dates give zero. Delta seconds too
 large for `time.Duration` saturate at its maximum positive value.
 
-Use the scheduling helper when reconciliation remains unresolved.
+To opt in to retries for failed reads, set `StructuredReadRetry` when you
+create the Go client's configuration. Three retries allow up to four GETs.
+The client returns the first valid response, including a pending snapshot.
+When retries are exhausted, it returns the last error. The caller's context
+controls cancellation during the read and backoff.
 
 ```go
+const maxReadRetries = 3
+config, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{
+    BaseURL:             baseURL,
+    Secret:              tenantSecret,
+    StructuredReadRetry: llmproxyclient.RetryPolicy{MaxRetries: maxReadRetries},
+})
+if err != nil {
+    return err
+}
+client, err := llmproxyclient.NewClient(config, httpClient)
+if err != nil {
+    return err
+}
 result, err := client.GetStructuredRequest(ctx, originalKey)
-nextReadAt := llmproxyclient.StructuredRequestPollAt(time.Now(), attempt, result, err)
-// Persist nextReadAt with the original request identity for the caller's scheduler.
 ```
 
-Attempts are 1-based. Zero also selects the first delay. The minimum delays are
-10, 20, 40, then 60 seconds, capped at 60 seconds for subsequent attempts.
-A valid `Retry-After` raises the minimum, including above 60 seconds. Use
-`ResponseRetryAfter(now, err)` to check for an explicit wait after a submission
-or a quoted execution call. It reads wrapped errors and retains the deadline
-when a response body is truncated or a pending payload is invalid. The caller
-owns scheduling, cancellation, terminal-state handling and settlement. Each
-structured read issues one HTTP request.
+The policy applies only to reads with the original key. It retries transport
+and response-read errors, invalid status payloads, HTTP `408`, `429`, and
+`5xx`, and a `404 structured_request_not_found` while a receipt may still
+become visible. Credential errors, an expired result, and a recorded provider
+failure or uncertain outcome return immediately.
+
+For a durable scheduler, use the single-attempt client and ask the same
+policy when to schedule the next retry.
+
+```go
+policy := llmproxyclient.RetryPolicy{MaxRetries: maxReadRetries}
+result, err := client.GetStructuredRequest(ctx, originalKey)
+decision := policy.AfterStructuredRead(time.Now(), consecutiveFailures, result, err)
+```
+
+Persist `decision.ConsecutiveFailures` and `decision.NextRetryAt` with the
+original key when a retry is due. With a zero retry time, handle the returned
+result or error. A valid pending snapshot clears the failure count. Use
+`StructuredRequestPollAt(now, pollNumber, result, nil)` to schedule the next
+poll of a pending request.
+
+Retries and pending polls use minimum delays of 10, 20, 40, and 60 seconds,
+then 60 seconds for subsequent attempts. A valid `Retry-After` raises the
+minimum, including above 60 seconds. Use `ResponseRetryAfter(now, err)` to
+check for an explicit wait after a submission or a quoted execution call. It
+reads wrapped errors and retains the deadline when a response body is
+truncated or a pending payload is invalid.
 
 ## Media client cutover
 

@@ -88,7 +88,9 @@ Schema violations return `422`.
 
 Body limits return `413`.
 Unsupported content or compression returns `415`.
-The existing request budget and upstream admission controls apply.
+When the caller omits `X-LLM-Proxy-Request-Timeout-Seconds`, execution continues until the provider finishes or the caller cancels.
+A supplied timeout header selects the validated caller work budget and appears in the response.
+Upstream admission controls apply to both forms.
 
 The endpoint has no result resource, retention requirement, or mandatory idempotency key.
 Provider errors do not select another provider.

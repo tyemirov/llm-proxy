@@ -110,11 +110,15 @@ traffic outside the manifest's trusted networks.
 | Dashboard model discovery (`/api/public/capabilities`) | 90 |
 | Health (`/healthz`) | 90 |
 | Structured request status (`/v2/requests`) | 30 |
+| System One (`/v1/systemone`) | 90 |
 | Default API handler, including model submissions | 90 |
 
 An exhausted handler returns an empty `429` with `Retry-After`. The browser
 origin receives credentialed CORS headers that expose `Retry-After`. A dashboard
 limit leaves the health and model submission limits available to the same IP.
+
+The System One handler uses Caddy's default HTTP transport and connect timeout.
+It waits for the upstream response until completion or caller cancellation.
 
 The `/mcp` and `/.well-known/oauth-protected-resource/mcp` handlers use the
 application's private MCP listener at `llm-proxy-mcp:8081`. The application

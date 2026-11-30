@@ -853,9 +853,16 @@ paths:
       description: >-
         The TypeSafe System One wire interface. The tenant bearer key selects a configured upstream
         connection. Request and response shapes follow TypeSafe. SDK-specific validation does not
-        restrict this endpoint.
+        restrict this endpoint. Without a timeout header, execution follows caller cancellation
+        and has no default work deadline.
       operationId: postSystemOne
       parameters:
+        - name: X-LLM-Proxy-Request-Timeout-Seconds
+          in: header
+          description: Optional caller work budget in seconds, up to the configured server maximum. Omission waits for completion or caller cancellation.
+          schema:
+            type: integer
+            minimum: 1
         - name: TypeSafe-Danger-Zone-Images
           in: header
           description: Set to true to use assets or box questions.
