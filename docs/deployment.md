@@ -118,21 +118,26 @@ limit leaves the health and model submission limits available to the same IP.
 
 The `/mcp` and `/.well-known/oauth-protected-resource/mcp` handlers use the
 application's private MCP listener at `llm-proxy-mcp:8081`. The application
-applies independent 90-request, 60-second limits for connection reads and MCP
-POST calls. Connection reads include OAuth metadata reads, `GET /mcp`, and
-unsupported methods or child paths. The limit counts admitted requests. A
-rejected request retains the original expiry and returns `Retry-After`.
+applies independent 90-request, 60-second limits for connection reads,
+authorized MCP POSTs, and unauthorized MCP POSTs. Connection reads include OAuth
+metadata reads, `GET /mcp`, and unsupported methods or child paths. The limits
+count admitted requests. A rejected request retains the original expiry and
+returns `Retry-After`.
+The private listener stops reading an unfinished upload when it throttles the
+request. Public HTTP/1.1 responses can still wait for Caddy to finish reading
+the client upload.
 Each process tracks up to 4,096 source IPs per MCP limit. When all entries
 hold unexpired request reservations, a new source IP receives `429` until an
 entry expires.
 
 The selected manifest supplies `LLM_PROXY_MCP_INGRESS` with the listener port,
-the trusted gateway socket network `192.168.96.0/20`, and the existing exempt
-client networks. This listener has a same-host capability and no published
-host port. It accepts one authoritative `X-Forwarded-For` client IP from a
-gateway peer in that network. Gateway Caddy replaces incoming public forwarding
-headers before proxying. The exemption check uses the validated client IP.
-Members of the configured gateway network share this forwarding trust boundary.
+the same-host capability's `gateway_network_alias`, and the exempt client
+networks. At startup the alias must resolve to one address on a local private
+IPv4 interface. The listener binds that address and uses its current interface
+subnet to validate gateway peers. This listener has no published host port.
+Caddy replaces incoming public forwarding headers before supplying one
+authoritative `X-Forwarded-For` client IP. The exemption check uses that IP.
+Members of the Gateway bridge share this forwarding trust boundary.
 OAuth validation and tenant authorization still apply to MCP POST calls.
 
 

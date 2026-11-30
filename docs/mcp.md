@@ -81,17 +81,19 @@ Earlier protocol dates in this support list use Streamable HTTP, without a separ
 ## Ingress limits
 
 The production ingress applies independent limits of 90 admitted requests per
-source IP over a rolling 60-second window to MCP connection reads and MCP POST
-calls. OAuth metadata reads, `GET /mcp`, and unsupported methods or child paths
-share the connection-read limit. POST calls include protocol negotiation,
-resource and tool discovery, and generation. They count before OAuth validation.
+source IP over a rolling 60-second window to MCP connection reads, authorized
+MCP POSTs, and unauthorized MCP POSTs. OAuth metadata reads, `GET /mcp`, and
+unsupported methods or child paths share the connection-read limit. The OAuth
+validation result selects the POST limit. Authorized POSTs include protocol
+negotiation, resource and tool discovery, and generation.
 
 Exhausted connection reads return an empty HTTP `429` with `Retry-After` while
 the same IP can continue submitting model work through native, OpenAI-compatible,
 and MCP routes within their own limits. Each admitted request releases its
-slot after 60 seconds. Rejected requests retain the existing expiry. MCP POST
-calls can exhaust their own limit independently. Public ingress throttling for
-other API routes is described in the [deployment guide](deployment.md#ingress-rate-limits).
+slot after 60 seconds. Throttled requests retain the existing expiry. An
+exhausted unauthorized POST limit leaves the authorized POST limit available.
+The [deployment guide](deployment.md#ingress-rate-limits) describes public
+ingress throttling for other API routes.
 
 ## Authorization
 
