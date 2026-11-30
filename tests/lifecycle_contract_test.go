@@ -108,19 +108,20 @@ command: [make, ci]`)
 	service := services["llm-proxy"]
 	requireCurrentContractYAML(testingInstance, "llm-proxy.ports", service["ports"], `[{container_port: 8080, host_port: 18083, scope: private_lan}]`)
 	endpoints := currentContractIndex(testingInstance, service["endpoints"], "id")
-	if len(endpoints) != 2 || endpoints["http"] == nil || endpoints["http-private-lan"] == nil {
+	if len(endpoints) != 3 || endpoints["http"] == nil || endpoints["http-private-lan"] == nil || endpoints["mcp-http"] == nil {
 		testingInstance.Fatal("unexpected native endpoints")
 	}
 	requireCurrentContractYAML(testingInstance, "readiness-reference", service["readiness"], `endpoint: http`)
 	requireCurrentContractYAML(testingInstance, "http-private-lan", endpoints["http-private-lan"], `{id: http-private-lan, name: llm-proxy.http.private-lan, version: 1, endpoint: {scope: private_lan, scheme: http, port: 18083}, health: {protocol: http, path: /healthz, expected_status: 200}}`)
 	requireCurrentContractYAML(testingInstance, "http.endpoint", endpoints["http"]["endpoint"], `{scope: same_host, scheme: http, alias: llm-proxy, port: 8080}`)
 	requireCurrentContractYAML(testingInstance, "http.health", endpoints["http"]["health"], `{protocol: http, path: /healthz, expected_status: 200}`)
+	requireCurrentContractYAML(testingInstance, "mcp-http", endpoints["mcp-http"], `{id: mcp-http, name: llm-proxy.mcp-http, version: 1, endpoint: {scope: same_host, scheme: http, alias: llm-proxy-mcp, port: 8081}, health: {protocol: http, path: /healthz, expected_status: 200}}`)
 	requireCurrentContractYAML(testingInstance, "llm-proxy.assets", service["assets"], `[{source: configs/config.yml, target: /app/config.yml}, {source: configs/providers.yml, target: /app/providers.yml}]`)
 	if _, exists := service["environment_files"]; exists {
 		testingInstance.Fatal("runtime retains environment_files")
 	}
 	runtimeEnvironment := currentContractIndex(testingInstance, service["environment"], "name")
-	expectedEnvironmentNames := []string{"LLM_PROXY_MANAGEMENT_ADMIN_EMAILS", "LLM_PROXY_MANAGEMENT_API_ORIGIN", "LLM_PROXY_MANAGEMENT_DATABASE_PATH", "LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID", "LLM_PROXY_MANAGEMENT_JWT_ISSUER", "LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY", "LLM_PROXY_MANAGEMENT_LOCALHOST_ORIGIN", "LLM_PROXY_MANAGEMENT_LOOPBACK_ORIGIN", "LLM_PROXY_MANAGEMENT_PROVIDER_KEY_ENCRYPTION_KEY", "LLM_PROXY_MANAGEMENT_PROXY_ORIGIN", "LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN", "LLM_PROXY_MANAGEMENT_SESSION_COOKIE_NAME", "LLM_PROXY_MANAGEMENT_TAUTH_LOGIN_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_LOGOUT_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_NONCE_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_SESSION_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_TENANT_ID", "LLM_PROXY_MANAGEMENT_TAUTH_URL", "LLM_PROXY_MANAGEMENT_UI_DESCRIPTION", "LLM_PROXY_QUALIFICATION_BUDGET", "PADDLE_API_KEY", "PADDLE_CLIENT_TOKEN", "PADDLE_WEBHOOK_SECRET"}
+	expectedEnvironmentNames := []string{"LLM_PROXY_MANAGEMENT_ADMIN_EMAILS", "LLM_PROXY_MANAGEMENT_API_ORIGIN", "LLM_PROXY_MANAGEMENT_DATABASE_PATH", "LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID", "LLM_PROXY_MANAGEMENT_JWT_ISSUER", "LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY", "LLM_PROXY_MANAGEMENT_LOCALHOST_ORIGIN", "LLM_PROXY_MANAGEMENT_LOOPBACK_ORIGIN", "LLM_PROXY_MANAGEMENT_PROVIDER_KEY_ENCRYPTION_KEY", "LLM_PROXY_MANAGEMENT_PROXY_ORIGIN", "LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN", "LLM_PROXY_MANAGEMENT_SESSION_COOKIE_NAME", "LLM_PROXY_MANAGEMENT_TAUTH_LOGIN_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_LOGOUT_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_NONCE_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_SESSION_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_TENANT_ID", "LLM_PROXY_MANAGEMENT_TAUTH_URL", "LLM_PROXY_MANAGEMENT_UI_DESCRIPTION", "LLM_PROXY_MCP_INGRESS", "LLM_PROXY_QUALIFICATION_BUDGET", "PADDLE_API_KEY", "PADDLE_CLIENT_TOKEN", "PADDLE_WEBHOOK_SECRET"}
 	if len(runtimeEnvironment) != len(expectedEnvironmentNames) {
 		testingInstance.Fatalf("unexpected runtime environment: %#v", runtimeEnvironment)
 	}
@@ -130,6 +131,7 @@ command: [make, ci]`)
 		}
 	}
 	for name, expected := range map[string]string{
+		"LLM_PROXY_MCP_INGRESS":                            `{name: LLM_PROXY_MCP_INGRESS, value: '{"port":8081,"trusted_proxy_network":"192.168.96.0/20","exempt_networks":["127.0.0.1/32","172.19.0.0/16","192.168.1.158/32"]}'}`,
 		"PADDLE_API_KEY":                                   `{name: PADDLE_API_KEY, input: llm-proxy-paddle-api-key}`,
 		"PADDLE_CLIENT_TOKEN":                              `{name: PADDLE_CLIENT_TOKEN, input: llm-proxy-paddle-client-token}`,
 		"PADDLE_WEBHOOK_SECRET":                            `{name: PADDLE_WEBHOOK_SECRET, input: llm-proxy-paddle-webhook-secret}`,
@@ -152,7 +154,47 @@ command: [make, ci]`)
 	if len(routes) != 1 || routes["llm-proxy-public-api"] == nil {
 		testingInstance.Fatal("API route must retain the deployed llm-proxy-public-api identity")
 	}
-	requireCurrentContractYAML(testingInstance, "API route configuration policy", routes["llm-proxy-public-api"]["operations"], `[{name: app-deploy, timeouts: {startup: 1m, completion: 30m, readiness: 5m, request: 30s, shutdown: 30s}, polling: {initial: 1s, maximum: 10s, increment: 1s, multiplier: 2, attempt_limit: 200}}]`)
+	apiRoute := routes["llm-proxy-public-api"]
+	requireCurrentContractYAML(testingInstance, "API route configuration policy", apiRoute["operations"], `[{name: app-deploy, timeouts: {startup: 1m, completion: 30m, readiness: 5m, request: 30s, shutdown: 30s}, polling: {initial: 1s, maximum: 10s, increment: 1s, multiplier: 2, attempt_limit: 200}}]`)
+	requireCurrentContractValue(testingInstance, "API route shared access policy", apiRoute["access"], nil)
+	handlers := currentContractIndex(testingInstance, apiRoute["handlers"], "id")
+	expectedHandlers := []struct {
+		id, path string
+		events   int
+	}{
+		{"structured-status", "/v2/requests", 30},
+		{"dashboard-management", "/api/management", 90},
+		{"dashboard-config", "/config-ui.yaml", 90},
+		{"dashboard-capabilities", "/api/public/capabilities", 90},
+		{"health", "/healthz", 90},
+		{"default", "/", 90},
+	}
+	if len(handlers) != len(expectedHandlers)+2 {
+		testingInstance.Fatalf("API handlers=%d want=%d", len(handlers), len(expectedHandlers)+2)
+	}
+	for _, expected := range expectedHandlers {
+		handler := currentContractMap(testingInstance, handlers[expected.id])
+		access := currentContractMap(testingInstance, handler["access"])
+		requireCurrentContractValue(testingInstance, expected.id+" path", handler["path_prefix"], expected.path)
+		requireCurrentContractValue(testingInstance, expected.id+" per-IP limit", access["rate_limit"], map[string]any{
+			"events": expected.events, "window_seconds": 60,
+		})
+		requireCurrentContractYAML(testingInstance, expected.id+" browser access", access["browser"], `{allow_credentials: true, allowed_origins: [https://llm-proxy.mprlab.com]}`)
+	}
+	for _, expected := range []struct{ id, path string }{
+		{"mcp", "/mcp"},
+		{"mcp-oauth-metadata", "/.well-known/oauth-protected-resource/mcp"},
+	} {
+		handler := currentContractMap(testingInstance, handlers[expected.id])
+		access := currentContractMap(testingInstance, handler["access"])
+		requireCurrentContractValue(testingInstance, expected.id+" path", handler["path_prefix"], expected.path)
+		requireCurrentContractValue(testingInstance, expected.id+" application-owned limit", access["rate_limit"], nil)
+		requireCurrentContractValue(testingInstance, expected.id+" private ingress", handler["upstream"], "llm-proxy.mcp-http")
+		requireCurrentContractYAML(testingInstance, expected.id+" transport", handler["transport"], `{protocol: http, dial_timeout_seconds: 10, response_header_timeout_seconds: 3660, read_timeout_seconds: 3660}`)
+		requireCurrentContractYAML(testingInstance, expected.id+" browser access", access["browser"], `{allow_credentials: true, allowed_origins: [https://llm-proxy.mprlab.com]}`)
+	}
+	orderedHandlers := apiRoute["handlers"].([]any)
+	requireCurrentContractValue(testingInstance, "last API handler", currentContractMap(testingInstance, orderedHandlers[len(orderedHandlers)-1])["id"], "default")
 	pages := currentContractIndex(testingInstance, currentContractMap(testingInstance, targets["github_pages"])["sites"], "id")
 	if len(pages) != 1 || pages["website"] == nil {
 		testingInstance.Fatal("unexpected Pages targets")
