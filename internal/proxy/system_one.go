@@ -95,15 +95,21 @@ func systemOneClientAdapter(configuration Configuration, auth tenantAuthenticato
 			return
 		}
 		c.Set(contextKeyTenant, requestTenant)
-		budget, valid := configuration.requestTimeoutPolicy.resolve(c.Request.Header.Values(llmproxycontract.HeaderRequestTimeoutSeconds))
-		if !valid {
-			writeSystemOneError(c, 400, "", "Invalid request timeout.")
-			return
+		ctx := c.Request.Context()
+		var budget requestTimeoutBudget
+		if values := c.Request.Header.Values(llmproxycontract.HeaderRequestTimeoutSeconds); len(values) > 0 {
+			var valid bool
+			budget, valid = configuration.requestTimeoutPolicy.resolve(values)
+			if !valid {
+				writeSystemOneError(c, 400, "", "Invalid request timeout.")
+				return
+			}
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeoutCause(ctx, budget.duration, errRequestTimeoutBudgetExpired)
+			defer cancel()
+			c.Header(llmproxycontract.HeaderRequestTimeoutSeconds, strconv.Itoa(budget.seconds))
 		}
 		c.Set(contextKeyRequestTimeoutState, &requestTimeoutState{budget: budget, outcome: requestOutcomeValidation, managedUsageOutcome: managedUsageOutcomeInvalidRequest})
-		c.Header(llmproxycontract.HeaderRequestTimeoutSeconds, strconv.Itoa(budget.seconds))
-		ctx, cancel := context.WithTimeoutCause(c.Request.Context(), budget.duration, errRequestTimeoutBudgetExpired)
-		defer cancel()
 		body := c.Request.Body
 		stop := context.AfterFunc(ctx, func() { _ = body.Close() })
 		defer stop()

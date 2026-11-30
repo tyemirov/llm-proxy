@@ -245,6 +245,9 @@ func TestSystemOneDeadlineAndCancellation(t *testing.T) {
 			request.Header.Set("Authorization", "Bearer "+TestSecret)
 			request.Header.Set("Content-Type", "application/json")
 			request.Header.Set("TypeSafe-Danger-Zone-Images", "true")
+			if !cancelCaller {
+				request.Header.Set("X-LLM-Proxy-Request-Timeout-Seconds", "1")
+			}
 			done := make(chan error, 1)
 			go func() {
 				response, err := server.Client().Do(request)
@@ -527,9 +530,19 @@ func TestSystemOneStalledResponseReadDeadline(t *testing.T) {
 	}))
 	defer upstream.Close()
 	server := systemOneServer(t, upstream)
-	status, body, _ := systemOneCall(t, server, []byte(systemOneRequest), "application/json", "")
-	if status != 504 {
-		t.Fatalf("status=%d body=%s", status, body)
+	request, _ := http.NewRequest(http.MethodPost, server.URL+"/v1/systemone", strings.NewReader(systemOneRequest))
+	request.Header.Set("Authorization", "Bearer "+TestSecret)
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("TypeSafe-Danger-Zone-Images", "true")
+	request.Header.Set("X-LLM-Proxy-Request-Timeout-Seconds", "1")
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, _ := io.ReadAll(response.Body)
+	if response.StatusCode != 504 {
+		t.Fatalf("status=%d body=%s", response.StatusCode, body)
 	}
 }
 
