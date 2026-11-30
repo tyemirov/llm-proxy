@@ -131,7 +131,7 @@ command: [make, ci]`)
 		}
 	}
 	for name, expected := range map[string]string{
-		"LLM_PROXY_MCP_INGRESS":                            `{name: LLM_PROXY_MCP_INGRESS, value: '{"port":8081,"trusted_proxy_network":"192.168.96.0/20","exempt_networks":["127.0.0.1/32","172.19.0.0/16","192.168.1.158/32"]}'}`,
+		"LLM_PROXY_MCP_INGRESS":                            `{name: LLM_PROXY_MCP_INGRESS, value: '{"port":8081,"gateway_network_alias":"llm-proxy-mcp","exempt_networks":["127.0.0.1/32","172.19.0.0/16","192.168.1.158/32"]}'}`,
 		"PADDLE_API_KEY":                                   `{name: PADDLE_API_KEY, input: llm-proxy-paddle-api-key}`,
 		"PADDLE_CLIENT_TOKEN":                              `{name: PADDLE_CLIENT_TOKEN, input: llm-proxy-paddle-client-token}`,
 		"PADDLE_WEBHOOK_SECRET":                            `{name: PADDLE_WEBHOOK_SECRET, input: llm-proxy-paddle-webhook-secret}`,
