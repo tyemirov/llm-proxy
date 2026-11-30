@@ -144,6 +144,18 @@ mprlab_resources:
                           name: llm-proxy.http
                           version: 1
                         - endpoint:
+                            alias: llm-proxy-mcp
+                            port: 8081
+                            scheme: http
+                            scope: same_host
+                          health:
+                            expected_status: 200
+                            path: /healthz
+                            protocol: http
+                          id: mcp-http
+                          name: llm-proxy.mcp-http
+                          version: 1
+                        - endpoint:
                             port: 18083
                             scheme: http
                             scope: private_lan
@@ -202,6 +214,8 @@ mprlab_resources:
                           value: https://tauth-api.mprlab.com
                         - name: LLM_PROXY_MANAGEMENT_UI_DESCRIPTION
                           value: LLM Proxy
+                        - name: LLM_PROXY_MCP_INGRESS
+                          value: '{"port":8081,"trusted_proxy_network":"192.168.96.0/20","exempt_networks":["127.0.0.1/32","172.19.0.0/16","192.168.1.158/32"]}'
                       id: llm-proxy
                       image:
                         publication: llm-proxy-image
@@ -251,6 +265,112 @@ mprlab_resources:
                             read_timeout_seconds: 3660
                             response_header_timeout_seconds: 3660
                           upstream: llm-proxy.http
+                        - access:
+                            browser:
+                                allow_credentials: true
+                                allowed_origins:
+                                    - https://llm-proxy.mprlab.com
+                            rate_limit:
+                                events: 90
+                                window_seconds: 60
+                            trusted_networks:
+                                - 127.0.0.1/32
+                                - 172.19.0.0/16
+                                - 192.168.1.158/32
+                          id: dashboard-management
+                          path_prefix: /api/management
+                          transport:
+                            dial_timeout_seconds: 10
+                            protocol: http
+                            read_timeout_seconds: 3660
+                            response_header_timeout_seconds: 3660
+                          upstream: llm-proxy.http
+                        - access:
+                            browser:
+                                allow_credentials: true
+                                allowed_origins:
+                                    - https://llm-proxy.mprlab.com
+                            rate_limit:
+                                events: 90
+                                window_seconds: 60
+                            trusted_networks:
+                                - 127.0.0.1/32
+                                - 172.19.0.0/16
+                                - 192.168.1.158/32
+                          id: dashboard-config
+                          path_prefix: /config-ui.yaml
+                          transport:
+                            dial_timeout_seconds: 10
+                            protocol: http
+                            read_timeout_seconds: 3660
+                            response_header_timeout_seconds: 3660
+                          upstream: llm-proxy.http
+                        - access:
+                            browser:
+                                allow_credentials: true
+                                allowed_origins:
+                                    - https://llm-proxy.mprlab.com
+                            rate_limit:
+                                events: 90
+                                window_seconds: 60
+                            trusted_networks:
+                                - 127.0.0.1/32
+                                - 172.19.0.0/16
+                                - 192.168.1.158/32
+                          id: dashboard-capabilities
+                          path_prefix: /api/public/capabilities
+                          transport:
+                            dial_timeout_seconds: 10
+                            protocol: http
+                            read_timeout_seconds: 3660
+                            response_header_timeout_seconds: 3660
+                          upstream: llm-proxy.http
+                        - access:
+                            browser:
+                                allow_credentials: true
+                                allowed_origins:
+                                    - https://llm-proxy.mprlab.com
+                            rate_limit:
+                                events: 90
+                                window_seconds: 60
+                            trusted_networks:
+                                - 127.0.0.1/32
+                                - 172.19.0.0/16
+                                - 192.168.1.158/32
+                          id: health
+                          path_prefix: /healthz
+                          transport:
+                            dial_timeout_seconds: 10
+                            protocol: http
+                            read_timeout_seconds: 3660
+                            response_header_timeout_seconds: 3660
+                          upstream: llm-proxy.http
+                        - access:
+                            browser:
+                                allow_credentials: true
+                                allowed_origins:
+                                    - https://llm-proxy.mprlab.com
+                          id: mcp
+                          path_prefix: /mcp
+                          transport:
+                            dial_timeout_seconds: 10
+                            protocol: http
+                            read_timeout_seconds: 3660
+                            response_header_timeout_seconds: 3660
+                          upstream: llm-proxy.mcp-http
+                        - access:
+                            browser:
+                                allow_credentials: true
+                                allowed_origins:
+                                    - https://llm-proxy.mprlab.com
+                          id: mcp-oauth-metadata
+                          path_prefix: /.well-known/oauth-protected-resource/mcp
+                          transport:
+                            dial_timeout_seconds: 10
+                            protocol: http
+                            read_timeout_seconds: 3660
+                            response_header_timeout_seconds: 3660
+                          upstream: llm-proxy.mcp-http
                         - access:
                             browser:
                                 allow_credentials: true
