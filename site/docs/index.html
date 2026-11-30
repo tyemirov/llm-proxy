@@ -6,7 +6,7 @@
     <title>LLM Proxy HTTP API | LLM Proxy</title>
     <meta name="description" content="Human-readable API reference derived from the canonical LLM Proxy OpenAPI contract.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/docs/">
-    <meta name="openapi-source-sha256" content="aafa29440edeb0773f6b41750de7aaa477a59395068862ad43d4fee4e5cfa4e1">
+    <meta name="openapi-source-sha256" content="d4291c6b7dce06c7d32727438a2f9e6837d18c7df743fa9ca173ad9ee18176bf">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="aafa29440edeb0773f6b41750de7aaa477a59395068862ad43d4fee4e5cfa4e1">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="d4291c6b7dce06c7d32727438a2f9e6837d18c7df743fa9ca173ad9ee18176bf">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -50,7 +50,7 @@
         <div class="api-contract-meta" aria-label="Contract provenance">
           <span>OpenAPI 3.1.0</span>
           <span>API server https://llm-proxy-api.mprlab.com</span>
-          <span>Source SHA-256 <code>aafa29440edeb0773f6b41750de7aaa477a59395068862ad43d4fee4e5cfa4e1</code></span>
+          <span>Source SHA-256 <code>d4291c6b7dce06c7d32727438a2f9e6837d18c7df743fa9ca173ad9ee18176bf</code></span>
         </div>
         <div class="resource-actions" aria-label="OpenAPI schema actions">
           <a class="resource-button" href="#openapi-yaml">View YAML</a>
@@ -916,9 +916,16 @@ paths:
       description: &gt;-
         The TypeSafe System One wire interface. The tenant bearer key selects a configured upstream
         connection. Request and response shapes follow TypeSafe. SDK-specific validation does not
-        restrict this endpoint.
+        restrict this endpoint. Without a timeout header, execution follows caller cancellation
+        and has no default work deadline.
       operationId: postSystemOne
       parameters:
+        - name: X-LLM-Proxy-Request-Timeout-Seconds
+          in: header
+          description: Optional caller work budget in seconds, up to the configured server maximum. Omission waits for completion or caller cancellation.
+          schema:
+            type: integer
+            minimum: 1
         - name: TypeSafe-Danger-Zone-Images
           in: header
           description: Set to true to use assets or box questions.
@@ -17403,7 +17410,7 @@ components:
           <span class="api-operation-id">postSystemOne</span>
         </header>
         <h2>System One</h2>
-        <p>The TypeSafe System One wire interface. The tenant bearer key selects a configured upstream connection. Request and response shapes follow TypeSafe. SDK-specific validation does not restrict this endpoint.</p>
+        <p>The TypeSafe System One wire interface. The tenant bearer key selects a configured upstream connection. Request and response shapes follow TypeSafe. SDK-specific validation does not restrict this endpoint. Without a timeout header, execution follows caller cancellation and has no default work deadline.</p>
         <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
         <div class="api-contract-block">
           <h3>Parameters</h3>
@@ -17411,7 +17418,8 @@ components:
             <table>
               <thead><tr><th>Name</th><th>Location</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
               <tbody>
-                <tr><td><code>TypeSafe-Danger-Zone-Images</code></td><td>header</td><td>No</td><td>string</td><td>Set to true to use assets or box questions.</td></tr>
+                <tr><td><code>X-LLM-Proxy-Request-Timeout-Seconds</code></td><td>header</td><td>No</td><td>integer</td><td>Optional caller work budget in seconds, up to the configured server maximum. Omission waits for completion or caller cancellation.</td></tr>
+<tr><td><code>TypeSafe-Danger-Zone-Images</code></td><td>header</td><td>No</td><td>string</td><td>Set to true to use assets or box questions.</td></tr>
 <tr><td><code>TypeSafe-Danger-Zone-Long-Context</code></td><td>header</td><td>No</td><td>string</td><td>Set to true to use long context.</td></tr>
 <tr><td><code>Content-Encoding</code></td><td>header</td><td>No</td><td>string</td><td>One request compression layer. The encoded and decoded body limits are 32 MiB.</td></tr>
               </tbody>
