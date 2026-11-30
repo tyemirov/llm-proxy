@@ -144,9 +144,6 @@ func buildProxyApplication(configuration Configuration, structuredLogger *zap.Su
 		return nil, storeError
 	}
 	application := &proxyApplication{router: router, database: managedTenants.database, address: fmt.Sprintf(":%d", configuration.Port), now: time.Now, closeStore: managedTenants.close}
-	if configuration.mcpIngress != nil {
-		application.mcpIngress = newMCPIngressHandler(*configuration.mcpIngress, router, configuration.Management.PublicOrigin, application.now, structuredLogger)
-	}
 	budgetDatabase, _ := managedTenants.database.(*gormManagedTenantDatabase)
 	budget, budgetError := newQualificationBudget(configuration.QualificationBudget, budgetDatabase, configuration.ModelCatalog)
 	if budgetError != nil {
@@ -219,8 +216,12 @@ func buildProxyApplication(configuration Configuration, structuredLogger *zap.Su
 		registerPaddlePaymentRoutes(router, payments.inbox)
 	}
 	managementService.registerRoutes(router)
-	if err := registerMCPRoutes(router, configuration, managementService, upstreamProviders, assetStore, mediaOperations); err != nil {
+	authorizeMCP, err := registerMCPRoutes(router, configuration, managementService, upstreamProviders, assetStore, mediaOperations)
+	if err != nil {
 		return nil, err
+	}
+	if configuration.mcpIngress != nil {
+		application.mcpIngress = newMCPIngressHandler(*configuration.mcpIngress, router, authorizeMCP, configuration.Management.PublicOrigin, application.now, structuredLogger)
 	}
 	registerApplicationFinancialRoutes(router, tenantAuthenticator, structuredLogger, journalDatabase)
 	registerApplicationQuoteRoutes(router, tenantAuthenticator, configuration.requestTimeoutPolicy, &applicationQuoteRuntime{database: journalDatabase, text: upstreamProviders.hostedText, providers: providers, coordinator: upstreamProviders, media: mediaOperations, assets: assetStore, store: managedTenants, logger: structuredLogger, now: time.Now, maxBytes: maximumV2RequestBytes(configuration.MaxPromptBytes, configuration.ModelCatalog)})

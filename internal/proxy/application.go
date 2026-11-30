@@ -75,11 +75,15 @@ func (application *proxyApplication) serve(ctx context.Context, listener net.Lis
 	}
 	var mcpListener net.Listener
 	if application.mcpIngress != nil {
-		var err error
-		mcpListener, err = net.Listen("tcp", application.mcpIngress.policy.address)
+		binding, err := application.mcpIngress.resolveBinding(ctx)
+		if err != nil {
+			return errors.Join(err, listener.Close())
+		}
+		mcpListener, err = net.Listen("tcp", binding.address.String())
 		if err != nil {
 			return errors.Join(fmt.Errorf("listen for private MCP ingress: %w", err), listener.Close())
 		}
+		application.mcpIngress.trustedProxyNetwork = binding.trustedProxyNetwork
 	}
 	application.startMedia()
 	group, running := errgroup.WithContext(ctx)

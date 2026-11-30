@@ -44,6 +44,13 @@ type mcpIdentity struct {
 	requestID string
 }
 
+type mcpAuthorizationKey struct{}
+
+type mcpAuthorization struct {
+	subject         string
+	rejectionStatus int
+}
+
 type mcpTenantList struct {
 	Tenants []managementTenantSummaryResponse `json:"tenants"`
 }
@@ -55,14 +62,24 @@ type mcpResourceMetadata struct {
 	BearerMethodsSupported []string `json:"bearer_methods_supported"`
 }
 
-func registerMCPRoutes(router *gin.Engine, configuration Configuration, service *managementService, upstream *providerRouter, assets *tenantAssetStore, mediaOperations *mediaOperationService) error {
+func registerMCPRoutes(router *gin.Engine, configuration Configuration, service *managementService, upstream *providerRouter, assets *tenantAssetStore, mediaOperations *mediaOperationService) (func(*http.Request) mcpAuthorization, error) {
 	issuer := configuration.Management.TAuthURL
 	audience := configuration.Management.ProxyOrigin
 	validator, err := oauthvalidator.New(oauthvalidator.Config{
 		Issuer: issuer, Audience: audience, JWKSURL: issuer + "/oauth/jwks", RequiredScopes: []string{mcpUseScope},
 	})
 	if err != nil {
-		return fmt.Errorf("mcp.configure: %w", err)
+		return nil, fmt.Errorf("mcp.configure: %w", err)
+	}
+	authorize := func(request *http.Request) mcpAuthorization {
+		claims, validationError := validator.ValidateRequest(request)
+		if errors.Is(validationError, oauthvalidator.ErrInsufficientScope) {
+			return mcpAuthorization{rejectionStatus: http.StatusForbidden}
+		}
+		if validationError != nil || claims.TenantID != configuration.Management.TAuthTenantID || len(request.Header.Values("Authorization")) != 1 {
+			return mcpAuthorization{rejectionStatus: http.StatusUnauthorized}
+		}
+		return mcpAuthorization{subject: claims.Subject}
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "llm-proxy", Version: "1.0.0"}, &mcp.ServerOptions{
 		Instructions: "Use llm_proxy.list_tenants, then select an owned tenant_id for generation and route discovery.",
@@ -106,18 +123,20 @@ func registerMCPRoutes(router *gin.Engine, configuration Configuration, service 
 		c.Header(headerCacheControl, cacheControlNoStore)
 		c.JSON(http.StatusOK, mcpResourceMetadata{Resource: audience, AuthorizationServers: []string{issuer}, ScopesSupported: []string{mcpUseScope}, BearerMethodsSupported: []string{"header"}})
 	})
+	challenge := fmt.Sprintf(`Bearer resource_metadata=%q, scope=%q`, audience+mcpMetadataPath, mcpUseScope)
 	router.POST(mcpPath, func(c *gin.Context) {
 		c.Header(headerCacheControl, cacheControlNoStore)
-		challenge := fmt.Sprintf(`Bearer resource_metadata=%q, scope=%q`, audience+mcpMetadataPath, mcpUseScope)
-		claims, validationError := validator.ValidateRequest(c.Request)
-		if errors.Is(validationError, oauthvalidator.ErrInsufficientScope) {
-			c.Header("WWW-Authenticate", challenge+`, error="insufficient_scope"`)
-			c.Status(http.StatusForbidden)
-			return
+		authorization, classified := c.Request.Context().Value(mcpAuthorizationKey{}).(mcpAuthorization)
+		if !classified {
+			authorization = authorize(c.Request)
 		}
-		if validationError != nil || claims.TenantID != configuration.Management.TAuthTenantID || len(c.Request.Header.Values("Authorization")) != 1 {
-			c.Header("WWW-Authenticate", challenge)
-			c.Status(http.StatusUnauthorized)
+		if authorization.rejectionStatus != 0 {
+			authenticate := challenge
+			if authorization.rejectionStatus == http.StatusForbidden {
+				authenticate += `, error="insufficient_scope"`
+			}
+			c.Header("WWW-Authenticate", authenticate)
+			c.Status(authorization.rejectionStatus)
 			return
 		}
 
@@ -134,10 +153,10 @@ func registerMCPRoutes(router *gin.Engine, configuration Configuration, service 
 			c.Status(status)
 			return
 		}
-		identity := mcpIdentity{subject: claims.Subject, requestID: requestIDFromContext(c)}
+		identity := mcpIdentity{subject: authorization.subject, requestID: requestIDFromContext(c)}
 		transport.ServeHTTP(mcpPrivateResponseWriter{c.Writer}, c.Request.WithContext(context.WithValue(c.Request.Context(), mcpIdentityKey{}, identity)))
 	})
-	return nil
+	return authorize, nil
 }
 
 // Preserve the account response cache policy across SDK protocol families.
