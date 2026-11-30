@@ -52,11 +52,12 @@ func TestMCPIngressBindingSelectsOnlyTheAliasedPrivateInterface(t *testing.T) {
 	policy := mcpIngressPolicy{port: 8081, gatewayNetworkAlias: alias}
 	failure := errors.New("network fixture failed")
 	for _, scenario := range []struct {
-		name, addr, local, wantNetwork, errorText string
-		lookupError, interfaceError               error
+		name, addr, local, wantAddress, wantNetwork, errorText string
+		lookupError, interfaceError                            error
 	}{
-		{name: "replacement Docker bridge", addr: "172.29.14.9", local: "172.29.14.9/24", wantNetwork: "172.29.14.0/24"},
-		{name: "current Docker bridge", addr: "192.168.100.9", local: "192.168.100.9/20", wantNetwork: "192.168.96.0/20"},
+		{name: "replacement Docker bridge", addr: "172.29.14.9", local: "172.29.14.9/24", wantAddress: "172.29.14.9:8081", wantNetwork: "172.29.14.0/24"},
+		{name: "current Docker bridge", addr: "192.168.100.9", local: "192.168.100.9/20", wantAddress: "192.168.100.9:8081", wantNetwork: "192.168.96.0/20"},
+		{name: "IPv4-mapped resolver address", addr: "::ffff:127.0.0.1", local: "127.0.0.1/8", wantAddress: "127.0.0.1:8081", wantNetwork: "127.0.0.0/8"},
 		{name: "missing DNS record", errorText: "network fixture failed", lookupError: failure},
 		{name: "multiple DNS records", addr: "172.29.14.9,172.29.14.10", errorText: "expected one IPv4 address"},
 		{name: "interface lookup failed", addr: "172.29.14.9", errorText: "network fixture failed", interfaceError: failure},
@@ -96,7 +97,7 @@ func TestMCPIngressBindingSelectsOnlyTheAliasedPrivateInterface(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || binding.address.String() != scenario.addr+":8081" || binding.trustedProxyNetwork.String() != scenario.wantNetwork {
+			if err != nil || binding.address.String() != scenario.wantAddress || binding.trustedProxyNetwork.String() != scenario.wantNetwork {
 				t.Fatalf("binding=%+v err=%v", binding, err)
 			}
 		})

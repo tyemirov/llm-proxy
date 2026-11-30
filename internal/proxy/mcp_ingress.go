@@ -82,25 +82,26 @@ func (policy mcpIngressPolicy) resolveBinding(ctx context.Context, lookup func(c
 	if len(addresses) != 1 {
 		return mcpIngressBinding{}, fmt.Errorf("resolve MCP gateway alias %q: expected one IPv4 address, got %d", policy.gatewayNetworkAlias, len(addresses))
 	}
+	address := addresses[0].Unmap()
 	localAddresses, err := interfaceAddrs()
 	if err != nil {
 		return mcpIngressBinding{}, fmt.Errorf("read local addresses for MCP gateway alias %q: %w", policy.gatewayNetworkAlias, err)
 	}
 	for _, local := range localAddresses {
 		interfacePrefix, err := netip.ParsePrefix(local.String())
-		if err != nil || interfacePrefix.Addr() != addresses[0] {
+		if err != nil || interfacePrefix.Addr() != address {
 			continue
 		}
 		if slices.ContainsFunc(mcpPrivateProxyNetworks, func(private netip.Prefix) bool {
 			return interfacePrefix.Bits() >= private.Bits() && private.Contains(interfacePrefix.Addr())
 		}) {
 			return mcpIngressBinding{
-				address:             netip.AddrPortFrom(addresses[0], policy.port),
+				address:             netip.AddrPortFrom(address, policy.port),
 				trustedProxyNetwork: interfacePrefix.Masked(),
 			}, nil
 		}
 	}
-	return mcpIngressBinding{}, fmt.Errorf("resolve MCP gateway alias %q: %s does not identify a local private IPv4 interface", policy.gatewayNetworkAlias, addresses[0])
+	return mcpIngressBinding{}, fmt.Errorf("resolve MCP gateway alias %q: %s does not identify a local private IPv4 interface", policy.gatewayNetworkAlias, address)
 }
 
 func mcpIngressNetwork(value string) (netip.Prefix, error) {
