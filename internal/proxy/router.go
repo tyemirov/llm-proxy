@@ -73,6 +73,7 @@ type chatRequestParameters struct {
 	chatCompletionContinuation *chatCompletionContinuation
 	structuredOutput           *structuredOutputSchema
 	idempotencyKey             string
+	structuredAsync            bool
 }
 
 type dictationRequestParameters struct {
@@ -180,6 +181,8 @@ func buildProxyApplication(configuration Configuration, structuredLogger *zap.Su
 	if structuredStoreError != nil {
 		return nil, structuredStoreError
 	}
+	application.structured = newStructuredRequestWorkers()
+	structuredRequests.workers = application.structured
 	if configuration.hosted != nil {
 		if journalDatabase == nil {
 			return nil, fmt.Errorf("configure hosted execution: managed financial database is required")
@@ -359,12 +362,24 @@ func chatV2JSONHandler(upstreamProviders *providerRouter, providers *providerReg
 			recordManagedUsageValidationFailure(managedTenants, structuredLogger, ginContext, requestTenant, usageEndpointV2, requestStart)
 			return
 		}
-		defer chatRequest.messages.closeMedia()
+		transferred := false
+		defer func() {
+			if !transferred {
+				chatRequest.messages.closeMedia()
+			}
+		}()
+		chatRequest.structuredAsync = ginContext.GetHeader(headerPrefer) == preferRespondAsync
+		if chatRequest.structuredAsync && (chatRequest.structuredOutput == nil || chatRequest.provider.hostedGrantID != "" ||
+			ginContext.GetHeader(llmproxycontract.HeaderRequestTimeoutSeconds) != "") {
+			writeStructuredRequestError(ginContext, http.StatusBadRequest, llmproxycontract.ErrorCodeStructuredRequestInvalid, "", "", "")
+			recordManagedUsageValidationFailure(managedTenants, structuredLogger, ginContext, requestTenant, usageEndpointV2, requestStart)
+			return
+		}
 		if chatRequest.structuredOutput == nil || chatRequest.provider.hostedGrantID != "" {
 			submitChatRequest(ginContext, upstreamProviders, chatRequest, requestTenant, usageEndpointV2, managedTenants, structuredLogger, nativeCompletionEncoder)
 			return
 		}
-		submitStructuredChatRequest(ginContext, upstreamProviders, chatRequest, requestTenant, bodyBytes, structuredRequests, managedTenants, structuredLogger, requestStart)
+		transferred = submitStructuredChatRequest(ginContext, upstreamProviders, chatRequest, requestTenant, bodyBytes, structuredRequests, managedTenants, structuredLogger, requestStart)
 	}
 }
 

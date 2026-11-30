@@ -27,6 +27,7 @@ type proxyApplication struct {
 	now        func() time.Time
 	payments   *paddlePaymentRuntime
 	media      *mediaOperationService
+	structured *structuredRequestWorkers
 	closeStore func() error
 	closeOnce  sync.Once
 	closeError error
@@ -34,6 +35,9 @@ type proxyApplication struct {
 
 func (application *proxyApplication) close() error {
 	application.closeOnce.Do(func() {
+		if application.structured != nil {
+			application.structured.stop()
+		}
 		if application.media != nil {
 			application.media.stop()
 		}

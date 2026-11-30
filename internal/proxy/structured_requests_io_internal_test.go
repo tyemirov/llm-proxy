@@ -128,7 +128,7 @@ func TestStructuredRequestPathAndReadFailures(testingInstance *testing.T) {
 
 	store, _ = newStructuredRequestStore(testingInstance.TempDir(), 10, nil)
 	_, _, _ = store.begin(requestTenant, "conflict", intent, "openai", "gpt", "proxy")
-	if _, transitionError := store.transition(requestTenant, "conflict", strings.Repeat("f", 64), func(*structuredRequestRecord, time.Time) {}); !errors.Is(transitionError, errStructuredRequestConflict) {
+	if _, transitionError := store.transition(requestTenant, "conflict", strings.Repeat("f", 64), func(*structuredRequestRecord, time.Time) bool { return true }); !errors.Is(transitionError, errStructuredRequestConflict) {
 		testingInstance.Fatalf("transition conflict=%v", transitionError)
 	}
 
@@ -167,7 +167,7 @@ func TestStructuredRequestRuntimeExpirationFailures(testingInstance *testing.T) 
 	}
 
 	record.UpdatedAt = "not-a-time"
-	if _, expirationError := store.expireTerminal("ignored", record); expirationError == nil {
+	if _, expirationError := store.expireTerminal("ignored", &record); expirationError == nil {
 		testingInstance.Fatal("invalid expiration time must fail")
 	}
 }
