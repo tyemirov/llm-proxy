@@ -46,6 +46,7 @@ type fileConfiguration struct {
 
 type serverConfiguration struct {
 	QualificationBudget               *proxy.QualificationBudgetConfiguration `mapstructure:"qualification_budget"`
+	MCPIngress                        *proxy.MCPIngressConfiguration          `mapstructure:"mcp_ingress"`
 	Port                              int                                     `mapstructure:"port"`
 	LogLevel                          string                                  `mapstructure:"log_level"`
 	UpstreamCapacity                  proxy.UpstreamCapacityConfiguration     `mapstructure:"upstream_capacity"`
@@ -204,7 +205,7 @@ func normalizedConfigPath(rawConfigPath string) string {
 }
 
 func configurationExpansionEnvironment(configPath string) (map[string]string, error) {
-	expansionEnvironment := map[string]string{}
+	expansionEnvironment := map[string]string{"LLM_PROXY_MCP_INGRESS": "null"}
 	dotEnvPath := filepath.Join(filepath.Dir(configPath), dotEnvFileName)
 	dotEnvValues, dotEnvError := readDotEnvFile(dotEnvPath)
 	if dotEnvError != nil && !os.IsNotExist(dotEnvError) {
@@ -294,6 +295,7 @@ func (configuration fileConfiguration) toProxyConfiguration(providerCatalog *pro
 	}
 	return proxy.NewConfiguration(proxy.Configuration{
 		QualificationBudget:               configuration.Server.QualificationBudget,
+		MCPIngress:                        configuration.Server.MCPIngress,
 		Management:                        managementProxyConfiguration(configuration.Management, usageQueueSize),
 		Payments:                          configuration.Payments,
 		Hosted:                            configuration.Hosted,
