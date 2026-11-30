@@ -215,7 +215,7 @@ mprlab_resources:
                         - name: LLM_PROXY_MANAGEMENT_UI_DESCRIPTION
                           value: LLM Proxy
                         - name: LLM_PROXY_MCP_INGRESS
-                          value: '{"port":8081,"trusted_proxy_network":"192.168.96.0/20","exempt_networks":["127.0.0.1/32","172.19.0.0/16","192.168.1.158/32"]}'
+                          value: '{"port":8081,"gateway_network_alias":"llm-proxy-mcp","exempt_networks":["127.0.0.1/32","172.19.0.0/16","192.168.1.158/32"]}'
                       id: llm-proxy
                       image:
                         publication: llm-proxy-image
