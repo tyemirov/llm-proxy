@@ -78,6 +78,21 @@ Every response retains `Cache-Control: no-store`.
 The endpoint provides no standalone SSE stream. A GET receives HTTP `405`.
 Earlier protocol dates in this support list use Streamable HTTP, without a separate SSE endpoint.
 
+## Ingress limits
+
+The production ingress applies independent limits of 90 admitted requests per
+source IP over a rolling 60-second window to MCP connection reads and MCP POST
+calls. OAuth metadata reads, `GET /mcp`, and unsupported methods or child paths
+share the connection-read limit. POST calls include protocol negotiation,
+resource and tool discovery, and generation. They count before OAuth validation.
+
+Exhausted connection reads return an empty HTTP `429` with `Retry-After` while
+the same IP can continue submitting model work through native, OpenAI-compatible,
+and MCP routes within their own limits. Each admitted request releases its
+slot after 60 seconds. Rejected requests retain the existing expiry. MCP POST
+calls can exhaust their own limit independently. Public ingress throttling for
+other API routes is described in the [deployment guide](deployment.md#ingress-rate-limits).
+
 ## Authorization
 
 An unauthenticated `POST /mcp` returns `401` with a Bearer challenge.

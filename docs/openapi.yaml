@@ -106,6 +106,7 @@ paths:
     get:
       operationId: getMCPResourceMetadata
       summary: Read OAuth metadata for the MCP resource.
+      description: The public ingress groups this read with MCP connection discovery.
       security: []
       responses:
         '200':
@@ -135,6 +136,8 @@ paths:
                     items:
                       type: string
                       const: header
+        '429':
+          $ref: '#/components/responses/MCPIngressRateLimited'
   /mcp:
     post:
       operationId: postMCPRequest
@@ -145,6 +148,7 @@ paths:
         The 2026 revision uses server/discover and per-request protocol metadata.
         TAuth issues tokens for the API origin with the llm-proxy:use scope.
         Each request requires a bearer token.
+        The public ingress applies the MCP POST quota independently of discovery reads.
         The body must arrive within server.request_timeout_seconds and cannot exceed 8 MiB.
         An upload timeout returns HTTP 408 before tool execution.
         Generation uses a separate request_timeout_seconds budget after the upload.
@@ -211,6 +215,8 @@ paths:
           description: The request exceeds the configured message limit.
         '415':
           description: The request content type is unsupported.
+        '429':
+          $ref: '#/components/responses/MCPIngressRateLimited'
         '500':
           description: The requested resource is unavailable because of a server error.
   /healthz:
@@ -5448,6 +5454,17 @@ components:
           schema:
             $ref: '#/components/schemas/EmptyObject'
   responses:
+    MCPIngressRateLimited:
+      description: The request's MCP ingress quota is exhausted. The response has no body.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        Retry-After:
+          description: Wait this many seconds before retrying.
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+          x-required: true
     PaymentEventError:
       description: The payment event was rejected or could not be retained.
       headers:
