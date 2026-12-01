@@ -25,6 +25,8 @@ JSON_CONTENT_TYPE = "application/json; charset=utf-8"
 KEY_QUERY_KEY = "key"
 REQUEST_TIMEOUT_HEADER = "X-LLM-Proxy-Request-Timeout-Seconds"
 IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
+PREFER_HEADER = "Prefer"
+PREFERENCE_RESPOND_ASYNC = "respond-async"
 TEXT_REQUEST_STATE_HEADER = "X-LLM-Proxy-Structured-Request-State"
 ASSET_ENDPOINT_PATH = "/model/v1/assets"
 MEDIA_CAPABILITIES_ENDPOINT_PATH = "/model/v1/capabilities"
@@ -680,6 +682,7 @@ class ClientMessagesRequest:
     tools: Sequence[ClientFunction] = ()
     tool_choice: ClientToolChoice | None = None
     parallel_tool_calls: bool | None = None
+    respond_async: bool = False
 
     def __post_init__(self) -> None:
         if len(self.messages) == 0:
@@ -696,6 +699,8 @@ class ClientMessagesRequest:
             raise LLMProxyClientError("parallel_tool_calls must be a boolean")
         if not isinstance(self.web_search, bool):
             raise LLMProxyClientError("llm_proxy_client_invalid_request: web_search must be a boolean")
+        if not isinstance(self.respond_async, bool):
+            raise LLMProxyClientError("llm_proxy_client_invalid_request: respond_async must be a boolean")
         if self.max_tokens is not None and self.max_tokens <= 0:
             raise LLMProxyClientError("llm_proxy_client_invalid_request: max_tokens must be positive")
         if self.reasoning_effort is not None and not self.reasoning_effort.strip():
@@ -716,6 +721,8 @@ class ClientMessagesRequest:
             raise LLMProxyClientError(
                 "llm_proxy_client_invalid_request: request_timeout_seconds must be a positive whole number"
             )
+        if self.respond_async and (self.structured_output is None or self.request_timeout_seconds is not None):
+            raise LLMProxyClientError("llm_proxy_client_invalid_request: respond-async requires structured_output and an omitted request timeout")
 
     def body(self) -> dict[str, Any]:
         """Return the JSON body payload for this v2 request."""
@@ -1151,7 +1158,7 @@ class Client:
         return _open_response(self.opener or default_response_opener, request, "operation=system_one")
 
     def post_messages(self, request: ClientMessagesRequest) -> str:
-        """Send a v2 messages-only JSON POST request and return the response text."""
+        """Submit v2 messages and raise LLMProxyRequestPendingError for accepted work."""
 
         if self.config.model_profile_path.strip():
             if request.model.strip():
@@ -1163,14 +1170,12 @@ class Client:
             return self._post_json(
                 request._body_with_model(model_profile.model),
                 self.config._messages_post_url_for_provider(model_profile.provider),
-                request.request_timeout_seconds,
-                request.idempotency_key,
+                request,
             )
         return self._post_json(
             request.body(),
             self.config.messages_post_url(),
-            request.request_timeout_seconds,
-            request.idempotency_key,
+            request,
         )
 
     def get_text_request(self, idempotency_key: str) -> ClientTextRequestResult:
@@ -1454,8 +1459,7 @@ class Client:
         self,
         request_payload: dict[str, Any],
         request_url: str,
-        request_timeout_seconds: int | None,
-        idempotency_key: str,
+        request: ClientMessagesRequest,
     ) -> str:
         """Send a JSON POST request payload and return the response text."""
 
@@ -1464,17 +1468,19 @@ class Client:
             ACCEPT_HEADER: FORMAT_QUERY_VALUE_TEXT_PLAIN,
             CONTENT_TYPE_HEADER: JSON_CONTENT_TYPE,
         }
-        if request_timeout_seconds is not None:
-            request_headers[REQUEST_TIMEOUT_HEADER] = str(request_timeout_seconds)
-        if idempotency_key:
-            request_headers[IDEMPOTENCY_KEY_HEADER] = idempotency_key
+        if request.request_timeout_seconds is not None:
+            request_headers[REQUEST_TIMEOUT_HEADER] = str(request.request_timeout_seconds)
+        if request.idempotency_key:
+            request_headers[IDEMPOTENCY_KEY_HEADER] = request.idempotency_key
+        if request.respond_async:
+            request_headers[PREFER_HEADER] = PREFERENCE_RESPOND_ASYNC
         prepared_request = urllib.request.Request(
             request_url,
             data=request_body,
             headers=request_headers,
             method="POST",
         )
-        failure_context = request_failure_context(request_payload, request_url, request_timeout_seconds)
+        failure_context = request_failure_context(request_payload, request_url, request.request_timeout_seconds)
         response = _open_response(self.opener or default_response_opener, prepared_request, failure_context)
         if response.status_code == 202:
             raise LLMProxyRequestPendingError(_decode_text_request_pending(response.body))

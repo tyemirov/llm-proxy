@@ -245,7 +245,7 @@ func testRetiredTextSelectionReadback(t *testing.T, provider, model string) {
 			if err != nil || !created {
 				t.Fatalf("accepted=%+v error=%v", accepted, err)
 			}
-			if claimed, err := store.claimDispatch(requestTenant, key, intent); err != nil || !claimed {
+			if claimed, err := store.claimDispatch(t.Context(), requestTenant, key, intent); err != nil || !claimed {
 				t.Fatalf("claim=%t error=%v", claimed, err)
 			}
 			if initialState == structuredRequestStateUncertain {

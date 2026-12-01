@@ -368,7 +368,7 @@ func chatV2JSONHandler(upstreamProviders *providerRouter, providers *providerReg
 				chatRequest.messages.closeMedia()
 			}
 		}()
-		chatRequest.structuredAsync = ginContext.GetHeader(headerPrefer) == preferRespondAsync
+		chatRequest.structuredAsync = ginContext.GetHeader(llmproxycontract.HeaderPrefer) == llmproxycontract.PreferenceRespondAsync
 		if chatRequest.structuredAsync && (chatRequest.structuredOutput == nil || chatRequest.provider.hostedGrantID != "" ||
 			ginContext.GetHeader(llmproxycontract.HeaderRequestTimeoutSeconds) != "") {
 			writeStructuredRequestError(ginContext, http.StatusBadRequest, llmproxycontract.ErrorCodeStructuredRequestInvalid, "", "", "")

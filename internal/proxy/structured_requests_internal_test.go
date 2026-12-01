@@ -51,11 +51,11 @@ func TestStructuredRequestStoreLifecycle(testingInstance *testing.T) {
 	if _, lookupError := store.lookup(otherTenant, "review:key-1"); !errors.Is(lookupError, errStructuredRequestNotFound) {
 		testingInstance.Fatalf("other tenant lookup error=%v", lookupError)
 	}
-	claimed, claimError := store.claimDispatch(requestTenant, "review:key-1", intent)
+	claimed, claimError := store.claimDispatch(testingInstance.Context(), requestTenant, "review:key-1", intent)
 	if claimError != nil || !claimed {
 		testingInstance.Fatalf("claimed=%t error=%v", claimed, claimError)
 	}
-	claimed, claimError = store.claimDispatch(requestTenant, "review:key-1", intent)
+	claimed, claimError = store.claimDispatch(testingInstance.Context(), requestTenant, "review:key-1", intent)
 	if claimError != nil || claimed {
 		testingInstance.Fatalf("second claim=%t error=%v", claimed, claimError)
 	}
@@ -168,7 +168,7 @@ func TestStructuredRequestStoreRecoveryAndSafety(testingInstance *testing.T) {
 	requestTenant := structuredTestTenant(testingInstance, "recovery")
 	intent := structuredRequestIntent("openai", "gpt", []byte(`{}`))
 	_, _, _ = active.begin(requestTenant, "active", intent, "openai", "gpt", "proxy-active")
-	_, _ = active.claimDispatch(requestTenant, "active", intent)
+	_, _ = active.claimDispatch(testingInstance.Context(), requestTenant, "active", intent)
 	_, _, _ = active.begin(requestTenant, "not-dispatched", intent, "openai", "gpt", "proxy-not-dispatched")
 	_, _, _ = active.begin(requestTenant, "terminal", intent, "openai", "gpt", "proxy-terminal")
 	_ = active.succeed(requestTenant, "terminal", intent, `{"ok":true}`)
@@ -196,7 +196,7 @@ func TestStructuredRequestStoreRecoveryAndSafety(testingInstance *testing.T) {
 	expired.now = func() time.Time { return now.Add(-time.Hour) }
 	_, _, _ = expired.begin(requestTenant, "expired", intent, "openai", "gpt", "proxy-expired")
 	_, _, _ = expired.begin(requestTenant, "expired-dispatched", intent, "openai", "gpt", "proxy-dispatched")
-	_, _ = expired.claimDispatch(requestTenant, "expired-dispatched", intent)
+	_, _ = expired.claimDispatch(testingInstance.Context(), requestTenant, "expired-dispatched", intent)
 	_, _, _ = expired.begin(requestTenant, "expired-uncertain", intent, "openai", "gpt", "proxy-uncertain")
 	_ = expired.uncertain(requestTenant, "expired-uncertain", intent)
 	reloaded, reloadError := newStructuredRequestStore(expiredRoot, 1, nil)
@@ -331,7 +331,7 @@ func TestStructuredRequestStoreInjectedFailures(testingInstance *testing.T) {
 	store, _ = newStructuredRequestStore(testingInstance.TempDir(), 10, nil)
 	_, _, _ = store.begin(requestTenant, "key", intent, "openai", "gpt", "proxy")
 	store.publish = func(string, structuredRequestRecord) error { return errors.New("publish failed") }
-	if _, claimError := store.claimDispatch(requestTenant, "key", intent); claimError == nil {
+	if _, claimError := store.claimDispatch(testingInstance.Context(), requestTenant, "key", intent); claimError == nil {
 		testingInstance.Fatal("transition publish failure missing")
 	}
 	store.read = func(string) (structuredRequestRecord, error) {
@@ -565,7 +565,7 @@ func TestSubmitStructuredChatRequestLifecycle(testingInstance *testing.T) {
 		canonicalBody, _ := canonicalJSON(body)
 		intent := structuredRequestIntent("openai", "gpt", canonicalBody)
 		_, _, _ = store.begin(requestTenant, chatRequest.idempotencyKey, intent, "openai", "gpt", "old")
-		_, _ = store.claimDispatch(requestTenant, chatRequest.idempotencyKey, intent)
+		_, _ = store.claimDispatch(subtest.Context(), requestTenant, chatRequest.idempotencyKey, intent)
 		originalRead := store.read
 		readCount := 0
 		store.read = func(path string) (structuredRequestRecord, error) {

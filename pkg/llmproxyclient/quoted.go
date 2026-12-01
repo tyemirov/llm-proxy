@@ -50,7 +50,7 @@ func newFinancialQuoteInput(digest string, kind FinancialQuoteKind, provider, mo
 // NewNativeFinancialQuoteInput freezes an explicit model and structured native request.
 // The quote resource supplies execution idempotency and the server work-budget policy.
 func NewNativeFinancialQuoteInput(digest, provider string, request MessagesRequest) (FinancialQuoteInput, error) {
-	if len(request.messages) == 0 || request.structuredOutput == nil || request.model == "" || request.requestTimeoutSeconds != nil {
+	if len(request.messages) == 0 || request.structuredOutput == nil || request.model == "" || request.requestTimeoutSeconds != nil || request.respondAsync {
 		return FinancialQuoteInput{}, fmt.Errorf("%w: quoted native intent requires explicit model and structured output with server work budget", ErrInvalidClientRequest)
 	}
 	return newFinancialQuoteInput(digest, FinancialQuoteNative, provider, request.model, "", request.payloadBody(request.model))

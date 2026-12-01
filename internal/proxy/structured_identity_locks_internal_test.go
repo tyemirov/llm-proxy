@@ -127,7 +127,7 @@ func TestStructuredIdentityPublicationFailureRetiresLock(t *testing.T) {
 	if _, _, err := store.begin(tenant, "key", intent, "openai", "gpt", "request"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.claimDispatch(tenant, "key", intent); err != nil {
+	if _, err := store.claimDispatch(t.Context(), tenant, "key", intent); err != nil {
 		t.Fatal(err)
 	}
 	store.publish = func(string, structuredRequestRecord) error { return failure }

@@ -187,6 +187,14 @@ sends one `GET /v2/requests` with that exact key. A pending `202` read returns a
 `StructuredRequestResult`; a pending `202` POST returns a
 `StructuredRequestPendingError`, whose `Snapshot()` carries the same metadata.
 
+To submit a customer-owned structured request asynchronously, set
+`MessagesRequestInput.RespondAsync` in Go or `ClientMessagesRequest.respond_async`
+in Python. Supply the structured output schema and idempotency key and omit the
+request timeout. A `202` is reported through `StructuredRequestPendingError` in
+Go or `LLMProxyRequestPendingError` in Python. Read the original key with
+`GetStructuredRequest` or `get_text_request` until the request reaches a terminal
+state.
+
 Both `HTTPFailure.RetryAfter(now)` and `StructuredRequestResult.RetryAfter(now)`
 return a future deadline from the response's `Retry-After` header, or zero when
 no future deadline is available. This includes empty-body HTTP failures such as
@@ -202,7 +210,8 @@ To opt in to retries for failed reads, set `StructuredReadRetry` when you
 create the Go client's configuration. Three retries allow up to four GETs.
 The client returns the first valid response, including a pending snapshot.
 When retries are exhausted, it returns the last error. The caller's context
-controls cancellation during the read and backoff.
+controls cancellation during the read and backoff. Use `errors.Is` to recognize
+cancellation and deadline errors, including on the final read.
 
 ```go
 const maxReadRetries = 3

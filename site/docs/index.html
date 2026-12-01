@@ -6,7 +6,7 @@
     <title>LLM Proxy HTTP API | LLM Proxy</title>
     <meta name="description" content="Human-readable API reference derived from the canonical LLM Proxy OpenAPI contract.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/docs/">
-    <meta name="openapi-source-sha256" content="d4291c6b7dce06c7d32727438a2f9e6837d18c7df743fa9ca173ad9ee18176bf">
+    <meta name="openapi-source-sha256" content="d8c3f5ce62974741d1e0a95c41021c2390b10d29cbf5a34c3dbcfe50cb7d048c">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="d4291c6b7dce06c7d32727438a2f9e6837d18c7df743fa9ca173ad9ee18176bf">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="d8c3f5ce62974741d1e0a95c41021c2390b10d29cbf5a34c3dbcfe50cb7d048c">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -50,7 +50,7 @@
         <div class="api-contract-meta" aria-label="Contract provenance">
           <span>OpenAPI 3.1.0</span>
           <span>API server https://llm-proxy-api.mprlab.com</span>
-          <span>Source SHA-256 <code>d4291c6b7dce06c7d32727438a2f9e6837d18c7df743fa9ca173ad9ee18176bf</code></span>
+          <span>Source SHA-256 <code>d8c3f5ce62974741d1e0a95c41021c2390b10d29cbf5a34c3dbcfe50cb7d048c</code></span>
         </div>
         <div class="resource-actions" aria-label="OpenAPI schema actions">
           <a class="resource-button" href="#openapi-yaml">View YAML</a>
@@ -1487,8 +1487,8 @@ paths:
         when configured. Current Moonshot Kimi image routes preserve attachment
         order and exact bytes through Chat Completions Data URL blocks.
         Customer-owned structured requests may request asynchronous execution
-        without an overall work deadline. Read the original idempotency key at
-        GET /v2/requests for the result.
+        without an overall work deadline. Read GET /v2/requests with the original
+        idempotency key for the result.
       tags:
         - Proxy
       security:
@@ -1527,17 +1527,17 @@ paths:
         &#39;409&#39;:
           $ref: &#39;#/components/responses/V2Conflict&#39;
         &#39;413&#39;:
-          $ref: &#39;#/components/responses/ProxyPayloadTooLarge&#39;
+          $ref: &#39;#/components/responses/V2PayloadTooLarge&#39;
         &#39;429&#39;:
-          $ref: &#39;#/components/responses/ProxyRateLimited&#39;
+          $ref: &#39;#/components/responses/V2RateLimited&#39;
         &#39;499&#39;:
           $ref: &#39;#/components/responses/CallerClosed&#39;
         &#39;502&#39;:
           $ref: &#39;#/components/responses/ProxyBadGateway&#39;
         &#39;503&#39;:
-          $ref: &#39;#/components/responses/ProxyUnavailable&#39;
+          $ref: &#39;#/components/responses/V2Unavailable&#39;
         &#39;504&#39;:
-          $ref: &#39;#/components/responses/ProxyTimeout&#39;
+          $ref: &#39;#/components/responses/V2Timeout&#39;
         &#39;500&#39;:
           $ref: &#39;#/components/responses/V2InternalFailure&#39;
   /v2/identity:
@@ -1593,6 +1593,8 @@ paths:
           $ref: &#39;#/components/responses/StructuredRequestExpired&#39;
         &#39;409&#39;:
           $ref: &#39;#/components/responses/StructuredRequestConflict&#39;
+        &#39;413&#39;:
+          $ref: &#39;#/components/responses/StructuredRequestFailed&#39;
         &#39;429&#39;:
           $ref: &#39;#/components/responses/StructuredRequestRateLimited&#39;
         &#39;500&#39;:
@@ -5257,9 +5259,11 @@ components:
       required: false
       description: &gt;-
         Required for hosted text and structured output. A hosted key identifies one tenant request across native and client protocols.
-        An identical request returns its saved result or active receipt. Changed intent returns 409. Expired hosted results return 410.
+        An identical request returns its saved result or active receipt. Changed intent or execution preference returns 409.
+        Expired hosted or asynchronous results return 410.
         A hosted replay never starts another execution. For account-owned credentials, the key requires structured_output.
-        A known failed request with account-owned credentials permits an explicit new attempt.
+        A known failed synchronous request with account-owned credentials permits an explicit new attempt.
+        Replaying an asynchronous submission returns its retained state without another attempt.
       schema:
         type: string
         pattern: &#39;^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$&#39;
@@ -5609,6 +5613,8 @@ components:
     V2Success:
       description: Final text, caller-schema JSON, or caller function calls. Structured output includes durable request state. Function calls use NativeToolResult.
       headers:
+        Preference-Applied:
+          $ref: &#39;#/components/headers/AsyncPreferenceApplied&#39;
         X-LLM-Proxy-Request-Timeout-Seconds:
           $ref: &#39;#/components/headers/ResolvedRequestTimeout&#39;
         X-LLM-Proxy-Request-Tokens:
@@ -5717,10 +5723,7 @@ components:
       description: The durable request is active. Reconcile the same key again.
       headers:
         Preference-Applied:
-          description: Present when the submission uses asynchronous execution.
-          schema:
-            type: string
-            enum: [respond-async]
+          $ref: &#39;#/components/headers/AsyncPreferenceApplied&#39;
         X-LLM-Proxy-Request-Timeout-Seconds:
           $ref: &#39;#/components/headers/ResolvedRequestTimeout&#39;
         X-LLM-Proxy-Structured-Request-State:
@@ -5876,12 +5879,85 @@ components:
             $ref: &#39;#/components/schemas/ProviderErrorEnvelope&#39;
     V2Expired:
       description: A referenced asset or saved hosted or asynchronous result expired.
+      headers:
+        Preference-Applied:
+          $ref: &#39;#/components/headers/AsyncPreferenceApplied&#39;
       content:
         application/json:
           schema:
             oneOf:
               - $ref: &#39;#/components/schemas/AssetErrorEnvelope&#39;
               - $ref: &#39;#/components/schemas/ProviderErrorEnvelope&#39;
+              - $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
+    V2PayloadTooLarge:
+      description: The request or its media exceeds a size limit. A retained async failure uses the durable error representation.
+      headers:
+        Preference-Applied:
+          $ref: &#39;#/components/headers/AsyncPreferenceApplied&#39;
+        X-LLM-Proxy-Request-Timeout-Seconds:
+          $ref: &#39;#/components/headers/ResolvedRequestTimeout&#39;
+      content:
+        text/plain:
+          schema:
+            type: string
+        application/json:
+          schema:
+            oneOf:
+              - $ref: &#39;#/components/schemas/ProviderErrorEnvelope&#39;
+              - $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
+    V2RateLimited:
+      description: Ingress throttled the submission, the provider rate limited a synchronous call, or an async replay returned a saved terminal provider failure.
+      x-llm-proxy-empty-response-required-header: Retry-After
+      x-llm-proxy-empty-response-absent-header: X-LLM-Proxy-Structured-Request-State
+      headers:
+        Preference-Applied:
+          $ref: &#39;#/components/headers/AsyncPreferenceApplied&#39;
+        X-LLM-Proxy-Request-Timeout-Seconds:
+          $ref: &#39;#/components/headers/ResolvedRequestTimeout&#39;
+        X-LLM-Proxy-Request-ID:
+          $ref: &#39;#/components/headers/ProxyRequestID&#39;
+        Retry-After:
+          description: Present on ingress throttling or when a synchronous provider supplied a valid retry time.
+          schema:
+            type: string
+            minLength: 1
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: &#39;#/components/schemas/ProviderErrorEnvelope&#39;
+              - $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
+    V2Unavailable:
+      description: The request queue is full, financial admission is unavailable, or async work reached a saved unavailable outcome.
+      headers:
+        Preference-Applied:
+          $ref: &#39;#/components/headers/AsyncPreferenceApplied&#39;
+        X-LLM-Proxy-Request-Timeout-Seconds:
+          $ref: &#39;#/components/headers/ResolvedRequestTimeout&#39;
+      content:
+        text/plain:
+          schema:
+            type: string
+        application/json:
+          schema:
+            oneOf:
+              - $ref: &#39;#/components/schemas/ProviderErrorEnvelope&#39;
+              - $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
+    V2Timeout:
+      description: The request or upstream operation timed out. A retained async failure uses the durable error representation.
+      headers:
+        Preference-Applied:
+          $ref: &#39;#/components/headers/AsyncPreferenceApplied&#39;
+        X-LLM-Proxy-Request-Timeout-Seconds:
+          $ref: &#39;#/components/headers/ResolvedRequestTimeout&#39;
+      content:
+        text/plain:
+          schema:
+            type: string
+        application/json:
+          schema:
+            oneOf:
+              - $ref: &#39;#/components/schemas/ProxyErrorEnvelope&#39;
               - $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
     StructuredRequestExpired:
       description: The saved hosted or asynchronous result expired. The retained request identity prevents another execution.
@@ -6271,6 +6347,11 @@ components:
           schema:
             type: string
   headers:
+    AsyncPreferenceApplied:
+      description: Present when the submission uses asynchronous execution.
+      schema:
+        type: string
+        enum: [respond-async]
     ResolvedRequestTimeout:
       description: The resolved whole-second budget used for the request.
       schema:
@@ -17471,7 +17552,7 @@ components:
           <span class="api-operation-id">postV2Messages</span>
         </header>
         <h2>Generate text from canonical messages</h2>
-        <p>The current messages-only operation. `messages` is required. User messages may include ordered inline or tenant-asset-backed image and audio attachments. `model`, `web_search`, `max_tokens`, `reasoning_effort`, and `structured_output` are optional. A structured request requires one Idempotency-Key and a supported provider protocol. The proxy compiles the schema and validates the selected provider subset before dispatch. It saves its provider result for reconciliation through `GET /v2/requests`. Omitting `reasoning_effort` selects the tenant or route default. A supplied value must be non-blank and supported by the resolved route. The selected provider offering owns media admission and transport limits. Unsupported media or route capabilities return HTTP 400 before an upstream call. Each Gemini Interactions route returns HTTP 400 when any message has the assistant role. The service rejects an encoded request body above 8 MiB before JSON decoding. A smaller catalog-derived body limit applies when configured. Current Moonshot Kimi image routes preserve attachment order and exact bytes through Chat Completions Data URL blocks. Customer-owned structured requests may request asynchronous execution without an overall work deadline. Read the original idempotency key at GET /v2/requests for the result.</p>
+        <p>The current messages-only operation. `messages` is required. User messages may include ordered inline or tenant-asset-backed image and audio attachments. `model`, `web_search`, `max_tokens`, `reasoning_effort`, and `structured_output` are optional. A structured request requires one Idempotency-Key and a supported provider protocol. The proxy compiles the schema and validates the selected provider subset before dispatch. It saves its provider result for reconciliation through `GET /v2/requests`. Omitting `reasoning_effort` selects the tenant or route default. A supplied value must be non-blank and supported by the resolved route. The selected provider offering owns media admission and transport limits. Unsupported media or route capabilities return HTTP 400 before an upstream call. Each Gemini Interactions route returns HTTP 400 when any message has the assistant role. The service rejects an encoded request body above 8 MiB before JSON decoding. A smaller catalog-derived body limit applies when configured. Current Moonshot Kimi image routes preserve attachment order and exact bytes through Chat Completions Data URL blocks. Customer-owned structured requests may request asynchronous execution without an overall work deadline. Read GET /v2/requests with the original idempotency key for the result.</p>
         <p class="api-security"><strong>Authentication:</strong> TenantClientKey (query key)</p>
         <div class="api-contract-block">
           <h3>Parameters</h3>
@@ -17484,7 +17565,7 @@ components:
 <tr><td><code>format</code></td><td>query</td><td>No</td><td>string</td><td>Preferred response media type. Unknown values select text/plain.</td></tr>
 <tr><td><code>Accept</code></td><td>header</td><td>No</td><td>string</td><td>Response media preference used when format is omitted.</td></tr>
 <tr><td><code>X-LLM-Proxy-Request-Timeout-Seconds</code></td><td>header</td><td>No</td><td>integer</td><td>A positive whole-second request budget no greater than the server maximum. Omission selects the configured default.</td></tr>
-<tr><td><code>Idempotency-Key</code></td><td>header</td><td>No</td><td>string</td><td>Required for hosted text and structured output. A hosted key identifies one tenant request across native and client protocols. An identical request returns its saved result or active receipt. Changed intent returns 409. Expired hosted results return 410. A hosted replay never starts another execution. For account-owned credentials, the key requires structured_output. A known failed request with account-owned credentials permits an explicit new attempt.</td></tr>
+<tr><td><code>Idempotency-Key</code></td><td>header</td><td>No</td><td>string</td><td>Required for hosted text and structured output. A hosted key identifies one tenant request across native and client protocols. An identical request returns its saved result or active receipt. Changed intent or execution preference returns 409. Expired hosted or asynchronous results return 410. A hosted replay never starts another execution. For account-owned credentials, the key requires structured_output. A known failed synchronous request with account-owned credentials permits an explicit new attempt. Replaying an asynchronous submission returns its retained state without another attempt.</td></tr>
 <tr><td><code>Prefer</code></td><td>header</td><td>No</td><td>string</td><td>Start asynchronous execution for a customer-owned structured request. Omit the work timeout when using this preference.</td></tr>
               </tbody>
             </table>
@@ -17515,21 +17596,21 @@ components:
             <table>
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
-                <tr><td><code>200</code></td><td>text/plain, application/json, application/xml, text/csv</td><td>X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Request-Tokens, X-LLM-Proxy-Response-Tokens, X-LLM-Proxy-Total-Tokens, X-LLM-Proxy-Structured-Request-State</td><td>Final text, caller-schema JSON, or caller function calls. Structured output includes durable request state. Function calls use NativeToolResult.</td></tr>
+                <tr><td><code>200</code></td><td>text/plain, application/json, application/xml, text/csv</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Request-Tokens, X-LLM-Proxy-Response-Tokens, X-LLM-Proxy-Total-Tokens, X-LLM-Proxy-Structured-Request-State</td><td>Final text, caller-schema JSON, or caller function calls. Structured output includes durable request state. Function calls use NativeToolResult.</td></tr>
 <tr><td><code>202</code></td><td>application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Structured-Request-State</td><td>The durable request is active. Reconcile the same key again.</td></tr>
 <tr><td><code>400</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The canonical message input or referenced asset is invalid.</td></tr>
 <tr><td><code>402</code></td><td>application/json</td><td>none</td><td>The available funds cannot cover the accepted maximum cost.</td></tr>
 <tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
 <tr><td><code>409</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The provider is not configured, or the key identifies a different intent or an uncertain provider outcome.</td></tr>
-<tr><td><code>410</code></td><td>application/json</td><td>none</td><td>A referenced asset or saved hosted or asynchronous result expired.</td></tr>
-<tr><td><code>413</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The compatibility JSON request limit, dictation audio limit, tenant asset limit, or selected provider media limit was exceeded.</td></tr>
-<tr><td><code>429</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Request-ID, Retry-After</td><td>The selected upstream provider returned HTTP 429. The proxy preserves 429 at its public boundary and returns only sanitized provider metadata; it never exposes the raw provider body or message.</td></tr>
+<tr><td><code>410</code></td><td>application/json</td><td>Preference-Applied</td><td>A referenced asset or saved hosted or asynchronous result expired.</td></tr>
+<tr><td><code>413</code></td><td>text/plain, application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds</td><td>The request or its media exceeds a size limit. A retained async failure uses the durable error representation.</td></tr>
+<tr><td><code>429</code></td><td>application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Request-ID, Retry-After</td><td>Ingress throttled the submission, the provider rate limited a synchronous call, or an async replay returned a saved terminal provider failure.</td></tr>
 <tr><td><code>499</code></td><td>none</td><td>none</td><td>The caller canceled or closed the request.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset store or structured request store failed.</td></tr>
 <tr><td><code>502</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Request-ID, Retry-After</td><td>The provider failed or returned an unusable response. A retained request failure uses the durable error representation. The proxy continues output-budget stops only when the execution contract permits another attempt. Errors exclude partial text, token-count headers, and raw provider errors. The journal can retain available usage after failure.</td></tr>
-<tr><td><code>503</code></td><td>application/json, text/plain</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The request queue is full or financial admission is unavailable.</td></tr>
-<tr><td><code>504</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The proxy request budget or upstream operation timed out.</td></tr>
+<tr><td><code>503</code></td><td>text/plain, application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds</td><td>The request queue is full, financial admission is unavailable, or async work reached a saved unavailable outcome.</td></tr>
+<tr><td><code>504</code></td><td>text/plain, application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds</td><td>The request or upstream operation timed out. A retained async failure uses the durable error representation.</td></tr>
               </tbody>
             </table>
           </div>
@@ -17605,6 +17686,7 @@ components:
 <tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>No durable request exists for the authenticated tenant and key.</td></tr>
 <tr><td><code>409</code></td><td>application/json</td><td>Cache-Control</td><td>The key names a different request intent, or provider dispatch completed with an outcome that cannot be proven.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>Cache-Control</td><td>The saved hosted or asynchronous result expired. The retained request identity prevents another execution.</td></tr>
+<tr><td><code>413</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
 <tr><td><code>429</code></td><td>application/json</td><td>Retry-After, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>An empty response with Retry-After means ingress throttled the status read. The original request state remains unconfirmed. Repeat GET /v2/requests with the original Idempotency-Key after the cooldown. A JSON response with error.code structured_request_failed and error.state failed reports a terminal provider failure for that key.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>Cache-Control</td><td>The durable request record cannot be read or updated.</td></tr>
 <tr><td><code>502</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>

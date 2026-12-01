@@ -52,7 +52,7 @@ func TestStructuredRequestAsyncOutlivesAdmission(t *testing.T) {
 	submit := func() *httptest.ResponseRecorder {
 		request := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret, strings.NewReader(structuredV2Body("review", false, "gpt-6-sol")))
 		request.Header.Set("Content-Type", "application/json")
-		request.Header.Set("Prefer", "respond-async")
+		request.Header.Set(llmproxycontract.HeaderPrefer, llmproxycontract.PreferenceRespondAsync)
 		request.Header.Set(llmproxycontract.HeaderIdempotencyKey, key)
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
@@ -66,7 +66,7 @@ func TestStructuredRequestAsyncOutlivesAdmission(t *testing.T) {
 		return response
 	}
 	response := submit()
-	if response.Code != http.StatusAccepted || response.Header().Get("Preference-Applied") != "respond-async" {
+	if response.Code != http.StatusAccepted || response.Header().Get(llmproxycontract.HeaderPreferenceApplied) != llmproxycontract.PreferenceRespondAsync {
 		t.Fatalf("asynchronous admission status=%d body=%s", response.Code, response.Body.String())
 	}
 	time.Sleep(1100 * time.Millisecond)
