@@ -140,13 +140,13 @@ func (client Client) readStructuredRequest(contextValue context.Context, idempot
 	httpRequest.Header.Set(llmproxycontract.HeaderIdempotencyKey, idempotencyKey)
 	httpResponse, httpError := client.httpClient.Do(httpRequest)
 	if httpError != nil {
-		return StructuredRequestResult{}, fmt.Errorf("%w: get structured request: %v", ErrClientHTTPFailure, httpError)
+		return StructuredRequestResult{}, fmt.Errorf("%w: get structured request: %w", ErrClientHTTPFailure, httpError)
 	}
 	responseBody, readError := io.ReadAll(httpResponse.Body)
 	_ = httpResponse.Body.Close()
 	if readError != nil {
 		result := StructuredRequestResult{retryAfter: parseRetryAfter(httpResponse.Header.Get(headerRetryAfter))}
-		return result, fmt.Errorf("%w: read structured request response: %v", ErrClientHTTPFailure, readError)
+		return result, fmt.Errorf("%w: read structured request response: %w", ErrClientHTTPFailure, readError)
 	}
 	if httpResponse.StatusCode == http.StatusOK {
 		result := StructuredRequestResult{retryAfter: parseRetryAfter(httpResponse.Header.Get(headerRetryAfter))}

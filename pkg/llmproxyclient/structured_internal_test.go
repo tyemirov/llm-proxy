@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
@@ -24,6 +26,80 @@ type failingStructuredBody struct{}
 
 func (failingStructuredBody) Read([]byte) (int, error) { return 0, errors.New("read failed") }
 func (failingStructuredBody) Close() error             { return nil }
+
+func TestStructuredReadPreservesFinalAttemptDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		configuration, err := NewConfig(ConfigInput{
+			BaseURL: "https://proxy.example", Secret: "tenant-key", StructuredReadRetry: RetryPolicy{MaxRetries: 1},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		attempts := 0
+		client, err := NewClient(configuration, structuredClientDoer(func(request *http.Request) (*http.Response, error) {
+			attempts++
+			if attempts == 1 {
+				return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: io.NopCloser(strings.NewReader(""))}, nil
+			}
+			<-request.Context().Done()
+			return nil, request.Context().Err()
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 11*time.Second)
+		defer cancel()
+		_, err = client.GetStructuredRequest(ctx, "final-attempt")
+		if attempts != 2 || !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, ErrClientHTTPFailure) {
+			t.Fatalf("attempts=%d error=%v", attempts, err)
+		}
+	})
+}
+
+func TestStructuredMessagesSubmitWithAsyncPreference(t *testing.T) {
+	const key = "review:async-submit"
+	input := MessagesRequestInput{
+		Messages: []MessageInput{{Role: "user", Content: "review"}}, Model: "gpt-6-sol", IdempotencyKey: key,
+		StructuredOutput: &StructuredOutputInput{JSONSchema: []byte(`{"type":"object"}`)}, RespondAsync: true,
+	}
+	request, err := NewMessagesRequest(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configuration, err := NewConfig(ConfigInput{BaseURL: "https://proxy.example", Secret: "tenant-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := NewClient(configuration, structuredClientDoer(func(request *http.Request) (*http.Response, error) {
+		if request.Method != http.MethodPost || request.URL.Path != "/v2" ||
+			request.Header.Get(llmproxycontract.HeaderPrefer) != llmproxycontract.PreferenceRespondAsync ||
+			request.Header.Get(llmproxycontract.HeaderIdempotencyKey) != key ||
+			request.Header.Get(llmproxycontract.HeaderRequestTimeoutSeconds) != "" {
+			t.Errorf("unexpected submission method=%s path=%s headers=%v", request.Method, request.URL.Path, request.Header)
+		}
+		const pending = `{"state":"dispatched","proxy_request_id":"proxy-async","started_at":"2026-11-30T01:00:00Z","updated_at":"2026-11-30T01:00:00Z","elapsed_seconds":0}`
+		return &http.Response{StatusCode: http.StatusAccepted, Body: io.NopCloser(strings.NewReader(pending))}, nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.PostMessages(t.Context(), request)
+	var pending *StructuredRequestPendingError
+	if !errors.As(err, &pending) || pending.Snapshot().ProxyRequestID != "proxy-async" {
+		t.Fatalf("async pending response error=%v", err)
+	}
+	if _, err := NewNativeFinancialQuoteInput(strings.Repeat("a", 64), "openai", request); !errors.Is(err, ErrInvalidClientRequest) {
+		t.Fatalf("quote accepted a native async submission: %v", err)
+	}
+	timeout := 10
+	withTimeout, withoutSchema := input, input
+	withTimeout.RequestTimeoutSeconds, withoutSchema.StructuredOutput = &timeout, nil
+	for _, invalid := range []MessagesRequestInput{withTimeout, withoutSchema} {
+		if _, err := NewMessagesRequest(invalid); !errors.Is(err, ErrInvalidClientRequest) {
+			t.Fatalf("invalid async submission error=%v", err)
+		}
+	}
+}
 
 func TestStructuredMessagesRequestAndReconciliation(testingInstance *testing.T) {
 	schema := []byte(`{"type":"object","additionalProperties":false,"required":["decision"],"properties":{"decision":{"type":"string","enum":["pass","return"]}}}`)

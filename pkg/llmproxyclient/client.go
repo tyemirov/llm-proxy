@@ -255,6 +255,8 @@ type MessagesRequestInput struct {
 	StructuredOutput *StructuredOutputInput
 	// IdempotencyKey binds hosted or structured text to one durable execution.
 	IdempotencyKey string
+	// RespondAsync selects asynchronous execution for native structured output without a work timeout.
+	RespondAsync bool
 }
 
 // MessagesRequest is a validated v2 messages-only JSON POST request.
@@ -270,6 +272,7 @@ type MessagesRequest struct {
 	requestTimeoutSeconds *int
 	structuredOutput      *structuredOutput
 	idempotencyKey        string
+	respondAsync          bool
 }
 
 // NewMessagesRequest validates v2 messages-only request input.
@@ -296,6 +299,9 @@ func NewMessagesRequest(input MessagesRequestInput) (MessagesRequest, error) {
 	}
 	if structuredOutput != nil && input.WebSearch {
 		return MessagesRequest{}, fmt.Errorf("%w: structured_output does not support web_search", ErrInvalidClientRequest)
+	}
+	if input.RespondAsync && (structuredOutput == nil || input.RequestTimeoutSeconds != nil) {
+		return MessagesRequest{}, fmt.Errorf("%w: respond-async requires structured_output and an omitted request timeout", ErrInvalidClientRequest)
 	}
 	var requestTimeoutSeconds *int
 	if input.RequestTimeoutSeconds != nil {
@@ -324,6 +330,7 @@ func NewMessagesRequest(input MessagesRequestInput) (MessagesRequest, error) {
 		requestTimeoutSeconds: requestTimeoutSeconds,
 		structuredOutput:      structuredOutput,
 		idempotencyKey:        idempotencyKey,
+		respondAsync:          input.RespondAsync,
 	}, nil
 }
 
@@ -500,7 +507,8 @@ func (client Client) PostMessages(contextValue context.Context, request Messages
 	if requestError != nil {
 		return "", requestError
 	}
-	return client.postPayload(contextValue, requestURL, requestBody, request.requestTimeoutSeconds, request.idempotencyKey)
+	body, err := client.postMessagesPayload(contextValue, requestURL, requestBody, request)
+	return string(body), err
 }
 
 func (client Client) messagesPostRequest(request MessagesRequest) (url.URL, []byte, error) {
@@ -521,12 +529,7 @@ func (client Client) messagesPostRequest(request MessagesRequest) (url.URL, []by
 	return client.config.messagesPostURLForProvider(modelProfile.provider), request.payloadBody(modelProfile.model), nil
 }
 
-func (client Client) postPayload(contextValue context.Context, requestURL url.URL, requestBody []byte, requestTimeoutSeconds *int, idempotencyKey string) (string, error) {
-	body, err := client.postResponsePayload(contextValue, requestURL, requestBody, requestTimeoutSeconds, idempotencyKey, formatQueryValueTextPlain)
-	return string(body), err
-}
-
-func (client Client) postResponsePayload(contextValue context.Context, requestURL url.URL, requestBody []byte, requestTimeoutSeconds *int, idempotencyKey string, representation string) ([]byte, error) {
+func (client Client) postMessagesPayload(contextValue context.Context, requestURL url.URL, requestBody []byte, request MessagesRequest) ([]byte, error) {
 	httpRequest := (&http.Request{
 		Method:        http.MethodPost,
 		URL:           &requestURL,
@@ -534,13 +537,16 @@ func (client Client) postResponsePayload(contextValue context.Context, requestUR
 		Body:          io.NopCloser(bytes.NewReader(requestBody)),
 		ContentLength: int64(len(requestBody)),
 	}).WithContext(contextValue)
-	httpRequest.Header.Set(headerAccept, representation)
+	httpRequest.Header.Set(headerAccept, formatQueryValueTextPlain)
 	httpRequest.Header.Set(headerContentType, jsonContentType)
-	if requestTimeoutSeconds != nil {
-		httpRequest.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, strconv.Itoa(*requestTimeoutSeconds))
+	if request.requestTimeoutSeconds != nil {
+		httpRequest.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, strconv.Itoa(*request.requestTimeoutSeconds))
 	}
-	if idempotencyKey != "" {
-		httpRequest.Header.Set(llmproxycontract.HeaderIdempotencyKey, idempotencyKey)
+	if request.idempotencyKey != "" {
+		httpRequest.Header.Set(llmproxycontract.HeaderIdempotencyKey, request.idempotencyKey)
+	}
+	if request.respondAsync {
+		httpRequest.Header.Set(llmproxycontract.HeaderPrefer, llmproxycontract.PreferenceRespondAsync)
 	}
 
 	return client.readCompletionResponse(httpRequest)

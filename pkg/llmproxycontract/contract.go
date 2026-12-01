@@ -88,6 +88,12 @@ const (
 	HeaderRequestID = "X-LLM-Proxy-Request-ID"
 	// HeaderIdempotencyKey binds one hosted or structured request intent to one execution.
 	HeaderIdempotencyKey = "Idempotency-Key"
+	// HeaderPrefer carries the caller's execution preference.
+	HeaderPrefer = "Prefer"
+	// HeaderPreferenceApplied acknowledges the selected execution preference.
+	HeaderPreferenceApplied = "Preference-Applied"
+	// PreferenceRespondAsync selects asynchronous native structured execution.
+	PreferenceRespondAsync = "respond-async"
 	// HeaderStructuredRequestState reports the durable state of a structured request.
 	HeaderStructuredRequestState = "X-LLM-Proxy-Structured-Request-State"
 	// StructuredRequestPath reads retained hosted or structured text requests.
