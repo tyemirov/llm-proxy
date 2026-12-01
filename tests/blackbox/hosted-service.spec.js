@@ -21,6 +21,18 @@ test.beforeAll(async()=>{
 });
 test.afterAll(async()=>{try{if(stack)await stack.stop();}finally{if(processor)await processor.stop();}});
 
+/** @param {...import('@playwright/test').Locator} controls */
+async function expectHorizontalRow(...controls) {
+  const boxes = await Promise.all(controls.map(control => control.boundingBox()));
+  if (boxes.some(box => !box)) throw new Error('Expected visible dashboard row controls');
+  for (let index = 1; index < boxes.length; index++) {
+    const previous = /** @type {NonNullable<typeof boxes[number]>} */ (boxes[index - 1]);
+    const current = /** @type {NonNullable<typeof boxes[number]>} */ (boxes[index]);
+    expect(Math.abs(current.y + current.height / 2 - previous.y - previous.height / 2)).toBeLessThanOrEqual(1);
+    expect(current.x).toBeGreaterThanOrEqual(previous.x + previous.width - 1);
+  }
+}
+
 test('a customer funds hosted access and reads the real settled charge',async({page,context,browser})=>{
   await page.clock.install();
   const headers=await prepareManagementPage(page,context,stack);
@@ -28,6 +40,39 @@ test('a customer funds hosted access and reads the real settled charge',async({p
   await page.goto(stack.frontendOrigin);
   await page.getByRole('button',{name:'Sign in with Google',exact:true}).click();
   await page.getByRole('button',{name:'Set up prepaid balance',exact:true}).click();
+  const funds = page.getByRole('region', {name:'Prepaid balance',exact:true});
+  const funding = page.getByRole('region', {name:'Add funds',exact:true});
+  const journal = page.getByRole('region', {name:'Usage journal',exact:true});
+  const limitInput = funds.getByLabel('Limit in USD', {exact:true});
+  const saveLimit = funds.getByRole('button',{name:'Save limit',exact:true});
+  const removeLimit = funds.getByRole('button',{name:'Remove limit',exact:true});
+  const viewFinancialHistory = funds.getByRole('button',{name:'View financial history',exact:true});
+  const totals = funds.locator('.funds-totals dd');
+  const metrics = page.locator('usage-metrics > usage-card');
+  await expect(limitInput).toBeVisible();
+  await expect(totals).toHaveCount(5);
+  await expect(metrics).toHaveCount(4);
+  for (const width of [467, 320, 1280]) {
+    await page.setViewportSize({width,height:554});
+    await expectHorizontalRow(limitInput, saveLimit, viewFinancialHistory);
+    await expectHorizontalRow(funding.getByRole('heading',{name:'Add funds',exact:true}), funding.getByRole('button',{name:'Choose funding amount',exact:true}));
+    await expectHorizontalRow(journal.getByRole('heading',{name:'Usage journal',exact:true}), journal.getByRole('button',{name:'Load charges',exact:true}));
+    await expectHorizontalRow(...await totals.all());
+    await expectHorizontalRow(...await metrics.all());
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize({width:320,height:554});
+  await limitInput.fill('10.00');
+  await saveLimit.click();
+  await expect(removeLimit).toBeEnabled();
+  await expectHorizontalRow(limitInput, saveLimit, removeLimit, viewFinancialHistory);
+  await limitInput.focus();
+  for (const action of [saveLimit, removeLimit, viewFinancialHistory]) {
+    await page.keyboard.press('Tab');
+    await expect(action).toBeFocused();
+  }
+  await removeLimit.click();
+  await expect(funds.getByText('No tenant limit',{exact:true})).toBeVisible();
   const base=stack.llmProxyOrigin+'/api/management';
   const account=await (await context.request.get(base+'/account',{headers})).json();
   const billing=await (await context.request.get(base+'/billing-accounts',{headers})).json();
@@ -48,9 +93,12 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     const card=hosted.locator(`[data-hosted-grant="${grant.id}"]`);
     await card.getByRole('button',{name:'Use provider access',exact:true}).click();
     await expect(card).toContainText('Assigned');
-    await expect(card.getByLabel('Prepaid text model',{exact:true})).toBeVisible();
-    await card.getByLabel('Prepaid text model', {exact:true}).selectOption('gpt-6.2-sol');
-    await card.getByRole('button',{name:'Save prepaid text default',exact:true}).click();
+    const defaultSelector = card.getByLabel('Prepaid text model',{exact:true});
+    const saveDefault = card.getByRole('button',{name:'Save prepaid text default',exact:true});
+    await expect(defaultSelector).toBeVisible();
+    await expectHorizontalRow(defaultSelector, saveDefault);
+    await defaultSelector.selectOption('gpt-6.2-sol');
+    await saveDefault.click();
     await expect(card).toContainText('Saved text default: gpt-6.2-sol');
     await page.reload();
     await expect(card.getByLabel('Prepaid text model',{exact:true})).toHaveValue('gpt-6.2-sol');
@@ -75,9 +123,12 @@ test('a customer funds hosted access and reads the real settled charge',async({p
       await failures.getByRole('button',{name:'Close failed request details',exact:true}).click();
     };
     await assertUsageStatus(402,'Payment required');
-    const funding=page.getByRole('region',{name:'Add funds',exact:true});
     await funding.getByRole('button',{name:'Choose funding amount',exact:true}).click();
-    await funding.getByRole('button',{name:'Add $5.00',exact:true}).click();
+    await page.setViewportSize({width:467,height:554});
+    const addFundsButton = funding.getByRole('button',{name:'Add $5.00',exact:true});
+    await expect(addFundsButton).toBeVisible();
+    await expectHorizontalRow(funding.getByRole('heading',{name:'Add funds',exact:true}), addFundsButton);
+    await addFundsButton.click();
     await expect(page.getByRole('dialog',{name:'Controlled Paddle checkout'})).toBeVisible();
     const orders=await (await context.request.get(root+'/funding-orders',{headers})).json();
     expect(orders.orders).toHaveLength(1);
@@ -97,10 +148,11 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     expect(balance).toMatchObject({posted_cents:'499',available_cents:'499',reserved_cents:'0',unsettled_fraction:{numerator:'3',denominator:'1000'}});
     await page.clock.fastForward(30_001);
     await expect(page.locator('[data-funds-value="available_cents"]')).toHaveText('$4.99');
-    const journal=page.getByRole('region',{name:'Usage journal',exact:true});
     await page.clock.fastForward(30_001);
     await expect(journal.locator('[data-journal-request]')).toHaveCount(1);
-    await journal.getByRole('button',{name:'View request',exact:true}).click();
+    const viewRequest = journal.getByRole('button',{name:'View request',exact:true});
+    await expectHorizontalRow(viewRequest.locator('..').locator('.cw-facts'), viewRequest);
+    await viewRequest.click();
     const summary=journal.getByRole('region',{name:'Request charges',exact:true});
     await expect(summary).toContainText('Provider cost: $0.01');
     await expect(summary).toContainText('Customer charge: $0.013');
@@ -132,6 +184,7 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     const history=page.getByRole('region',{name:'Funding history',exact:true});
     const receiptButton=history.getByRole('button',{name:'View receipt',exact:true});
     await expect(receiptButton).toBeEnabled();
+    await expectHorizontalRow(receiptButton.locator('..').locator('.cw-facts'), receiptButton);
     const fundingOrdersURL=root+'/funding-orders?*';
     let responseHeld=false;
     const releaseHistory=Promise.withResolvers();

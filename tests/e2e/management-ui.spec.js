@@ -48,7 +48,7 @@ const apiDocumentationPath = "/docs/";
 const openAPIPath = "/openapi.yaml";
 const openAPISchemaViewerPath = `${apiDocumentationPath}#openapi-schema`;
 const openAPIDownloadFilename = "llm-proxy-openapi.yaml";
-const applicationModuleRevision = "20261121payment";
+const applicationModuleRevision = "20261201dashboard";
 const applicationModuleFiles = Object.freeze([
   "alpineRuntime.js",
   "app.js",
@@ -2350,25 +2350,94 @@ test("tenant selection clears unsaved model and prompt previews", async ({ page 
  */
 async function pathEndpointError(dashboard, nodeSelector = '[data-connection-node]') {
   return dashboard.evaluate((element, selector) => {
-    const map = element.querySelector("[data-map]");
-    const paths = [...element.querySelectorAll(".cw-wires path")];
-    const nodes = [...element.querySelectorAll(selector)];
-    if (!(map instanceof HTMLElement) || paths.length === 0 || nodes.length === 0) {
-      throw new Error("dashboard_connector_surface_missing");
-    }
-    const mapBounds = map.getBoundingClientRect();
-    const endpoints = paths.map((path) => {
-      const numbers = path.getAttribute("d")?.match(/-?\d+(?:\.\d+)?/g)?.map(Number) || [];
-      return {x: numbers[numbers.length - 2] || 0, y: numbers[numbers.length - 1] || 0};
-    });
-    const errors = nodes.map((node) => {
+    const rail = selector === '[data-model]' ? 'models' : 'connections';
+    const wires = element.querySelector(".cw-wires");
+    const origin = wires.getBoundingClientRect();
+    const paths = [...wires.querySelectorAll('g[data-rail="' + rail + '"] path.cw-branch')];
+    const endpoints = paths.map((path) => path.getPointAtLength(path.getTotalLength()));
+    const visibleRows = [...element.querySelectorAll(selector)].flatMap((node) => {
       const bounds = node.getBoundingClientRect();
-      const target = {x: bounds.left - mapBounds.left, y: bounds.top + bounds.height / 2 - mapBounds.top};
-      return Math.min(...endpoints.map((endpoint) => Math.hypot(endpoint.x - target.x, endpoint.y - target.y)));
+      const list = node.parentElement;
+      const listTop = list.getBoundingClientRect().top + list.clientTop;
+      const top = Math.max(bounds.top, listTop);
+      const bottom = Math.min(bounds.bottom, listTop + list.clientHeight);
+      return bottom > top ? [{x: bounds.left - origin.left, y: (top + bottom) / 2 - origin.top}] : [];
     });
-    return Math.max(...errors);
+    if (!visibleRows.length || endpoints.length !== visibleRows.length) return Infinity;
+    return Math.max(...visibleRows.map(target =>
+      Math.min(...endpoints.map(endpoint => Math.hypot(endpoint.x - target.x, endpoint.y - target.y)))));
   }, nodeSelector);
 }
+
+test("busy dashboard shares right-angle rails for assignments and models", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: [
+    "openai", "deepseek", "dashscope", "moonshot", "minimax", "siliconflow", "zai", "gemini", "anthropic", "meta", "xai",
+  ]});
+  await installConnectionInventoryRoute(page, () => [profile], body => ({
+    ...body,
+    connections: [
+      body.connections[0],
+      {...body.connections[0], id: fixtureConnectionID(profile, "openai-spare"), name: "Unassigned OpenAI", tenant_ids: []},
+      ...body.connections.slice(1),
+    ],
+  }));
+  await page.setViewportSize({width: 1440, height: 1000});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const wires = dashboard.locator(".cw-wires");
+  const connections = wires.locator('g[data-rail="connections"]');
+  const models = wires.locator('g[data-rail="models"]');
+  const modelList = dashboard.locator(".cw-list").nth(2);
+  const connectionList = dashboard.locator(".cw-list").nth(1);
+  const assignedRows = '[data-connection-node]:has(.cw-connected)';
+  const savedModel = dashboard.locator('[data-model="gpt-6.2-sol"]');
+  const preview = dashboard.locator('[data-model="gpt-image-2.6-sunburst"]');
+
+  await expect(dashboard.locator('[data-connection-node]')).toHaveCount(12);
+  await expect(dashboard.locator(assignedRows)).toHaveCount(11);
+  await expect(connections.locator("path.active")).toHaveCount(1);
+  await expect(models.locator("path.cw-branch").first()).toHaveCSS("stroke", "rgb(104, 118, 128)");
+  await expect(models.locator("path.active, path.preview")).toHaveCount(0);
+  for (const rail of [connections, models]) {
+    await expect(rail.locator("path.cw-spine")).toHaveCount(1);
+    const geometry = await rail.locator("path").evaluateAll(paths =>
+      paths.map(path => path.getAttribute("d")));
+    expect(geometry.length).toBeGreaterThan(3);
+    expect(geometry.every(path => /^[MHV0-9.e+ ,\-]+$/u.test(path))).toBe(true);
+  }
+  await expect.poll(() => pathEndpointError(dashboard, assignedRows)).toBeLessThanOrEqual(1);
+  await expect.poll(() => pathEndpointError(dashboard, '[data-model]')).toBeLessThanOrEqual(1);
+
+  await savedModel.click();
+  await expect(models.locator("path.active")).toHaveCSS("stroke", "rgb(54, 206, 180)");
+  await expect(models.locator("path.active")).toHaveCSS("stroke-dasharray", "none");
+  await preview.scrollIntoViewIfNeeded();
+  expect(await modelList.evaluate(list => list.scrollTop)).toBeGreaterThan(0);
+  await preview.click();
+  await expect(models.locator("path.active")).toHaveCount(0);
+  await expect(models.locator("path.preview")).toHaveCSS("stroke", "rgb(232, 183, 94)");
+  await expect(models.locator("path.preview")).not.toHaveCSS("stroke-dasharray", "none");
+  await expect(savedModel).toContainText("Default model");
+  expect(await modelList.evaluate(list => list.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => pathEndpointError(dashboard, '[data-model]')).toBeLessThanOrEqual(1);
+
+  await connectionList.evaluate(list => { list.scrollTop = list.scrollHeight; });
+  await expect(models.locator("path")).toHaveCount(0);
+  await expect(connections.locator("path.active")).toHaveCount(0);
+  await expect.poll(() => pathEndpointError(dashboard, assignedRows)).toBeLessThanOrEqual(1);
+  await connectionList.evaluate(list => { list.scrollTop = 0; });
+  await expect(models.locator("path.preview")).toHaveCount(1);
+
+  await page.setViewportSize({width: 320, height: 900});
+  await selectModelTask(dashboard, "image_generation");
+  await expect(models.locator("path.preview")).toHaveCount(0);
+  await expect.poll(() => pathEndpointError(dashboard, '[data-model]')).toBeLessThanOrEqual(1);
+  await dashboard.getByRole("searchbox", {name: "Search dashboard"}).fill("gpt-image");
+  await expect(dashboard.locator('[data-model]').first()).toBeVisible();
+  await expect(wires.locator("path")).toHaveCount(0);
+});
 
 test("compact dashboard redraws connectors when keyboard task captions expand", async ({ page }) => {
   await installAssetRoutes(page);
@@ -3225,7 +3294,7 @@ test("application startup waits for shared UI orchestration before DOMContentLoa
     await page.goto(baseURL + applicationPath, { waitUntil: "commit" });
     await expect(page.locator("html")).toHaveAttribute("data-llm-proxy-application", "ready");
     await page.evaluate(async () => {
-      const client = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261121payment");
+      const client = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261201dashboard");
       await client.loadFrontendRuntimeConfig();
       await new Promise(requestAnimationFrame);
     });
@@ -3801,7 +3870,7 @@ test("dashboard recovers its rate-limited bootstrap after shared authentication 
     window.dispatchEvent(new Event("online"));
   });
   expect(await page.evaluate(async () => {
-    const backend = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261121payment");
+    const backend = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261201dashboard");
     try { await backend.loadFrontendRuntimeConfig(); return 200; }
     catch (error) { return error.status; }
   })).toBe(429);
@@ -6551,7 +6620,15 @@ for (const fixture of [
     }
     await expect(page.locator("usage-card").first().locator("strong")).toHaveText(String(requests));
     await expect(page.getByText("Request failed", { exact: true })).not.toBeVisible();
-    await expect(page.locator("usage-card").nth(1).locator("strong")).toHaveText(fixture.label);
+    const tokenCard = page.locator("usage-card").nth(1);
+    const [tokenValue, ...tokenNote] = fixture.label.split(" ");
+    await expect(tokenCard.locator("strong")).toHaveText(tokenValue);
+    if (tokenNote.length) {
+      await expect(tokenCard.locator("small")).toBeVisible();
+      await expect(tokenCard.locator("small")).toHaveText(tokenNote.join(" "));
+    } else {
+      await expect(tokenCard.locator("small")).toBeHidden();
+    }
     await expect(page.locator("usage-chart-panel").nth(1)).toContainText(fixture.label);
     await page.getByTestId("avatar-menu").click();
     await page.getByTestId("avatar-menu-item").nth(0).click();
