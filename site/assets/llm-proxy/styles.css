@@ -566,35 +566,48 @@ provider-request-track i {
 usage-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.4rem;
+  gap: 3px;
 }
 
 usage-card {
   display: grid;
   align-content: center;
-  gap: 0.25rem;
+  gap: 2px;
   min-width: 0;
-  min-height: 70px;
+  min-height: 32px;
   border: 1px solid var(--llm-border);
-  border-radius: 6px;
+  border-radius: 3px;
   background: var(--llm-panel);
-  padding: 0.55rem 0.65rem;
+  padding: 4px 5px;
 }
 
-usage-card span {
-  display: block;
+.usage-metric-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 4px;
+}
+
+.usage-metric-value span {
   color: var(--llm-muted);
-  font-size: 0.65rem;
+  font-size: 6px;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
-usage-card strong {
-  display: block;
+.usage-metric-value strong {
+  min-width: 0;
   overflow-wrap: anywhere;
-  font-size: 1.35rem;
+  font-size: 12px;
   line-height: 1;
+}
+
+usage-card small {
+  color: var(--llm-muted);
+  font-size: 6px;
+  overflow-wrap: anywhere;
 }
 
 .usage-failure-action {
@@ -1893,7 +1906,6 @@ settings-section,
   }
 
   .llm-grid,
-  usage-metrics,
   .dashboard-grid,
   .settings-grid-form,
   .text-routing-controls,
@@ -2007,14 +2019,11 @@ settings-section,
     grid-column: auto;
   }
 
-  usage-card {
-    min-height: 58px;
-  }
 }
 
 /* Tenant, connection, and model dashboard. */
 .llm-proxy-main:has(llm-proxy-management-application[data-auth-state="authenticated"]){width:min(560px,calc(100% - 18px));font-size:7px;line-height:1.35}
-connection-dashboard {display:block;min-width:0;margin:0 0 6px;--cw-line:#343b44;--cw-accent:#36ceb4;--cw-muted:#a1a9b7}
+connection-dashboard {display:block;min-width:0;margin:0 0 6px;--cw-line:#343b44;--cw-accent:#36ceb4;--cw-muted:#a1a9b7;--cw-wire:#687680;--cw-preview:#e8b75e}
 .connection-dashboard {border:1px solid var(--cw-line);border-radius:6px;background:#101519;overflow:hidden}
 .cw-row {display:flex;align-items:center;justify-content:space-between;gap:3px;flex-wrap:wrap}
 .cw-header {display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:5px;padding:5px 7px;border-bottom:1px solid var(--cw-line)}
@@ -2023,7 +2032,7 @@ connection-dashboard input,connection-dashboard select,connection-dashboard text
 connection-dashboard button:focus-visible,connection-dashboard input:focus-visible,connection-dashboard select:focus-visible,connection-dashboard textarea:focus-visible{outline:2px solid #7daaff;outline-offset:3px}
 .cw-search {position:relative;min-width:0;display:flex}
 .cw-search input{padding-right:17px}.cw-search svg{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:8px;height:8px;color:var(--cw-muted);pointer-events:none}
-.cw-map{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.05fr) minmax(0,1.25fr);gap:30px;padding:7px 8px 9px;position:relative;isolation:isolate}
+.cw-map{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.05fr) minmax(0,1.25fr);gap:clamp(10px,3%,18px);padding:7px 8px 9px;position:relative;isolation:isolate}
 .cw-column{min-width:0;z-index:1}.cw-column>header{display:flex;gap:3px;align-items:center;justify-content:space-between;margin-bottom:5px;min-height:16px;flex-wrap:wrap}
 .cw-column h3{font-size:7px;font-weight:500;letter-spacing:.02em;margin:0;color:var(--cw-muted)}.cw-column h3 span{font-size:6px}
 .cw-column header button{font-size:6px;padding:2px 3px}
@@ -2043,46 +2052,65 @@ connection-dashboard button:focus-visible,connection-dashboard input:focus-visib
 .cw-node[data-model]:focus-visible>.model-task-icons{grid-column:1 / -1;flex-wrap:wrap}
 .cw-node .model-task-icon{gap:2px}.cw-node .model-task-icon svg{width:7px;height:7px}
 .cw-node .model-task-caption{font-size:6px}
-.cw-node.selected{border-color:var(--cw-accent);background:#18302d}.cw-node.browsing{border-color:#7daaff}.cw-node.preview{border-color:#e8b75e;border-style:dashed}
+.cw-node.selected{border-color:var(--cw-accent);background:#18302d}.cw-node.browsing{border-color:#7daaff}.cw-node.preview{border-color:var(--cw-preview);border-style:dashed}
 .cw-node strong{font-size:7px;font-weight:500}.cw-node small{color:var(--cw-muted);font-size:6px}.cw-node code{font-size:7px}
 .cw-node .cw-name{padding:0;display:flex;align-items:center;gap:3px;border:0;background:transparent;min-width:0;text-align:left;flex:1;cursor:pointer}
 .cw-node brand-icon{width:8px;height:8px;flex:0 0 8px}.cw-node .brand-icon{width:8px;height:8px;padding:1px;border-radius:1px}.cw-node .cw-connect{padding:2px 3px;font-size:6px;color:var(--cw-accent);border:1px solid #397d71;background:#152b27;cursor:pointer}
 .cw-connected{font-size:6px;color:var(--cw-accent)!important}.cw-muted,.cw-empty{font-size:6px;color:var(--cw-muted)}
 .cw-empty{padding:7px 5px;border:1px dashed var(--cw-line);border-radius:3px;line-height:1.4}
-.cw-wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}.cw-wires path{fill:none;stroke:var(--cw-accent);stroke-width:.8;opacity:.5}.cw-wires path.preview{stroke:#e8b75e;stroke-dasharray:2 2;opacity:1}
+.cw-wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.cw-wires path{fill:none;stroke:var(--cw-wire);stroke-width:.85}
+.cw-wires path.active{stroke:var(--cw-accent);stroke-width:1.25}
+.cw-wires path.preview{stroke:var(--cw-preview);stroke-width:1.25;stroke-dasharray:3 2}
 .cw-route{border-top:1px solid var(--cw-line);padding:4px 7px;font-size:6px;color:var(--cw-muted)}
 .cw-details{border-top:1px solid var(--cw-line);padding:5px 7px;background:#151a20}.cw-details h3{font-size:8px;margin:0}.cw-details h4{font-size:7px;margin:4px 0}
 .cw-detail-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px}.cw-detail-header h3{min-width:0;overflow-wrap:anywhere}
-.cw-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:3px}
+.cw-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:3px;min-width:0;margin-inline-start:auto}
+.cw-facts{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px;min-width:0;overflow-wrap:anywhere}
+.cw-row>.cw-facts{flex:1}
+.cw-facts p,.cw-details .cw-inline-list {margin:0}
+.cw-inline-list{list-style:none;padding:0}
+.cw-trailing{margin-inline-start:auto}
 .cw-details>p{font-size:6px;line-height:1.4;margin:3px 0}.cw-details button,.cw-details form>button{width:fit-content;justify-self:start;max-width:100%;padding:2px 4px}
 .cw-details[data-hosted-access]>.cw-node{margin-top:4px}
 .cw-fields{display:flex;gap:12px;flex-wrap:wrap;margin:5px 0}.cw-fields dt{font-size:6px;color:var(--cw-muted)}.cw-fields dd{font-size:7px;margin:2px 0 0;overflow-wrap:anywhere}
 .cw-details form{display:grid;gap:5px;border-top:1px solid var(--cw-line);padding:5px 0;margin-top:5px}.cw-details label{display:grid;gap:3px;font-size:7px}.cw-details textarea{min-height:45px}
+.cw-details .cw-inline-field{display:flex;flex-wrap:wrap;align-items:center;min-width:0}
+.cw-inline-field input,.cw-inline-field select{width:auto;max-width:100%;min-width:0}
+.funds-limit-field{flex:1 1 10em}
+.funds-limit-field>span{white-space:nowrap}
+.funds-limit-field input{flex:1 1 2em;max-width:96px}
+.cw-details form[data-default-form]{display:flex;align-items:center;flex-wrap:wrap}
+[data-default-form]>header,[data-default-form]>details[open]{flex-basis:100%}
+[data-default-form]>header p,[data-hosted-default]>p{margin:0}
+[data-default-form]>button,[data-provider-profile]>button{margin-inline-start:auto}
 .cw-details .model-task-details{grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:4px;margin:4px 0}.cw-details .model-task-details li{gap:3px;padding:4px;border-radius:3px}.cw-details .model-task-details strong{font-size:7px}.cw-details .model-task-details small{font-size:6px}
 .cw-details .model-flow{gap:3px;min-height:10px}.cw-details .model-modality{width:8px;height:8px}.cw-details .model-modality svg{width:8px;height:8px}.cw-details .model-flow-arrow{font-size:8px;padding:0 1px}.cw-details .model-flow-caption{font-size:6px}
 .cw-prompt{font-size:7px}.cw-prompt>summary{cursor:pointer;padding:3px 0;color:var(--cw-muted)}.cw-prompt>summary:focus-visible{outline:2px solid #7daaff;outline-offset:3px}.cw-prompt>form{border:0;margin:0;padding:3px 0}.cw-prompt[open]>label{margin-top:3px}
 .cw-primary{border-color:#478177!important;color:#65ddc9!important;justify-self:start}.cw-notice{margin:0;padding:0 7px;font-size:7px;color:#7cdbbd}.cw-notice:not(:empty){padding-top:5px;padding-bottom:5px}.cw-notice[role=alert]{color:#f2a8a8}
 .cw-dialog{width:min(480px,calc(100% - 28px));border:1px solid var(--cw-line);border-radius:9px;padding:20px;background:#171c23;color:#e0e5ec;max-height:85vh;overflow:auto}.cw-dialog::backdrop{background:#0009}.cw-dialog form,.cw-dialog [data-credential-fields]{display:grid;gap:14px}.cw-dialog p{font-size:12px;line-height:1.6}.cw-dialog label.cw-row{display:flex;align-items:center;justify-content:flex-start;gap:8px}.cw-dialog input[type=checkbox]{width:16px;min-width:16px;height:16px;min-height:16px;margin:0;accent-color:#3cceb6}.cw-dialog pre{font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}.cw-dialog [role=alert]{color:#f2a8a8}
 .cw-dialog{font-size:12px}.cw-dialog h3{font-size:13px;margin:0}.cw-dialog button,.cw-dialog input,.cw-dialog select,.cw-dialog textarea{font-size:12px;min-height:32px}.cw-dialog label{display:grid;gap:6px;font-size:12px}
-@media(max-width:430px){.cw-map{gap:16px;padding-inline:5px;grid-template-columns:minmax(0,.75fr) minmax(0,1fr) minmax(0,1.2fr)}.cw-node{padding:3px}.cw-detail-header{align-items:flex-start}.cw-actions{justify-content:flex-start}}
+@media(max-width:430px){.cw-map{padding-inline:5px;grid-template-columns:minmax(0,.75fr) minmax(0,1fr) minmax(0,1.2fr)}.cw-node{padding:3px}.cw-detail-header{align-items:flex-start}}
 @media(prefers-reduced-motion:reduce){connection-dashboard *{transition:none!important;animation:none!important}}
 connection-dashboard *,connection-dashboard *::before,connection-dashboard *::after{box-sizing:border-box}
 .cw-list>.cw-node{min-width:0}
 
-usage-journal{display:block;min-width:0}
-prepaid-balance,payment-history,funding-checkout{display:block;min-width:0}
-.prepaid-balance p{margin:8px 0;overflow-wrap:anywhere}
-.prepaid-balance .funds-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 0}
-.prepaid-balance dt{color:var(--llm-muted);font-size:12px}.prepaid-balance dd{margin:4px 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.prepaid-balance .funds-history{list-style:none;display:grid;gap:10px;margin:12px 0;padding:0}
-.prepaid-balance .funds-history>li{display:grid;gap:6px;min-width:0;border:1px solid var(--cw-line);border-radius:8px;padding:12px}
-.prepaid-balance code,.prepaid-balance time{overflow-wrap:anywhere;white-space:normal}
-.usage-journal .journal-list{list-style:none;display:grid;gap:10px;padding:0;margin:12px 0}
-.usage-journal .journal-list>li{display:grid;gap:6px;min-width:0;border:1px solid var(--cw-line);border-radius:8px;padding:12px}
-.usage-journal p{margin:6px 0}.usage-journal code,.usage-journal time{overflow-wrap:anywhere;white-space:normal}
-.usage-journal button{justify-self:start}.usage-journal dl{display:grid;gap:4px;margin:6px 0}
-.usage-journal dt{font-weight:600}.usage-journal dd{margin:0 0 8px;overflow-wrap:anywhere}
-.usage-journal .journal-evidence{border-top:1px solid var(--cw-line);padding-top:12px;margin-top:14px;min-width:0}
+prepaid-balance,payment-history,funding-checkout,usage-journal{display:block;min-width:0}
+.prepaid-balance,.usage-journal{overflow-wrap:anywhere}
+:is(.prepaid-balance,.usage-journal) p{margin:3px 0}
+:is(.prepaid-balance,.usage-journal) .cw-facts p{margin:0}
+:is(.prepaid-balance,.usage-journal) :is(code,time){white-space:normal}
+.funds-totals{display:flex;flex-wrap:wrap;gap:5px;margin:5px 0}
+.funds-totals>div{display:flex;flex:1 1 min-content;flex-direction:column;justify-content:space-between}
+.funds-totals dt{color:var(--llm-muted);font-size:6px;overflow-wrap:normal}
+.funds-totals dd{margin:2px 0 0;font-variant-numeric:tabular-nums}
+:is(.funds-history,.journal-list){list-style:none;display:grid;gap:4px;margin:5px 0;padding:0}
+:is(.funds-history,.journal-list):empty{display:none}
+:is(.funds-history,.journal-list)>li{min-width:0;border:1px solid var(--cw-line);border-radius:3px;padding:5px}
+.usage-journal dl{display:grid;grid-template-columns:fit-content(45%) minmax(0,1fr);gap:2px 6px;margin:3px 0 0}
+.usage-journal dt{font-weight:600}
+.usage-journal dd{margin:0}
+.usage-journal .journal-evidence{border-top:1px solid var(--cw-line);padding-top:5px;margin-top:6px;min-width:0}
 
 /* Compact authenticated overview; dialogs retain their editing dimensions. */
 llm-proxy-management-application app-surface,usage-dashboard{gap:4px}
@@ -2093,9 +2121,6 @@ llm-proxy-management-application app-surface,usage-dashboard{gap:4px}
 .dashboard-hero .usage-tenant-control select{width:auto;max-width:150px;font-size:7px;min-height:17px;padding:2px 4px;border-radius:3px}
 .dashboard-hero .usage-interval-control{width:auto;gap:2px}
 .dashboard-hero .usage-interval-button{font-size:7px;min-height:17px;padding:2px 4px;flex:none;border-radius:3px}
-usage-metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
-usage-card{min-height:32px;gap:2px;padding:4px 5px;border-radius:3px}
-usage-card span{font-size:6px;letter-spacing:.02em}usage-card strong{font-size:12px}
 usage-dashboard .usage-failure-action{font-size:6px;min-height:0}
 usage-dashboard .dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
 usage-dashboard>.dashboard-grid>.llm-panel{padding:5px;border-radius:3px}
@@ -2109,9 +2134,3 @@ usage-dashboard usage-row-list{gap:4px}usage-dashboard usage-row{gap:2px 4px;fon
 usage-dashboard usage-donut{grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:4px}
 usage-dashboard usage-donut li{font-size:6px;grid-template-columns:4px minmax(0,1fr) auto auto auto auto;gap:2px}
 usage-dashboard usage-donut li>i{width:4px;height:4px}
-connection-dashboard .prepaid-balance .funds-totals{grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:5px;margin:5px 0}
-connection-dashboard .prepaid-balance dt{font-size:6px}
-connection-dashboard .prepaid-balance p,connection-dashboard .usage-journal p{margin:3px 0}
-connection-dashboard .prepaid-balance .funds-history,connection-dashboard .usage-journal .journal-list{gap:4px;margin:5px 0}
-connection-dashboard .prepaid-balance .funds-history>li,connection-dashboard .usage-journal .journal-list>li{gap:3px;padding:5px;border-radius:3px}
-connection-dashboard .usage-journal .journal-evidence{margin-top:6px;padding-top:5px}

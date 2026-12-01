@@ -39,9 +39,9 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&amp;icon_names=content_copy,delete,help,key,visibility,visibility_off&amp;display=block">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
-    <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
+    <link rel="stylesheet" href="/assets/llm-proxy/styles.css?v=20261201dashboard">
     <link rel="stylesheet" href="/assets/llm-proxy/brand-icons.css">
-    <script type="module" src="/assets/llm-proxy/js/brandIconElement.js?v=20261121payment"></script>
+    <script type="module" src="/assets/llm-proxy/js/brandIconElement.js?v=20261201dashboard"></script>
     <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://cdn.jsdelivr.net/npm/js-yaml@5.4.1/dist/browser/js-yaml.umd.min.js"></script>
@@ -51,8 +51,8 @@
       type="application/json"
       data-mpr-ui-bundle-src="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.js"
     ></script>
-    <script type="module" src="/assets/llm-proxy/js/startupGuard.js?v=20261121payment"></script>
-    <script id="llm-proxy-application-module" type="module" src="/assets/llm-proxy/js/app.js?v=20261121payment"></script>
+    <script type="module" src="/assets/llm-proxy/js/startupGuard.js?v=20261201dashboard"></script>
+    <script id="llm-proxy-application-module" type="module" src="/assets/llm-proxy/js/app.js?v=20261201dashboard"></script>
     <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
   </head>
   <body x-data="llmProxyManagementApplication" x-init="init()">
@@ -153,8 +153,10 @@
                 <connection-dashboard x-on:llm-proxy:connection-context="applyConnectionContext($event)"></connection-dashboard>
                 <usage-metrics>
                   <usage-card>
-                    <span x-text="copy.usageRequests"></span>
-                    <strong x-text="usageTotalRequests"></strong>
+                    <div class="usage-metric-value">
+                      <span x-text="copy.usageRequests"></span>
+                      <strong x-text="usageTotalRequests"></strong>
+                    </div>
                     <button
                       type="button"
                       class="usage-failure-action"
@@ -168,12 +170,17 @@
                     ></button>
                   </usage-card>
                   <usage-card>
-                    <span x-text="copy.usageTokens"></span>
-                    <strong x-text="usageTotalTokens"></strong>
+                    <div class="usage-metric-value">
+                      <span x-text="copy.usageTokens"></span>
+                      <strong x-text="usageTotalTokens.value"></strong>
+                    </div>
+                    <small x-cloak x-show="usageTotalTokens.note" x-text="usageTotalTokens.note"></small>
                   </usage-card>
                   <usage-card>
-                    <span x-text="copy.usageSuccessRate"></span>
-                    <strong x-text="usageSuccessRate"></strong>
+                    <div class="usage-metric-value">
+                      <span x-text="copy.usageSuccessRate"></span>
+                      <strong x-text="usageSuccessRate"></strong>
+                    </div>
                     <button
                       type="button"
                       class="usage-failure-action"
@@ -187,8 +194,10 @@
                     ></button>
                   </usage-card>
                   <usage-card>
-                    <span x-text="copy.usageProviders"></span>
-                    <strong x-text="usageProviderCount"></strong>
+                    <div class="usage-metric-value">
+                      <span x-text="copy.usageProviders"></span>
+                      <strong x-text="usageProviderCount"></strong>
+                    </div>
                   </usage-card>
                 </usage-metrics>
 

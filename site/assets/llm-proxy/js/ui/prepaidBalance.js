@@ -1,8 +1,8 @@
 // @ts-check
-import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261121payment';
-import {FUNDING_CHANGED_EVENT} from '../constants.js?v=20261121payment';
-import * as backend from '../core/backendClient.js?v=20261121payment';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261121payment';
+import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261201dashboard';
+import {FUNDING_CHANGED_EVENT} from '../constants.js?v=20261201dashboard';
+import * as backend from '../core/backendClient.js?v=20261201dashboard';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261201dashboard';
 
 /** @param {unknown} value */
 function escapeHTML(value) { return String(value).replace(/[&<>"']/g, character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character] || character)); }
@@ -147,46 +147,64 @@ class PrepaidBalance extends HTMLElement {
   }
   render() {
     const balance=this.balance,disabled=this.busy?'disabled':'';
+    const historyAction=balance?`<button data-funds-action="history" ${disabled}>View financial history</button>`:'';
     this.innerHTML=`<section class="prepaid-balance cw-details" aria-label="Prepaid balance" aria-busy="${this.busy}">
-      <header class="cw-row"><h3>Prepaid balance</h3></header>
+      <header class="cw-row"><h3>Prepaid balance</h3>
+        <div class="cw-actions">${balance?`<span>Account: ${escapeHTML(title(balance.state))}</span>`:''}
+          ${this.tenantLimit?'':historyAction}</div>
+      </header>
       <p>Minimum funding: $5.00. You can spend your balance down to $0.00.</p>
       ${this.failure?`<p role="alert">${escapeHTML(this.failure)}</p>`:''}
       ${this.busy?'<p role="status">Loading funds…</p>':''}
       ${balance?this.renderBalance(balance):''}
-      ${this.tenantID?this.renderTenantLimit():''}
-      ${balance?`<button data-funds-action="history" ${disabled}>View financial history</button>`:''}
+      ${this.tenantID?this.renderTenantLimit(historyAction):''}
       ${this.historyLoaded?this.renderHistory():''}
     </section>`;
   }
-  renderTenantLimit() {
+  /** @param {string} historyAction */
+  renderTenantLimit(historyAction) {
     const value=this.tenantLimit,disabled=this.busy?'disabled':'';
-    return `<section aria-label="Tenant spending limit"><h4>Spending limit · ${escapeHTML(this.tenantName)}</h4>
+    return `<section aria-label="Tenant spending limit">
+      <header class="cw-row"><h4>Spending limit · ${escapeHTML(this.tenantName)}</h4>
+        ${value?`<span>${value.remaining_cents===null?'No tenant limit':`Remaining allowance: ${dollars(value.remaining_cents)}`}</span>`:''}
+      </header>
       <p>This optional limit covers total net usage and active reservations. It does not reset automatically. Existing reservations remain authorized.</p>
       ${this.limitFailure?`<p role="alert">${escapeHTML(this.limitFailure)}</p>`:''}
-      ${value?`<p>${value.remaining_cents===null?'No tenant limit':`Remaining allowance: ${dollars(value.remaining_cents)}`}</p>
-      <label>Limit in USD <input name="tenant-limit" inputmode="decimal" value="${escapeHTML(this.limitDraft)}" ${disabled}></label>
-      <button data-funds-action="save-limit" ${disabled}>Save limit</button>
-      ${value.limit_cents!==null?`<button data-funds-action="remove-limit" ${disabled}>Remove limit</button>`:''}`:''}</section>`;
+      ${value?`<div class="cw-row">
+        <label class="cw-inline-field funds-limit-field"><span>Limit in USD</span> <input name="tenant-limit" inputmode="decimal" value="${escapeHTML(this.limitDraft)}" ${disabled}></label>
+        <div class="cw-actions">
+          <button data-funds-action="save-limit" ${disabled}>Save limit</button>
+          ${value.limit_cents!==null?`<button data-funds-action="remove-limit" ${disabled}>Remove limit</button>`:''}
+          ${historyAction}
+        </div>
+      </div>`:''}
+    </section>`;
   }
   /** @param {import('../types.d.js').FundsBalance} balance */
   renderBalance(balance) {
     /** @type {[keyof Pick<import('../types.d.js').FundsBalance,'posted_cents'|'available_cents'|'reserved_cents'|'spent_cents'|'pending_cents'>,string][]} */
     const fields=[['available_cents','Available'],['reserved_cents','Reserved'],['spent_cents','Spent before credits'],['pending_cents','Pending reconciliation'],['posted_cents','Posted balance']];
-    return `<p>Account: ${escapeHTML(title(balance.state))}</p>
-      <dl class="funds-totals">${fields.map(([field,label])=>`<div><dt>${label}</dt><dd data-funds-value="${field}">${dollars(balance[field])}</dd></div>`).join('')}</dl>
-      <p>Pending reconciliation is included in reserved funds.</p>
-      ${balance.state!=='active'?'<p role="alert">Prepaid usage is suspended for this account.</p>':BigInt(balance.available_cents)<=0n?'<p>No funds available for prepaid usage.</p>':''}
+    return `<dl class="funds-totals">${fields.map(([field,label])=>`<div><dt>${label}</dt><dd data-funds-value="${field}">${dollars(balance[field])}</dd></div>`).join('')}</dl>
+      <div class="cw-facts">
+        <p>Pending reconciliation is included in reserved funds.</p>
+        ${balance.state!=='active'?'<p role="alert">Prepaid usage is suspended for this account.</p>':BigInt(balance.available_cents)<=0n?'<p>No funds available for prepaid usage.</p>':''}
+      </div>
       ${balance.unsettled_fraction.numerator!=='0'?`<p>Unsettled usage: ${escapeHTML(balance.unsettled_fraction.numerator)}/${escapeHTML(balance.unsettled_fraction.denominator)} USD (less than $0.01), carried to the next settlement.</p>`:''}`;
   }
   renderHistory() {
     const disabled=this.busy?'disabled':'';
-    return `<section aria-label="Financial history"><h4>Reservations</h4>
+    return `<section aria-label="Financial history">
+      <header class="cw-row"><h4>Reservations</h4>
+        ${this.reservations.next_cursor?`<button data-funds-action="reservations" ${disabled}>Load more reservations</button>`:''}
+      </header>
       ${!this.reservations.reservations.length?'<p>No reservations yet.</p>':''}
-      <ul class="funds-history">${this.reservations.reservations.map(record=>`<li data-funds-reservation="${escapeHTML(record.id)}"><strong>${escapeHTML(title(record.state))} · ${dollars(record.maximum_cents)}</strong><code>${escapeHTML(record.id)}</code><time datetime="${escapeHTML(record.updated_at)}">${escapeHTML(record.updated_at)}</time></li>`).join('')}</ul>
-      ${this.reservations.next_cursor?`<button data-funds-action="reservations" ${disabled}>Load more reservations</button>`:''}
-      <h4>Ledger entries</h4>${!this.entries.entries.length?'<p>No ledger entries yet.</p>':''}
-      <ul class="funds-history">${this.entries.entries.map(record=>`<li data-funds-entry="${escapeHTML(record.id)}"><strong>${escapeHTML(title(record.type))} · ${dollars(record.amount_cents)}</strong><code>${escapeHTML(record.id)}</code><time datetime="${escapeHTML(record.created_at)}">${escapeHTML(record.created_at)}</time>${record.reservation_id?`<span>Reservation: <code>${escapeHTML(record.reservation_id)}</code></span>`:''}${record.refund_of_entry_id?`<span>Credit for entry: <code>${escapeHTML(record.refund_of_entry_id)}</code></span>`:''}</li>`).join('')}</ul>
-      ${this.entries.next_cursor?`<button data-funds-action="entries" ${disabled}>Load more ledger entries</button>`:''}</section>`;
+      <ul class="funds-history">${this.reservations.reservations.map(record=>`<li class="cw-facts" data-funds-reservation="${escapeHTML(record.id)}"><strong>${escapeHTML(title(record.state))} · ${dollars(record.maximum_cents)}</strong><code>${escapeHTML(record.id)}</code><time datetime="${escapeHTML(record.updated_at)}">${escapeHTML(record.updated_at)}</time></li>`).join('')}</ul>
+      <header class="cw-row"><h4>Ledger entries</h4>
+        ${this.entries.next_cursor?`<button data-funds-action="entries" ${disabled}>Load more ledger entries</button>`:''}
+      </header>
+      ${!this.entries.entries.length?'<p>No ledger entries yet.</p>':''}
+      <ul class="funds-history">${this.entries.entries.map(record=>`<li class="cw-facts" data-funds-entry="${escapeHTML(record.id)}"><strong>${escapeHTML(title(record.type))} · ${dollars(record.amount_cents)}</strong><code>${escapeHTML(record.id)}</code><time datetime="${escapeHTML(record.created_at)}">${escapeHTML(record.created_at)}</time>${record.reservation_id?`<span>Reservation: <code>${escapeHTML(record.reservation_id)}</code></span>`:''}${record.refund_of_entry_id?`<span>Credit for entry: <code>${escapeHTML(record.refund_of_entry_id)}</code></span>`:''}</li>`).join('')}</ul>
+    </section>`;
   }
 }
 customElements.define('prepaid-balance',PrepaidBalance);

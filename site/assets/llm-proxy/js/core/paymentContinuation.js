@@ -1,5 +1,5 @@
 // @ts-check
-import {APP_INTEGRITY_ERROR,PAYMENT_CONTINUATION_STORAGE_KEY} from '../constants.js?v=20261121payment';
+import {APP_INTEGRITY_ERROR,PAYMENT_CONTINUATION_STORAGE_KEY} from '../constants.js?v=20261201dashboard';
 /** @typedef {{order_id:string,transaction_id:string}} PaymentContinuation */
 /** Read an untrusted continuation after the account is authenticated.
  * @returns {PaymentContinuation|null}

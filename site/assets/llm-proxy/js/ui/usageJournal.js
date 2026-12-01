@@ -1,8 +1,8 @@
 // @ts-check
-import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261121payment';
-import * as backend from '../core/backendClient.js?v=20261121payment';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261121payment';
-import {formatExactUSD} from '../core/exactMoney.js?v=20261121payment';
+import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261201dashboard';
+import * as backend from '../core/backendClient.js?v=20261201dashboard';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261201dashboard';
+import {formatExactUSD} from '../core/exactMoney.js?v=20261201dashboard';
 
 /** @param {unknown} value */
 function escapeHTML(value) { return String(value).replace(/[&<>"']/g, character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character] || character)); }
@@ -129,17 +129,23 @@ class UsageJournal extends HTMLElement {
   moreButton(kind,cursor) { return cursor?`<button data-journal-action="${kind}" ${this.busy?'disabled':''}>Load more ${kind}</button>`:''; }
   render() {
     this.innerHTML=`<section class="usage-journal cw-details" aria-label="Usage journal" aria-busy="${this.busy}">
-      <header class="cw-row"><h3>Usage journal</h3></header>
-      <p>Provider request history and measured usage.</p>
-      ${!this.chargesRequested?`<button data-journal-action="charges" ${this.busy?'disabled':''}>Load charges</button>`:''}
+      <header class="cw-row"><h3>Usage journal</h3>
+        <div class="cw-actions">
+          ${this.loaded&&!this.page.requests.length?'<span>No provider requests yet.</span>':''}
+          ${!this.chargesRequested?`<button data-journal-action="charges" ${this.busy?'disabled':''}>Load charges</button>`:''}
+          ${this.moreButton('requests',this.page.next_cursor)}
+        </div>
+      </header>
       ${this.failure?`<p role="alert">${escapeHTML(this.failure)}</p>`:''}
       ${this.busy?'<p role="status">Loading journal…</p>':''}
-      ${this.loaded&&!this.page.requests.length?'<p>No provider requests yet.</p>':''}
-      <ul class="journal-list">${this.page.requests.map(request=>`<li><strong>${escapeHTML(request.provider)} · ${escapeHTML(request.model || 'Provider service')}</strong>
-        <p>${escapeHTML(label(request.operation))} · ${escapeHTML(title(request.state))} · Usage ${escapeHTML(request.usage_state)}</p>
-        <p>Tenant: ${escapeHTML(request.tenant_id)}</p><code>${escapeHTML(request.id)}</code>
-        <button data-journal-request="${escapeHTML(request.id)}" ${this.busy?'disabled':''}>View request</button></li>`).join('')}</ul>
-      ${this.moreButton('requests',this.page.next_cursor)}
+      <ul class="journal-list">${this.page.requests.map(request=>`<li class="cw-row">
+        <div class="cw-facts">
+          <strong>${escapeHTML(request.provider)} · ${escapeHTML(request.model || 'Provider service')}</strong>
+          <p>${escapeHTML(label(request.operation))} · ${escapeHTML(title(request.state))} · Usage ${escapeHTML(request.usage_state)}</p>
+          <p>Tenant: ${escapeHTML(request.tenant_id)}</p><code>${escapeHTML(request.id)}</code>
+        </div>
+        <button class="cw-trailing" data-journal-request="${escapeHTML(request.id)}" ${this.busy?'disabled':''}>View request</button>
+      </li>`).join('')}</ul>
       ${this.evidence?this.renderEvidence(this.evidence):''}
       ${this.chargesRequested?this.renderCharges():''}
     </section>`;
@@ -147,37 +153,52 @@ class UsageJournal extends HTMLElement {
   /** @param {import('../types.d.js').JournalEvidence} evidence */
   renderEvidence(evidence) {
     const {request,attempts,observations,cases,summary}=evidence;
-    return `<section class="journal-evidence" aria-label="Request evidence"><h4>Request evidence</h4><code>${escapeHTML(request.id)}</code>
-      <p>${escapeHTML(title(request.state))} · Usage ${escapeHTML(request.usage_state)}</p>${request.failure_code?`<p>${escapeHTML(label(request.failure_code))}</p>`:''}
-      <section aria-label="Request charges"><h4>Request charges</h4>
-      <p>${summary.state==='rated'?'Charge complete':summary.state==='pending'?'Charge pending':'Charge unresolved'}</p>
-      ${summary.provider_cost?`<p>Provider cost: ${money(summary.provider_cost)}</p>`:''}
-      ${summary.customer_charge&&summary.customer_credits&&summary.net_customer_charge?`<p>Customer charge: ${money(summary.customer_charge)}</p><p>Credits: ${money(summary.customer_credits)}</p><p>Net charge: ${money(summary.net_customer_charge)}</p>`:'<p>The final customer charge is not available yet.</p>'}</section>
-      <h4>Attempts</h4>${!attempts.attempts.length?'<p>No provider attempts recorded.</p>':''}
-      <ul class="journal-list">${attempts.attempts.map(attempt=>`<li><strong>Attempt ${attempt.number} · ${escapeHTML(title(attempt.state))}</strong><code>${escapeHTML(attempt.id)}</code><time datetime="${escapeHTML(attempt.created_at)}">${escapeHTML(attempt.created_at)}</time></li>`).join('')}</ul>
-      ${this.moreButton('attempts',attempts.next_cursor)}
-      <h4>Usage observations</h4>${!observations.observations.length?'<p>No usage measurements recorded.</p>':''}
-      <ul class="journal-list">${observations.observations.map(observation=>`<li><strong>${escapeHTML(title(observation.completeness))} usage</strong><code>${escapeHTML(observation.id)}</code><p>Attempt: <code>${escapeHTML(observation.attempt_id)}</code></p><dl>${observation.quantities.map(quantity=>`<dt>${escapeHTML(label(quantity.dimension))}</dt><dd>${quantity.value===undefined?`Unknown (${escapeHTML(label(quantity.unknown_reason || ''))})`:`${escapeHTML(quantity.value)} ${escapeHTML(quantity.unit)}`}${quantity.included_in?`<p class="cw-muted">Included in ${escapeHTML(label(quantity.included_in))}</p>`:''}</dd>`).join('')}</dl></li>`).join('')}</ul>
-      ${this.moreButton('observations',observations.next_cursor)}
-      <h4>Reconciliation cases</h4>${!cases.cases.length?'<p>No reconciliation cases recorded.</p>':''}
-      <ul class="journal-list">${cases.cases.map(record=>`<li><strong>${escapeHTML(title(record.reason))} · ${escapeHTML(title(record.state))}</strong><code>${escapeHTML(record.id)}</code>${record.resolved_at?`<time datetime="${escapeHTML(record.resolved_at)}">${escapeHTML(record.resolved_at)}</time>`:''}</li>`).join('')}</ul>
-      ${this.moreButton('cases',cases.next_cursor)}</section>`;
+    return `<section class="journal-evidence" aria-label="Request evidence">
+      <header class="cw-facts"><h4>Request evidence</h4><code>${escapeHTML(request.id)}</code>
+        <p>${escapeHTML(title(request.state))} · Usage ${escapeHTML(request.usage_state)}</p>${request.failure_code?`<p>${escapeHTML(label(request.failure_code))}</p>`:''}
+      </header>
+      <section aria-label="Request charges">
+        <header class="cw-row"><h4>Request charges</h4><span>${summary.state==='rated'?'Charge complete':summary.state==='pending'?'Charge pending':'Charge unresolved'}</span></header>
+        <div class="cw-facts">
+          ${summary.provider_cost?`<p>Provider cost: ${money(summary.provider_cost)}</p>`:''}
+          ${summary.customer_charge&&summary.customer_credits&&summary.net_customer_charge?`<p>Customer charge: ${money(summary.customer_charge)}</p><p>Credits: ${money(summary.customer_credits)}</p><p>Net charge: ${money(summary.net_customer_charge)}</p>`:'<p>The final customer charge is not available yet.</p>'}
+        </div>
+      </section>
+      <header class="cw-row"><h4>Attempts</h4>${this.moreButton('attempts',attempts.next_cursor)}</header>
+      ${!attempts.attempts.length?'<p>No provider attempts recorded.</p>':''}
+      <ul class="journal-list">${attempts.attempts.map(attempt=>`<li class="cw-facts"><strong>Attempt ${attempt.number} · ${escapeHTML(title(attempt.state))}</strong><code>${escapeHTML(attempt.id)}</code><time datetime="${escapeHTML(attempt.created_at)}">${escapeHTML(attempt.created_at)}</time></li>`).join('')}</ul>
+      <header class="cw-row"><h4>Usage observations</h4>${this.moreButton('observations',observations.next_cursor)}</header>
+      ${!observations.observations.length?'<p>No usage measurements recorded.</p>':''}
+      <ul class="journal-list">${observations.observations.map(observation=>`<li>
+        <div class="cw-facts"><strong>${escapeHTML(title(observation.completeness))} usage</strong><code>${escapeHTML(observation.id)}</code><p>Attempt: <code>${escapeHTML(observation.attempt_id)}</code></p></div>
+        <dl>${observation.quantities.map(quantity=>`<dt>${escapeHTML(label(quantity.dimension))}</dt><dd>${quantity.value===undefined?`Unknown (${escapeHTML(label(quantity.unknown_reason || ''))})`:`${escapeHTML(quantity.value)} ${escapeHTML(quantity.unit)}`}${quantity.included_in?`<p class="cw-muted">Included in ${escapeHTML(label(quantity.included_in))}</p>`:''}</dd>`).join('')}</dl>
+      </li>`).join('')}</ul>
+      <header class="cw-row"><h4>Reconciliation cases</h4>${this.moreButton('cases',cases.next_cursor)}</header>
+      ${!cases.cases.length?'<p>No reconciliation cases recorded.</p>':''}
+      <ul class="journal-list">${cases.cases.map(record=>`<li class="cw-facts"><strong>${escapeHTML(title(record.reason))} · ${escapeHTML(title(record.state))}</strong><code>${escapeHTML(record.id)}</code>${record.resolved_at?`<time datetime="${escapeHTML(record.resolved_at)}">${escapeHTML(record.resolved_at)}</time>`:''}</li>`).join('')}</ul>
+    </section>`;
   }
   renderCharges() {
-    return `<section aria-label="Itemized charges"><h4>Itemized charges</h4>
+    return `<section aria-label="Itemized charges">
+      <header class="cw-row"><h4>Itemized charges</h4>
+        ${this.charges?.next_cursor?`<button data-journal-action="more-charges" ${this.busy?'disabled':''}>Load more charges</button>`:''}
+      </header>
       ${this.charges&&!this.charges.charges.length?'<p>No charges yet.</p>':''}
       <ul class="journal-list">${(this.charges?.charges || []).map(charge=>`<li data-charge-id="${escapeHTML(charge.id)}">
-        <strong>${charge.state==='rated'?'Charge complete':'Charge unresolved'}</strong><code>${escapeHTML(charge.id)}</code>
-        <p>Request: <code>${escapeHTML(charge.request_id)}</code></p><time datetime="${escapeHTML(charge.created_at)}">${escapeHTML(charge.created_at)}</time>
-        ${charge.rating.provider_cost?`<p>Provider cost: ${money(charge.rating.provider_cost)}</p>`:''}
-        ${charge.customer_charge&&charge.net_customer_charge?`<p>Customer charge: ${money(charge.customer_charge)}</p><p>Net charge: ${money(charge.net_customer_charge)}</p>`:'<p>The final customer charge is not available yet.</p>'}
-        <ul>${charge.rating.lines.map(line=>`<li>${escapeHTML(label(line.dimension))}: ${escapeHTML(line.quantity)} ${escapeHTML(line.quantity_unit)}
+        <div class="cw-facts">
+          <strong>${charge.state==='rated'?'Charge complete':'Charge unresolved'}</strong><code>${escapeHTML(charge.id)}</code>
+          <p>Request: <code>${escapeHTML(charge.request_id)}</code></p><time datetime="${escapeHTML(charge.created_at)}">${escapeHTML(charge.created_at)}</time>
+        </div>
+        <div class="cw-facts">
+          ${charge.rating.provider_cost?`<p>Provider cost: ${money(charge.rating.provider_cost)}</p>`:''}
+          ${charge.customer_charge&&charge.net_customer_charge?`<p>Customer charge: ${money(charge.customer_charge)}</p><p>Net charge: ${money(charge.net_customer_charge)}</p>`:'<p>The final customer charge is not available yet.</p>'}
+        </div>
+        <ul>${charge.rating.lines.map(line=>`<li class="cw-facts"><span>${escapeHTML(label(line.dimension))}: ${escapeHTML(line.quantity)} ${escapeHTML(line.quantity_unit)}</span>
           <p>Customer rate: ${money(line.customer_rate)} (${escapeHTML(line.rate_unit)})</p><p>Customer charge: ${money(line.customer_charge)}</p></li>`).join('')}</ul>
         ${charge.rating.minimum_adjustment&&charge.rating.minimum_adjustment.numerator!=='0'?`<p>Minimum charge adjustment: ${money(charge.rating.minimum_adjustment)}</p>`:''}
         ${charge.rating.unresolved_dimensions.length?`<p>Unresolved usage: ${escapeHTML(charge.rating.unresolved_dimensions.map(label).join(', '))}</p>`:''}
         <ul>${charge.customer_adjustments.map(credit=>`<li>Credit: ${money(credit.credit)} · ${escapeHTML(credit.reason)}</li>`).join('')}</ul>
       </li>`).join('')}</ul>
-      ${this.charges?.next_cursor?`<button data-journal-action="more-charges" ${this.busy?'disabled':''}>Load more charges</button>`:''}
       </section>`;
   }
 }

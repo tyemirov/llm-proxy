@@ -1,19 +1,20 @@
 // @ts-check
 
-import * as backend from '../core/backendClient.js?v=20261121payment';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261121payment';
-import './usageJournal.js?v=20261121payment';
-import './prepaidBalance.js?v=20261121payment';
-import './paymentHistory.js?v=20261121payment';
-import './fundingCheckout.js?v=20261121payment';
+import * as backend from '../core/backendClient.js?v=20261201dashboard';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261201dashboard';
+import './usageJournal.js?v=20261201dashboard';
+import './prepaidBalance.js?v=20261201dashboard';
+import './paymentHistory.js?v=20261201dashboard';
+import './fundingCheckout.js?v=20261201dashboard';
 
-import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS} from '../constants.js?v=20261121payment';
+import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS} from '../constants.js?v=20261201dashboard';
 
-import {MODEL_TASKS, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261121payment';
+import {MODEL_TASKS, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261201dashboard';
 
-import {startAutomaticUpdates, updateManagementData} from '../core/automaticUpdates.js?v=20261121payment';
+import {startAutomaticUpdates, updateManagementData} from '../core/automaticUpdates.js?v=20261201dashboard';
 
 const MCP_PATH = '/mcp';
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
 export const CONNECTION_CONTEXT_EVENT = 'llm-proxy:connection-context';
 /** @param {unknown} value */
@@ -24,6 +25,60 @@ function providerIcon(provider) { return `<brand-icon kind="provider" identifier
 /** @param {import('../types.d.js').AccountConnection} connection */
 function connectionReady(connection) {
   return connection.fields.every(field => !field.required || field.configured || (!field.secret && Boolean(field.value?.trim())));
+}
+
+/**
+ * @param {Element|null} row
+ * @param {'left'|'right'} side
+ * @param {DOMRect} origin
+ */
+function visibleRailPort(row, side, origin) {
+  if (!row) return null;
+  const bounds = row.getBoundingClientRect();
+  const list = /** @type {HTMLElement} */ (row.parentElement);
+  const listTop = list.getBoundingClientRect().top + list.clientTop;
+  const top = Math.max(bounds.top, listTop);
+  const bottom = Math.min(bounds.bottom, listTop + list.clientHeight);
+  if (bottom <= top) return null;
+  return {x: bounds[side] - origin.left, y: (top + bottom) / 2 - origin.top};
+}
+
+/** @param {string} coordinates @param {string} appearance */
+function railPath(coordinates, appearance) {
+  const path = document.createElementNS(SVG_NAMESPACE, 'path');
+  path.setAttribute('d', coordinates);
+  path.classList.add(appearance);
+  return path;
+}
+
+/**
+ * @param {SVGGElement} rail
+ * @param {DOMRect} origin
+ * @param {Element|null} source
+ * @param {NodeListOf<Element>} rows
+ * @param {{row: Element|null, appearance: 'active'|'preview'}} selection
+ */
+function drawRail(rail, origin, source, rows, selection) {
+  rail.replaceChildren();
+  const start = visibleRailPort(source, 'right', origin);
+  if (!start) return;
+  const branches = Array.from(rows).flatMap(row => {
+    const port = visibleRailPort(row, 'left', origin);
+    return port ? [{row, port}] : [];
+  });
+  if (!branches.length) return;
+
+  const spineX = (start.x + branches[0].port.x) / 2;
+  const heights = [start.y, ...branches.map(({port}) => port.y)];
+  const stem = `M ${start.x} ${start.y} H ${spineX}`;
+  rail.append(railPath(`${stem} M ${spineX} ${Math.min(...heights)} V ${Math.max(...heights)}`, 'cw-spine'));
+  for (const {port} of branches) {
+    rail.append(railPath(`M ${spineX} ${port.y} H ${port.x}`, 'cw-branch'));
+  }
+  const activePort = branches.find(({row}) => row === selection.row)?.port;
+  if (activePort) {
+    rail.append(railPath(`${stem} V ${activePort.y} H ${activePort.x}`, selection.appearance));
+  }
 }
 
 /** The tenant dashboard owns configuration selection and emits its usage context. */
@@ -184,6 +239,8 @@ export class ConnectionDashboard extends HTMLElement {
     const dialog = this.querySelector('dialog[open]');
     if (dialog) { this.updateNotice(); return; }
     const promptDisclosures = this.promptDisclosures();
+    const scrollPositions = new Map(Array.from(this.querySelectorAll('.cw-list'), list =>
+      [list.getAttribute('data-scroll-context'), list.scrollTop]));
     this.innerHTML = `<section class="connection-dashboard" aria-label="Tenant connections">
       <header class="cw-header"><h1 class="visually-hidden">Tenants → connections → models</h1>
       <label class="cw-search"><span class="visually-hidden">Search dashboard</span><input name="dashboard-search" type="search" placeholder="Find a tenant, connection, or model" value="${escapeHTML(this.search)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 4 4"></path></svg></label><button data-action="copy-mcp" ${this.busy?'disabled':''}>Copy MCP URL</button></header>
@@ -193,51 +250,54 @@ export class ConnectionDashboard extends HTMLElement {
       <section class="cw-details" aria-label="Prepaid provider access" data-hosted-access></section>
       <div data-billing-widgets>${includeBilling ? this.billingWidgets() : ''}</div>
     </section>`;
-    this.renderMap(); this.renderDetails(promptDisclosures); this.renderHostedAccess(); this.updateNotice();
+    this.renderMap(scrollPositions); this.renderDetails(promptDisclosures); this.renderHostedAccess(); this.updateNotice();
   }
   updateNotice() {
     this.querySelectorAll('[data-notice]').forEach(notice => { notice.textContent = this.failure || (this.busy ? 'Saving…' : this.message); notice.setAttribute('role',this.failure ? 'alert':'status'); });
     this.querySelectorAll('dialog button[type="submit"]').forEach(button => { if (button instanceof HTMLButtonElement) button.disabled=this.busy; });
   }
-  renderMap() {
+  /** @param {Map<string|null, number>} [scrollPositions] */
+  renderMap(scrollPositions = new Map()) {
     const map = this.querySelector('[data-map]'); if (!map) return;
     const matches = (/** @type {string} */ text) => text.toLowerCase().includes(this.search.toLowerCase());
     const disabled = this.busy ? 'disabled':'';
     const modelIDs = this.attached && this.ready ? this.modelsForSelectedTasks(this.taskIDs) : [];
-    map.innerHTML = `<svg class="cw-wires" aria-hidden="true"></svg>
+    map.innerHTML = `<svg class="cw-wires" aria-hidden="true"><g data-rail="connections"></g><g data-rail="models"></g></svg>
       <section class="cw-column"><header><h3>Tenants <span>${this.tenants.length}</span></h3><button data-action="create-tenant" ${disabled}>Create tenant</button></header>
-      <div class="cw-list">
+      <div class="cw-list" data-scroll-context="tenants">
       ${this.tenants.filter(t=>matches(t.name)).map(t=>{const count=this.connections.filter(c=>c.tenant_ids.includes(t.id)).length;return `<button class="cw-node ${t.id===this.tenantID?'selected':''}" data-tenant="${escapeHTML(t.id)}" aria-pressed="${t.id===this.tenantID}" ${disabled}><strong>${escapeHTML(t.name)}</strong><small>${count ? `${count} connection${count===1?'':'s'}`:'No connections yet'}</small></button>`;}).join('')}</div></section>
-      <section class="cw-column"><header><h3>Connections <span>${this.connections.length}</span></h3><button data-action="create-connection" ${disabled}>Create connection</button></header><div class="cw-list">
+      <section class="cw-column"><header><h3>Connections <span>${this.connections.length}</span></h3><button data-action="create-connection" ${disabled}>Create connection</button></header><div class="cw-list" data-scroll-context="connections:${escapeHTML(this.tenantID)}">
       ${this.connections.filter(c=>matches(c.name+' '+c.provider)).map(c=>{
         const assigned=c.tenant_ids.includes(this.tenantID); const occupied=this.assignments.some(assignment=>assignment.provider===c.provider);
-        return `<article class="cw-node ${c.id===this.connectionID?(assigned?'selected':'browsing'):''}" data-connection-node="${escapeHTML(c.id)}"><div class="cw-row"><button class="cw-name" data-connection="${escapeHTML(c.id)}" ${disabled}>${providerIcon(c.provider)}<strong>${escapeHTML(c.name)}</strong></button>${this.tenantID ? assigned ? '<span class="cw-connected">✓ Connected</span>' : occupied ? '<span class="cw-muted">Provider already connected</span>' : `<button class="cw-connect" data-connect="${escapeHTML(c.id)}" ${disabled}>Connect</button>` : ''}</div><small>${escapeHTML(this.providers.find(p=>p.id===c.provider)?.api_service_label || c.provider)}</small><small>${c.tenant_ids.length ? `Used by ${c.tenant_ids.length} tenant${c.tenant_ids.length===1?'':'s'}`:'Unassigned'}</small>${connectionReady(c)?'':'<small>Credentials needed</small>'}</article>`;
+        return `<article class="cw-node ${c.id===this.connectionID?(assigned?'selected':'browsing'):''}" data-connection-node="${escapeHTML(c.id)}" ${assigned ? 'data-assigned' : ''}><div class="cw-row"><button class="cw-name" data-connection="${escapeHTML(c.id)}" ${disabled}>${providerIcon(c.provider)}<strong>${escapeHTML(c.name)}</strong></button>${this.tenantID ? assigned ? '<span class="cw-connected">✓ Connected</span>' : occupied ? '<span class="cw-muted">Provider already connected</span>' : `<button class="cw-connect" data-connect="${escapeHTML(c.id)}" ${disabled}>Connect</button>` : ''}</div>
+          <div class="cw-facts"><small>${escapeHTML(this.providers.find(p=>p.id===c.provider)?.api_service_label || c.provider)}</small><small>${c.tenant_ids.length ? `Used by ${c.tenant_ids.length} tenant${c.tenant_ids.length===1?'':'s'}`:'Unassigned'}</small>${connectionReady(c)?'':'<small>Credentials needed</small>'}</div></article>`;
       }).join('') || '<p class="cw-empty">Create a connection to add provider credentials.</p>'}</div></section>
-      <section class="cw-column"><header class="cw-model-header"><h3>Models</h3>${renderTaskPicker(this.availableTasks,this.taskIDs,this.busy)}</header><div class="cw-list">
+      <section class="cw-column"><header class="cw-model-header"><h3>Models</h3>${renderTaskPicker(this.availableTasks,this.taskIDs,this.busy)}</header><div class="cw-list" data-scroll-context="models:${escapeHTML([this.tenantID,this.connectionID,...this.taskIDs].join(':'))}">
       ${modelIDs.filter(matches).map(id=>{const saved=this.isDefaultModel(id);const offering=this.offerings.find(o=>o.provider===this.connection?.provider && o.model===id); const offeringTasks=offering ? tasksForOffering(offering) : [];return `<button class="cw-node ${saved?'selected':this.modelID===id?'preview':''}" data-model="${escapeHTML(id)}" ${disabled}><span class="cw-row"><brand-icon kind="family" identifier="${escapeHTML(this.modelFamilies[id])}"></brand-icon><code>${escapeHTML(id)}</code></span><span class="model-task-icons">${offeringTasks.map(renderTaskIcon).join('')}</span>${saved?'<small class="cw-connected">★ Default model</small>':''}</button>`;}).join('') || `<p class="cw-empty">${this.attached ? this.ready ? (this.provider?.capabilities.length===0 && this.provider.resources.length ? 'This connection provides account resources.' : 'No models for the selected tasks.') : 'Add credentials to choose models. Edit this connection to complete its setup.' : 'Connect to choose models.<br>Use a Connect button in the middle column.'}</p>`}</div></section>`;
     const footer=this.querySelector('[data-route]');
     if (footer) footer.textContent=this.connection ? `${this.tenantName} ${this.attached?'→':'· Viewing'} ${this.connection.name}${this.attached?'':' · Not connected'}${this.modelID?(this.isDefaultModel(this.modelID)?' · Saved default: ':' · Preview: ')+this.modelID:''}` : `${this.tenantName} · Select a connection`;
-    map.querySelectorAll('.cw-list').forEach(list => list.addEventListener('scroll', () => this.scheduleDraw(), {passive:true}));
+    for (const list of map.querySelectorAll('.cw-list')) {
+      list.scrollTop = scrollPositions.get(list.getAttribute('data-scroll-context')) ?? 0;
+      list.addEventListener('scroll', () => this.scheduleDraw(), {passive:true});
+    }
     this.scheduleDraw();
   }
   drawRoutes() {
-    const svg=this.querySelector('.cw-wires'); const map=this.querySelector('[data-map]');
-    if (!(svg instanceof SVGElement) || !map) return;
-    svg.replaceChildren(); const bounds=map.getBoundingClientRect();
-    const tenant=this.querySelector(`[data-tenant="${CSS.escape(this.tenantID)}"]`);
-    const line=(/** @type {Element} */ from,/** @type {Element} */ to,/** @type {boolean} */ preview=false)=>{
-      const a=from.getBoundingClientRect(),b=to.getBoundingClientRect();
-      const x=a.right-bounds.left,y=a.top+a.height/2-bounds.top,x2=b.left-bounds.left,y2=b.top+b.height/2-bounds.top;
-      const middle=(x+x2)/2;
-      const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',`M ${x} ${y} C ${middle} ${y}, ${middle} ${y2}, ${x2} ${y2}`);if(preview)path.classList.add('preview');svg.append(path);
-    };
-    if (tenant) for (const connection of this.connections.filter(c=>c.tenant_ids.includes(this.tenantID))) {
-      const node=this.querySelector(`[data-connection-node="${CSS.escape(connection.id)}"]`);if(node)line(tenant,node);
-    }
-    if (this.attached) {
-      const connection=this.querySelector(`[data-connection-node="${CSS.escape(this.connectionID)}"]`);
-      if(connection) this.querySelectorAll('[data-model]').forEach(model=>line(connection,model,model.getAttribute('data-model')===this.modelID && !this.isDefaultModel(this.modelID)));
-    }
+    const map = this.querySelector('[data-map]');
+    const svg = map?.querySelector('.cw-wires');
+    if (!map || !svg) return;
+    const [connections, models] = svg.querySelectorAll('g');
+    const origin = svg.getBoundingClientRect();
+    const tenant = map.querySelector('[data-tenant][aria-pressed="true"]');
+    const connection = map.querySelector('[data-connection-node][data-assigned].selected');
+    const model = map.querySelector(`[data-model="${CSS.escape(this.modelID)}"]`);
+
+    drawRail(connections, origin, tenant, map.querySelectorAll('[data-connection-node][data-assigned]'), {
+      row: connection, appearance: 'active',
+    });
+    drawRail(models, origin, connection, map.querySelectorAll('[data-model]'), {
+      row: model, appearance: this.isDefaultModel(this.modelID) ? 'active' : 'preview',
+    });
   }
   promptDisclosures() {
     return Array.from(this.querySelectorAll('details[data-prompt-scope]'), element => {
@@ -255,8 +315,8 @@ export class ConnectionDashboard extends HTMLElement {
       details.innerHTML=`<header class="cw-detail-header"><h3>${escapeHTML(c.name)}</h3><div class="cw-actions"><button data-action="edit-connection" ${disabled}>Edit connection</button>${this.attached?`<button data-action="detach" ${disabled}>Detach from ${escapeHTML(this.tenantName)}</button>`:''}${c.tenant_ids.length===0?`<button data-action="delete-connection" ${disabled}>Delete connection</button>`:''}${this.tenantID?`<button data-action="tenant-details" ${disabled}>Tenant details and API access</button>`:''}</div></header>
       <p class="cw-muted">${c.tenant_ids.length?'Used by '+c.tenant_ids.map(id=>escapeHTML(this.tenants.find(t=>t.id===id)?.name || id)).join(', '):'Unassigned'}</p>
       <dl class="cw-fields">${c.fields.map(f=>`<div><dt>${escapeHTML(f.label)}</dt><dd>${escapeHTML(f.secret?(f.masked_value||'Not configured'):f.value)}</dd></div>`).join('')}</dl>
-      ${this.provider?.services.length ? `<section data-provider-services><h4>Provider services</h4><ul>${this.provider.services.map(service=>`<li>${escapeHTML(PROVIDER_CAPABILITY_LABELS[/** @type {keyof typeof PROVIDER_CAPABILITY_LABELS} */(service.operation)])}</li>`).join('')}</ul></section>` : ''}
-      ${this.provider?.resources.length ? `<section data-provider-resources><h4>Provider resources</h4><ul>${this.provider.resources.map(kind=>`<li>${escapeHTML(PROVIDER_RESOURCE_LABELS[/** @type {keyof typeof PROVIDER_RESOURCE_LABELS} */(kind)])}</li>`).join('')}</ul></section>` : ''}
+      ${this.provider?.services.length ? `<section class="cw-facts" data-provider-services><h4>Provider services</h4><ul class="cw-facts cw-inline-list">${this.provider.services.map(service=>`<li>${escapeHTML(PROVIDER_CAPABILITY_LABELS[/** @type {keyof typeof PROVIDER_CAPABILITY_LABELS} */(service.operation)])}</li>`).join('')}</ul></section>` : ''}
+      ${this.provider?.resources.length ? `<section class="cw-facts" data-provider-resources><h4>Provider resources</h4><ul class="cw-facts cw-inline-list">${this.provider.resources.map(kind=>`<li>${escapeHTML(PROVIDER_RESOURCE_LABELS[/** @type {keyof typeof PROVIDER_RESOURCE_LABELS} */(kind)])}</li>`).join('')}</ul></section>` : ''}
       ${this.attached && this.modelID ? this.modelDetails() : ''}
       ${this.attached && this.provider?.text_models.length ? `<details class="cw-prompt" data-prompt-scope="provider" data-prompt-context="${escapeHTML(this.promptContext)}"><summary>Provider system prompt for ${escapeHTML(this.tenantName)}</summary><form data-provider-profile><label><span class="visually-hidden">Provider system prompt for ${escapeHTML(this.tenantName)}</span><textarea name="provider_prompt">${escapeHTML(this.profile?.providers.find(p=>p.id===c.provider)?.system_prompt || '')}</textarea></label><button type="button" data-action="save-provider-profile" ${disabled}>Save provider prompt</button></form></details>` : ''}`;
     } else {
@@ -305,16 +365,19 @@ export class ConnectionDashboard extends HTMLElement {
     const disabled=this.busy?'disabled':'';
     const grants=this.hostedGrants.filter(grant=>grant.tenant_id===this.tenantID);
     section.innerHTML=`<header class="cw-detail-header"><h3>Prepaid provider access</h3><div class="cw-actions">${this.billingAccount ? '<span class="cw-muted">USD prepaid account</span>' : `<button data-action="create-billing" ${disabled}>Set up prepaid balance</button>`}</div></header>
-      <p class="cw-muted">Use LLM Proxy provider connections with your prepaid balance. No provider API key is required.</p>
-      <p class="cw-muted">Available providers depend on your account.</p>
+      <p class="cw-muted">Use LLM Proxy provider connections with your prepaid balance. No provider API key is required. Available providers depend on your account.</p>
       ${this.accessFailure?`<p role="alert">${escapeHTML(this.accessFailure)}</p>`:''}
       ${grants.map(grant=>{
         const assignment=this.assignments.find(assignment=>assignment.provider===grant.provider);
         const assigned=assignment?.kind==='hosted_access_grant' && assignment.resource_id===grant.id;
         const state={active:'Active',suspended:'Suspended',revoked:'Revoked'}[grant.state];
-        return `<article class="cw-node" data-hosted-grant="${escapeHTML(grant.id)}"><header class="cw-row"><strong>${escapeHTML(this.providers.find(provider=>provider.id===grant.provider)?.label || grant.provider)}</strong><span>${state}</span>${assigned?'<span>Assigned</span>':''}</header>
-          <ul>${grant.offerings.map(offering=>`<li><code>${escapeHTML(offering.model === undefined ? 'Provider services' : offering.model)}</code> · ${escapeHTML(offering.operations.join(', '))}</li>`).join('')}</ul>
-          ${assigned?`<button data-detach-hosted="${escapeHTML(grant.id)}" ${disabled}>Detach provider access</button>`:assignment?'<p>Detach the current provider assignment to use this grant.</p>':grant.state==='active'?`<button data-use-hosted="${escapeHTML(grant.id)}" ${disabled}>Use provider access</button>`:''}
+        return `<article class="cw-node" data-hosted-grant="${escapeHTML(grant.id)}">
+          <header class="cw-row">
+            <div class="cw-facts"><strong>${escapeHTML(this.providers.find(provider=>provider.id===grant.provider)?.label || grant.provider)}</strong><span>${state}</span>${assigned?'<span>Assigned</span>':''}</div>
+            ${assigned?`<button class="cw-trailing" data-detach-hosted="${escapeHTML(grant.id)}" ${disabled}>Detach provider access</button>`:!assignment&&grant.state==='active'?`<button class="cw-trailing" data-use-hosted="${escapeHTML(grant.id)}" ${disabled}>Use provider access</button>`:''}
+          </header>
+          <ul class="cw-facts cw-inline-list">${grant.offerings.map(offering=>`<li><code>${escapeHTML(offering.model === undefined ? 'Provider services' : offering.model)}</code> · ${escapeHTML(offering.operations.join(', '))}</li>`).join('')}</ul>
+          ${assignment&&!assigned?'<p>Detach the current provider assignment to use this grant.</p>':''}
           ${assigned&&grant.state==='active'?this.hostedDefaultForms(grant):''}</article>`;
       }).join('') || '<p>No prepaid provider access is available for this tenant.</p>'}`;
   }
@@ -332,9 +395,13 @@ export class ConnectionDashboard extends HTMLElement {
       const models=selection.models.filter(model=>grant.offerings.some(offering=>offering.model===model&&offering.operations.includes(selection.operation)));
       if(!models.length)return '';
       const saved=selection.savedProvider===grant.provider&&models.includes(selection.savedModel)?selection.savedModel:'';
-      return `<form data-hosted-default="${escapeHTML(grant.id)}"><label>Prepaid ${selection.domain} model<select name="model" aria-label="Prepaid ${selection.domain} model"><option value="">Choose a model</option>${models.map(model=>`<option value="${escapeHTML(model)}" ${model===saved?'selected':''}>${escapeHTML(model)}</option>`).join('')}</select></label>
+      return `<form data-hosted-default="${escapeHTML(grant.id)}">
+        <div class="cw-row">
+          <label class="cw-inline-field">Prepaid ${selection.domain} model<select name="model" aria-label="Prepaid ${selection.domain} model"><option value="">Choose a model</option>${models.map(model=>`<option value="${escapeHTML(model)}" ${model===saved?'selected':''}>${escapeHTML(model)}</option>`).join('')}</select></label>
+          <button class="cw-trailing" type="button" data-save-hosted-default="${selection.domain}" ${this.busy?'disabled':''}>Save prepaid ${selection.domain} default</button>
+        </div>
         ${saved?`<p>Saved ${selection.domain} default: ${escapeHTML(saved)}</p>`:''}
-        <button type="button" data-save-hosted-default="${selection.domain}" ${this.busy?'disabled':''}>Save prepaid ${selection.domain} default</button></form>`;
+      </form>`;
     }).join('');
   }
   modelDetails() {
@@ -344,8 +411,8 @@ export class ConnectionDashboard extends HTMLElement {
     const model=this.provider?.text_models.find(m=>m.id===this.modelID);
     const efforts=this.capability==='text'?(model?.reasoning_effort?.efforts||[]):[];
     const defaults=this.profile?.tenant.defaults;
-    return `${offeringDetails}<form data-default-form><h4>${escapeHTML(this.modelID)}</h4><p class="cw-muted">${this.isDefaultModel(this.modelID,this.capability)?'Saved default':'Preview'} · Save to change ${escapeHTML(this.tenantName)}’s ${this.capability} default.</p>
-    ${efforts.length?`<label>Reasoning effort<select aria-label="Reasoning effort" name="reasoning_effort"><option value="">Provider default</option>${efforts.map(e=>`<option ${e===defaults?.reasoning_effort?'selected':''}>${escapeHTML(e)}</option>`).join('')}</select></label>`:''}
+    return `${offeringDetails}<form data-default-form><header class="cw-row"><h4>${escapeHTML(this.modelID)}</h4><p class="cw-muted">${this.isDefaultModel(this.modelID,this.capability)?'Saved default':'Preview'} · Save to change ${escapeHTML(this.tenantName)}’s ${this.capability} default.</p></header>
+    ${efforts.length?`<label class="cw-inline-field">Reasoning effort<select aria-label="Reasoning effort" name="reasoning_effort"><option value="">Provider default</option>${efforts.map(e=>`<option ${e===defaults?.reasoning_effort?'selected':''}>${escapeHTML(e)}</option>`).join('')}</select></label>`:''}
     ${this.capability==='text'?`<details class="cw-prompt" data-prompt-scope="tenant" data-prompt-context="${escapeHTML(this.promptContext)}"><summary>Tenant system prompt</summary><label><span class="visually-hidden">Tenant system prompt</span><textarea name="system_prompt">${escapeHTML(defaults?.system_prompt||'')}</textarea></label></details>`:''}
     <button class="cw-primary" data-action="save-default" type="button" ${this.busy?'disabled':''}>Save ${this.capability} default</button></form>`;
   }

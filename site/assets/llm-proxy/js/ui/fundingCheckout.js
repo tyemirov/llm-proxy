@@ -1,9 +1,9 @@
 // @ts-check
-import * as backend from '../core/backendClient.js?v=20261121payment';
-import {readPaymentContinuation,clearPaymentContinuation} from '../core/paymentContinuation.js?v=20261121payment';
-import {openPaddleCheckout} from '../core/paddleCheckout.js?v=20261121payment';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261121payment';
-import {FUNDING_CHANGED_EVENT,FUNDING_RESUME_EVENT,APP_INTEGRITY_ERROR} from '../constants.js?v=20261121payment';
+import * as backend from '../core/backendClient.js?v=20261201dashboard';
+import {readPaymentContinuation,clearPaymentContinuation} from '../core/paymentContinuation.js?v=20261201dashboard';
+import {openPaddleCheckout} from '../core/paddleCheckout.js?v=20261201dashboard';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261201dashboard';
+import {FUNDING_CHANGED_EVENT,FUNDING_RESUME_EVENT,APP_INTEGRITY_ERROR} from '../constants.js?v=20261201dashboard';
 
 const INTENT_PREFIX='llm-proxy:funding-intent:';
 const POLL_MILLISECONDS=1000,POLL_LIMIT=30;
@@ -194,16 +194,19 @@ class FundingCheckout extends HTMLElement {
   render() {
     const disabled=this.busy||this.storageFailure?'disabled':'';
     this.innerHTML=`<section class="prepaid-balance cw-details" aria-label="Add funds" aria-busy="${this.busy}">
-      <h3>Add funds</h3><p>Minimum funding: $5.00. Spend your balance down to $0.00.</p>
+      <header class="cw-row"><h3>Add funds</h3>
+        <div class="cw-actions">
+          ${this.continuation?`<button data-funding-action="link" ${disabled}>Retry payment link</button>`:''}
+          ${this.intent?`<button data-funding-action="resume" ${disabled}>${this.intent.order_id?'Resume checkout':'Retry funding request'}</button>
+            ${this.intent.order_id?`<button data-funding-action="status" ${disabled}>Check payment status</button>`:''}`:
+            this.offers?this.offers.offers.map(offer=>`<button data-funding-action="create" data-offer="${escapeHTML(offer.code)}" ${disabled}>Add ${dollars(offer.funding_cents)}</button>`).join(' '):
+            `<button data-funding-action="offers" ${disabled}>Choose funding amount</button>`}
+        </div>
+      </header>
       <p>Paddle handles payment. Taxes and the final payment total appear in checkout.</p>
       <p><a href="https://www.paddle.com/legal/buyer-terms" target="_blank" rel="noopener noreferrer">Paddle Buyer Terms</a> · <a href="https://www.paddle.com/legal/refund-policy" target="_blank" rel="noopener noreferrer">Paddle Refund Policy</a> · <a href="https://paddle.net" target="_blank" rel="noopener noreferrer">Payment and refund support</a></p>
       ${this.failure?`<p role="alert">${escapeHTML(this.failure)}</p>`:''}
       ${this.message?`<p role="status">${escapeHTML(this.message)}</p>`:''}
-      ${this.continuation?`<button data-funding-action="link" ${disabled}>Retry payment link</button>`:''}
-      ${this.intent?`<button data-funding-action="resume" ${disabled}>${this.intent.order_id?'Resume checkout':'Retry funding request'}</button>
-        ${this.intent.order_id?`<button data-funding-action="status" ${disabled}>Check payment status</button>`:''}`:
-        this.offers?this.offers.offers.map(offer=>`<button data-funding-action="create" data-offer="${escapeHTML(offer.code)}" ${disabled}>Add ${dollars(offer.funding_cents)}</button>`).join(' '):
-        `<button data-funding-action="offers" ${disabled}>Choose funding amount</button>`}
     </section>`;
   }
 }

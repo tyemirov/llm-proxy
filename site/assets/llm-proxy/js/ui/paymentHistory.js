@@ -1,8 +1,8 @@
 // @ts-check
-import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261121payment';
-import {FUNDING_CHANGED_EVENT,FUNDING_RESUME_EVENT} from '../constants.js?v=20261121payment';
-import * as backend from '../core/backendClient.js?v=20261121payment';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261121payment';
+import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261201dashboard';
+import {FUNDING_CHANGED_EVENT,FUNDING_RESUME_EVENT} from '../constants.js?v=20261201dashboard';
+import * as backend from '../core/backendClient.js?v=20261201dashboard';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261201dashboard';
 
 /** @param {unknown} value */
 function escapeHTML(value) { return String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character] || character)); }
@@ -103,32 +103,42 @@ class PaymentHistory extends HTMLElement {
   render() {
     const disabled=this.busy?'disabled':'';
     this.innerHTML=`<section class="prepaid-balance cw-details" aria-label="Funding history" aria-busy="${this.busy}">
-      <header class="cw-row"><h3>Funding history</h3></header>
-      <p>Funds become available after the server verifies payment. A checkout confirmation alone does not change your balance.</p>
+      <header class="cw-row"><h3>Funding history</h3>
+        <div class="cw-actions">
+          ${this.loaded&&!this.page.orders.length?'<span>No payments yet.</span>':''}
+          ${this.page.orders.some(order=>order.state!=='created')?`<button data-payment-action="portal" ${disabled}>Paddle invoices</button>`:''}
+          ${this.page.next_cursor?`<button data-payment-action="more" ${disabled}>Load more payments</button>`:''}
+        </div>
+      </header>
+      <p>Funds become available after the server verifies payment.</p>
       ${this.failure?`<p role="alert">${escapeHTML(this.failure)}</p>`:''}
       ${this.busy?'<p role="status">Loading payment records…</p>':''}
-      ${this.loaded&&!this.page.orders.length?'<p>No payments yet.</p>':''}
-      <ul class="funds-history">${this.page.orders.map(order=>`<li data-payment-order="${escapeHTML(order.id)}">
-        <strong>${escapeHTML(title(order.state))} · ${dollars(order.funding_cents)} account credit</strong>
-        <span>${escapeHTML(title(order.environment))}</span><code>${escapeHTML(order.id)}</code>
-        <time datetime="${escapeHTML(order.created_at)}">${escapeHTML(order.created_at)}</time>
-        ${['created','pending'].includes(order.state)?`<button data-payment-action="resume" data-order-id="${escapeHTML(order.id)}" ${disabled}>Continue payment</button>`:''}
-        ${['paid','partially_refunded','refunded','disputed'].includes(order.state)?`<button data-payment-action="receipt" data-order-id="${escapeHTML(order.id)}" ${disabled}>View receipt</button>`:''}
+      <ul class="funds-history">${this.page.orders.map(order=>`<li class="cw-row" data-payment-order="${escapeHTML(order.id)}">
+        <div class="cw-facts">
+          <strong>${escapeHTML(title(order.state))} · ${dollars(order.funding_cents)} account credit</strong>
+          <span>${escapeHTML(title(order.environment))}</span><code>${escapeHTML(order.id)}</code>
+          <time datetime="${escapeHTML(order.created_at)}">${escapeHTML(order.created_at)}</time>
+        </div>
+        ${['created','pending'].includes(order.state)?`<button class="cw-trailing" data-payment-action="resume" data-order-id="${escapeHTML(order.id)}" ${disabled}>Continue payment</button>`:''}
+        ${['paid','partially_refunded','refunded','disputed'].includes(order.state)?`<button class="cw-trailing" data-payment-action="receipt" data-order-id="${escapeHTML(order.id)}" ${disabled}>View receipt</button>`:''}
       </li>`).join('')}</ul>
-      ${this.page.next_cursor?`<button data-payment-action="more" ${disabled}>Load more payments</button>`:''}
-      ${this.page.orders.some(order=>order.state!=='created')?`<button data-payment-action="portal" ${disabled}>Paddle invoices</button>`:''}
       ${this.receipt?this.renderReceipt(this.receipt):''}
     </section>`;
   }
   /** @param {import('../types.d.js').PaymentReceipt} receipt */
   renderReceipt(receipt) {
     return `<section aria-label="Payment receipt"><h4>Payment receipt</h4>
-      <p>${escapeHTML(receipt.invoice_number || 'Invoice number not assigned')} · ${escapeHTML(title(receipt.state))} · ${escapeHTML(title(receipt.environment))}</p>
-      <code>${escapeHTML(receipt.funding_order_id)}</code><p><time datetime="${escapeHTML(receipt.paid_at)}">${escapeHTML(receipt.paid_at)}</time></p>
-      <p>Original payment: ${dollars(receipt.gross_cents)}</p><p>Original tax: ${dollars(receipt.tax_cents)}</p>
-      <p>Account credit: ${dollars(receipt.credit_cents)}</p><p>Current payment: ${dollars(receipt.adjusted_gross_cents)}</p>
-      <p>Current tax: ${dollars(receipt.adjusted_tax_cents)}</p><p>Credit reversed: ${dollars(receipt.reversed_cents)}</p>
-      <p>Pending credit reversal: ${dollars(receipt.pending_refund_cents)}</p></section>`;
+      <div class="cw-facts">
+        <p>${escapeHTML(receipt.invoice_number || 'Invoice number not assigned')} · ${escapeHTML(title(receipt.state))} · ${escapeHTML(title(receipt.environment))}</p>
+        <code>${escapeHTML(receipt.funding_order_id)}</code><time datetime="${escapeHTML(receipt.paid_at)}">${escapeHTML(receipt.paid_at)}</time>
+      </div>
+      <div class="cw-facts">
+        <p>Original payment: ${dollars(receipt.gross_cents)}</p><p>Original tax: ${dollars(receipt.tax_cents)}</p>
+        <p>Account credit: ${dollars(receipt.credit_cents)}</p><p>Current payment: ${dollars(receipt.adjusted_gross_cents)}</p>
+        <p>Current tax: ${dollars(receipt.adjusted_tax_cents)}</p><p>Credit reversed: ${dollars(receipt.reversed_cents)}</p>
+        <p>Pending credit reversal: ${dollars(receipt.pending_refund_cents)}</p>
+      </div>
+    </section>`;
   }
 }
 customElements.define('payment-history',PaymentHistory);
