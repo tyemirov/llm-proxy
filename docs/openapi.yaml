@@ -853,9 +853,16 @@ paths:
       description: >-
         The TypeSafe System One wire interface. The tenant bearer key selects a configured upstream
         connection. Request and response shapes follow TypeSafe. SDK-specific validation does not
-        restrict this endpoint.
+        restrict this endpoint. Without a timeout header, execution follows caller cancellation
+        and has no default work deadline.
       operationId: postSystemOne
       parameters:
+        - name: X-LLM-Proxy-Request-Timeout-Seconds
+          in: header
+          description: Optional caller work budget in seconds, up to the configured server maximum. Omission waits for completion or caller cancellation.
+          schema:
+            type: integer
+            minimum: 1
         - name: TypeSafe-Danger-Zone-Images
           in: header
           description: Set to true to use assets or box questions.
@@ -1416,6 +1423,9 @@ paths:
         MiB before JSON decoding. A smaller catalog-derived body limit applies
         when configured. Current Moonshot Kimi image routes preserve attachment
         order and exact bytes through Chat Completions Data URL blocks.
+        Customer-owned structured requests may request asynchronous execution
+        without an overall work deadline. Read the original idempotency key at
+        GET /v2/requests for the result.
       tags:
         - Proxy
       security:
@@ -1428,6 +1438,12 @@ paths:
         - $ref: '#/components/parameters/Accept'
         - $ref: '#/components/parameters/RequestTimeout'
         - $ref: '#/components/parameters/OptionalIdempotencyKey'
+        - name: Prefer
+          in: header
+          description: Start asynchronous execution for a customer-owned structured request. Omit the work timeout when using this preference.
+          schema:
+            type: string
+            enum: [respond-async]
       requestBody:
         $ref: '#/components/requestBodies/V2Request'
       responses:
@@ -5637,6 +5653,11 @@ components:
     V2StructuredRequestPending:
       description: The durable request is active. Reconcile the same key again.
       headers:
+        Preference-Applied:
+          description: Present when the submission uses asynchronous execution.
+          schema:
+            type: string
+            enum: [respond-async]
         X-LLM-Proxy-Request-Timeout-Seconds:
           $ref: '#/components/headers/ResolvedRequestTimeout'
         X-LLM-Proxy-Structured-Request-State:
@@ -5791,15 +5812,16 @@ components:
           schema:
             $ref: '#/components/schemas/ProviderErrorEnvelope'
     V2Expired:
-      description: A referenced asset or saved hosted result expired.
+      description: A referenced asset or saved hosted or asynchronous result expired.
       content:
         application/json:
           schema:
             oneOf:
               - $ref: '#/components/schemas/AssetErrorEnvelope'
               - $ref: '#/components/schemas/ProviderErrorEnvelope'
+              - $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
     StructuredRequestExpired:
-      description: The saved hosted result expired. The journal keeps the request identity and prevents another execution.
+      description: The saved hosted or asynchronous result expired. The retained request identity prevents another execution.
       headers:
         Cache-Control:
           $ref: '#/components/headers/NoStore'

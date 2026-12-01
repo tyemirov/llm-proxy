@@ -59,6 +59,31 @@ type systemOneFaultReader struct{}
 func (systemOneFaultReader) Read([]byte) (int, error) { return 0, errors.New("injected body failure") }
 func (systemOneFaultReader) Close() error             { return nil }
 
+func TestSystemOneOmittedTimeoutUsesCallerContext(t *testing.T) {
+	originalClient := HTTPClient
+	t.Cleanup(func() { HTTPClient = originalClient })
+	HTTPClient = systemOneFaultDoer(func(request *http.Request) (*http.Response, error) {
+		if deadline, imposed := request.Context().Deadline(); imposed {
+			t.Errorf("omitted timeout imposed a provider deadline at %s", deadline)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"model":"jev-1.14.0","answers":{"q":{"type":"noul","noul":1}},"usage":{"input_tokens":0,"output_tokens":0}}`))}, nil
+	})
+	tenant := StandardManagedTenantTestConfiguration("tenant")
+	tenant.ProviderKeys[ProviderNameTypeSafe] = "provider-secret"
+	router, err := BuildRouterWithManagedTenantForTest(t, Configuration{RequestTimeoutSeconds: 1}, zap.NewNop().Sugar(), tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, llmproxycontract.SystemOnePath, strings.NewReader(`{"model":"jev-latest","state":"x","questions":{"q":{"type":"noul"}}}`))
+	request.Header.Set("Authorization", "Bearer tenant")
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || response.Header().Get(llmproxycontract.HeaderRequestTimeoutSeconds) != "" {
+		t.Fatalf("caller-owned execution returned status %d and timeout %q", response.Code, response.Header().Get(llmproxycontract.HeaderRequestTimeoutSeconds))
+	}
+}
+
 func TestSystemOneTransportBoundaryFailures(t *testing.T) {
 	originalClient := HTTPClient
 	originalRequestFactory := newSystemOneUpstreamRequest
@@ -107,6 +132,9 @@ func TestSystemOneTransportBoundaryFailures(t *testing.T) {
 			request, _ := http.NewRequest("POST", server.URL+llmproxycontract.SystemOnePath, strings.NewReader(`{"model":"jev-latest","state":"x","questions":{"q":{"type":"noul"}}}`))
 			request.Header.Set("Authorization", "Bearer tenant")
 			request.Header.Set("Content-Type", "application/json")
+			if scenario == "ended" {
+				request.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "1")
+			}
 			response, err := server.Client().Do(request)
 			if err != nil {
 				t.Fatal(err)
@@ -156,6 +184,7 @@ func TestSystemOneRequestReadDeadline(t *testing.T) {
 	request, _ := http.NewRequest("POST", server.URL+llmproxycontract.SystemOnePath, strings.NewReader("{}"))
 	request.Header.Set("Authorization", "Bearer tenant")
 	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "1")
 	response, err := server.Client().Do(request)
 	if err != nil {
 		t.Fatal(err)

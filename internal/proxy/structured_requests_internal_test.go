@@ -340,7 +340,7 @@ func TestStructuredRequestStoreInjectedFailures(testingInstance *testing.T) {
 	if _, lookupError := store.lookup(requestTenant, "key"); lookupError == nil {
 		testingInstance.Fatal("lookup read failure missing")
 	}
-	if _, transitionError := store.transition(requestTenant, "key", intent, func(*structuredRequestRecord, time.Time) {}); transitionError == nil {
+	if _, transitionError := store.transition(requestTenant, "key", intent, func(*structuredRequestRecord, time.Time) bool { return true }); transitionError == nil {
 		testingInstance.Fatal("transition read failure missing")
 	}
 	if _, pathError := store.recordPath("bad", strings.Repeat("b", 64), false); pathError == nil {

@@ -11,14 +11,80 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 )
 
 const structuredDecisionSchema = `{"type":"object","additionalProperties":false,"required":["decision"],"properties":{"decision":{"type":"string","enum":["pass","return"]}}}`
+
+func TestStructuredRequestAsyncOutlivesAdmission(t *testing.T) {
+	var providerCalls atomic.Int64
+	finish := make(chan struct{})
+	var finishOnce sync.Once
+	finishProvider := func() { finishOnce.Do(func() { close(finish) }) }
+	defer finishProvider()
+	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		providerCalls.Add(1)
+		select {
+		case <-finish:
+			_, _ = writer.Write([]byte(`{"id":"structured","status":"completed","output_text":"{\"decision\":\"pass\"}"}`))
+		case <-request.Context().Done():
+		}
+	}))
+	t.Cleanup(upstream.Close)
+	endpoints := proxy.NewEndpoints()
+	endpoints.SetResponsesURL(upstream.URL)
+	tenant := proxy.StandardManagedTenantTestConfiguration(TestSecret)
+	tenant.Defaults.Model = "gpt-6-sol"
+	router, err := buildRouterWithManagedTenant(t, proxy.Configuration{
+		UpstreamCapacity: testfixtures.UpstreamCapacity(1, 2), RequestTimeoutSeconds: 1,
+		Endpoints: endpoints, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600,
+	}, coverageLogger(), tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = "review:await-original"
+	submit := func() *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret, strings.NewReader(structuredV2Body("review", false, "gpt-6-sol")))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Prefer", "respond-async")
+		request.Header.Set(llmproxycontract.HeaderIdempotencyKey, key)
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		return response
+	}
+	read := func() *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodGet, "/v2/requests?key="+TestSecret, nil)
+		request.Header.Set(llmproxycontract.HeaderIdempotencyKey, key)
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		return response
+	}
+	response := submit()
+	if response.Code != http.StatusAccepted || response.Header().Get("Preference-Applied") != "respond-async" {
+		t.Fatalf("asynchronous admission status=%d body=%s", response.Code, response.Body.String())
+	}
+	time.Sleep(1100 * time.Millisecond)
+	if pending := read(); pending.Code != http.StatusAccepted {
+		t.Fatalf("request did not remain active past the admission deadline: status=%d body=%s", pending.Code, pending.Body.String())
+	}
+	if replay := submit(); replay.Code != http.StatusAccepted {
+		t.Fatalf("active replay status=%d body=%s", replay.Code, replay.Body.String())
+	}
+	finishProvider()
+	deadline := time.Now().Add(2 * time.Second)
+	for response = read(); response.Code == http.StatusAccepted && time.Now().Before(deadline); response = read() {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if response.Code != http.StatusOK || !jsonBodiesEqual(response.Body.Bytes(), []byte(`{"decision":"pass"}`)) || providerCalls.Load() != 1 {
+		t.Fatalf("completion status=%d body=%s provider calls=%d", response.Code, response.Body.String(), providerCalls.Load())
+	}
+}
 
 func TestStructuredRequestConvergesAcrossSubmitReplayAndReconciliation(testingInstance *testing.T) {
 	var providerCalls atomic.Int64

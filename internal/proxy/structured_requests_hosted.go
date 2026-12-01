@@ -50,7 +50,7 @@ func (store *structuredRequestStore) lookupHosted(admission managedJournalReques
 	}
 	// A published file without its database receipt is still recovery evidence.
 	if admission.ResultPublishedAt != nil {
-		expired, err := store.expireTerminal(path, record)
+		expired, err := store.expireTerminal(path, &record)
 		if err != nil {
 			return structuredRequestRecord{}, err
 		}

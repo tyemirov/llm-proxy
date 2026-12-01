@@ -114,10 +114,18 @@ type structuredRequestErrorResponse struct {
 }
 
 // GetStructuredRequest reads hosted or structured text without provider dispatch.
+// It makes one attempt by default. ConfigInput.StructuredReadRetry enables retries.
 func (client Client) GetStructuredRequest(contextValue context.Context, idempotencyKey string) (StructuredRequestResult, error) {
 	if !validClientIdempotencyKey(idempotencyKey) {
 		return StructuredRequestResult{}, fmt.Errorf("%w: invalid idempotency key", ErrInvalidClientRequest)
 	}
+	if client.config.structuredReadRetry.MaxRetries == 0 {
+		return client.readStructuredRequest(contextValue, idempotencyKey)
+	}
+	return client.readStructuredRequestWithRetry(contextValue, idempotencyKey)
+}
+
+func (client Client) readStructuredRequest(contextValue context.Context, idempotencyKey string) (StructuredRequestResult, error) {
 	requestURL := *client.config.baseURL
 	requestURL.Path = structuredRequestEndpointPath(requestURL.Path)
 	requestURL = client.config.authenticatedPostURL(requestURL, "")

@@ -60,6 +60,7 @@ type structuredRequestRecord struct {
 	Provider          string          `json:"provider"`
 	Model             string          `json:"model"`
 	ProxyRequestID    string          `json:"proxy_request_id"`
+	Asynchronous      bool            `json:"asynchronous,omitempty"`
 	State             string          `json:"state"`
 	StartedAt         string          `json:"started_at"`
 	UpdatedAt         string          `json:"updated_at"`
@@ -71,6 +72,7 @@ type structuredRequestRecord struct {
 
 type structuredRequestStore struct {
 	hosted     *hostedTextRequests
+	workers    *structuredRequestWorkers
 	journal    *gormManagedTenantDatabase
 	mu         sync.RWMutex
 	identities structuredIdentityLocks
@@ -168,7 +170,7 @@ func (store *structuredRequestStore) recoverInterruptedRecords(transaction *gorm
 					return err
 				}
 				if request.ResultPublishedAt != nil || (request.State == journalRequestFailed && !request.ClaimExpiresAt.After(now)) {
-					_, err := store.expireTerminal(path, record)
+					_, err := store.expireTerminal(path, &record)
 					return err
 				}
 				return nil
@@ -191,6 +193,10 @@ func (store *structuredRequestStore) recoverInterruptedRecords(transaction *gorm
 			record.StatusCode = http.StatusConflict
 			record.FailureCode = "structured_request_interrupted"
 			return store.publish(path, record)
+		}
+		if record.Asynchronous {
+			_, err := store.expireTerminal(path, &record)
+			return err
 		}
 		if store.retention > 0 && now.Sub(updatedAt) >= store.retention {
 			return structuredRequestRemove(path)
@@ -235,6 +241,10 @@ func canonicalJSON(raw []byte) ([]byte, error) {
 }
 
 func (store *structuredRequestStore) begin(requestTenant tenant, idempotencyKey string, intentSHA256 string, provider string, model string, proxyRequestID string) (structuredRequestRecord, bool, error) {
+	return store.beginWithMode(requestTenant, idempotencyKey, intentSHA256, provider, model, proxyRequestID, false)
+}
+
+func (store *structuredRequestStore) beginWithMode(requestTenant tenant, idempotencyKey string, intentSHA256 string, provider string, model string, proxyRequestID string, asynchronous bool) (structuredRequestRecord, bool, error) {
 	tenantDigest := sha256Hex(requestTenant.identifier.string())
 	unlock := store.lockRecord(tenantDigest, sha256Hex(idempotencyKey))
 	defer unlock()
@@ -245,17 +255,17 @@ func (store *structuredRequestStore) begin(requestTenant tenant, idempotencyKey 
 	}
 	record, readError := store.read(path)
 	if readError == nil {
-		expired, expirationError := store.expireTerminal(path, record)
+		expired, expirationError := store.expireTerminal(path, &record)
 		if expirationError != nil {
 			return structuredRequestRecord{}, false, expirationError
 		}
 		if expired {
 			readError = os.ErrNotExist
 		} else {
-			if record.IntentSHA256 != intentSHA256 {
+			if record.IntentSHA256 != intentSHA256 || record.Asynchronous != asynchronous {
 				return structuredRequestRecord{}, false, errStructuredRequestConflict
 			}
-			if record.State == structuredRequestStateFailed {
+			if record.State == structuredRequestStateFailed && !record.Asynchronous {
 				now := store.now().UTC().Format(time.RFC3339Nano)
 				record.ProxyRequestID = proxyRequestID
 				record.State = structuredRequestStateNotDispatched
@@ -281,7 +291,8 @@ func (store *structuredRequestStore) begin(requestTenant tenant, idempotencyKey 
 		Schema: structuredRequestRecordSchema, TenantSHA256: tenantDigest,
 		IdempotencySHA256: keyDigest, IntentSHA256: intentSHA256,
 		Provider: provider, Model: model, ProxyRequestID: proxyRequestID,
-		State: structuredRequestStateNotDispatched, StartedAt: now, UpdatedAt: now,
+		Asynchronous: asynchronous,
+		State:        structuredRequestStateNotDispatched, StartedAt: now, UpdatedAt: now,
 	}
 	if publishError := store.publish(path, record); publishError != nil {
 		return structuredRequestRecord{}, false, publishError
@@ -299,7 +310,7 @@ func (store *structuredRequestStore) lookup(requestTenant tenant, idempotencyKey
 		return structuredRequestRecord{}, errStructuredRequestNotFound
 	}
 	if readError == nil {
-		expired, expirationError := store.expireTerminal(path, record)
+		expired, expirationError := store.expireTerminal(path, &record)
 		if expirationError != nil {
 			return structuredRequestRecord{}, expirationError
 		}
@@ -310,7 +321,7 @@ func (store *structuredRequestStore) lookup(requestTenant tenant, idempotencyKey
 	return record, readError
 }
 
-func (store *structuredRequestStore) expireTerminal(path string, record structuredRequestRecord) (bool, error) {
+func (store *structuredRequestStore) expireTerminal(path string, record *structuredRequestRecord) (bool, error) {
 	if store.retention <= 0 || record.State == structuredRequestStateUncertain ||
 		(record.State != structuredRequestStateSucceeded && record.State != structuredRequestStateFailed) {
 		return false, nil
@@ -322,13 +333,23 @@ func (store *structuredRequestStore) expireTerminal(path string, record structur
 	if store.now().UTC().Sub(updatedAt) < store.retention {
 		return false, nil
 	}
+	if record.Asynchronous {
+		if record.State == structuredRequestStateSucceeded {
+			record.State = structuredRequestStateFailed
+			record.StatusCode = http.StatusGone
+			record.FailureCode = "structured_request_result_expired"
+			record.Result = nil
+			return false, store.publish(path, *record)
+		}
+		return false, nil
+	}
 	if removeError := structuredRequestRemove(path); removeError != nil {
 		return false, fmt.Errorf("expire structured request record: %w", removeError)
 	}
 	return true, nil
 }
 
-func (store *structuredRequestStore) transition(requestTenant tenant, idempotencyKey string, intentSHA256 string, update func(*structuredRequestRecord, time.Time)) (structuredRequestRecord, error) {
+func (store *structuredRequestStore) transition(requestTenant tenant, idempotencyKey string, intentSHA256 string, update func(*structuredRequestRecord, time.Time) bool) (structuredRequestRecord, error) {
 	tenantDigest := sha256Hex(requestTenant.identifier.string())
 	unlock := store.lockRecord(tenantDigest, sha256Hex(idempotencyKey))
 	defer unlock()
@@ -341,7 +362,9 @@ func (store *structuredRequestStore) transition(requestTenant tenant, idempotenc
 		return structuredRequestRecord{}, errStructuredRequestConflict
 	}
 	now := store.now().UTC()
-	update(&record, now)
+	if !update(&record, now) {
+		return record, nil
+	}
 	record.UpdatedAt = now.Format(time.RFC3339Nano)
 	if publishError := store.publish(path, record); publishError != nil {
 		return structuredRequestRecord{}, publishError
@@ -351,12 +374,13 @@ func (store *structuredRequestStore) transition(requestTenant tenant, idempotenc
 
 func (store *structuredRequestStore) claimDispatch(requestTenant tenant, idempotencyKey string, intentSHA256 string) (bool, error) {
 	claimed := false
-	_, transitionError := store.transition(requestTenant, idempotencyKey, intentSHA256, func(record *structuredRequestRecord, _ time.Time) {
+	_, transitionError := store.transition(requestTenant, idempotencyKey, intentSHA256, func(record *structuredRequestRecord, _ time.Time) bool {
 		if record.State != structuredRequestStateNotDispatched {
-			return
+			return false
 		}
 		record.State = structuredRequestStateDispatched
 		claimed = true
+		return true
 	})
 	return claimed, transitionError
 }
@@ -366,34 +390,46 @@ func (store *structuredRequestStore) succeed(requestTenant tenant, idempotencyKe
 	if canonicalError != nil {
 		return canonicalError
 	}
-	_, transitionError := store.transition(requestTenant, idempotencyKey, intentSHA256, func(record *structuredRequestRecord, now time.Time) {
+	_, transitionError := store.transition(requestTenant, idempotencyKey, intentSHA256, func(record *structuredRequestRecord, now time.Time) bool {
+		if record.Asynchronous && record.State != structuredRequestStateDispatched {
+			return false
+		}
 		record.State = structuredRequestStateSucceeded
 		record.CompletedAt = now.Format(time.RFC3339Nano)
 		record.StatusCode = 200
 		record.Result = append(json.RawMessage(nil), canonicalResult...)
 		record.FailureCode = ""
+		return true
 	})
 	return transitionError
 }
 
 func (store *structuredRequestStore) fail(requestTenant tenant, idempotencyKey string, intentSHA256 string, statusCode int, failureCode string) error {
-	_, transitionError := store.transition(requestTenant, idempotencyKey, intentSHA256, func(record *structuredRequestRecord, now time.Time) {
+	_, transitionError := store.transition(requestTenant, idempotencyKey, intentSHA256, func(record *structuredRequestRecord, now time.Time) bool {
+		if record.Asynchronous && record.State != structuredRequestStateDispatched {
+			return false
+		}
 		record.State = structuredRequestStateFailed
 		record.CompletedAt = now.Format(time.RFC3339Nano)
 		record.StatusCode = statusCode
 		record.FailureCode = failureCode
 		record.Result = nil
+		return true
 	})
 	return transitionError
 }
 
 func (store *structuredRequestStore) uncertain(requestTenant tenant, idempotencyKey string, intentSHA256 string) error {
-	_, transitionError := store.transition(requestTenant, idempotencyKey, intentSHA256, func(record *structuredRequestRecord, now time.Time) {
+	_, transitionError := store.transition(requestTenant, idempotencyKey, intentSHA256, func(record *structuredRequestRecord, now time.Time) bool {
+		if record.Asynchronous && record.State != structuredRequestStateDispatched {
+			return false
+		}
 		record.State = structuredRequestStateUncertain
 		record.CompletedAt = now.Format(time.RFC3339Nano)
 		record.StatusCode = 409
 		record.FailureCode = "structured_request_outcome_unknown"
 		record.Result = nil
+		return true
 	})
 	return transitionError
 }
