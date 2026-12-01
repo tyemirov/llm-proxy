@@ -1424,8 +1424,8 @@ paths:
         when configured. Current Moonshot Kimi image routes preserve attachment
         order and exact bytes through Chat Completions Data URL blocks.
         Customer-owned structured requests may request asynchronous execution
-        without an overall work deadline. Read the original idempotency key at
-        GET /v2/requests for the result.
+        without an overall work deadline. Read GET /v2/requests with the original
+        idempotency key for the result.
       tags:
         - Proxy
       security:
@@ -1464,17 +1464,17 @@ paths:
         '409':
           $ref: '#/components/responses/V2Conflict'
         '413':
-          $ref: '#/components/responses/ProxyPayloadTooLarge'
+          $ref: '#/components/responses/V2PayloadTooLarge'
         '429':
-          $ref: '#/components/responses/ProxyRateLimited'
+          $ref: '#/components/responses/V2RateLimited'
         '499':
           $ref: '#/components/responses/CallerClosed'
         '502':
           $ref: '#/components/responses/ProxyBadGateway'
         '503':
-          $ref: '#/components/responses/ProxyUnavailable'
+          $ref: '#/components/responses/V2Unavailable'
         '504':
-          $ref: '#/components/responses/ProxyTimeout'
+          $ref: '#/components/responses/V2Timeout'
         '500':
           $ref: '#/components/responses/V2InternalFailure'
   /v2/identity:
@@ -1530,6 +1530,8 @@ paths:
           $ref: '#/components/responses/StructuredRequestExpired'
         '409':
           $ref: '#/components/responses/StructuredRequestConflict'
+        '413':
+          $ref: '#/components/responses/StructuredRequestFailed'
         '429':
           $ref: '#/components/responses/StructuredRequestRateLimited'
         '500':
@@ -5194,9 +5196,11 @@ components:
       required: false
       description: >-
         Required for hosted text and structured output. A hosted key identifies one tenant request across native and client protocols.
-        An identical request returns its saved result or active receipt. Changed intent returns 409. Expired hosted results return 410.
+        An identical request returns its saved result or active receipt. Changed intent or execution preference returns 409.
+        Expired hosted or asynchronous results return 410.
         A hosted replay never starts another execution. For account-owned credentials, the key requires structured_output.
-        A known failed request with account-owned credentials permits an explicit new attempt.
+        A known failed synchronous request with account-owned credentials permits an explicit new attempt.
+        Replaying an asynchronous submission returns its retained state without another attempt.
       schema:
         type: string
         pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'
@@ -5546,6 +5550,8 @@ components:
     V2Success:
       description: Final text, caller-schema JSON, or caller function calls. Structured output includes durable request state. Function calls use NativeToolResult.
       headers:
+        Preference-Applied:
+          $ref: '#/components/headers/AsyncPreferenceApplied'
         X-LLM-Proxy-Request-Timeout-Seconds:
           $ref: '#/components/headers/ResolvedRequestTimeout'
         X-LLM-Proxy-Request-Tokens:
@@ -5654,10 +5660,7 @@ components:
       description: The durable request is active. Reconcile the same key again.
       headers:
         Preference-Applied:
-          description: Present when the submission uses asynchronous execution.
-          schema:
-            type: string
-            enum: [respond-async]
+          $ref: '#/components/headers/AsyncPreferenceApplied'
         X-LLM-Proxy-Request-Timeout-Seconds:
           $ref: '#/components/headers/ResolvedRequestTimeout'
         X-LLM-Proxy-Structured-Request-State:
@@ -5813,12 +5816,85 @@ components:
             $ref: '#/components/schemas/ProviderErrorEnvelope'
     V2Expired:
       description: A referenced asset or saved hosted or asynchronous result expired.
+      headers:
+        Preference-Applied:
+          $ref: '#/components/headers/AsyncPreferenceApplied'
       content:
         application/json:
           schema:
             oneOf:
               - $ref: '#/components/schemas/AssetErrorEnvelope'
               - $ref: '#/components/schemas/ProviderErrorEnvelope'
+              - $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
+    V2PayloadTooLarge:
+      description: The request or its media exceeds a size limit. A retained async failure uses the durable error representation.
+      headers:
+        Preference-Applied:
+          $ref: '#/components/headers/AsyncPreferenceApplied'
+        X-LLM-Proxy-Request-Timeout-Seconds:
+          $ref: '#/components/headers/ResolvedRequestTimeout'
+      content:
+        text/plain:
+          schema:
+            type: string
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/ProviderErrorEnvelope'
+              - $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
+    V2RateLimited:
+      description: Ingress throttled the submission, the provider rate limited a synchronous call, or an async replay returned a saved terminal provider failure.
+      x-llm-proxy-empty-response-required-header: Retry-After
+      x-llm-proxy-empty-response-absent-header: X-LLM-Proxy-Structured-Request-State
+      headers:
+        Preference-Applied:
+          $ref: '#/components/headers/AsyncPreferenceApplied'
+        X-LLM-Proxy-Request-Timeout-Seconds:
+          $ref: '#/components/headers/ResolvedRequestTimeout'
+        X-LLM-Proxy-Request-ID:
+          $ref: '#/components/headers/ProxyRequestID'
+        Retry-After:
+          description: Present on ingress throttling or when a synchronous provider supplied a valid retry time.
+          schema:
+            type: string
+            minLength: 1
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/ProviderErrorEnvelope'
+              - $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
+    V2Unavailable:
+      description: The request queue is full, financial admission is unavailable, or async work reached a saved unavailable outcome.
+      headers:
+        Preference-Applied:
+          $ref: '#/components/headers/AsyncPreferenceApplied'
+        X-LLM-Proxy-Request-Timeout-Seconds:
+          $ref: '#/components/headers/ResolvedRequestTimeout'
+      content:
+        text/plain:
+          schema:
+            type: string
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/ProviderErrorEnvelope'
+              - $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
+    V2Timeout:
+      description: The request or upstream operation timed out. A retained async failure uses the durable error representation.
+      headers:
+        Preference-Applied:
+          $ref: '#/components/headers/AsyncPreferenceApplied'
+        X-LLM-Proxy-Request-Timeout-Seconds:
+          $ref: '#/components/headers/ResolvedRequestTimeout'
+      content:
+        text/plain:
+          schema:
+            type: string
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/ProxyErrorEnvelope'
               - $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
     StructuredRequestExpired:
       description: The saved hosted or asynchronous result expired. The retained request identity prevents another execution.
@@ -6208,6 +6284,11 @@ components:
           schema:
             type: string
   headers:
+    AsyncPreferenceApplied:
+      description: Present when the submission uses asynchronous execution.
+      schema:
+        type: string
+        enum: [respond-async]
     ResolvedRequestTimeout:
       description: The resolved whole-second budget used for the request.
       schema:

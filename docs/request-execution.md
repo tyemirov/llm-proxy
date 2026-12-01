@@ -213,7 +213,7 @@ The original request state remains unconfirmed. Repeat the status read with
 the original `Idempotency-Key` after the indicated cooldown.
 
 An identical `POST /v2` submission reuses a succeeded or active record.
-For customer-owned credentials, a failed record permits an explicit new attempt with the same request intent.
+For customer-owned credentials, a failed synchronous record permits an explicit new attempt with the same request intent.
 Hosted failed records retain their execution identity and do not start another provider call.
 An uncertain record never starts provider work again. A process restart changes
 each interrupted `dispatched` record to `uncertain`.
@@ -223,11 +223,14 @@ the same operation asynchronously. Use it without
 `X-LLM-Proxy-Request-Timeout-Seconds`. The proxy acknowledges accepted work
 with `202 Accepted` and `Preference-Applied: respond-async`. Use the original
 idempotency key to read `GET /v2/requests` until it returns a terminal result.
-The HTTP admission deadline covers only the submission. The accepted worker has
-no overall execution deadline and continues after the HTTP connection closes.
+The HTTP admission deadline covers only the submission. An expired or canceled
+submission that has yet to claim dispatch leaves its key eligible for a later
+submission. The accepted worker has no overall execution deadline and continues
+after the HTTP connection closes.
 Changing the execution preference for a retained key causes an intent conflict.
-An asynchronous key identifies one provider attempt. The proxy retains that
-identity after the result expires and returns `410` for an expired result.
+An asynchronous key identifies one provider attempt. Replaying the submission
+returns its retained state, including a saved terminal error. The proxy retains
+the identity after the result expires and returns `410` for the expired result.
 
 The proxy stores private records under
 `server.asset_store_path/structured-requests`. A record contains tenant, key, and intent hashes. It
