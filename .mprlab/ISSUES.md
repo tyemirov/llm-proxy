@@ -44,6 +44,14 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B367] (P1) Keep Funding history controls in sync with background refresh.
+  The hosted-service browser trace shows an enabled View receipt button clicked during a funding-orders refresh. Funding history discarded the click before sending a receipt request.
+  Reflect the refresh in the Funding history controls and verify the receipt action with a held funding-orders response.
+  Funding history updates its busy indicator and action buttons around automatic refreshes. The first regression run observed aria-busy="false" during the held refresh. The focused hosted-service test passed with a held backend response and verified that one click afterward returned HTTP 200 and displayed the $5.00 receipt credit. Frontend lint passed.
+  The first full CI run reported "unexpected npm command order" because report-path arguments reached the dependency-contract fixtures. Checkout-scoped browser report paths passed the focused dependency contract.
+  Final make ci passed all 15 gates, including all 24 management black-box tests and 100% Go statement coverage.
+  Changed site/assets/llm-proxy/js/ui/paymentHistory.js and tests/blackbox/hosted-service.spec.js.
+
 - [x] [B366] (P1) Isolate health checks and model submissions from dashboard throttling.
   The public `GET /healthz` returned HTTP 429 on November 29, 2026. A later public check and a direct check both returned HTTP 200. The health contract uses HTTP 200 for a healthy backend and HTTP 503 for a failed database check.
   The active v1.12.21 Caddy route shares a 90-request, 60-second source IP limit among dashboard reads, model submissions, and health checks. A local fixture using the deployed Caddy image accepted 90 dashboard reads, then rejected the first health check and first model submission with empty 429 responses and `Retry-After: 60`. Direct backend health remained 200. Structured status reads used their separate 30-request limit.
