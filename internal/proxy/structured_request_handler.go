@@ -13,9 +13,6 @@ import (
 
 const (
 	structuredJSONContentType  = "application/json; charset=utf-8"
-	headerPrefer               = "Prefer"
-	headerPreferenceApplied    = "Preference-Applied"
-	preferRespondAsync         = "respond-async"
 	structuredPublicationRetry = time.Second
 )
 
@@ -110,7 +107,7 @@ func writeStructuredRequestError(ginContext *gin.Context, statusCode int, code s
 }
 
 func writeAsyncStructuredRequestRecord(ctx *gin.Context, record structuredRequestRecord, now time.Time) {
-	ctx.Header(headerPreferenceApplied, preferRespondAsync)
+	ctx.Header(llmproxycontract.HeaderPreferenceApplied, llmproxycontract.PreferenceRespondAsync)
 	ctx.Header(headerCacheControl, cacheControlNoStore)
 	writeStructuredRequestRecord(ctx, record, now)
 }
@@ -152,8 +149,12 @@ func submitStructuredChatRequest(
 		writeAsyncStructuredRequestRecord(ginContext, record, store.now().UTC())
 		return false
 	}
-	claimed, claimError := store.claimDispatch(requestTenant, chatRequest.idempotencyKey, intentSHA256)
+	claimed, claimError := store.claimDispatch(ginContext.Request.Context(), requestTenant, chatRequest.idempotencyKey, intentSHA256)
 	if claimError != nil {
+		if chatRequest.structuredAsync && requestContextEnded(ginContext) {
+			recordManagedUsage(managedTenants, structuredLogger, ginContext, requestTenant, usageEndpointV2, ginContext.Writer.Status(), nil, requestStart)
+			return false
+		}
 		writeStructuredRequestError(ginContext, http.StatusInternalServerError, llmproxycontract.ErrorCodeStructuredRequestStore, "", "", "")
 		markRequestOutcome(ginContext, requestOutcomeProxyFailure, managedUsageOutcomeProxyError)
 		recordManagedUsage(managedTenants, structuredLogger, ginContext, requestTenant, usageEndpointV2, http.StatusInternalServerError, nil, requestStart)

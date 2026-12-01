@@ -6,11 +6,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/tyemirov/llm-proxy/internal/openapitest"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"go.uber.org/zap"
 )
@@ -37,6 +40,129 @@ func TestStructuredAsyncWorkersStopAcceptedWork(t *testing.T) {
 	workers.stop()
 }
 
+func TestStructuredAsyncAdmissionExpiresBeforeDispatch(t *testing.T) {
+	store, err := newStructuredRequestStore(t.TempDir(), 3600, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.workers = newStructuredRequestWorkers()
+	managed := newManagedTenantStoreWithDatabase(newFakeManagedTenantDatabase())
+	defer managed.close()
+	defer store.workers.stop()
+	admission, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+	publish := store.publish
+	store.publish = func(path string, record structuredRequestRecord) error {
+		if record.State == structuredRequestStateNotDispatched {
+			cancel(errRequestTimeoutBudgetExpired)
+		}
+		return publish(path, record)
+	}
+	var calls atomic.Int64
+	request, providers := structuredSubmitRequest(nil, "expired-admission", func(context.Context, *providerRouter, chatRequestParameters, *zap.SugaredLogger) (textGenerationResult, error) {
+		calls.Add(1)
+		return textGenerationResult{text: `{"decision":"pass"}`}, nil
+	})
+	request.structuredAsync = true
+	tenant := structuredTestTenant(t, "async-admission-timeout")
+	body := []byte(`{"messages":[{"role":"user","content":"review"}]}`)
+	ctx, response := structuredSubmitContext(t, admission)
+	transferred := submitStructuredChatRequest(ctx, providers, request, tenant, body, store, managed, zap.NewNop().Sugar(), time.Now())
+	if transferred || response.Code != http.StatusGatewayTimeout {
+		t.Fatalf("expired admission status=%d transferred=%t body=%s", response.Code, transferred, response.Body.String())
+	}
+	record, err := store.lookup(tenant, request.idempotencyKey)
+	if err != nil || record.State != structuredRequestStateNotDispatched || calls.Load() != 0 {
+		t.Fatalf("canceled admission state=%q calls=%d error=%v", record.State, calls.Load(), err)
+	}
+	ctx, response = structuredSubmitContext(t, t.Context())
+	if !submitStructuredChatRequest(ctx, providers, request, tenant, body, store, managed, zap.NewNop().Sugar(), time.Now()) || response.Code != http.StatusAccepted {
+		t.Fatalf("live replay status=%d body=%s", response.Code, response.Body.String())
+	}
+	store.workers.active.Wait()
+	if calls.Load() != 1 {
+		t.Fatalf("live replay made %d provider calls", calls.Load())
+	}
+}
+
+func TestStructuredAsyncConfirmsTerminalDirectorySync(t *testing.T) {
+	root := t.TempDir()
+	store, err := newStructuredRequestStore(root, 3600, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenant := structuredTestTenant(t, "async-fsync")
+	const key, output = "fsync", `{"decision":"pass"}`
+	intent := structuredRequestIntent("openai", "gpt", []byte(`{"request":1}`))
+	if _, _, err := store.beginWithMode(tenant, key, intent, "openai", "gpt", "proxy-fsync", true); err != nil {
+		t.Fatal(err)
+	}
+	if claimed, err := store.claimDispatch(t.Context(), tenant, key, intent); err != nil || !claimed {
+		t.Fatalf("claim=%t error=%v", claimed, err)
+	}
+	directory := filepath.Join(store.root, sha256Hex(tenant.identifier.string()))
+	fileSync := structuredRequestFileSync
+	t.Cleanup(func() { structuredRequestFileSync = fileSync })
+	syncFailure := errors.New("terminal directory sync failed")
+	failDirectorySync := true
+	directorySyncs := 0
+	structuredRequestFileSync = func(file *os.File) error {
+		if file.Name() == directory {
+			directorySyncs++
+			if failDirectorySync {
+				return syncFailure
+			}
+		}
+		return fileSync(file)
+	}
+	if err := store.succeed(tenant, key, intent, output); !errors.Is(err, syncFailure) {
+		t.Fatalf("terminal publication error=%v", err)
+	}
+	visible, err := store.read(filepath.Join(directory, sha256Hex(key)+".json"))
+	if err != nil || visible.State != structuredRequestStateSucceeded {
+		t.Fatalf("injection must fail after rename: state=%q error=%v", visible.State, err)
+	}
+	if _, err := store.lookup(tenant, key); !errors.Is(err, syncFailure) {
+		t.Fatalf("status exposed an unconfirmed result: %v", err)
+	}
+	if _, _, err := store.beginWithMode(tenant, key, intent, "openai", "gpt", "new", true); !errors.Is(err, syncFailure) {
+		t.Fatalf("replay exposed an unconfirmed result: %v", err)
+	}
+	if _, err := newStructuredRequestStore(root, 3600, nil); !errors.Is(err, syncFailure) {
+		t.Fatalf("startup exposed an unconfirmed result: %v", err)
+	}
+	failDirectorySync = false
+	previousSyncs := directorySyncs
+	if err := store.succeed(tenant, key, intent, output); err != nil {
+		t.Fatal(err)
+	}
+	confirmed, err := store.lookup(tenant, key)
+	if err != nil || confirmed.State != visible.State || confirmed.UpdatedAt != visible.UpdatedAt || directorySyncs != previousSyncs+1 {
+		t.Fatalf("confirmation state=%q updated_at=%q syncs=%d error=%v", confirmed.State, confirmed.UpdatedAt, directorySyncs-previousSyncs, err)
+	}
+}
+
+func TestOpenAPIContractAcceptsAsyncStructuredTerminalReplays(t *testing.T) {
+	contract, err := openapitest.Load(filepath.Join("..", "..", openapitest.CanonicalDocumentPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []int{http.StatusRequestEntityTooLarge, http.StatusTooManyRequests, http.StatusServiceUnavailable, http.StatusGatewayTimeout} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			ctx, response := structuredSubmitContext(t, t.Context())
+			ctx.Header(llmproxycontract.HeaderRequestTimeoutSeconds, "10")
+			ctx.Header(llmproxycontract.HeaderRequestID, "replay-request")
+			writeAsyncStructuredRequestRecord(ctx, structuredRequestRecord{
+				State: structuredRequestStateFailed, StatusCode: status,
+				FailureCode: structuredRequestFailureCause(status), ProxyRequestID: "original-request",
+			}, time.Now())
+			if err := contract.ValidateResponse(v2Path, http.MethodPost, response.Code, response.Header(), response.Body.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestStructuredAsyncStoreRetainsAttemptIdentity(t *testing.T) {
 	for _, terminal := range []string{structuredRequestStateSucceeded, structuredRequestStateFailed, structuredRequestStateUncertain, structuredRequestStateDispatched, structuredRequestStateNotDispatched} {
 		t.Run(terminal, func(t *testing.T) {
@@ -54,7 +180,7 @@ func TestStructuredAsyncStoreRetainsAttemptIdentity(t *testing.T) {
 				t.Fatalf("begin record=%+v created=%t error=%v", record, created, err)
 			}
 			if terminal != structuredRequestStateNotDispatched {
-				claimed, err := store.claimDispatch(tenant, "same-attempt", intent)
+				claimed, err := store.claimDispatch(t.Context(), tenant, "same-attempt", intent)
 				if err != nil || !claimed {
 					t.Fatalf("claim=%t error=%v", claimed, err)
 				}
@@ -139,17 +265,16 @@ func TestStructuredAsyncSubmissionAndCompletion(t *testing.T) {
 		cancelDuring        bool
 		failPublication     bool
 		permanentFailure    bool
-		visibleFailure      bool
 		wantStatus          int
 	}{
 		{name: "success", output: `{"decision":"pass"}`, state: structuredRequestStateSucceeded, wantStatus: http.StatusAccepted},
 		{name: "invalid schema output", output: `{"other":"value"}`, state: structuredRequestStateFailed, wantStatus: http.StatusAccepted},
 		{name: "provider failure", providerError: ErrProviderAPI, state: structuredRequestStateFailed, wantStatus: http.StatusAccepted},
+		{name: "provider rate limit", providerError: ErrProviderRateLimited, state: structuredRequestStateFailed, wantStatus: http.StatusAccepted},
 		{name: "worker shutdown", cancelDuring: true, state: structuredRequestStateUncertain, wantStatus: http.StatusAccepted},
 		{name: "closed admission", stopBefore: true, state: structuredRequestStateFailed, wantStatus: http.StatusServiceUnavailable},
 		{name: "closed admission publication failure", stopBefore: true, failPublication: true, state: structuredRequestStateDispatched, wantStatus: http.StatusServiceUnavailable},
 		{name: "completion publication recovery", output: `{"decision":"pass"}`, failPublication: true, state: structuredRequestStateSucceeded, wantStatus: http.StatusAccepted},
-		{name: "completion synchronization recovery", output: `{"decision":"pass"}`, failPublication: true, visibleFailure: true, state: structuredRequestStateSucceeded, wantStatus: http.StatusAccepted},
 		{name: "publication shutdown", output: `{"decision":"pass"}`, failPublication: true, permanentFailure: true, state: structuredRequestStateDispatched, wantStatus: http.StatusAccepted},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
@@ -173,7 +298,6 @@ func TestStructuredAsyncSubmissionAndCompletion(t *testing.T) {
 			}
 			var calls atomic.Int64
 			var publicationAttempts atomic.Int64
-			var firstPublishedAt string
 			publicationFailed := make(chan struct{})
 			if scenario.failPublication {
 				publish := store.publish
@@ -182,12 +306,6 @@ func TestStructuredAsyncSubmissionAndCompletion(t *testing.T) {
 						attempt := publicationAttempts.Add(1)
 						if attempt == 1 {
 							close(publicationFailed)
-							if scenario.visibleFailure {
-								if err := publish(path, record); err != nil {
-									return err
-								}
-								firstPublishedAt = record.UpdatedAt
-							}
 						}
 						if attempt == 1 || scenario.stopBefore || scenario.permanentFailure {
 							return errors.New("terminal publication rejected")
@@ -220,7 +338,7 @@ func TestStructuredAsyncSubmissionAndCompletion(t *testing.T) {
 			}
 			if transferred {
 				<-entered
-				if response.Header().Get(headerPreferenceApplied) != preferRespondAsync {
+				if response.Header().Get(llmproxycontract.HeaderPreferenceApplied) != llmproxycontract.PreferenceRespondAsync {
 					t.Fatal("missing asynchronous admission acknowledgment")
 				}
 				if !scenario.cancelDuring {
@@ -250,15 +368,8 @@ func TestStructuredAsyncSubmissionAndCompletion(t *testing.T) {
 				t.Fatal("unassessed operation published a candidate result")
 			}
 			if scenario.failPublication && !scenario.stopBefore && !scenario.permanentFailure {
-				wantPublications := int64(2)
-				if scenario.visibleFailure {
-					wantPublications = 1
-					if record.UpdatedAt != firstPublishedAt {
-						t.Fatalf("publication recovery changed the original result time: %s want=%s", record.UpdatedAt, firstPublishedAt)
-					}
-				}
-				if publicationAttempts.Load() != wantPublications {
-					t.Fatalf("terminal publication attempts=%d want=%d", publicationAttempts.Load(), wantPublications)
+				if publicationAttempts.Load() != 2 {
+					t.Fatalf("terminal publication attempts=%d want=2", publicationAttempts.Load())
 				}
 			}
 			if record.State != structuredRequestStateDispatched {
@@ -266,7 +377,7 @@ func TestStructuredAsyncSubmissionAndCompletion(t *testing.T) {
 				if submitStructuredChatRequest(ctx, providers, request, tenant, body, store, managed, zap.NewNop().Sugar(), time.Now()) {
 					t.Fatal("terminal replay transferred work to another provider call")
 				}
-				if replay.Code != record.StatusCode || replay.Header().Get(headerPreferenceApplied) != preferRespondAsync || calls.Load() != wantCalls {
+				if replay.Code != record.StatusCode || replay.Header().Get(llmproxycontract.HeaderPreferenceApplied) != llmproxycontract.PreferenceRespondAsync || calls.Load() != wantCalls {
 					t.Fatalf("terminal replay status=%d want=%d calls=%d", replay.Code, record.StatusCode, calls.Load())
 				}
 			}
@@ -312,7 +423,7 @@ func TestStructuredAsyncTerminalReplayPreservesExpiry(t *testing.T) {
 	if _, _, err := store.beginWithMode(tenant, request.idempotencyKey, intent, "openai", "gpt", "original-result", true); err != nil {
 		t.Fatal(err)
 	}
-	if claimed, err := store.claimDispatch(tenant, request.idempotencyKey, intent); err != nil || !claimed {
+	if claimed, err := store.claimDispatch(t.Context(), tenant, request.idempotencyKey, intent); err != nil || !claimed {
 		t.Fatalf("claim=%t error=%v", claimed, err)
 	}
 	if err := store.succeed(tenant, request.idempotencyKey, intent, `{"decision":"pass"}`); err != nil {
@@ -395,7 +506,7 @@ func TestStructuredAsyncConcurrentAdmissionObservesExistingOwner(t *testing.T) {
 			if state == structuredRequestStateSucceeded {
 				wantStatus = http.StatusOK
 			}
-			if response.Code != wantStatus || response.Header().Get(headerPreferenceApplied) != preferRespondAsync {
+			if response.Code != wantStatus || response.Header().Get(llmproxycontract.HeaderPreferenceApplied) != llmproxycontract.PreferenceRespondAsync {
 				t.Fatalf("concurrent replay status=%d body=%s", response.Code, response.Body.String())
 			}
 			record, err := store.lookup(tenant, request.idempotencyKey)
@@ -423,7 +534,7 @@ func TestStructuredAsyncRejectsConflictingOptions(t *testing.T) {
 		t.Run(scenario.name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodPost, "/v2?key="+secret, strings.NewReader(scenario.body))
 			request.Header.Set("Content-Type", "application/json")
-			request.Header.Set(headerPrefer, preferRespondAsync)
+			request.Header.Set(llmproxycontract.HeaderPrefer, llmproxycontract.PreferenceRespondAsync)
 			if scenario.name != "missing schema" {
 				request.Header.Set(llmproxycontract.HeaderIdempotencyKey, "async-options")
 			}
