@@ -2709,6 +2709,31 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [x] [I332] (P2) Draw shared right-angle rails in the tenant dashboard.
+  Use gray branches for visible tenant assignments and available models. Use solid teal for the selected saved route and dashed amber for a model preview.
+  Verify the rails at narrow widths and while scrolling independently or filtering the columns.
+  The rails follow the visible portions of cards. Selecting a model keeps its list position.
+  The focused Chromium regression expected one active path and found zero before the change. After the change, four dashboard tests passed, including the busy fixture with 11 assignments, the preview lower in the list, and a 320 px viewport. Frontend lint and the authenticated dashboard black-box test passed.
+  The first full run stopped at Go integration when `internal/proxy` exited 1. The focused coverage group passed on rerun. The final `CI=1 make ci` on the same checkout passed all 15 gates, including 191 frontend and 24 authenticated browser tests.
+  Changed `site/assets/llm-proxy/js/ui/connectionDashboard.js`, `site/assets/llm-proxy/styles.css`, `tests/e2e/management-ui.spec.js`, and `docs/tenant-connections.md`.
+
+- [x] [I331] (P1) Align authenticated dashboard controls in compact rows.
+  Goal:
+  Keep related controls and actions on the same line when space permits. At the reported 467 px width, place the spending limit input and its actions together, and align the Add funds and Usage journal actions on the right.
+
+  Requirements:
+  Review the dashboard row by row. Preserve the three-column selection map, current editing and payment flows, disclosures, feedback, and keyboard operation. Keep record details readable at narrow widths.
+
+  Validation:
+  Verify geometry, horizontal overflow, and populated and empty states in the authenticated browser. Run the applicable frontend checks and final CI.
+
+  Resolution:
+  Aligned the spending-limit field and actions, moved checkout and journal actions into their headers, and grouped balance totals, provider controls, history and receipt details, journal evidence, and usage metrics.
+  The original 467 px row failed the 1 px alignment assertion with a 16.71875 px offset. With a saved limit, the 320 px fixture exposed a 19.71875 px offset until the amount field could shrink without wrapping the action group.
+  Focused Chromium checks verified 320, 467, and 1280 px, tab order, funding, refund and receipt behavior, and settled usage. Checkout regressions passed after moving the minimum-funding assertion to Prepaid balance and waiting for account creation before reading it. Frontend lint, the module revision graph, and the token coverage checks passed.
+  Final `CI=1 make ci` passed all 15 gates with 100% Go statement coverage, 191 frontend browser tests, and 24 management browser tests.
+  Changed `site/app/index.html`, `site/assets/llm-proxy/styles.css`, the connection, funds, payment history, journal, and usage presentation modules, the coordinated asset revision references, browser regressions, and `docs/tenant-connections.md`.
+
 - [x] [I330] (P1) Isolate MCP connection traffic from model submission limits.
   On November 29, 2026, production v1.12.21 admitted 90 requests from one public IP in 1.37 seconds. They were 48 `GET /mcp` requests with HTTP 405 and 42 MCP OAuth metadata reads with HTTP 200. Caddy recorded 96 default-handler throttles for that IP in the same minute and 2,353 during the observed runtime window. The logs identify the source IP and request pattern. Client identity is unresolved.
   The B366 manifest gives health and dashboard routes independent limits. MCP connection traffic still shares the default ingress quota with model submissions.
