@@ -27,9 +27,11 @@ from llm_proxy_client import (
     ClientMediaOperationInput,
     ClientMediaVoiceQuery,
     ClientStructuredOutput,
+    FinancialQuoteInput,
     LLMProxyClientError,
     LLMProxyHTTPError,
     LLMProxyModelProfileError,
+    LLMProxyRequestPendingError,
     LLMProxyTransportError,
     audio_asset_attachment,
     image_asset_attachment,
@@ -440,6 +442,7 @@ class CapturedRequest:
     content_type: str = ""
     request_timeout: str = ""
     idempotency_key: str = ""
+    preference: str = ""
     body: dict[str, Any] | None = None
 
 
@@ -464,6 +467,7 @@ class CapturingHandler(BaseHTTPRequestHandler):
             content_type=self.headers.get("Content-Type", ""),
             request_timeout=self.headers.get("X-LLM-Proxy-Request-Timeout-Seconds", ""),
             idempotency_key=self.headers.get("Idempotency-Key", ""),
+            preference=self.headers.get("Prefer", ""),
             body=json.loads(raw_body),
         )
         type(self).captured_request = captured_request
@@ -585,7 +589,7 @@ def assert_python_v2_request_conforms_to_openapi(captured_request: CapturedReque
     client_body_fields = {
         client_field.name
         for client_field in fields(ClientMessagesRequest)
-        if client_field.name not in {"request_timeout_seconds", "idempotency_key"}
+        if client_field.name not in {"request_timeout_seconds", "idempotency_key", "respond_async"}
     }
     assert client_body_fields == contract_body_fields
     assert captured_request.body is not None
@@ -687,10 +691,41 @@ def test_client_omits_model_when_request_uses_provider_default(running_server: R
     assert query_values["provider"] == ["gemini"]
     assert "model" not in query_values
     assert captured_request.request_timeout == ""
+    assert captured_request.preference == ""
     assert captured_request.body == {
         "messages": [{"role": "user", "content": "Use provider default"}],
         "web_search": False,
     }
+
+
+def test_client_submits_async_structured_messages(running_server: RunningServer) -> None:
+    CapturingHandler.response_status = 202
+    CapturingHandler.response_body = json.dumps({
+        "state": "dispatched",
+        "proxy_request_id": "proxy-async",
+        "started_at": "2026-11-30T01:00:00Z",
+        "updated_at": "2026-11-30T01:00:00Z",
+        "elapsed_seconds": 0,
+    })
+    client = Client(ClientConfig(base_url=running_server.url, secret="test-secret"))
+    request = ClientMessagesRequest(
+        messages=(ClientMessage(role="user", content="review"),),
+        structured_output=ClientStructuredOutput(schema={"type": "object"}),
+        idempotency_key="review:async-submit",
+        respond_async=True,
+    )
+
+    with pytest.raises(LLMProxyRequestPendingError) as pending:
+        client.post_messages(request)
+    assert pending.value.snapshot.proxy_request_id == "proxy-async"
+    captured = CapturingHandler.captured_request
+    assert captured.preference == "respond-async"
+    assert captured.idempotency_key == request.idempotency_key
+    assert captured.request_timeout == ""
+    assert_python_v2_request_conforms_to_openapi(captured)
+
+    with pytest.raises(LLMProxyClientError, match="quoted native requires"):
+        FinancialQuoteInput.native("a" * 64, "openai", request)
 
 
 def test_client_reloads_atomically_replaced_model_profile(running_server: RunningServer, tmp_path: Path) -> None:
@@ -1062,6 +1097,24 @@ def test_config_validation_errors(config_kwargs: dict[str, object], expected_err
         (
             {"messages": (ClientMessage(role="user", content="prompt"),), "structured_output": "invalid"},
             "invalid structured output",
+        ),
+        (
+            {"messages": (ClientMessage(role="user", content="prompt"),), "respond_async": "true"},
+            "respond_async must be a boolean",
+        ),
+        (
+            {"messages": (ClientMessage(role="user", content="prompt"),), "respond_async": True},
+            "respond-async requires structured_output",
+        ),
+        (
+            {
+                "messages": (ClientMessage(role="user", content="prompt"),),
+                "structured_output": ClientStructuredOutput(schema={"type": "object"}),
+                "idempotency_key": "request-1",
+                "request_timeout_seconds": 10,
+                "respond_async": True,
+            },
+            "respond-async requires structured_output and an omitted request timeout",
         ),
         (
             {
