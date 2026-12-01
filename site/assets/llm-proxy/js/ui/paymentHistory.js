@@ -65,14 +65,21 @@ class PaymentHistory extends HTMLElement {
     }
   }
   async updateLiveData() {
-    await updateManagementData(this,async()=>{
+    const updating=updateManagementData(this,async()=>{
       const [page,receipt]=await Promise.all([
         reloadVisibleCollection(async cursor=>{const value=await backend.fetchFundingOrders(this.accountID,cursor,this.controller.signal);return {items:value.orders,next_cursor:value.next_cursor};},this.page.orders.length),
         this.receipt?backend.fetchPaymentReceipt(this.accountID,this.receipt.funding_order_id,this.controller.signal):Promise.resolve(null),
       ]);
       this.page={orders:page.items,next_cursor:page.next_cursor};this.receipt=receipt;this.loaded=true;this.failure='';
     },()=>this.render(),error=>{this.page={orders:[],next_cursor:''};this.receipt=null;this.loaded=false;this.failure=error instanceof backend.BackendClientError?backend.managementFailureMessage(error):profileFailureMessage(error);});
+    this.renderBusyState();
+    await updating;
+    this.renderBusyState();
     if(this.refreshRequested && !this.controller.signal.aborted){this.refreshRequested=false;void this.updateLiveData();}
+  }
+  renderBusyState() {
+    this.querySelector('[aria-busy]')?.setAttribute('aria-busy',String(this.busy));
+    for(const button of this.querySelectorAll('button'))button.disabled=this.busy;
   }
   async more() {
     const page=await backend.fetchFundingOrders(this.accountID,this.page.next_cursor,this.controller.signal);

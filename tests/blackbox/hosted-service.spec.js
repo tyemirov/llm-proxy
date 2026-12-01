@@ -130,9 +130,38 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     await expect(page.locator('[data-funds-value="available_cents"]')).toHaveText('$5.00');
     expect(stack.providerRequests).toHaveLength(callsBefore+1);
     const history=page.getByRole('region',{name:'Funding history',exact:true});
-    await page.clock.fastForward(30_001);
-    await history.getByRole('button',{name:'View receipt',exact:true}).click();
-    await expect(history).toContainText('Account credit: $5.00');
+    const receiptButton=history.getByRole('button',{name:'View receipt',exact:true});
+    await expect(receiptButton).toBeEnabled();
+    const fundingOrdersURL=root+'/funding-orders?*';
+    let responseHeld=false;
+    const releaseHistory=Promise.withResolvers();
+    const holdHistory=async route=>{
+      const response=await route.fetch();
+      responseHeld=true;
+      await releaseHistory.promise;
+      return route.fulfill({response});
+    };
+    await page.route(fundingOrdersURL,holdHistory);
+    try {
+      await expect.poll(async()=>{
+        if(!responseHeld) await page.clock.fastForward(30_001);
+        return responseHeld;
+      }).toBe(true);
+      await expect(history).toHaveAttribute('aria-busy','true');
+      await expect(receiptButton).toBeDisabled();
+    } finally {
+      releaseHistory.resolve();
+      await page.unroute(fundingOrdersURL,holdHistory);
+    }
+    await expect(history).toHaveAttribute('aria-busy','false');
+    await expect(receiptButton).toBeEnabled();
+    const receiptURL=root+'/funding-orders/'+orders.orders[0].id+'/receipt';
+    const [receiptResponse]=await Promise.all([
+      page.waitForResponse(receiptURL),
+      receiptButton.click(),
+    ]);
+    expect(receiptResponse.status()).toBe(200);
+    await expect(history.getByRole('region',{name:'Payment receipt',exact:true})).toContainText('Account credit: $5.00');
     const chargeID=await charges.locator('[data-charge-id]').getAttribute('data-charge-id');
     const foreign=await operator.request.get(root+'/charges/'+chargeID,{headers});
     expect(foreign.status()).toBe(404);
