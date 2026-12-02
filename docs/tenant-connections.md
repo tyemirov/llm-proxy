@@ -19,22 +19,16 @@ This count is independent of recent requests.
 
 The dashboard presents tenants, connections, and models in that order.
 The dashboard always keeps one tenant selected. It selects the `Default` tenant, or the first tenant when none is named `Default`.
-The selected tenant also controls the usage view.
-Selecting a different tenant in Usage brings its card into view if the search includes it.
-Account-wide usage remains available through the usage scope selector.
-Usage summaries refresh automatically every 30 seconds while the user is authenticated.
-Search filters the visible lists. Each column scrolls when its list exceeds the available space.
-The Connections column lists the selected tenant's assigned connections first, followed by the other account connections.
+Use the graph to select a tenant for configuration and reporting.
+Search filters the visible lists. Each list scrolls when its rows exceed the available space.
+The Connections list shows the selected tenant's assigned connections first, followed by the other account connections.
 When a connection is attached, the list brings its card into view.
 
-The authenticated dashboard has a maximum width of 560 px.
-Node labels use 7 px text. Secondary text uses 6 px text.
-Model rows have a minimum height of 18 px. Connection rows have a minimum height of 28 px.
-
+The dashboard uses the available width up to 80 rem and scales labels with the browser's text size.
+Tenants, connections, and models sit side by side when there is room and stack in that order as the window narrows or page zoom increases.
+In the stacked layout, the tenant-to-connection lines run along the left edge and the connection-to-model lines run along the right edge.
 Long names and controls can increase the row height.
 Connection names and assignment status share a line when they fit. The status moves to the next line when space is tight.
-The three columns and their connectors remain visible at a 320 px browser width.
-Dialogs keep their existing field sizes. All configuration, usage, and payment actions remain available.
 
 Usage status summaries label HTTP 402 as `Payment required` and HTTP 403 as `Forbidden`.
 Failed request details retain these statuses for unfunded or suspended prepaid access.
@@ -42,7 +36,8 @@ Failed request details retain these statuses for unfunded or suspended prepaid a
 The workspace header shows search and `Copy MCP URL` in that order.
 The search field has a search icon on its right side. The copy action stays at the right of the header.
 Connection detail actions stay together. The app footer supplies the Resources link without a duplicate card.
-Usage metrics share one row. Each card fits the label beside its value when space allows. Token coverage appears as a caption below the total.
+Usage metrics wrap and chart panels stack as space decreases.
+Each metric card fits the label beside its value when space allows. Token coverage appears as a caption below the total.
 
 Tenant and provider system prompts use native disclosures. Each editor starts collapsed.
 A tenant, connection, or model change removes the `open` attribute from both disclosures.
@@ -57,7 +52,10 @@ Keyboard and pointer actions show each editor. A failed save keeps expanded edit
 Each gap between columns uses one shared rail with right-angle branches.
 Gray branches link the selected tenant to its assigned connections and the selected connection to its available models.
 A solid teal path identifies the selected assignment and extends to the selected model when that model is a saved default.
-`Connected` identifies saved assignments, and a star and a text label identify saved defaults.
+`Connected` identifies saved assignments. `★ Tenant default` identifies a saved tenant route.
+Provider default labels identify the selected connection's text, transcription, and speech defaults where available.
+The text label reflects the selected tenant's provider profile, which can override the catalog default.
+The same model can be both a provider default and a tenant default.
 A dashed amber path identifies a model preview.
 A branch appears when both of its rows are visible. The rails follow the cards as the columns scroll or filter.
 Model selection alone does not save a default.
@@ -414,7 +412,7 @@ operational at the same time: each generated secret independently selects that
 tenant's credentials, defaults, and usage owner. The browser has no global
 active-tenant state, activation flag, or tenant URL parameter.
 
-The dashboard presents tenants, connections, and models in three columns.
+The dashboard presents tenants, connections, and models in that order at every width.
 Select **Create tenant** to add a tenant.
 The next step can use an existing connection, create a connection, or defer configuration.
 Select **Connect** on a connection card to attach it to the selected tenant.
@@ -483,18 +481,20 @@ Public requests can override the model and reasoning effort under the same route
 The backend rejects malformed persisted profiles instead of repairing them during reads.
 
 Authenticated users land on the tenant dashboard and usage overview.
-Selecting a tenant in the map also selects its usage.
-**Account usage** shows totals across all owned tenants.
-The usage selector can narrow the charts independently.
-The interval defaults to `30 days` and retains the selected usage scope during automatic refresh.
-Usage summaries refresh automatically every 30 seconds while the user is authenticated.
+The Usage header appears directly above Requests, Tokens, Success rate, and Providers used.
+Selecting a tenant in the graph shows that tenant's name in the header and loads its usage.
+Enable **All tenants** to see totals across all owned tenants. The graph retains its selected tenant.
+Turn the toggle off to return to the graph tenant's report.
+The date range offers **All time**, **30 days**, **7 days**, and **1 day**, with **30 days** selected initially.
+The selected scope and date range apply to the metrics, charts, and request details.
+Automatic refresh runs every 30 seconds while the user is authenticated and retains both selections.
 Execution metrics include succeeded and failed requests.
 The separate `rejected_requests` count identifies requests rejected before provider dispatch. The
 success-rate metric renders an **N failed requests** action only when the selected
 snapshot contains failures. It opens a keyboard- and focus-managed dialog with
 the current failed-execution status breakdown and newest-first safe failure metadata.
 The dialog retains the active interval, paginates within one opaque snapshot,
-and discards any response made stale by an interval or Usage tenant change. An
+and discards any response made stale by a date range or usage scope change. An
 account-wide failure row includes the owning tenant's safe ID and current
 display name; a tenant-scoped row retains the tenant-less safe shape. A
 details error stays inside the dialog and never replaces aggregate dashboard
@@ -513,7 +513,7 @@ starts with a `Bar graph` that ranks exact request counts against the largest
 row. Its toggle changes only that card to a `Donut chart`. The donut presents
 the same ordered request counts as shares with a count-and-percentage legend.
 Rounded shares total 100 percent, and every category remains separate. Each
-selection survives interval, automatic usage refresh, and Usage tenant changes. Authentication
+selection survives date range changes, automatic usage refresh, and usage scope changes. Authentication
 reset or page reload resets both cards to bars. A toggle makes no request.
 Requests and Tokens remain separate line charts. Their
 visible X axes use the summary's UTC hour or date buckets. Their zero-based,
