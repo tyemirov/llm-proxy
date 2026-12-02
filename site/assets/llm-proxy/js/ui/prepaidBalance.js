@@ -194,16 +194,14 @@ class PrepaidBalance extends HTMLElement {
   renderHistory() {
     const disabled=this.busy?'disabled':'';
     return `<section aria-label="Financial history">
-      <header class="cw-row"><h4>Reservations</h4>
-        ${this.reservations.next_cursor?`<button data-funds-action="reservations" ${disabled}>Load more reservations</button>`:''}
-      </header>
+      <h4>Reservations</h4>
       ${!this.reservations.reservations.length?'<p>No reservations yet.</p>':''}
       <ul class="funds-history">${this.reservations.reservations.map(record=>`<li class="cw-facts" data-funds-reservation="${escapeHTML(record.id)}"><strong>${escapeHTML(title(record.state))} · ${dollars(record.maximum_cents)}</strong><code>${escapeHTML(record.id)}</code><time datetime="${escapeHTML(record.updated_at)}">${escapeHTML(record.updated_at)}</time></li>`).join('')}</ul>
-      <header class="cw-row"><h4>Ledger entries</h4>
-        ${this.entries.next_cursor?`<button data-funds-action="entries" ${disabled}>Load more ledger entries</button>`:''}
-      </header>
+      ${this.reservations.next_cursor?`<button data-funds-action="reservations" ${disabled}>Load more reservations</button>`:''}
+      <h4>Ledger entries</h4>
       ${!this.entries.entries.length?'<p>No ledger entries yet.</p>':''}
       <ul class="funds-history">${this.entries.entries.map(record=>`<li class="cw-facts" data-funds-entry="${escapeHTML(record.id)}"><strong>${escapeHTML(title(record.type))} · ${dollars(record.amount_cents)}</strong><code>${escapeHTML(record.id)}</code><time datetime="${escapeHTML(record.created_at)}">${escapeHTML(record.created_at)}</time>${record.reservation_id?`<span>Reservation: <code>${escapeHTML(record.reservation_id)}</code></span>`:''}${record.refund_of_entry_id?`<span>Credit for entry: <code>${escapeHTML(record.refund_of_entry_id)}</code></span>`:''}</li>`).join('')}</ul>
+      ${this.entries.next_cursor?`<button data-funds-action="entries" ${disabled}>Load more ledger entries</button>`:''}
     </section>`;
   }
 }

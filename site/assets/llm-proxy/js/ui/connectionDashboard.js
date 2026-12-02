@@ -15,6 +15,7 @@ import {startAutomaticUpdates, updateManagementData} from '../core/automaticUpda
 
 const MCP_PATH = '/mcp';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const SELECTED_TENANT_ROW = '[data-tenant][aria-pressed="true"]';
 
 export const CONNECTION_CONTEXT_EVENT = 'llm-proxy:connection-context';
 /** @param {unknown} value */
@@ -27,6 +28,24 @@ function connectionReady(connection) {
   return connection.fields.every(field => !field.required || field.configured || (!field.secret && Boolean(field.value?.trim())));
 }
 
+/** @param {Element} row */
+function listViewport(row) {
+  const list = /** @type {HTMLElement} */ (row.parentElement);
+  const top = list.getBoundingClientRect().top + list.clientTop;
+  return {list, top, bottom: top + list.clientHeight};
+}
+
+/** @param {Element} row */
+function revealListRow(row) {
+  const {list, top, bottom} = listViewport(row);
+  const bounds = row.getBoundingClientRect();
+  if (bounds.top < top) {
+    list.scrollTop += bounds.top - top;
+  } else if (bounds.bottom > bottom) {
+    list.scrollTop += Math.min(bounds.top - top, bounds.bottom - bottom);
+  }
+}
+
 /**
  * @param {Element|null} row
  * @param {'left'|'right'} side
@@ -35,10 +54,9 @@ function connectionReady(connection) {
 function visibleRailPort(row, side, origin) {
   if (!row) return null;
   const bounds = row.getBoundingClientRect();
-  const list = /** @type {HTMLElement} */ (row.parentElement);
-  const listTop = list.getBoundingClientRect().top + list.clientTop;
-  const top = Math.max(bounds.top, listTop);
-  const bottom = Math.min(bounds.bottom, listTop + list.clientHeight);
+  const viewport = listViewport(row);
+  const top = Math.max(bounds.top, viewport.top);
+  const bottom = Math.min(bounds.bottom, viewport.bottom);
   if (bottom <= top) return null;
   return {x: bounds[side] - origin.left, y: (top + bottom) / 2 - origin.top};
 }
@@ -239,6 +257,7 @@ export class ConnectionDashboard extends HTMLElement {
     const dialog = this.querySelector('dialog[open]');
     if (dialog) { this.updateNotice(); return; }
     const promptDisclosures = this.promptDisclosures();
+    const tenantChanged = this.querySelector(SELECTED_TENANT_ROW)?.getAttribute('data-tenant') !== this.tenantID;
     const scrollPositions = new Map(Array.from(this.querySelectorAll('.cw-list'), list =>
       [list.getAttribute('data-scroll-context'), list.scrollTop]));
     this.innerHTML = `<section class="connection-dashboard" aria-label="Tenant connections">
@@ -250,7 +269,12 @@ export class ConnectionDashboard extends HTMLElement {
       <section class="cw-details" aria-label="Prepaid provider access" data-hosted-access></section>
       <div data-billing-widgets>${includeBilling ? this.billingWidgets() : ''}</div>
     </section>`;
-    this.renderMap(scrollPositions); this.renderDetails(promptDisclosures); this.renderHostedAccess(); this.updateNotice();
+    this.renderMap(scrollPositions);
+    if (tenantChanged) {
+      const tenantRow = this.querySelector(SELECTED_TENANT_ROW);
+      if (tenantRow) revealListRow(tenantRow);
+    }
+    this.renderDetails(promptDisclosures); this.renderHostedAccess(); this.updateNotice();
   }
   updateNotice() {
     this.querySelectorAll('[data-notice]').forEach(notice => { notice.textContent = this.failure || (this.busy ? 'Saving…' : this.message); notice.setAttribute('role',this.failure ? 'alert':'status'); });
@@ -288,7 +312,7 @@ export class ConnectionDashboard extends HTMLElement {
     if (!map || !svg) return;
     const [connections, models] = svg.querySelectorAll('g');
     const origin = svg.getBoundingClientRect();
-    const tenant = map.querySelector('[data-tenant][aria-pressed="true"]');
+    const tenant = map.querySelector(SELECTED_TENANT_ROW);
     const connection = map.querySelector('[data-connection-node][data-assigned].selected');
     const model = map.querySelector(`[data-model="${CSS.escape(this.modelID)}"]`);
 

@@ -107,7 +107,6 @@ class PaymentHistory extends HTMLElement {
         <div class="cw-actions">
           ${this.loaded&&!this.page.orders.length?'<span>No payments yet.</span>':''}
           ${this.page.orders.some(order=>order.state!=='created')?`<button data-payment-action="portal" ${disabled}>Paddle invoices</button>`:''}
-          ${this.page.next_cursor?`<button data-payment-action="more" ${disabled}>Load more payments</button>`:''}
         </div>
       </header>
       <p>Funds become available after the server verifies payment.</p>
@@ -122,6 +121,7 @@ class PaymentHistory extends HTMLElement {
         ${['created','pending'].includes(order.state)?`<button class="cw-trailing" data-payment-action="resume" data-order-id="${escapeHTML(order.id)}" ${disabled}>Continue payment</button>`:''}
         ${['paid','partially_refunded','refunded','disputed'].includes(order.state)?`<button class="cw-trailing" data-payment-action="receipt" data-order-id="${escapeHTML(order.id)}" ${disabled}>View receipt</button>`:''}
       </li>`).join('')}</ul>
+      ${this.page.next_cursor?`<button data-payment-action="more" ${disabled}>Load more payments</button>`:''}
       ${this.receipt?this.renderReceipt(this.receipt):''}
     </section>`;
   }
