@@ -1,6 +1,6 @@
 // @ts-check
 
-import { COPY, RUNTIME_UI } from "../constants.js?v=20261121payment";
+import { COPY, RUNTIME_UI } from "../constants.js?v=20261201dashboard";
 
 /**
  * @returns {HTMLElement}

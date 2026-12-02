@@ -1,6 +1,6 @@
 // @ts-check
 
-import { COPY, DEFAULT_USAGE_INTERVAL, USAGE_INTERVALS } from "../constants.js?v=20261121payment";
+import { COPY, DEFAULT_USAGE_INTERVAL, USAGE_INTERVALS } from "../constants.js?v=20261201dashboard";
 
 const CHART_WIDTH = 640;
 const CHART_HEIGHT = 240;
@@ -389,16 +389,22 @@ export function hasTokenSubtotal(aggregate) {
   return aggregate.requests === 0 || coverage.measured_requests + coverage.partial_requests + coverage.historical_requests > 0;
 }
 
-/** @param {import("../types.d.js").UsageAggregate} aggregate @returns {string} */
-export function tokenTotalLabel(aggregate) {
+/** @param {import("../types.d.js").UsageAggregate} aggregate */
+export function tokenTotalPresentation(aggregate) {
   const coverage = aggregate.token_coverage.total_tokens;
-  const quantity = formatExactInteger(aggregate.total_tokens);
-  if (aggregate.requests === 0 || coverage.measured_requests === aggregate.requests) return quantity;
-  if (!hasTokenSubtotal(aggregate)) return COPY.usageTokensUnknown;
+  const value = formatExactInteger(aggregate.total_tokens);
+  if (aggregate.requests === 0 || coverage.measured_requests === aggregate.requests) return { value, note: "" };
+  if (!hasTokenSubtotal(aggregate)) return { value: COPY.usageTokensUnknown, note: "" };
   if (coverage.measured_requests + coverage.partial_requests === 0) {
-    return `${quantity} ${COPY.usageTokensHistorical}`;
+    return { value, note: COPY.usageTokensHistorical };
   }
   const incomplete = coverage.partial_requests + coverage.unknown_requests + coverage.historical_requests;
   const noun = incomplete === 1 ? COPY.usageTokenIncompleteRequest : COPY.usageTokenIncompleteRequests;
-  return `${quantity} ${COPY.usageTokenSubtotal} (${formatExactInteger(incomplete)} ${noun})`;
+  return { value, note: `${COPY.usageTokenSubtotal} (${formatExactInteger(incomplete)} ${noun})` };
+}
+
+/** @param {import("../types.d.js").UsageAggregate} aggregate @returns {string} */
+export function tokenTotalLabel(aggregate) {
+  const { value, note } = tokenTotalPresentation(aggregate);
+  return note ? `${value} ${note}` : value;
 }

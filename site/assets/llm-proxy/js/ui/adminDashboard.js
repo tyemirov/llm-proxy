@@ -4,10 +4,10 @@ import {
   COPY,
   DASHBOARD_VIEWS,
   NOTICE_KINDS,
-} from "../constants.js?v=20261121payment";
-import { fetchAdminUsers } from "../core/backendClient.js?v=20261121payment";
-import { formatNumber } from "./usageFailurePresentation.js?v=20261121payment";
-import { successRateLabel, tokenTotalLabel } from "./usagePresentation.js?v=20261121payment";
+} from "../constants.js?v=20261201dashboard";
+import { fetchAdminUsers } from "../core/backendClient.js?v=20261201dashboard";
+import { formatNumber } from "./usageFailurePresentation.js?v=20261201dashboard";
+import { successRateLabel, tokenTotalLabel } from "./usagePresentation.js?v=20261201dashboard";
 
 /** @typedef {ReturnType<typeof import("./managementApplicationState.js").createManagementApplicationState>} ManagementApplicationState */
 /** @typedef {ManagementApplicationState & {

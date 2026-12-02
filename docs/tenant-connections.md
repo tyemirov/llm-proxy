@@ -20,6 +20,7 @@ This count is independent of recent requests.
 The dashboard presents tenants, connections, and models in that order.
 The dashboard always keeps one tenant selected. It selects the `Default` tenant, or the first tenant when none is named `Default`.
 The selected tenant also controls the usage view.
+Selecting a different tenant in Usage brings its card into view if the search includes it.
 Account-wide usage remains available through the usage scope selector.
 Usage summaries refresh automatically every 30 seconds while the user is authenticated.
 Search filters the visible lists. Each column scrolls when its list exceeds the available space.
@@ -38,6 +39,7 @@ Failed request details retain these statuses for unfunded or suspended prepaid a
 The workspace header shows search and `Copy MCP URL` in that order.
 The search field has a search icon on its right side. The copy action stays at the right of the header.
 Connection detail actions stay together. The app footer supplies the Resources link without a duplicate card.
+Usage metrics share one row. Each card fits the label beside its value when space allows. Token coverage appears as a caption below the total.
 
 Tenant and provider system prompts use native disclosures. Each editor starts collapsed.
 A tenant, connection, or model change removes the `open` attribute from both disclosures.
@@ -49,9 +51,12 @@ Keyboard and pointer actions show each editor. A failed save keeps expanded edit
 4. Select a model from the connection's provider catalog.
 5. Select the explicit default action to save the model for that tenant.
 
-`Connected` and a solid teal line identify a saved assignment.
-A dashed amber line identifies a model preview.
-A star and a text label identify a saved default.
+Each gap between columns uses one shared rail with right-angle branches.
+Gray branches link the selected tenant to its assigned connections and the selected connection to its available models.
+A solid teal path identifies the selected assignment and extends to the selected model when that model is a saved default.
+`Connected` identifies saved assignments, and a star and a text label identify saved defaults.
+A dashed amber path identifies a model preview.
+A branch appears when both of its rows are visible. The rails follow the cards as the columns scroll or filter.
 Model selection alone does not save a default.
 
 The Task filter shows compact rectangular buttons for tasks in the selected connection inventory.
@@ -135,7 +140,13 @@ F070 development acceptance passed. The tracked configuration omits `hosted`.
 Production activation and actual processor qualification remain separate.
 
 The section header puts Set up prepaid balance beside its title.
-The account label replaces the creation action when the account exists. Descriptive text remains below the actions.
+The account label replaces the creation action when the account exists.
+Provider grant actions sit beside the grant state. Each prepaid default selector shares a row with its save action when space permits.
+
+The Prepaid balance panel puts the USD input, Save limit, Remove limit when available, and View financial history on one row when space permits.
+The Add funds header puts checkout actions on the right. The Usage journal header puts `Load charges` on the right.
+Funding history and Usage journal group each record's details beside any record action.
+When a record list has another page, its `Load more` button follows the last row.
 
 1. Select `Set up prepaid balance` to create the USD account.
 2. Select `Use provider access` on an active grant.

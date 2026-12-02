@@ -132,7 +132,12 @@ test('funding history and receipts follow verified payments and refund holds thr
   }
   await page.clock.fastForward(30_001);
   await expect(payments.locator('[data-payment-order]')).toHaveCount(50);
-  await payments.getByRole('button',{name:'Load more payments',exact:true}).click();
+  const loadMore=payments.getByRole('button',{name:'Load more payments',exact:true});
+  await expect(loadMore).toBeEnabled();
+  await payments.locator('[data-payment-order]').last().getByRole('button').focus();
+  await page.keyboard.press('Tab');
+  await expect(loadMore).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(payments.locator('[data-payment-order]')).toHaveCount(52);
   await expect(payments.getByRole('button',{name:'Load more payments',exact:true})).toHaveCount(0);
   const ids=await payments.locator('[data-payment-order]').evaluateAll(elements=>elements.map(element=>element.getAttribute('data-payment-order')));
@@ -161,7 +166,7 @@ test('browser checkout retries one order and waits for verified funding after Pa
   const funding=page.getByRole('region',{name:'Add funds',exact:true});
   await expect(funding).toBeVisible();
   await funding.getByRole('button',{name:'Choose funding amount',exact:true}).click();
-  await expect(funding).toContainText('Minimum funding: $5.00');
+  await expect(page.getByRole('region',{name:'Prepaid balance',exact:true})).toContainText('Minimum funding: $5.00');
   const headers={Origin:stack.frontendOrigin,'X-Requested-With':'XMLHttpRequest','X-TAuth-Tenant':localManagementProfile.tenantID};
   const billing=await (await context.request.get(`${stack.llmProxyOrigin}/api/management/billing-accounts`,{headers})).json();
   const root=`${stack.llmProxyOrigin}/api/management/billing-accounts/${billing.billing_accounts[0].id}`;
@@ -273,6 +278,7 @@ test('checkout link resumes the owned transaction after sign-in without creating
  let billing=await (await context.request.get(`${stack.llmProxyOrigin}/api/management/billing-accounts`,{headers})).json();
  if(!billing.billing_accounts.length) {
   await page.getByRole('button',{name:'Set up prepaid balance',exact:true}).click();
+  await expect(page.getByRole('region',{name:'Add funds',exact:true})).toBeVisible();
   billing=await (await context.request.get(`${stack.llmProxyOrigin}/api/management/billing-accounts`,{headers})).json();
  }
  const root=`${stack.llmProxyOrigin}/api/management/billing-accounts/${billing.billing_accounts[0].id}`;

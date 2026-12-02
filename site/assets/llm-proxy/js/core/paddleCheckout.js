@@ -1,5 +1,5 @@
 // @ts-check
-import {FUNDING_ORDER_QUERY_PARAMETER,PADDLE_TRANSACTION_QUERY_PARAMETER} from '../constants.js?v=20261121payment';
+import {FUNDING_ORDER_QUERY_PARAMETER,PADDLE_TRANSACTION_QUERY_PARAMETER} from '../constants.js?v=20261201dashboard';
 const SDK_URL='https://cdn.paddle.com/paddle/v2/paddle.js';
 const COMPLETED='checkout.completed',CLOSED='checkout.closed';
 /** @typedef {{Environment:{set:(environment:string)=>void},Initialize:(options:{token:string,eventCallback:(event:unknown)=>void})=>void,Checkout:{open:(options:{transactionId:string,settings:{displayMode:string,allowLogout:boolean,showAddDiscounts:boolean}})=>void,close:()=>void}}} PaddleClient */
