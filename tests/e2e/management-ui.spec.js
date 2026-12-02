@@ -48,7 +48,7 @@ const apiDocumentationPath = "/docs/";
 const openAPIPath = "/openapi.yaml";
 const openAPISchemaViewerPath = `${apiDocumentationPath}#openapi-schema`;
 const openAPIDownloadFilename = "llm-proxy-openapi.yaml";
-const applicationModuleRevision = "20261202connections";
+const applicationModuleRevision = "20261202reflow";
 const applicationModuleFiles = Object.freeze([
   "alpineRuntime.js",
   "app.js",
@@ -245,7 +245,7 @@ function runtimeJavaScriptSpecifiers(moduleSource) {
 }
 const tenantAccessDesktopMaxHeight = 64;
 const usageIntervals = Object.freeze([
-  { id: "all", label: "ALL", requests: 91, totalTokens: 91_000, providerCount: 1 },
+  { id: "all", label: "All time", requests: 91, totalTokens: 91_000, providerCount: 1 },
   { id: "30d", label: "30 days", requests: 37, totalTokens: 12_345, providerCount: 2 },
   { id: "7d", label: "7 days", requests: 7, totalTokens: 7_000, providerCount: 1 },
   { id: "1d", label: "1 day", requests: 1, totalTokens: 1_000, providerCount: 1 },
@@ -444,6 +444,8 @@ for (const surface of ["management", "public"]) {
       ? page.locator('connection-dashboard [data-model="kimi-k2.6"]')
       : page.locator('[data-catalog-row]:has(img[data-brand-id="kimi-k2"])').first();
     const icon = region.locator('img[data-brand-id="kimi-k2"]');
+    const rootFontSize = await page.locator("html").evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize));
+    const expectedWidth = surface === "management" ? `${0.9 * rootFontSize}px` : "16px";
     await expect(icon).toBeVisible();
     await expect.poll(() => icon.evaluate((element) => element instanceof HTMLImageElement && element.complete && element.naturalWidth > 0)).toBe(true);
     for (const themeMode of [
@@ -461,7 +463,7 @@ for (const surface of ["management", "public"]) {
       await expect(icon).toHaveCSS('background-color', 'rgb(23, 25, 31)');
       await expect(icon).toHaveAttribute('alt', '');
       await expect(icon).toHaveAttribute('aria-hidden', 'true');
-      await expect(icon).toHaveCSS('width', surface === 'management' ? '8px' : '16px');
+      await expect(icon).toHaveCSS('width', expectedWidth);
     }
   });
 }
@@ -730,8 +732,8 @@ test("public landing explains the product and exposes the generated capability c
   expect(html).toContain('<connection-dashboard');
   expect(html).toContain('x-on:llm-proxy:connection-context="applyConnectionContext($event)"');
   expect(html).not.toContain('<settings-overlay');
-  expect(html).toContain('x-bind:aria-label="copy.usageTenant"');
-  expect(html).toContain('x-on:change="handleUsageTenantSelection($event)"');
+  expect(html).not.toContain('x-ref="usageTenantSelector"');
+  expect(html).toContain('x-on:click="toggleAllTenants()"');
   expect(html).toContain('x-text="copy.allTenants"');
 
   const mprShellResponse = await request.get(`${baseURL}/assets/llm-proxy/js/core/mprShell.js`);
@@ -1055,6 +1057,35 @@ test("route filters use one labeled capability row and independent modalities", 
     await tree.locator('.routing-tree__header').evaluate(header=>header.scrollIntoView({block:'start'}));
     await tree.locator('.routing-tree__header').screenshot({path:`/tmp/llm-proxy-annotations/route-filters-${width}.png`});
   }
+});
+
+test("route explorer family labels fit beside their counts as the page reflows", async ({ page }) => {
+  await installAssetRoutes(page, {initialAuthStatus: "unauthenticated"});
+  await page.goto(baseURL);
+  const tree = page.locator("routing-tree");
+  await expect(tree).toHaveAttribute("data-enhanced", "true");
+  const selected = tree.locator('[data-route-family="claude-fable"]');
+
+  for (const width of [768, 700, 900, 1280, 640, 390, 320]) {
+    await page.setViewportSize({width, height: 900});
+    const overlappingLabels = await tree.locator("[data-route-family]:visible").evaluateAll(buttons => buttons.flatMap(button => {
+      const label = button.querySelector("strong");
+      const count = button.querySelector("[data-route-family-model-count]")?.getBoundingClientRect();
+      if (!label?.lastChild || !count) throw new Error("Route explorer family label or count is missing");
+      const text = document.createRange();
+      text.selectNode(label.lastChild);
+      const buttonBounds = button.getBoundingClientRect();
+      const overlaps = [...text.getClientRects()].some(line => (
+        line.left < buttonBounds.left - 1 || line.right > buttonBounds.right + 1
+        || (line.left < count.right && line.right > count.left && line.top < count.bottom && line.bottom > count.top)
+      ));
+      return overlaps ? [label.textContent.trim()] : [];
+    }));
+    expect(overlappingLabels, `family labels at ${width}px`).toEqual([]);
+    await expect(selected).toHaveAttribute("aria-pressed", "true");
+  }
+  await selected.press("Enter");
+  await expect(selected).toHaveAttribute("aria-pressed", "true");
 });
 
 test("the route explorer exposes all capabilities and filters media through labeled controls", async ({ page }) => {
@@ -1748,6 +1779,22 @@ test("OpenAPI reference views and downloads the exact canonical YAML", async ({ 
   await expect(sourceViewer).toBeVisible();
   expect(await sourceViewer.textContent()).toBe(canonicalSource);
 
+  for (const width of [390, 320, 640, 1280]) {
+    await page.setViewportSize({width, height: 900});
+    const viewport = await page.evaluate(() => ({
+      width: document.documentElement.clientWidth,
+      documentWidth: document.documentElement.scrollWidth,
+    }));
+    expect(viewport.documentWidth, `document width at ${width}px`).toBeLessThanOrEqual(viewport.width + 1);
+    const viewer = await sourceViewer.evaluate(element => ({width: element.clientWidth, contentWidth: element.scrollWidth}));
+    expect(viewer.width).toBeLessThan(viewport.width);
+    expect(viewer.contentWidth).toBeGreaterThan(viewer.width);
+  }
+  await sourceViewer.focus();
+  await expect(sourceViewer).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => sourceViewer.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+
   const downloadStarted = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download YAML" }).click();
   const download = await downloadStarted;
@@ -2062,22 +2109,48 @@ test("MCP account URL remains the same after keyboard tenant creation", async ({
   await expect.poll(() => copiedText(page)).toBe(`${baseURL}/mcp`);
 });
 
-test("tenant selection controls the map and usage while keeping a tenant selected", async ({ page }) => {
+test("usage controls sit above the metrics and follow the graph tenant", async ({ page }) => {
   await installAssetRoutes(page);
   await installMultiTenantRoutes(page);
   await page.goto(`${baseURL}${applicationPath}`);
   const dashboard = page.locator("connection-dashboard");
-  const scope = page.getByRole("combobox", { name: "Usage tenant" });
+  const scope = page.getByRole("button", {name: "All tenants", exact: true});
+  const interval = page.getByRole("group", {name: "Usage interval"});
+  const metrics = page.locator("usage-metrics");
   const requests = page.locator("usage-metrics usage-card").first().locator("strong");
-  await expect(scope).toHaveValue("tenant_1");
+  await expect(scope).toBeVisible();
+  await expect(page.getByRole("combobox", {name: "Usage tenant"})).toHaveCount(0);
+  await expect(page.getByRole("heading", {name: "Usage · Default", exact: true})).toBeVisible();
+  await expect(scope).toHaveAttribute("aria-pressed", "false");
+  await expect(interval.getByRole("button", {name: "30 days", exact: true})).toHaveAttribute("aria-pressed", "true");
+  for (const width of [1280, 468, 320]) {
+    await page.setViewportSize({width, height: 900});
+    const [graphBox, scopeBox, intervalBox, metricsBox] = await Promise.all([
+      dashboard.boundingBox(), scope.boundingBox(), interval.boundingBox(), metrics.boundingBox(),
+    ]);
+    if (!graphBox || !scopeBox || !intervalBox || !metricsBox) {
+      throw new Error(`usage_report_geometry_missing:${width}`);
+    }
+    for (const controlBox of [scopeBox, intervalBox]) {
+      expect(controlBox.y).toBeGreaterThanOrEqual(graphBox.y + graphBox.height);
+      expect(controlBox.y + controlBox.height).toBeLessThanOrEqual(metricsBox.y);
+      expect(controlBox.x + controlBox.width).toBeLessThanOrEqual(width);
+    }
+  }
   await expect(dashboard.locator('[data-tenant][aria-pressed="true"]')).toContainText("Default");
   await expect(requests).toHaveText("37");
-  await scope.selectOption("");
-  await expect(scope).toHaveValue("");
+  await scope.press("Enter");
+  await expect(scope).toHaveAttribute("aria-pressed", "true");
   await expect(requests).toHaveText("44");
   await expect(dashboard.locator('[data-tenant][aria-pressed="true"]')).toContainText("Default");
+  await scope.press("Space");
+  await expect(scope).toHaveAttribute("aria-pressed", "false");
+  await expect(requests).toHaveText("37");
+  await scope.click();
+  await expect(requests).toHaveText("44");
   await dashboard.locator('[data-tenant="tenant_2"]').click();
-  await expect(scope).toHaveValue("tenant_2");
+  await expect(page.getByRole("heading", {name: "Usage · Research", exact: true})).toBeVisible();
+  await expect(scope).toHaveAttribute("aria-pressed", "false");
   await expect(requests).toHaveText("7");
   await expect(dashboard.locator('[data-tenant][aria-pressed="true"]')).toContainText("Research");
 });
@@ -2087,11 +2160,11 @@ test("dashboard always keeps a tenant selected", async ({ page }) => {
   await installMultiTenantRoutes(page);
   await page.goto(`${baseURL}${applicationPath}`);
   const dashboard = page.locator("connection-dashboard");
-  const scope = page.getByRole("combobox", { name: "Usage tenant" });
+  const scope = page.getByRole("button", { name: "All tenants", exact: true });
   await expect(dashboard.getByRole("button", { name: "Account usage", exact: true })).toHaveCount(0);
   await expect(dashboard.locator('[data-tenant][aria-pressed="true"]')).toContainText("Default");
-  await scope.selectOption("");
-  await expect(scope).toHaveValue("");
+  await scope.click();
+  await expect(scope).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("usage-metrics usage-card").first().locator("strong")).toHaveText("44");
   await expect(dashboard.locator('[data-tenant][aria-pressed="true"]')).toContainText("Default");
 });
@@ -2114,23 +2187,36 @@ test("dashboard selects the first tenant when none is named Default", async ({ p
   await expect(dashboard.locator('[data-tenant][aria-pressed="true"]')).toContainText("Renamed");
 });
 
-test("the usage tenant selector follows dashboard tenants and keeps one selected for all tenants", async ({ page }) => {
+test("all-tenant usage keeps the graph tenant and active interval", async ({ page }) => {
   await installAssetRoutes(page);
   await installMultiTenantRoutes(page);
   await page.goto(`${baseURL}${applicationPath}`);
   const dashboard = page.locator("connection-dashboard");
-  const scope = page.getByRole("combobox", { name: "Usage tenant" });
-  await expect(scope).toHaveValue("tenant_1");
-  await expect(dashboard).toHaveAttribute("aria-busy", "false");
-  await scope.selectOption("tenant_2");
+  const scope = page.getByRole("button", { name: "All tenants", exact: true });
+  const week = page.getByRole("group", { name: "Usage interval" }).getByRole("button", { name: "7 days" });
+  await dashboard.locator('[data-tenant="tenant_2"]').click();
   await expect(dashboard.locator('[data-tenant][aria-pressed="true"]')).toContainText("Research");
   await expect(page.locator("usage-metrics usage-card").first().locator("strong")).toHaveText("7");
-  await scope.selectOption("");
+  await week.click();
+  const accountUsage = page.waitForResponse(response => response.url().endsWith("/api/management/usage?interval=7d"));
+  await scope.click();
+  expect((await accountUsage).ok()).toBe(true);
+  await expect(scope).toHaveAttribute("aria-pressed", "true");
+  await expect(week).toHaveAttribute("aria-pressed", "true");
   await expect(dashboard.locator('[data-tenant][aria-pressed="true"]')).toContainText("Research");
-  await expect(page.locator("usage-metrics usage-card").first().locator("strong")).toHaveText("44");
+  const day = page.getByRole("group", {name: "Usage interval"}).getByRole("button", {name: "1 day"});
+  const accountDay = page.waitForResponse(response => response.url().endsWith("/api/management/usage?interval=1d"));
+  await day.click();
+  expect((await accountDay).ok()).toBe(true);
+  await expect(scope).toHaveAttribute("aria-pressed", "true");
+  const tenantUsage = page.waitForResponse(response => response.url().endsWith("/api/management/tenants/tenant_2/usage?interval=1d"));
+  await scope.click();
+  expect((await tenantUsage).ok()).toBe(true);
+  await expect(day).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", {name: "Usage · Research", exact: true})).toBeVisible();
 });
 
-test("the Usage picker reveals a tenant and its assignment rail after the list scrolls", async ({ page }) => {
+test("graph selection reveals a tenant and its assignment rail after the list scrolls", async ({ page }) => {
   await installAssetRoutes(page);
   const profiles = Array.from({length: 14}, (_, index) =>
     managementTenantProfile("tenant_" + (index + 1), index === 0 ? "Default" : "Tenant " + (index + 1)));
@@ -2141,18 +2227,17 @@ test("the Usage picker reveals a tenant and its assignment rail after the list s
   const tenantList = dashboard.locator(".cw-list").first();
   const first = tenantList.locator('[data-tenant="tenant_1"]');
   const last = tenantList.locator('[data-tenant="tenant_14"]');
-  const picker = page.getByRole("combobox", {name: "Usage tenant"});
   const selectedRail = dashboard.locator('[data-rail="connections"] path.active');
   await expect(dashboard).toHaveAttribute("aria-busy", "false");
   await expect(first).toBeInViewport();
 
   await last.click();
   await expect(dashboard).toHaveAttribute("aria-busy", "false");
-  await expect(picker).toHaveValue("tenant_14");
+  await expect(page.getByRole("heading", {name: "Usage · Tenant 14", exact: true})).toBeVisible();
   expect(await tenantList.evaluate(list => list.scrollTop)).toBeGreaterThan(0);
   await expect(first).not.toBeInViewport();
 
-  await picker.selectOption("tenant_1");
+  await first.press("Enter");
   await expect(first).toHaveAttribute("aria-pressed", "true");
   await expect(first).toBeInViewport();
   await expect(selectedRail).toHaveCount(1);
@@ -2166,7 +2251,7 @@ test("the Usage picker reveals a tenant and its assignment rail after the list s
 
   await tenantList.evaluate(list => { list.scrollTop = 0; });
   await expect(last).not.toBeInViewport();
-  await picker.selectOption("tenant_14");
+  await last.press("Enter");
   await expect(last).toHaveAttribute("aria-pressed", "true");
   await expect(last).toBeInViewport();
 });
@@ -2175,7 +2260,7 @@ test("obsolete tenant query parameters do not choose dashboard state", async ({ 
   await installAssetRoutes(page);
   await installMultiTenantRoutes(page);
   await page.goto(`${baseURL}${applicationPath}?tenant=tenant_2`);
-  await expect(page.getByRole("combobox", { name: "Usage tenant" })).toHaveValue("tenant_1");
+  await expect(page.getByRole("heading", {name: "Usage · Default", exact: true})).toBeVisible();
   await expect(page.locator('connection-dashboard [data-tenant][aria-pressed="true"]')).toContainText("Default");
   await expect(page.locator("usage-metrics usage-card").first().locator("strong")).toHaveText("37");
 });
@@ -2223,7 +2308,7 @@ test("tenant lifecycle is keyboard accessible, responsive, and guards the final 
   await renameDialog.getByRole("button", { name: "Save name" }).click();
   await expect(renameDialog).toBeHidden();
   await expect(rename).toBeFocused();
-  await expect(page.getByRole("combobox", { name: "Usage tenant" }).locator("option:checked")).toHaveText("Research Lab");
+  await expect(page.getByRole("heading", {name: "Usage · Research Lab", exact: true})).toBeVisible();
   await remove.click();
   const confirmation = page.getByRole("dialog", { name: "Delete tenant", exact: true });
   await expect(confirmation).toContainText("Research Lab and its usage history");
@@ -2233,7 +2318,7 @@ test("tenant lifecycle is keyboard accessible, responsive, and guards the final 
   await remove.click();
   await confirmation.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(confirmation).toBeHidden();
-  await expect(page.getByRole("combobox", { name: "Usage tenant" })).toHaveValue("tenant_1");
+  await expect(page.getByRole("heading", {name: "Usage · Default", exact: true})).toBeVisible();
   expect(state.order).toEqual(["tenant_1"]);
   await dashboard.getByRole("button", { name: "Tenant details and API access" }).click();
   await expect(remove).toBeDisabled();
@@ -2257,7 +2342,7 @@ test("closing tenant API access clears one-time keys before tenant switching", a
   await expect(keyDialog).toBeHidden();
   await expect(access).toBeFocused();
   await dashboard.locator('[data-tenant="tenant_2"]').click();
-  await expect(page.getByRole("combobox", { name: "Usage tenant" })).toHaveValue("tenant_2");
+  await expect(page.getByRole("heading", {name: "Usage · Research", exact: true})).toBeVisible();
   expect(await dashboard.evaluate(element => element.secret)).toBe("");
   expect(await browserStorageContains(page, "llmp_tenant_1_generated")).toBe(false);
 });
@@ -2272,17 +2357,18 @@ test("concurrent tabs keep independent dashboard tenant contexts", async ({ cont
   await expect(page.locator("connection-dashboard")).toHaveAttribute("aria-busy", "false");
   await expect(secondPage.locator("connection-dashboard")).toHaveAttribute("aria-busy", "false");
   await page.locator('connection-dashboard [data-tenant="tenant_2"]').click();
-  await expect(page.getByRole("combobox", { name: "Usage tenant" })).toHaveValue("tenant_2");
-  await expect(secondPage.getByRole("combobox", { name: "Usage tenant" })).toHaveValue("tenant_1");
+  await expect(page.getByRole("heading", {name: "Usage · Research", exact: true})).toBeVisible();
+  await expect(secondPage.getByRole("heading", {name: "Usage · Default", exact: true})).toBeVisible();
   await expect(page.locator("usage-metrics usage-card").first().locator("strong")).toHaveText("7");
   await expect(secondPage.locator("usage-metrics usage-card").first().locator("strong")).toHaveText("37");
-  await secondPage.getByRole("combobox", { name: "Usage tenant" }).selectOption("");
-  await expect(secondPage.getByRole("combobox", { name: "Usage tenant" })).toHaveValue("");
+  const secondPageScope = secondPage.getByRole("button", {name: "All tenants", exact: true});
+  await secondPageScope.click();
+  await expect(secondPageScope).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('connection-dashboard [data-tenant][aria-pressed="true"]')).toContainText("Research");
   await secondPage.close();
 });
 
-test("late tenant usage cannot overwrite a newer Usage tenant selection", async ({ page }) => {
+test("late tenant usage cannot overwrite a newer graph tenant selection", async ({ page }) => {
   await installAssetRoutes(page);
   await installMultiTenantRoutes(page);
   let releaseFirstUsage;
@@ -2300,27 +2386,12 @@ test("late tenant usage cannot overwrite a newer Usage tenant selection", async 
   });
 
   await page.goto(`${baseURL}${applicationPath}`);
-  await page.locator("llm-proxy-management-application").evaluate((applicationElement) => {
-    const alpineRuntime = /** @type {typeof globalThis & { Alpine?: { $data: (element: Element) => any } }} */ (globalThis);
-    const applicationState = alpineRuntime.Alpine?.$data(applicationElement);
-    if (!applicationState) {
-      throw new Error("usage_tenant_state_missing");
-    }
-    void applicationState.handleUsageTenantSelection({ target: { value: "tenant_1" } });
-  });
   await firstUsageRequested;
-  await page.locator("llm-proxy-management-application").evaluate((applicationElement) => {
-    const alpineRuntime = /** @type {typeof globalThis & { Alpine?: { $data: (element: Element) => any } }} */ (globalThis);
-    const applicationState = alpineRuntime.Alpine?.$data(applicationElement);
-    if (!applicationState) {
-      throw new Error("usage_tenant_state_missing");
-    }
-    void applicationState.handleUsageTenantSelection({ target: { value: "tenant_2" } });
-  });
+  await page.locator('connection-dashboard [data-tenant="tenant_2"]').click();
+  await expect(page.getByRole("heading", {name: "Usage · Research", exact: true})).toBeVisible();
   releaseFirstUsage();
 
   await expect(page).toHaveURL(`${baseURL}${applicationPath}`);
-  await expect(page.getByRole("combobox", { name: "Usage tenant" })).toHaveValue("tenant_2");
   await expect(page.locator("usage-metrics usage-card").first().locator("strong")).toHaveText("7");
   await page.waitForTimeout(50);
   await expect(page.locator("usage-metrics usage-card").first().locator("strong")).toHaveText("7");
@@ -2400,6 +2471,9 @@ async function pathEndpointError(dashboard, nodeSelector = '[data-connection-nod
     const rail = selector === '[data-model]' ? 'models' : 'connections';
     const wires = element.querySelector(".cw-wires");
     const origin = wires.getBoundingClientRect();
+    const [tenants, connections] = element.querySelectorAll(".cw-column");
+    const stacked = tenants.getBoundingClientRect().top < connections.getBoundingClientRect().top;
+    const side = rail === "models" && stacked ? "right" : "left";
     const paths = [...wires.querySelectorAll('g[data-rail="' + rail + '"] path.cw-branch')];
     const endpoints = paths.map((path) => path.getPointAtLength(path.getTotalLength()));
     const visibleRows = [...element.querySelectorAll(selector)].flatMap((node) => {
@@ -2408,7 +2482,7 @@ async function pathEndpointError(dashboard, nodeSelector = '[data-connection-nod
       const listTop = list.getBoundingClientRect().top + list.clientTop;
       const top = Math.max(bounds.top, listTop);
       const bottom = Math.min(bounds.bottom, listTop + list.clientHeight);
-      return bottom > top ? [{x: bounds.left - origin.left, y: (top + bottom) / 2 - origin.top}] : [];
+      return bottom > top ? [{x: bounds[side] - origin.left, y: (top + bottom) / 2 - origin.top}] : [];
     });
     if (!visibleRows.length || endpoints.length !== visibleRows.length) return Infinity;
     return Math.max(...visibleRows.map(target =>
@@ -2559,7 +2633,7 @@ test("busy dashboard shares right-angle rails for assignments and models", async
   await expect(models.locator("path.active")).toHaveCount(0);
   await expect(models.locator("path.preview")).toHaveCSS("stroke", "rgb(232, 183, 94)");
   await expect(models.locator("path.preview")).not.toHaveCSS("stroke-dasharray", "none");
-  await expect(savedModel).toContainText("Default model");
+  await expect(savedModel).toContainText("Tenant default");
   expect(await modelList.evaluate(list => list.scrollTop)).toBeGreaterThan(0);
   await expect.poll(() => pathEndpointError(dashboard, '[data-model]')).toBeLessThanOrEqual(1);
 
@@ -2593,7 +2667,7 @@ test("compact dashboard redraws connectors when keyboard task captions expand", 
   await expect.poll(() => pathEndpointError(dashboard,'[data-model]')).toBeLessThanOrEqual(2);
 });
 
-test("compact dashboard preserves connected routes and editing at every viewport", async ({ page }) => {
+test("compact dashboard reflows while preserving connected routes and editing", async ({ page }) => {
   await installAssetRoutes(page);
   await installManagementRoutes(page, { savedProviderIDs: ["openai", "siliconflow"] });
   await page.goto(baseURL + applicationPath);
@@ -2602,32 +2676,47 @@ test("compact dashboard preserves connected routes and editing at every viewport
   await expect(selectedModel).toBeVisible();
   await expect(page.locator('usage-chart-panel .eyebrow')).toHaveCount(0);
   await expect(page.locator('usage-chart-panel').nth(1).locator(':scope > p').filter({hasText:'12,345'})).toHaveCount(0);
-  for (const width of [1440, 803, 560, 390, 320]) {
+  let wideDashboardWidth = 0;
+  for (const width of [1440, 803, 640, 390, 320]) {
     await page.setViewportSize({width, height:900});
+    const stacked = width <= 768;
     const dashboardBounds = await dashboard.boundingBox();
-    expect(dashboardBounds.width).toBeLessThanOrEqual(560);
+    if (width === 1440) {
+      wideDashboardWidth = dashboardBounds.width;
+      expect(wideDashboardWidth).toBeGreaterThan(1000);
+    } else {
+      expect(dashboardBounds.width).toBeLessThan(wideDashboardWidth);
+      expect(dashboardBounds.width).toBeGreaterThan(width - 64);
+    }
     const columns = await dashboard.locator('.cw-column').evaluateAll(elements => elements.map(element => {
       const bounds = element.getBoundingClientRect();
-      return {left:bounds.left, right:bounds.right};
+      return {left:bounds.left, right:bounds.right, top:bounds.top, bottom:bounds.bottom};
     }));
-    expect(columns[0].right).toBeLessThan(columns[1].left);
-    expect(columns[1].right).toBeLessThan(columns[2].left);
+    for (const [index, column] of columns.slice(1).entries()) {
+      expect(stacked ? columns[index].bottom : columns[index].right)
+        .toBeLessThan(stacked ? column.top : column.left);
+    }
+    const usageTracks = await page.locator('usage-dashboard .dashboard-grid').evaluateAll(grids => (
+      grids.map(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length)
+    ));
+    expect(usageTracks).toEqual(stacked ? [1, 1] : [2, 2]);
     await expect(dashboard.locator('.cw-wires')).toBeVisible();
     await expect.poll(() => pathEndpointError(dashboard)).toBeLessThanOrEqual(2);
     const modelBounds = await selectedModel.boundingBox();
-    expect(modelBounds.height).toBeLessThanOrEqual(30);
-    expect(Number.parseFloat(await selectedModel.locator('code').evaluate(element => getComputedStyle(element).fontSize))).toBe(7);
+    expect(modelBounds.height).toBeLessThanOrEqual(40);
+    expect(Number.parseFloat(await selectedModel.locator('code').evaluate(element => getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(12);
     await selectedModel.click();
     await expect(dashboard.locator('.cw-wires path.preview')).toHaveCount(1);
-    const endpointError = await dashboard.evaluate(element => {
+    const endpointError = await dashboard.evaluate((element, usesRightGutter) => {
       const path = element.querySelector('.cw-wires path.preview');
       const model = element.querySelector('[data-model="gpt-6-luna"]');
       const map = element.querySelector('[data-map]');
       if (!(path instanceof SVGPathElement) || !model || !map) throw new Error('compact_dashboard_preview_missing');
       const point=path.getPointAtLength(path.getTotalLength());
       const target=model.getBoundingClientRect(), bounds=map.getBoundingClientRect();
-      return Math.hypot(point.x-(target.left-bounds.left), point.y-(target.top+target.height/2-bounds.top));
-    });
+      const edge = usesRightGutter ? target.right : target.left;
+      return Math.hypot(point.x-(edge-bounds.left), point.y-(target.top+target.height/2-bounds.top));
+    }, stacked);
     expect(endpointError).toBeLessThanOrEqual(2);
     await expect(dashboard.getByRole('button',{name:'Create tenant',exact:true})).toBeVisible();
     await expect(dashboard.getByRole('button',{name:'Create connection',exact:true})).toBeVisible();
@@ -2641,15 +2730,12 @@ test("compact dashboard preserves connected routes and editing at every viewport
   }
   await selectedModel.click();
   await dashboard.getByRole('button',{name:'Save text default',exact:true}).click();
-  await expect(selectedModel).toContainText('Default model');
+  await expect(selectedModel).toContainText('Tenant default');
   await expect(dashboard.locator('.cw-wires path.preview')).toHaveCount(0);
-  await page.setViewportSize({width:1440,height:1000});
-  await page.screenshot({path:'/tmp/llm-proxy-i315-desktop.png',fullPage:true});
   await page.setViewportSize({width:320,height:900});
   await page.locator('usage-breakdown').first().getByRole('button',{name:'Show donut chart',exact:true}).click();
   await expect(page.locator('usage-breakdown').first().locator('usage-donut')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({path:'/tmp/llm-proxy-i315-narrow.png',fullPage:true});
   await dashboard.getByRole('button',{name:'Edit connection',exact:true}).click();
   const editDialog=page.getByRole('dialog');
   await editDialog.getByLabel('Connection name').fill('Production connection with a long descriptive name for narrow screens');
@@ -2657,7 +2743,6 @@ test("compact dashboard preserves connected routes and editing at every viewport
   expect(dialogBounds.x).toBeGreaterThanOrEqual(0);
   expect(dialogBounds.x+dialogBounds.width).toBeLessThanOrEqual(320);
   expect(await editDialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await page.screenshot({path:'/tmp/llm-proxy-i315-connection-dialog.png',fullPage:true});
   await page.keyboard.press('Escape');
   await expect(editDialog).toBeHidden();
 });
@@ -2715,7 +2800,7 @@ test("clicking within a connection card selects the connection", async ({ page }
   await expect(dashboard.locator("[data-details]")).toContainText("Default OpenAI");
 });
 
-test("usage intervals stay selected, show the tenant label, and auto-refresh on desktop and mobile", async ({ page }) => {
+test("usage intervals stay selected and auto-refresh on desktop and mobile", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-07-21T12:00:00Z") });
   const requestedIntervals = [];
   page.on("request", (request) => {
@@ -2732,9 +2817,8 @@ test("usage intervals stay selected, show the tenant label, and auto-refresh on 
   const intervalGroup = page.getByRole("group", { name: "Usage interval" });
   const intervalButtons = intervalGroup.getByRole("button");
   await expect(intervalButtons).toHaveCount(usageIntervals.length);
-  const tenantControl = page.locator(".usage-tenant-control");
-  const tenantLabel = tenantControl.getByText("Tenant", { exact: true });
-  await expect(tenantLabel).toBeVisible();
+  const reportTitle = page.getByRole("heading", { name: "Usage · Default", exact: true });
+  await expect(reportTitle).toBeVisible();
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toHaveCount(0);
   await expect(intervalButtons).toHaveText(usageIntervals.map((interval) => interval.label));
   const activeIntervalButton = intervalGroup.getByRole("button", { name: "30 days" });
@@ -2798,13 +2882,7 @@ test("usage intervals stay selected, show the tenant label, and auto-refresh on 
 
   await page.setViewportSize({ width: 390, height: 780 });
   await expect(intervalGroup).toBeVisible();
-  await expect(tenantLabel).toBeVisible();
-  const tenantLabelBox = await tenantLabel.boundingBox();
-  const tenantSelectBox = await tenantControl.locator("select").boundingBox();
-  if (!tenantLabelBox || !tenantSelectBox) {
-    throw new Error("tenant_control_geometry_missing");
-  }
-  expect(tenantLabelBox.x + tenantLabelBox.width).toBeLessThanOrEqual(tenantSelectBox.x);
+  await expect(reportTitle).toBeVisible();
   const intervalGroupBox = await intervalGroup.boundingBox();
   if (!intervalGroupBox) {
     throw new Error("usage_interval_group_missing");
@@ -2889,7 +2967,8 @@ test("provider and model cards switch presentation independently without fetchin
   expect((await providerLegend.getByRole("listitem").innerText()).replace(/\s/gu, "")).toBe("provider-7d7requests·100%");
   await expect(providerToggle).toHaveAccessibleName("Show bar graph");
   await expect(modelToggle).toHaveAccessibleName("Show bar graph");
-  await page.getByRole("combobox", { name: "Usage tenant" }).selectOption("tenant_2");
+  await page.locator('connection-dashboard [data-tenant="tenant_2"]').click();
+  await expect(page.getByRole("heading", { name: "Usage · Research", exact: true })).toBeVisible();
   await expect(providerToggle).toHaveAccessibleName("Show bar graph");
   await expect(modelToggle).toHaveAccessibleName("Show bar graph");
 
@@ -2954,7 +3033,7 @@ test("Usage time series expose UTC and metric-specific integer axes", async ({ p
     "2026-06-30T00:00:00.000Z: 6,345 tokens",
   );
 
-  await page.getByRole("group", { name: "Usage interval" }).getByRole("button", { name: "ALL" }).click();
+  await page.getByRole("group", { name: "Usage interval" }).getByRole("button", { name: "All time" }).click();
   await expect(requestChart.locator(".usage-axis-title-y")).toHaveText("Requests per day");
   await expect(requestChart.locator(".usage-x-tick text")).toHaveText("2026-06-01");
 
@@ -3064,8 +3143,9 @@ test("failed-request details expose 10 of 22 requests as safe, focus-managed met
   await installUsageFailuresResponse(page, managementUsageFailures("30d", 10));
 
   await page.goto(`${baseURL}${applicationPath}`);
-  await page.getByRole("combobox", { name: "Usage tenant" }).selectOption("");
-  await expect(page.getByRole("combobox", { name: "Usage tenant" })).toHaveValue("");
+  const scope = page.getByRole("button", { name: "All tenants", exact: true });
+  await scope.click();
+  await expect(scope).toHaveAttribute("aria-pressed", "true");
 
   const successRateCard = page.locator("usage-card").filter({ hasText: "Success rate" });
   await expect(successRateCard.locator("strong")).toHaveText("55%");
@@ -3203,10 +3283,11 @@ test("rejected requests stay visible without entering execution or failure metri
   await installUsageRejectionsResponse(page, managementUsageRejections("30d"));
 
   await page.goto(`${baseURL}${applicationPath}`);
-  await expect(page.getByRole("combobox", { name: "Usage tenant" })).toHaveValue("tenant_1");
+  await expect(page.getByRole("heading", { name: "Usage · Default", exact: true })).toBeVisible();
   await expect(page.locator("connection-dashboard")).toHaveAttribute("aria-busy", "false");
-  await page.getByRole("combobox", { name: "Usage tenant" }).selectOption("");
-  await expect(page.getByRole("combobox", { name: "Usage tenant" })).toHaveValue("");
+  const scope = page.getByRole("button", { name: "All tenants", exact: true });
+  await scope.click();
+  await expect(scope).toHaveAttribute("aria-pressed", "true");
 
   const requestsCard = page.locator("usage-card").filter({ has: page.getByText("Requests", { exact: true }) });
   await expect(requestsCard.locator("strong")).toHaveText("2");
@@ -3266,10 +3347,11 @@ test("failed-request pagination preserves metrics across loading and retryable e
   });
 
   await page.goto(`${baseURL}${applicationPath}`);
-  await expect(page.getByRole("combobox", { name: "Usage tenant" })).toHaveValue(defaultTenantID);
+  await expect(page.getByRole("heading", { name: "Usage · Default", exact: true })).toBeVisible();
   await expect(page.locator("connection-dashboard")).toHaveAttribute("aria-busy", "false");
-  await page.getByRole("combobox", { name: "Usage tenant" }).selectOption("");
-  await expect(page.getByRole("combobox", { name: "Usage tenant" })).toHaveValue("");
+  const scope = page.getByRole("button", { name: "All tenants", exact: true });
+  await scope.click();
+  await expect(scope).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "26 failed requests" }).click();
   const dialog = page.getByRole("dialog", { name: "Failed request details" });
   await expect(dialog).toHaveAttribute("aria-busy", "true");
@@ -3297,7 +3379,7 @@ test("failed-request pagination preserves metrics across loading and retryable e
   await expect(dialog.locator("usage-failure-row")).toHaveCount(25);
 });
 
-test("failed-request responses cannot cross interval or Usage tenant boundaries", async ({ page }) => {
+test("failed-request responses cannot cross interval or graph tenant boundaries", async ({ page }) => {
   await installAssetRoutes(page);
   const routeState = await installMultiTenantRoutes(page, {
     usageRequests: { tenant_1: 22, tenant_2: 7 },
@@ -3327,18 +3409,11 @@ test("failed-request responses cannot cross interval or Usage tenant boundaries"
   await expect(page.getByRole("dialog", { name: "Failed request details" })).toBeHidden();
   await expect(page.getByRole("button", { name: /failed request/ })).toHaveCount(0);
 
-  await page.locator("llm-proxy-management-application").evaluate((applicationElement) => {
-    const alpineRuntime = /** @type {typeof globalThis & { Alpine?: { $data: (element: Element) => any } }} */ (globalThis);
-    const applicationState = alpineRuntime.Alpine?.$data(applicationElement);
-    if (!applicationState) {
-      throw new Error("usage_failures_state_missing");
-    }
-    void applicationState.handleUsageTenantSelection({ target: { value: "tenant_2" } });
-  });
+  await page.locator('connection-dashboard [data-tenant="tenant_2"]').click();
+  await expect(page.getByRole("heading", { name: "Usage · Research", exact: true })).toBeVisible();
   releaseFailureResponse();
-  await expect(page.getByRole("combobox", { name: "Usage tenant" })).toHaveValue("tenant_2");
   await expect(page.getByRole("dialog", { name: "Failed request details" })).toBeHidden();
-  expect(routeState.requests.some((request) => request.path === "/api/management/tenants/tenant_2/usage")).toBe(true);
+  await expect.poll(() => routeState.requests.some((request) => request.path === "/api/management/tenants/tenant_2/usage")).toBe(true);
 });
 
 
@@ -3434,7 +3509,7 @@ test("application startup waits for shared UI orchestration before DOMContentLoa
     await page.goto(baseURL + applicationPath, { waitUntil: "commit" });
     await expect(page.locator("html")).toHaveAttribute("data-llm-proxy-application", "ready");
     await page.evaluate(async () => {
-      const client = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261202connections");
+      const client = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261202reflow");
       await client.loadFrontendRuntimeConfig();
       await new Promise(requestAnimationFrame);
     });
@@ -3552,6 +3627,44 @@ test("connection setup uses each provider's required catalog fields", async ({ p
 });
 
 
+test("connection models show the effective provider defaults and the tenant defaults", async ({ page }) => {
+  const profile = managementProfile();
+  const xai = profile.providers.find(provider => provider.id === "xai");
+  xai.text_models.push({ id: "grok-4.5" });
+  xai.text_model = "grok-4.5";
+  await installAssetRoutes(page);
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai", "xai"]});
+  await installConnectionInventoryRoute(page, () => [profile], body => ({
+    ...body,
+    providers: body.providers.map(provider => ({...provider, text_model: provider.text_default_model})),
+  }));
+  await page.setViewportSize({width: 468, height: 700});
+  await page.goto(baseURL + applicationPath);
+
+  const dashboard = page.locator("connection-dashboard");
+  await dashboard.getByRole("button", {name: "Default xAI", exact: true}).click();
+  const override = dashboard.locator('[data-model="grok-4.5"]');
+  const catalogDefault = dashboard.locator('[data-model="grok-4.3"]');
+  const transcriptionDefault = dashboard.locator('[data-model="xai-stt"]');
+  await expect(override.getByText("Provider text default", {exact: true})).toBeVisible();
+  await expect(override).not.toHaveClass(/selected/);
+  await expect(catalogDefault).toBeVisible();
+  await expect(catalogDefault).not.toContainText("Provider text default");
+  await expect(transcriptionDefault).toContainText("Provider transcription default");
+  await expect(dashboard.getByText("★ Tenant default", {exact: true})).toHaveCount(0);
+
+  await page.setViewportSize({width: 320, height: 700});
+  await dashboard.getByRole("button", {name: "Default OpenAI", exact: true}).click();
+  const sharedDefault = dashboard.locator('[data-model="gpt-6.2-sol"]');
+  await expect(sharedDefault.getByText("Provider text default", {exact: true})).toBeVisible();
+  await expect(sharedDefault.getByText("★ Tenant default", {exact: true})).toBeVisible();
+  await expect(sharedDefault).toHaveClass(/selected/);
+  const {scrollWidth, clientWidth} = await sharedDefault.evaluate(row => ({
+    scrollWidth: row.scrollWidth, clientWidth: row.clientWidth,
+  }));
+  expect(scrollWidth).toBe(clientWidth);
+});
+
 test("model previews require an explicit save and preserve the other capability default", async ({ page }) => {
   const mutations = [];
   const profile = managementProfile();
@@ -3575,15 +3688,15 @@ test("model previews require an explicit save and preserve the other capability 
   await dashboard.getByRole("textbox",{name:"Tenant system prompt",exact:true}).fill("Use tenant guidance.");
   await page.keyboard.press("Tab");
   expect(mutations).toHaveLength(0);
-  await expect(dashboard.locator('[data-model="deepseek-flash"]')).not.toContainText("Default model");
+  await expect(dashboard.locator('[data-model="deepseek-flash"]')).not.toContainText("Tenant default");
   await dashboard.getByRole("button",{name:"Save text default"}).click();
-  await expect(dashboard.locator('[data-model="deepseek-flash"]')).toContainText("Default model");
+  await expect(dashboard.locator('[data-model="deepseek-flash"]')).toContainText("Tenant default");
   expect(mutations[0]).toMatchObject({provider:"deepseek",model:"deepseek-flash",transcription_provider:"openai",transcription_model:"gpt-transcribe",system_prompt:"Use tenant guidance."});
   await dashboard.getByRole("button",{name:"Default xAI",exact:true}).click();
   await dashboard.locator('[data-model="xai-stt"]').click();
   expect(mutations).toHaveLength(1);
   await dashboard.getByRole("button",{name:"Save transcription default"}).click();
-  await expect(dashboard.locator('[data-model="xai-stt"]')).toContainText("Default model");
+  await expect(dashboard.locator('[data-model="xai-stt"]')).toContainText("Tenant default");
   expect(mutations[1]).toMatchObject({provider:"deepseek",model:"deepseek-flash",transcription_provider:"xai",transcription_model:"xai-stt",system_prompt:"Use tenant guidance."});
   for (const mutation of mutations) {
     expect(mutation).toMatchObject({speech_provider:"dictator",speech_model:"silero-ru"});
@@ -3591,12 +3704,13 @@ test("model previews require an explicit save and preserve the other capability 
     expect(mutation).not.toHaveProperty("dictation_model");
   }
   await dashboard.getByRole('button', {name:'Default Dictator', exact:true}).click();
+  await expect(dashboard.locator('[data-model="silero-ru"]')).toContainText('Provider speech default');
   await dashboard.locator('[data-model="silero-ru"]').click();
   await expect(dashboard.getByRole('button', {name:'Save speech default'})).toBeVisible();
   await expect(dashboard.getByRole('button', {name:'Save text default'})).toHaveCount(0);
   await page.reload();
   await dashboard.getByRole("button",{name:"Default DeepSeek",exact:true}).click();
-  await expect(dashboard.locator('[data-model="deepseek-flash"]')).toContainText("Default model");
+  await expect(dashboard.locator('[data-model="deepseek-flash"]')).toContainText("Tenant default");
 });
 
 
@@ -3614,16 +3728,16 @@ test("Qwen 3.8 Flash selection persists after reload and preserves defaults unti
   await dashboard.locator('[data-model="qwen3.8-flash"]').click();
   expect(profile.tenant.defaults).toEqual(originalDefaults);
   await dashboard.getByRole("button", {name:"Save text default", exact:true}).click();
-  await expect(dashboard.locator('[data-model="qwen3.8-flash"]')).toContainText("Default model");
+  await expect(dashboard.locator('[data-model="qwen3.8-flash"]')).toContainText("Tenant default");
   expect(profile.tenant.defaults).toMatchObject({
     ...originalDefaults, provider:"dashscope", model:"qwen3.8-flash",
   });
   await page.reload();
   await dashboard.getByRole("button", {name:"Default Alibaba Cloud", exact:true}).click();
-  await expect(dashboard.locator('[data-model="qwen3.8-flash"]')).toContainText("Default model");
+  await expect(dashboard.locator('[data-model="qwen3.8-flash"]')).toContainText("Tenant default");
   const active27B = dashboard.locator('[data-model="qwen3.8-27b"]');
   await expect(active27B).toHaveCount(1);
-  await expect(active27B).not.toContainText("Default model");
+  await expect(active27B).not.toContainText("Tenant default");
   for (const model of ["qwen3.8-max", "qwen3.8-max-0902", "qwen3.8-2.4t-a95b"]) {
     await expect(dashboard.locator(`[data-model="${model}"]`)).toHaveCount(0);
   }
@@ -3640,12 +3754,12 @@ test("Gemini dictation default preserves the text default after reload", async (
   const model=profile.providers.find(provider=>provider.id==="gemini").transcription_models[0];
   await dashboard.locator(`[data-model="${model}"]`).click();
   await dashboard.getByRole("button",{name:"Save transcription default"}).click();
-  await expect(dashboard.locator(`[data-model="${model}"]`)).toContainText("Default model");
+  await expect(dashboard.locator(`[data-model="${model}"]`)).toContainText("Tenant default");
   expect(profile.tenant.defaults).toMatchObject({provider:"openai",model:"gpt-6.2-sol",transcription_provider:"gemini",transcription_model:model});
   await page.reload();
   await dashboard.getByRole("button",{name:"Default Gemini",exact:true}).click();
   await selectModelTask(dashboard, 'transcription');
-  await expect(dashboard.locator(`[data-model="${model}"]`)).toContainText("Default model");
+  await expect(dashboard.locator(`[data-model="${model}"]`)).toContainText("Tenant default");
 });
 
 
@@ -3693,7 +3807,7 @@ test("pending default saves retain tenant context and reject duplicate submissio
   await expect(dashboard.locator('[data-tenant="tenant_1"]')).toHaveAttribute("aria-pressed","true");
   expect(attempts).toBe(1);
   releaseSave();
-  await expect(dashboard.locator('[data-model="gpt-6-sol"]')).toContainText("Default model");
+  await expect(dashboard.locator('[data-model="gpt-6-sol"]')).toContainText("Tenant default");
   await expect(dashboard).toHaveAttribute("aria-busy","false");
 });
 
@@ -3717,9 +3831,9 @@ test("failed model default saves preserve the draft and saved route for retry", 
   await expect(dashboard.getByRole("alert")).toBeVisible();
   await expect(dashboard.getByRole("textbox",{name:"Tenant system prompt",exact:true})).toHaveValue("Keep my draft after a failed save.");
   await expect(dashboard.getByRole("combobox",{name:"Reasoning effort"})).toHaveValue("high");
-  await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).toContainText("Default model");
+  await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).toContainText("Tenant default");
   await dashboard.getByRole("button",{name:"Save text default"}).click();
-  await expect(dashboard.locator('[data-model="gpt-6-sol"]')).toContainText("Default model");
+  await expect(dashboard.locator('[data-model="gpt-6-sol"]')).toContainText("Tenant default");
   expect(attempts).toBe(2);
 });
 
@@ -3781,7 +3895,7 @@ test("reasoning effort follows exact models and persists only after an explicit 
     } else await expect(effort).toHaveCount(0);
     expect(mutations).toHaveLength(before);
     await dashboard.getByRole("button",{name:"Save text default"}).click();
-    await expect(dashboard.locator(`[data-model="${model}"]`)).toContainText("Default model");
+    await expect(dashboard.locator(`[data-model="${model}"]`)).toContainText("Tenant default");
     expect(mutations.at(-1)).toMatchObject({model,reasoning_effort:efforts.at(-1)||""});
   }
   await page.setViewportSize({width:390,height:780});
@@ -4010,7 +4124,7 @@ test("dashboard recovers its rate-limited bootstrap after shared authentication 
     window.dispatchEvent(new Event("online"));
   });
   expect(await page.evaluate(async () => {
-    const backend = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261202connections");
+    const backend = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261202reflow");
     try { await backend.loadFrontendRuntimeConfig(); return 200; }
     catch (error) { return error.status; }
   })).toBe(429);
@@ -6672,8 +6786,8 @@ test("F085 shows all connection models until task filters are selected", async (
   await expect(selected).toHaveCount(0);
   const openaiModels = publicCapabilities.offerings.filter(offering => offering.provider === 'openai').map(offering => offering.model).sort();
   expect(await models.evaluateAll(cards => cards.map(card => card.getAttribute('data-model')).sort())).toEqual(openaiModels);
-  await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).toContainText('Default model');
-  await expect(dashboard.locator('[data-model="gpt-transcribe"]')).toContainText('Default model');
+  await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).toContainText('Tenant default');
+  await expect(dashboard.locator('[data-model="gpt-transcribe"]')).toContainText('Tenant default');
   await dashboard.locator('[data-model="gpt-transcribe"]').click();
   await expect(dashboard.getByRole('button', {name:'Save transcription default'})).toBeVisible();
   await expect(dashboard.getByRole('button', {name:'Save text default'})).toHaveCount(0);
