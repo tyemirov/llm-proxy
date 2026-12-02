@@ -44,6 +44,22 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B371] Keep route explorer model family labels readable at intermediate widths.
+  At a 768 px Chromium viewport, the published route explorer gave the `Claude Fable` label 26 px for 62 px of text. The label overlapped its model count by 28 px while the explorer retained five columns.
+  Make model family labels and counts readable on separate or sufficiently wide tracks. Keep the selected route, keyboard controls, and connector behavior available through the layout transition.
+  Verify label and count geometry at 700, 768, and 900 px and at 200 percent browser zoom. Check the single-column layout at 390 px and the desktop layout at 1280 px.
+  The regression reproduced overlapping labels at 768 px. The adaptive family grid and wrapping labels pass from 320 to 1280 px. Chromium verified that 200 and 400 percent page zoom enlarge the homepage heading and reflow the route explorer without document-wide horizontal scrolling.
+  Final full CI passed with I334.
+  Changed `landing.css` and `management-ui.spec.js`. The route explorer uses its existing event contracts.
+
+- [x] [B370] Keep OpenAPI YAML scrolling inside the API reference viewer.
+  At a 390 px Chromium viewport, the rendered `/docs/` document was 4566 CSS px wide. The unbroken YAML lines expanded the page grid, including the heading and operation list.
+  Constrain the document grid to the viewport and give long YAML lines a local scrollbar. Preserve the exact displayed and downloadable contract.
+  Verify the document width, keyboard access to the viewer, and the exact YAML at 320, 390, and 1280 px and at 200 percent browser zoom.
+  The regression measured a 4537 px document at a 390 px viewport before the fix. The constrained grid passes the width, keyboard scroll, exact displayed YAML, and exact download checks. Chromium verified local viewer scrolling at 200 and 400 percent page zoom. The Pages artifact check passed.
+  Final full CI passed with I334.
+  Changed `resources.css` and `management-ui.spec.js`. The viewer serves the canonical OpenAPI bytes.
+
 - [x] [B369] Show the selected tenant's assigned connections first.
   Observed: The selected tenant shows four assignments, but unrelated cards separate its assigned connections. The map initially draws one assigned branch and exposes more branches only after the connection list scrolls.
   Requirements: Put assigned connections together at the top of the selected tenant's list. Keep the account inventory and existing search available below it. Keep each wire attached to its visible card as the list scrolls.
@@ -2727,6 +2743,35 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Blocked: The operator must publish the qualified shared UI assets and complete cache convergence under mpr-ui I009.
 
 ## Improvements
+
+- [x] [I335] Put reporting controls above the usage metrics.
+  Use the connection graph to select a named tenant. Provide an All tenants toggle and the reporting date range immediately above the usage cards.
+  Verify that the toggle switches the usage scope, preserves the graph and active date range, and returns to the current graph tenant. Check control placement and keyboard access at narrow and desktop widths.
+  The initial Chromium check found no All tenants button. It now verifies keyboard operation and control placement at 320, 468, and 1280 px. A separate check verifies account and tenant API requests at the selected date range.
+  The first lint run reported `TS7031` on the tenant lookup callback. Typing the tenant summary resolved it. Frontend lint, 19 focused Chromium tests, and both authenticated browser checks passed.
+  The first shared CI run failed in `TestManagementStaticPagesAndUnauthenticatedAPI` because it expected revision `20261202defaults`. The Go asset assertions now match `20261202reflow`. The focused Go route and Chromium module-graph checks passed.
+  The retry passed Go coverage and found a stale 8 px Kimi icon assertion in browser CI. The updated check uses the responsive 0.9 rem size. All 196 frontend tests passed.
+  Authenticated browser checks found that the usage cards and prepaid controls wrapped at narrow widths. The checks now assert the responsive metric grid and preserve control order when a row wraps at 320 px. The hosted service check passed after these updates, and the Pages artifact check passed.
+  Final `CI=1 make ci` passed all 15 gates on the combined checkout. It verified 196 frontend tests, 24 authenticated browser tests, and 100.0% Go statement coverage. The source manifest matched before and after CI.
+  Changes cover `site/app/index.html`, `styles.css`, `usageDashboard.js`, `constants.js`, the browser checks, and the tenant connections guide.
+
+- [x] [I334] Give the compact dashboard room to reflow.
+  Implement the direction chosen in P021. The dashboard uses the available width up to 80 rem and keeps compact spacing with browser-relative type. Stack tenants, connections, models, and usage panels as space decreases. Keep route selection, rails, dashboard editing, and list scrolling available.
+  Verify the signed-in fixture at 320, 390, 640, 803, and 1440 px and use Chromium browser zoom at 200 and 400 percent.
+  The dashboard regression measured 560 px at a 1440 px viewport before the fix. The responsive dashboard passes width, stacking, rail geometry, scroll, and editing checks. A 1280 px Chromium window shows a 1200 px dashboard at normal zoom. At 200 and 400 percent, the stages and chart panels stack and the rails move to the outer edges.
+  The first full CI run failed `TestManagementStaticPagesAndUnauthenticatedAPI` because it expected `startupGuard.js?v=20261202defaults`. The focused Go test passed after the static-page assertions were aligned with the coordinated asset revision.
+  The second full CI run passed Go integration and found a browser test that still expected an 8 px model icon. The icon renders at 13.5 px with default Chromium text settings. The revised relative-size check passes for both management and public theme palettes.
+  The hosted-service test verifies the responsive metric grid, prepaid controls that wrap at 320 px, and keyboard order. Final `make ci` passed all 15 gates, including 196 frontend cases, 24 authenticated browser cases, and 100.0 percent Go statement coverage.
+  Changed `styles.css`, `connectionDashboard.js`, `management-ui.spec.js`, `hosted-service.spec.js`, `tenant-connections.md`, and the coordinated dashboard asset revision. Dashboard events retain their existing contracts.
+
+- [x] [I333] Show provider model defaults in the connection dashboard.
+  The Models column currently marks saved tenant routes. A connected xAI provider can use its effective default text model even when the column has no default label.
+  Label the provider's text, transcription, and speech defaults from the selected tenant's provider profile. Show the tenant default star separately.
+  Verify the labels in narrow Chromium with a provider text override and a separate tenant default.
+  The 468 px regression first found no provider text label. It now verifies the effective text and transcription defaults at 468 px and both labels on a shared default at 320 px. The model preview test verifies the speech label.
+  The authenticated attach test initially found one substring match where zero star labels were expected. The exact star assertion passed and verified the provider label before the tenant default was saved. Frontend lint, asset revision consistency, and focused native routing tests passed.
+  Final `CI=1 make ci` passed all 15 gates, including 195 frontend browser tests, 24 authenticated browser tests, and 100.0% Go statement coverage.
+  Changes cover the dashboard component and styles, coordinated application revision references, browser tests, and the tenant connection and provider catalog guides.
 
 - [x] [I332] (P2) Draw shared right-angle rails in the tenant dashboard.
   Use gray branches for visible tenant assignments and available models. Use solid teal for the selected saved route and dashed amber for a model preview.
@@ -8548,6 +8593,12 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
     `timeout -k 350s -s SIGKILL 350s make ci` pair.
 
 ## Planning
+
+- [x] [P021] Choose a readable density for the signed-in dashboard.
+  I315 specified 7 px labels, 6 px metadata, and three columns at narrow widths. Chromium measured the same 560 px dashboard at desktop widths from 900 to 1600 px. At 200 percent zoom the text enlarged, and the connection map and usage cards still used their desktop column counts.
+  Define a readable text scale and a wider, fluid workspace that retains compact spacing. Decide when the tenant, provider connection, and model stages and usage cards should stack while preserving selection and navigation.
+  Use normal browser zoom and a 320 CSS px viewport to evaluate the proposed layout with the authenticated dashboard fixture.
+  The user selected compact spacing, a wider layout on desktop, and stacked columns as the viewport narrows or zoom increases. I334 implements this decision.
 
 - [x] [P020] Audit supported model lifecycle and newer offerings against production.
   On November 28, 2026, public production discovery matched SHA-256 `160fcfa9fd5d0397ac81a46623b5cbb4d9a6fdd7a13db70a8e7bdeaeab227bf4` for `configs/providers.yml` and all 97 enabled provider/model pairs. Production lists 92 exact models across 20 provider definitions. The source declares 100 models and nine disabled provider offerings. HeyGen exposes model-free services. [Production capabilities](https://llm-proxy-api.mprlab.com/api/public/capabilities)
