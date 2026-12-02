@@ -27,6 +27,7 @@ test('account connection dashboard links Social Threader explicitly and preserve
   ['**/js-yaml@5.4.1/dist/browser/js-yaml.umd.min.js','node_modules/js-yaml/dist/browser/js-yaml.umd.min.js'],
   ['https://accounts.google.com/gsi/client','tests/blackbox/googleIdentityFixture.js']
  ]){const body=await readFile(file);await page.route(pattern,route=>route.fulfill({body,contentType:'application/javascript'}));}
+ await page.route('https://fonts.googleapis.com/css2?*',route=>route.fulfill({body:'',contentType:'text/css'}));
  await page.route('https://loopaware.mprlab.com/**',route=>route.fulfill({body:'',contentType:'application/javascript'}));
  await page.route(`${stack.tAuthOrigin}/auth/google`,async route=>{
   const login=await context.request.post(`${stack.tAuthOrigin}/auth/password/login`,{headers:{Origin:stack.frontendOrigin,'X-TAuth-Tenant':localManagementProfile.tenantID},data:{email:localManagementProfile.operatorEmail,password:localManagementProfile.operatorPassword}});

@@ -48,7 +48,7 @@ const apiDocumentationPath = "/docs/";
 const openAPIPath = "/openapi.yaml";
 const openAPISchemaViewerPath = `${apiDocumentationPath}#openapi-schema`;
 const openAPIDownloadFilename = "llm-proxy-openapi.yaml";
-const applicationModuleRevision = "20261201dashboard";
+const applicationModuleRevision = "20261202connections";
 const applicationModuleFiles = Object.freeze([
   "alpineRuntime.js",
   "app.js",
@@ -2410,6 +2410,99 @@ async function pathEndpointError(dashboard, nodeSelector = '[data-connection-nod
   }, nodeSelector);
 }
 
+test("connection status wraps below a readable name at narrow widths", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  const spareID = fixtureConnectionID(profile, "openai-spare");
+  await installConnectionInventoryRoute(page, () => [profile], body => ({
+    ...body,
+    connections: [...body.connections, {
+      ...body.connections[0], id: spareID, name: "Social Threader", tenant_ids: [],
+    }],
+  }));
+  await page.setViewportSize({width: 468, height: 700});
+  await page.goto(baseURL + applicationPath);
+  const card = page.locator(`[data-connection-node="${spareID}"]`);
+  const name = card.getByRole("button", {name: "Social Threader", exact: true});
+  const status = card.getByText("Provider already connected", {exact: true});
+  await expect(status).toBeVisible();
+
+  for (const width of [468, 320]) {
+    await page.setViewportSize({width, height: 700});
+    const lines = await name.locator("strong").evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getClientRects().length;
+    });
+    expect(lines, `name lines at ${width}px`).toBe(1);
+    const nameBounds = await name.boundingBox();
+    const statusBounds = await status.boundingBox();
+    expect(statusBounds.y).toBeGreaterThanOrEqual(nameBounds.y + nameBounds.height);
+    expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  }
+});
+
+test("assigned connections lead the map before the connection list scrolls", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  profile.tenant.name = "Social Threader";
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai", "deepseek", "gemini", "anthropic"]});
+  const availableProvider = profile.providers.find(provider => provider.id === "xai");
+  const availableID = fixtureConnectionID(profile, availableProvider.id);
+  await page.route(`${baseURL}${managementDefaultTenantPath}/connections/xai`, async route => {
+    expect(route.request().method()).toBe("PUT");
+    expect(route.request().postDataJSON()).toEqual({kind: "account_connection", resource_id: availableID});
+    applyFixtureProviderConnection(availableProvider, {api_key: "sk-fixture-xai"}, "sk-...saved");
+    await route.fulfill({json: profile});
+  });
+  await installConnectionInventoryRoute(page, () => [profile], body => ({
+    ...body,
+    connections: [
+      ...body.connections.filter(connection => connection.id !== availableID).flatMap(connection => [
+        ...Array.from({length: 3}, (_, index) => ({
+          ...connection,
+          id: fixtureConnectionID(profile, `${connection.provider}-spare-${index}`),
+          name: `Unassigned ${index + 1}`,
+          tenant_ids: [],
+        })),
+        connection,
+      ]),
+      {
+        ...body.connections[0],
+        id: availableID,
+        provider: availableProvider.id,
+        name: "Available xAI",
+        fields: availableProvider.fields,
+        tenant_ids: availableProvider.configured ? [profile.tenant.id] : [],
+      },
+    ],
+  }));
+  await page.setViewportSize({width: 468, height: 700});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const list = dashboard.locator('.cw-list[data-scroll-context^="connections:"]');
+  const assignedRows = '[data-connection-node][data-assigned]';
+  const branches = dashboard.locator('[data-rail="connections"] path.cw-branch');
+  await expect(dashboard.getByRole("button", {name: "Social Threader 4 connections"})).toHaveAttribute("aria-pressed", "true");
+  await expect(list.locator("[data-connection-node]")).toHaveCount(17);
+  await expect(branches).toHaveCount(4);
+  await expect.poll(() => pathEndpointError(dashboard, assignedRows)).toBeLessThanOrEqual(1);
+
+  await list.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await expect(branches).toHaveCount(0);
+  await expect(list.locator(assignedRows)).toHaveCount(4);
+  await list.evaluate(element => { element.scrollTop = 0; });
+  await expect(branches).toHaveCount(4);
+  await expect.poll(() => pathEndpointError(dashboard, assignedRows)).toBeLessThanOrEqual(1);
+
+  const available = list.locator(`[data-connection-node="${availableID}"]`);
+  await available.getByRole("button", {name: "Connect", exact: true}).click();
+  await expect(available).toBeInViewport({ratio: 1});
+  await expect(dashboard.getByRole("button", {name: "Social Threader 5 connections"})).toHaveAttribute("aria-pressed", "true");
+  await expect(branches).toHaveCount(5);
+});
+
 test("busy dashboard shares right-angle rails for assignments and models", async ({ page }) => {
   await installAssetRoutes(page);
   const profile = managementProfile();
@@ -3335,7 +3428,7 @@ test("application startup waits for shared UI orchestration before DOMContentLoa
     await page.goto(baseURL + applicationPath, { waitUntil: "commit" });
     await expect(page.locator("html")).toHaveAttribute("data-llm-proxy-application", "ready");
     await page.evaluate(async () => {
-      const client = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261201dashboard");
+      const client = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261202connections");
       await client.loadFrontendRuntimeConfig();
       await new Promise(requestAnimationFrame);
     });
@@ -3911,7 +4004,7 @@ test("dashboard recovers its rate-limited bootstrap after shared authentication 
     window.dispatchEvent(new Event("online"));
   });
   expect(await page.evaluate(async () => {
-    const backend = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261201dashboard");
+    const backend = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261202connections");
     try { await backend.loadFrontendRuntimeConfig(); return 200; }
     catch (error) { return error.status; }
   })).toBe(429);
