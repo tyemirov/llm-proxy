@@ -19,6 +19,7 @@ This count is independent of recent requests.
 
 The dashboard presents tenants, connections, and models in that order.
 The dashboard always keeps one tenant selected. It selects the `Default` tenant, or the first tenant when none is named `Default`.
+At startup, connection cards show their assignment status while the tenant profile loads. Connection selection is disabled during the load.
 Use the graph to select a tenant for configuration and reporting.
 Search filters the visible lists. Each list scrolls when its rows exceed the available space.
 The Connections list shows the selected tenant's assigned connections first, followed by the other account connections.
@@ -55,6 +56,7 @@ A solid teal path identifies the selected assignment and extends to the selected
 `Connected` identifies saved assignments. `★ Tenant default` identifies a saved tenant route.
 Provider default labels identify the selected connection's text, transcription, and speech defaults where available.
 The text label reflects the selected tenant's provider profile, which can override the catalog default.
+Automatic refresh updates the provider default labels on the existing model rows.
 The same model can be both a provider default and a tenant default.
 A dashed amber path identifies a model preview.
 A branch appears when both of its rows are visible. The rails follow the cards as the columns scroll or filter.
@@ -482,7 +484,8 @@ The backend rejects malformed persisted profiles instead of repairing them durin
 
 Authenticated users land on the tenant dashboard and usage overview.
 The Usage header appears directly above Requests, Tokens, Success rate, and Providers used.
-Selecting a tenant in the graph shows that tenant's name in the header and loads its usage.
+When a user selects another tenant, the graph and usage report switch after that tenant's profile and assignments load.
+If a switch fails, the graph shows the error and keeps the previous tenant and usage scope.
 Enable **All tenants** to see totals across all owned tenants. The graph retains its selected tenant.
 Turn the toggle off to return to the graph tenant's report.
 The date range offers **All time**, **30 days**, **7 days**, and **1 day**, with **30 days** selected initially.
