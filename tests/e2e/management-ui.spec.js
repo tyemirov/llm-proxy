@@ -479,10 +479,16 @@ test("brand icons preserve public model and provider identities", async ({ page 
   const icons = page.locator('img.brand-icon');
   expect(await icons.count()).toBeGreaterThan(50);
   await expect.poll(() => icons.evaluateAll((images) => images.every((image) => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0))).toBe(true);
-  for (const icon of await icons.all()) {
-    await expect(icon).toHaveAttribute('alt', '');
-    await expect(icon).toHaveAttribute('aria-hidden', 'true');
-    expect(new URL(await icon.getAttribute('src'), baseURL).origin).toBe(new URL(baseURL).origin);
+  const iconAttributes = await icons.evaluateAll(images => images.map(image => ({
+    alt: image.getAttribute('alt'),
+    ariaHidden: image.getAttribute('aria-hidden'),
+    src: image.getAttribute('src'),
+  })));
+  const origin = new URL(baseURL).origin;
+  for (const { alt, ariaHidden, src } of iconAttributes) {
+    expect(alt).toBe('');
+    expect(ariaHidden).toBe('true');
+    expect(new URL(src, baseURL).origin).toBe(origin);
   }
   await page.evaluate(() => {
     document.documentElement.setAttribute("data-mpr-theme", "light");
