@@ -1,6 +1,6 @@
 // @ts-check
 
-import { ADMIN_USER_MENU_ITEMS, MPR_UI, USER_MENU_ITEMS } from "../constants.js?v=20261201dashboard";
+import { ADMIN_USER_MENU_ITEMS, MPR_UI, USER_MENU_ITEMS } from "../constants.js?v=20261202connections";
 
 // The parser-loaded application imports this module before DOMContentLoaded.
 // Capture that event before asynchronous configuration reads can finish.

@@ -8,9 +8,9 @@ import {
   NOTICE_KINDS,
   NOTICE_SURFACES,
   USAGE_INTERVALS,
-} from "../constants.js?v=20261201dashboard";
-import { emptyDefaults } from "../core/managementProfile.js?v=20261201dashboard";
-import { emptyUsageSummary, USAGE_BREAKDOWN_VIEWS } from "./usagePresentation.js?v=20261201dashboard";
+} from "../constants.js?v=20261202connections";
+import { emptyDefaults } from "../core/managementProfile.js?v=20261202connections";
+import { emptyUsageSummary, USAGE_BREAKDOWN_VIEWS } from "./usagePresentation.js?v=20261202connections";
 
 const EMPTY_STRING = "";
 
