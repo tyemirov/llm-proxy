@@ -173,7 +173,12 @@ test('hosted onboarding creates tenant access without provider credentials at de
       await route.fulfill({json:body});
     });
     await page.clock.fastForward(30_001);
-    await journalView.getByRole('button',{name:'Load more requests',exact:true}).click();
+    const loadMoreRequests=journalView.getByRole('button',{name:'Load more requests',exact:true});
+    await expect(loadMoreRequests).toBeEnabled();
+    await journalView.getByRole('button',{name:'View request',exact:true}).last().focus();
+    await page.keyboard.press('Tab');
+    await expect(loadMoreRequests).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(journalView.locator('[data-journal-request]')).toHaveCount(2);
     serviceRequest.state='quote_reserved';
     await page.clock.fastForward(30_001);
@@ -188,7 +193,11 @@ test('hosted onboarding creates tenant access without provider credentials at de
     await expect(details).toContainText('Included in input tokens');
     await expect(details).toContainText('0 token');
     await expect(details.getByRole('region',{name:'Request charges',exact:true})).toContainText('Charge unresolved');
-    for(const kind of ['attempts','observations','cases'])await details.getByRole('button',{name:'Load more '+kind,exact:true}).click();
+    for(const kind of ['attempts','observations','cases']){
+      const nextPage=details.locator('.journal-list + button').and(details.getByRole('button',{name:'Load more '+kind,exact:true}));
+      await expect(nextPage).toBeVisible();
+      await nextPage.click();
+    }
     await expect(details).toContainText('Attempt 2');
     await expect(details).toContainText('1.25 token');
     await expect(details).toContainText('Resolved');
@@ -267,7 +276,9 @@ test('hosted onboarding creates tenant access without provider credentials at de
     await expect(charges).toContainText('Customer charge: $0.013');
     await expect(charges).toContainText('Approved correction');
     await expect(charges).toContainText('Net charge: $0.012');
-    await charges.getByRole('button',{name:'Load more charges',exact:true}).click();
+    const loadMoreCharges=charges.locator('.journal-list + button').and(charges.getByRole('button',{name:'Load more charges',exact:true}));
+    await expect(loadMoreCharges).toBeVisible();
+    await loadMoreCharges.click();
     await expect(charges.locator('[data-charge-id]')).toHaveCount(2);
     await expect(charges.locator(`[data-charge-id="${secondCharge}"]`)).toContainText('Charge unresolved');
     await expect(charges.locator(`[data-charge-id="${secondCharge}"]`)).not.toContainText('$0.00');
@@ -313,8 +324,11 @@ test('hosted onboarding creates tenant access without provider credentials at de
     await expect(funds.locator('[data-funds-value="spent_cents"]')).toHaveText('$1.23');
     await expect(funds).toContainText('91/25000 USD');
     await funds.getByRole('button',{name:'View financial history',exact:true}).click();
-    await funds.getByRole('button',{name:'Load more reservations',exact:true}).click();
-    await funds.getByRole('button',{name:'Load more ledger entries',exact:true}).click();
+    for(const name of ['Load more reservations','Load more ledger entries']){
+      const nextPage=funds.locator('.funds-history + button').and(funds.getByRole('button',{name,exact:true}));
+      await expect(nextPage).toBeVisible();
+      await nextPage.click();
+    }
     await expect(funds.locator('[data-funds-reservation]')).toHaveCount(2);
     await expect(funds.locator('[data-funds-entry]')).toHaveCount(2);
     await expect(funds).toContainText('-$1.23');

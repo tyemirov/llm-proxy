@@ -2124,6 +2124,47 @@ test("the usage tenant selector follows dashboard tenants and keeps one selected
   await expect(page.locator("usage-metrics usage-card").first().locator("strong")).toHaveText("44");
 });
 
+test("the Usage picker reveals a tenant and its assignment rail after the list scrolls", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profiles = Array.from({length: 14}, (_, index) =>
+    managementTenantProfile("tenant_" + (index + 1), index === 0 ? "Default" : "Tenant " + (index + 1)));
+  await installMultiTenantRoutes(page, {profiles});
+  await page.setViewportSize({width: 320, height: 900});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const tenantList = dashboard.locator(".cw-list").first();
+  const first = tenantList.locator('[data-tenant="tenant_1"]');
+  const last = tenantList.locator('[data-tenant="tenant_14"]');
+  const picker = page.getByRole("combobox", {name: "Usage tenant"});
+  const selectedRail = dashboard.locator('[data-rail="connections"] path.active');
+  await expect(dashboard).toHaveAttribute("aria-busy", "false");
+  await expect(first).toBeInViewport();
+
+  await last.click();
+  await expect(dashboard).toHaveAttribute("aria-busy", "false");
+  await expect(picker).toHaveValue("tenant_14");
+  expect(await tenantList.evaluate(list => list.scrollTop)).toBeGreaterThan(0);
+  await expect(first).not.toBeInViewport();
+
+  await picker.selectOption("tenant_1");
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await expect(first).toBeInViewport();
+  await expect(selectedRail).toHaveCount(1);
+
+  await tenantList.evaluate(list => { list.scrollTop = list.scrollHeight; });
+  await expect(first).not.toBeInViewport();
+  await dashboard.getByRole("button", {name: "Default DeepSeek", exact: true}).click();
+  await expect(dashboard.locator("[data-route]")).toContainText("Default DeepSeek");
+  await expect(first).not.toBeInViewport();
+  await expect.poll(() => tenantList.evaluate(list => list.scrollTop)).toBeGreaterThan(0);
+
+  await tenantList.evaluate(list => { list.scrollTop = 0; });
+  await expect(last).not.toBeInViewport();
+  await picker.selectOption("tenant_14");
+  await expect(last).toHaveAttribute("aria-pressed", "true");
+  await expect(last).toBeInViewport();
+});
+
 test("obsolete tenant query parameters do not choose dashboard state", async ({ page }) => {
   await installAssetRoutes(page);
   await installMultiTenantRoutes(page);
