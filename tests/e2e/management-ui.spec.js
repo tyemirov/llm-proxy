@@ -2216,6 +2216,37 @@ test("all-tenant usage keeps the graph tenant and active interval", async ({ pag
   await expect(page.getByRole("heading", {name: "Usage · Research", exact: true})).toBeVisible();
 });
 
+test("a failed tenant switch keeps the graph and usage on the selected tenant", async ({ page }) => {
+  await installAssetRoutes(page);
+  await installMultiTenantRoutes(page);
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const selectedTenant = dashboard.locator('[data-tenant][aria-pressed="true"]');
+  const research = dashboard.locator('[data-tenant="tenant_2"]');
+  const scope = page.getByRole("button", {name: "All tenants", exact: true});
+  const requests = page.locator("usage-metrics usage-card").first().locator("strong");
+  await expect(requests).toHaveText("37");
+  await scope.click();
+  await expect(requests).toHaveText("44");
+
+  const assignmentsURL = `${baseURL}/api/management/tenants/tenant_2/connections`;
+  await page.route(assignmentsURL, route => route.fulfill({status: httpInternalServerError}));
+  await research.click();
+  await expect(dashboard.getByRole("alert")).toContainText("The change failed (500)");
+  await expect(selectedTenant).toContainText("Default");
+  await expect(scope).toHaveAttribute("aria-pressed", "true");
+
+  await scope.click();
+  await expect(page.getByRole("heading", {name: "Usage · Default", exact: true})).toBeVisible();
+  await expect(requests).toHaveText("37");
+
+  await page.unroute(assignmentsURL);
+  await research.click();
+  await expect(selectedTenant).toContainText("Research");
+  await expect(page.getByRole("heading", {name: "Usage · Research", exact: true})).toBeVisible();
+  await expect(requests).toHaveText("7");
+});
+
 test("graph selection reveals a tenant and its assignment rail after the list scrolls", async ({ page }) => {
   await installAssetRoutes(page);
   const profiles = Array.from({length: 14}, (_, index) =>
@@ -3665,6 +3696,32 @@ test("connection models show the effective provider defaults and the tenant defa
   expect(scrollWidth).toBe(clientWidth);
 });
 
+test("connection model provider defaults follow automatic profile refresh", async ({ page }) => {
+  await page.clock.install();
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  const xai = profile.providers.find(provider => provider.id === "xai");
+  xai.text_models.push({id: "grok-4.5"});
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai", "xai"]});
+  await page.setViewportSize({width: 468, height: 700});
+  await page.goto(baseURL + applicationPath);
+
+  const dashboard = page.locator("connection-dashboard");
+  await dashboard.getByRole("button", {name: "Default xAI", exact: true}).click();
+  const initialDefault = dashboard.locator('[data-model="grok-4.3"]');
+  const newDefault = dashboard.locator('[data-model="grok-4.5"]');
+  await expect(initialDefault.getByText("Provider text default", {exact: true})).toBeVisible();
+  await initialDefault.focus();
+
+  xai.text_model = "grok-4.5";
+  await page.clock.fastForward(30_001);
+
+  await expect(newDefault.getByText("Provider text default", {exact: true})).toBeVisible();
+  await expect(initialDefault.getByText("Provider text default", {exact: true})).toHaveCount(0);
+  await expect(initialDefault).toBeFocused();
+  await expect(dashboard.locator('[data-model="xai-stt"]')).toContainText("Provider transcription default");
+});
+
 test("model previews require an explicit save and preserve the other capability default", async ({ page }) => {
   const mutations = [];
   const profile = managementProfile();
@@ -4301,7 +4358,10 @@ test("tenant profile failures remain visible in the authenticated dashboard", as
 
   await page.goto(`${baseURL}${applicationPath}`);
 
-  await expect(page.locator("connection-dashboard").getByRole("alert")).toContainText("The change failed (409)");
+  const dashboard = page.locator("connection-dashboard");
+  await expect(dashboard.getByRole("alert")).toContainText("The change failed (409)");
+  await expect(dashboard.locator('[data-tenant][aria-pressed="true"]')).toContainText("Default");
+  await expect(page.getByRole("heading", {name: "Usage · Default", exact: true})).toBeVisible();
   await expect(page.locator("llm-proxy-management-application")).toHaveAttribute("data-auth-state", "authenticated");
   await expect(page.getByRole("heading", { name: "Loading LLM Proxy" })).toBeHidden();
   await expect(page.getByRole("heading", { name: "Sign in to manage LLM Proxy keys" })).toBeHidden();
