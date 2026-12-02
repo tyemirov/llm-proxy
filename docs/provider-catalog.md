@@ -662,9 +662,10 @@ See [Provider services](provider-services.md) for forced alignment, client reque
 ## Text provider transports
 
 Provider selectors and aliases are accepted anywhere the public API accepts
-`provider`. Omitted text models use the authenticated tenant default when
-`provider` is omitted. Otherwise, they use the selected provider offering that
-declares the text default.
+`provider`. Native text requests that omit both `provider` and `model` use the
+authenticated tenant's text default. When the request names a provider and
+omits `model`, it uses the text model from the tenant's provider profile if
+one exists. Otherwise, it uses the provider's catalog text default.
 
 This table describes the original text-provider transports.
 Vertex, Dictator, FAL, ElevenLabs, and HeyGen have additional provider and media contracts below.

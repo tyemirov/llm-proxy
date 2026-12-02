@@ -4,7 +4,7 @@ import {
   NOTICE_AUTO_DISMISS_MILLISECONDS,
   NOTICE_KINDS,
   NOTICE_SURFACES,
-} from "../constants.js?v=20261202connections";
+} from "../constants.js?v=20261202reflow";
 
 const EMPTY_STRING = "";
 

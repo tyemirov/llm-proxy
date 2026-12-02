@@ -21,13 +21,14 @@ test.beforeAll(async()=>{
 });
 test.afterAll(async()=>{try{if(stack)await stack.stop();}finally{if(processor)await processor.stop();}});
 
-/** @param {...import('@playwright/test').Locator} controls */
-async function expectHorizontalRow(...controls) {
+/** @param {'row'|'wrap'} layout @param {...import('@playwright/test').Locator} controls */
+async function expectControlLayout(layout, ...controls) {
   const boxes = await Promise.all(controls.map(control => control.boundingBox()));
   if (boxes.some(box => !box)) throw new Error('Expected visible dashboard row controls');
   for (let index = 1; index < boxes.length; index++) {
     const previous = /** @type {NonNullable<typeof boxes[number]>} */ (boxes[index - 1]);
     const current = /** @type {NonNullable<typeof boxes[number]>} */ (boxes[index]);
+    if (layout === 'wrap' && current.y >= previous.y + previous.height - 1) continue;
     expect(Math.abs(current.y + current.height / 2 - previous.y - previous.height / 2)).toBeLessThanOrEqual(1);
     expect(current.x).toBeGreaterThanOrEqual(previous.x + previous.width - 1);
   }
@@ -52,20 +53,25 @@ test('a customer funds hosted access and reads the real settled charge',async({p
   await expect(limitInput).toBeVisible();
   await expect(totals).toHaveCount(5);
   await expect(metrics).toHaveCount(4);
-  for (const width of [467, 320, 1280]) {
+  for (const [width, metricColumns] of [[467, 3], [320, 2], [1280, 4]]) {
     await page.setViewportSize({width,height:554});
-    await expectHorizontalRow(limitInput, saveLimit, viewFinancialHistory);
-    await expectHorizontalRow(funding.getByRole('heading',{name:'Add funds',exact:true}), funding.getByRole('button',{name:'Choose funding amount',exact:true}));
-    await expectHorizontalRow(journal.getByRole('heading',{name:'Usage journal',exact:true}), journal.getByRole('button',{name:'Load charges',exact:true}));
-    await expectHorizontalRow(...await totals.all());
-    await expectHorizontalRow(...await metrics.all());
+    const controlLayout = width === 320 ? 'wrap' : 'row';
+    await expectControlLayout(controlLayout, limitInput, saveLimit, viewFinancialHistory);
+    await expectControlLayout(controlLayout, funding.getByRole('heading',{name:'Add funds',exact:true}), funding.getByRole('button',{name:'Choose funding amount',exact:true}));
+    await expectControlLayout(controlLayout, journal.getByRole('heading',{name:'Usage journal',exact:true}), journal.getByRole('button',{name:'Load charges',exact:true}));
+    await expectControlLayout(controlLayout, ...await totals.all());
+    const metricLayout = await metrics.evaluateAll(cards => {
+      const bounds = cards.map(card => card.getBoundingClientRect());
+      return {columns:new Set(bounds.map(card => card.x)).size, rows:new Set(bounds.map(card => card.y)).size};
+    });
+    expect(metricLayout).toEqual({columns:metricColumns, rows:Math.ceil(4/metricColumns)});
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
   await page.setViewportSize({width:320,height:554});
   await limitInput.fill('10.00');
   await saveLimit.click();
   await expect(removeLimit).toBeEnabled();
-  await expectHorizontalRow(limitInput, saveLimit, removeLimit, viewFinancialHistory);
+  await expectControlLayout('wrap', limitInput, saveLimit, removeLimit, viewFinancialHistory);
   await limitInput.focus();
   for (const action of [saveLimit, removeLimit, viewFinancialHistory]) {
     await page.keyboard.press('Tab');
@@ -96,7 +102,7 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     const defaultSelector = card.getByLabel('Prepaid text model',{exact:true});
     const saveDefault = card.getByRole('button',{name:'Save prepaid text default',exact:true});
     await expect(defaultSelector).toBeVisible();
-    await expectHorizontalRow(defaultSelector, saveDefault);
+    await expectControlLayout('wrap', defaultSelector, saveDefault);
     await defaultSelector.selectOption('gpt-6.2-sol');
     await saveDefault.click();
     await expect(card).toContainText('Saved text default: gpt-6.2-sol');
@@ -127,7 +133,7 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     await page.setViewportSize({width:467,height:554});
     const addFundsButton = funding.getByRole('button',{name:'Add $5.00',exact:true});
     await expect(addFundsButton).toBeVisible();
-    await expectHorizontalRow(funding.getByRole('heading',{name:'Add funds',exact:true}), addFundsButton);
+    await expectControlLayout('row', funding.getByRole('heading',{name:'Add funds',exact:true}), addFundsButton);
     await addFundsButton.click();
     await expect(page.getByRole('dialog',{name:'Controlled Paddle checkout'})).toBeVisible();
     const orders=await (await context.request.get(root+'/funding-orders',{headers})).json();
@@ -151,7 +157,7 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     await page.clock.fastForward(30_001);
     await expect(journal.locator('[data-journal-request]')).toHaveCount(1);
     const viewRequest = journal.getByRole('button',{name:'View request',exact:true});
-    await expectHorizontalRow(viewRequest.locator('..').locator('.cw-facts'), viewRequest);
+    await expectControlLayout('row', viewRequest.locator('..').locator('.cw-facts'), viewRequest);
     await viewRequest.click();
     const summary=journal.getByRole('region',{name:'Request charges',exact:true});
     await expect(summary).toContainText('Provider cost: $0.01');
@@ -184,7 +190,7 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     const history=page.getByRole('region',{name:'Funding history',exact:true});
     const receiptButton=history.getByRole('button',{name:'View receipt',exact:true});
     await expect(receiptButton).toBeEnabled();
-    await expectHorizontalRow(receiptButton.locator('..').locator('.cw-facts'), receiptButton);
+    await expectControlLayout('row', receiptButton.locator('..').locator('.cw-facts'), receiptButton);
     const fundingOrdersURL=root+'/funding-orders?*';
     let responseHeld=false;
     const releaseHistory=Promise.withResolvers();

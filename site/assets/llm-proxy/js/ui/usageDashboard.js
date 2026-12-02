@@ -9,7 +9,7 @@ import {
   NOTICE_KINDS,
   USAGE_DETAIL_KINDS,
   USAGE_DETAIL_PAGE_LIMIT,
-} from "../constants.js?v=20261202connections";
+} from "../constants.js?v=20261202reflow";
 import {
   fetchAccountUsageFailures,
   fetchAccountUsageRejections,
@@ -18,15 +18,15 @@ import {
   fetchUsageFailures,
   fetchUsageRejections,
   fetchUsageSummary,
-} from "../core/backendClient.js?v=20261202connections";
-import { isAbortError } from "../core/managementProfile.js?v=20261202connections";
-import { trapDialogFocus } from "./dialogFocus.js?v=20261202connections";
+} from "../core/backendClient.js?v=20261202reflow";
+import { isAbortError } from "../core/managementProfile.js?v=20261202reflow";
+import { trapDialogFocus } from "./dialogFocus.js?v=20261202reflow";
 import {
   formatNumber,
   normalizedUsageDetailPage,
   usageDetailPresentation,
   usageStatusLabel,
-} from "./usageFailurePresentation.js?v=20261202connections";
+} from "./usageFailurePresentation.js?v=20261202reflow";
 import {
   emptyUsageSummary,
   modelDistribution,
@@ -39,7 +39,7 @@ import {
   usageTimeSeriesChart,
   USAGE_BREAKDOWN_VIEWS,
   USAGE_METRICS,
-} from "./usagePresentation.js?v=20261202connections";
+} from "./usagePresentation.js?v=20261202reflow";
 
 const EMPTY_STRING = "";
 const HTTP_ERROR_STATUS_MINIMUM = 400;
@@ -67,6 +67,13 @@ export function createUsageDashboardResponsibility() {
   return usageDashboardResponsibility({
     get usageScopeIsAllTenants() {
       return this.selectedUsageTenantID === EMPTY_STRING;
+    },
+
+    get usageReportTitle() {
+      const tenant = this.tenants.find(
+        (/** @type {import("../types.d.js").ManagementTenantSummary} */ candidate) => candidate.id === this.selectedUsageTenantID,
+      );
+      return tenant ? `${COPY.usageTitle} · ${tenant.name}` : COPY.usageTitle;
     },
 
     get usageControlsDisabled() {
@@ -297,31 +304,12 @@ export function createUsageDashboardResponsibility() {
       await this.loadUsageSummary();
     },
 
-    /** @param {Event} event */
-    async handleUsageTenantSelection(event) {
-      const tenantSelect = /** @type {HTMLSelectElement} */ (event.target);
-      const tenantID = tenantSelect.value;
-      if (tenantID && !this.tenants.some((tenant) => tenant.id === tenantID)) {
-        tenantSelect.value = this.selectedUsageTenantID;
-        this.setPageNotice(NOTICE_KINDS.ERROR, COPY.requestFailed);
-        return;
-      }
-      if (tenantID === this.selectedUsageTenantID) {
-        return;
-      }
-      if (!tenantID) {
-        this.clearUsageDetails(false);
-        this.selectedUsageTenantID = EMPTY_STRING;
-        this.usageProfile = null;
-        await this.loadUsageSummary();
-        return;
-      }
-      const dashboard = document.querySelector('connection-dashboard');
-      if (dashboard instanceof HTMLElement) {
-        const controller = /** @type {import('./connectionDashboard.js').ConnectionDashboard} */ (dashboard);
-        await controller.run(() => controller.selectTenant(tenantID));
-      }
-
+    async toggleAllTenants() {
+      this.clearUsageDetails(false);
+      this.selectedUsageTenantID = this.usageScopeIsAllTenants ? this.settingsTenantID : EMPTY_STRING;
+      this.usage = emptyUsageSummary(this.selectedUsageInterval);
+      this.usageProfile = null;
+      await this.loadUsageSummary();
     },
 
     openUsageFailures() {

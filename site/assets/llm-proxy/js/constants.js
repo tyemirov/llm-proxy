@@ -59,7 +59,7 @@ export const DASHBOARD_VIEWS = Object.freeze({
 });
 
 export const USAGE_INTERVALS = Object.freeze([
-  Object.freeze({ id: "all", label: "ALL", bucketUnit: "day" }),
+  Object.freeze({ id: "all", label: "All time", bucketUnit: "day" }),
   Object.freeze({ id: "30d", label: "30 days", bucketUnit: "day" }),
   Object.freeze({ id: "7d", label: "7 days", bucketUnit: "day" }),
   Object.freeze({ id: "1d", label: "1 day", bucketUnit: "hour" }),
@@ -215,7 +215,7 @@ export const MPR_UI = Object.freeze({
 });
 
 export const RUNTIME_UI = Object.freeze({
-  ALPINE_RUNTIME_MODULE_URL: "/assets/llm-proxy/js/alpineRuntime.js?v=20261202connections",
+  ALPINE_RUNTIME_MODULE_URL: "/assets/llm-proxy/js/alpineRuntime.js?v=20261202reflow",
   APPLICATION_MODULE_ID: "llm-proxy-application-module",
   APPLICATION_MODULE_MISSING: "llm_proxy_application_module_missing",
   APPLICATION_READY_ATTRIBUTE: "data-llm-proxy-application",
@@ -239,7 +239,7 @@ export const COPY = Object.freeze({
   loadingTitle: "Loading LLM Proxy",
   profileErrorEyebrow: "App",
   profileErrorTitle: "Unable to load LLM Proxy",
-  usageTenant: "Usage tenant",
+  usageTitle: "Usage",
   allTenants: "All tenants",
   tenantAccess: "Tenant access",
   createTenant: "Create tenant",
@@ -250,7 +250,6 @@ export const COPY = Object.freeze({
   tenantNameConflict: "A tenant with that name already exists.",
   cancelCreateTenant: "Cancel",
   confirmCreateTenant: "Create",
-  tenantContext: "Tenant",
   renameTenant: "Rename tenant",
   renameTenantAction: "Rename",
   cancelTenantName: "Cancel",

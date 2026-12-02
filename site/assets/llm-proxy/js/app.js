@@ -1,11 +1,11 @@
 // @ts-check
 
-import { RUNTIME_UI } from "./constants.js?v=20261202connections";
-import { initializeMprShell } from "./core/mprShell.js?v=20261202connections";
-import { failApplicationStartup } from "./ui/applicationStartup.js?v=20261202connections";
-import { createManagementApplication } from "./ui/managementApplication.js?v=20261202connections";
+import { RUNTIME_UI } from "./constants.js?v=20261202reflow";
+import { initializeMprShell } from "./core/mprShell.js?v=20261202reflow";
+import { failApplicationStartup } from "./ui/applicationStartup.js?v=20261202reflow";
+import { createManagementApplication } from "./ui/managementApplication.js?v=20261202reflow";
 
-import './ui/connectionDashboard.js?v=20261202connections';
+import './ui/connectionDashboard.js?v=20261202reflow';
 
 initializeMprShell();
 

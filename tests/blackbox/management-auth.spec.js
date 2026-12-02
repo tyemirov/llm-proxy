@@ -505,8 +505,7 @@ test("public Log In opens the authenticated app and the TAuth session survives u
 async function expectAuthenticatedDashboard(page) {
   await expect(page.locator("llm-proxy-management-application")).toHaveAttribute("data-auth-state", "authenticated");
   await expect(page.getByRole("heading", { name: "Tenants → connections → models" })).toBeVisible();
-  const usageTenantSelector = page.getByRole("combobox", { name: "Usage tenant" });
-  await expect(usageTenantSelector.locator("option:checked")).toHaveText("Default");
+  await expect(page.getByRole("heading", { name: "Usage · Default", exact: true })).toBeVisible();
   await expect(page.locator("tenant-context-bar")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Sign in to manage LLM Proxy keys" })).toBeHidden();
   await expect(page.locator("mpr-user")).toHaveAttribute("data-mpr-user-status", "authenticated");

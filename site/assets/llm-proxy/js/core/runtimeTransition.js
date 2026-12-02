@@ -1,7 +1,7 @@
 // @ts-check
 
-import { EVENTS } from "../constants.js?v=20261202connections";
-import { waitForMprUIAutoOrchestrationReady } from "./mprShell.js?v=20261202connections";
+import { EVENTS } from "../constants.js?v=20261202reflow";
+import { waitForMprUIAutoOrchestrationReady } from "./mprShell.js?v=20261202reflow";
 
 /**
  * @returns {Promise<void>}

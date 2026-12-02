@@ -1,17 +1,17 @@
 // @ts-check
 
-import * as backend from '../core/backendClient.js?v=20261202connections';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261202connections';
-import './usageJournal.js?v=20261202connections';
-import './prepaidBalance.js?v=20261202connections';
-import './paymentHistory.js?v=20261202connections';
-import './fundingCheckout.js?v=20261202connections';
+import * as backend from '../core/backendClient.js?v=20261202reflow';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261202reflow';
+import './usageJournal.js?v=20261202reflow';
+import './prepaidBalance.js?v=20261202reflow';
+import './paymentHistory.js?v=20261202reflow';
+import './fundingCheckout.js?v=20261202reflow';
 
-import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS} from '../constants.js?v=20261202connections';
+import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS} from '../constants.js?v=20261202reflow';
 
-import {MODEL_TASKS, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261202connections';
+import {MODEL_TASKS, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261202reflow';
 
-import {startAutomaticUpdates, updateManagementData} from '../core/automaticUpdates.js?v=20261202connections';
+import {startAutomaticUpdates, updateManagementData} from '../core/automaticUpdates.js?v=20261202reflow';
 
 const MCP_PATH = '/mcp';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
@@ -76,18 +76,21 @@ function railPath(coordinates, appearance) {
  * @param {Element|null} source
  * @param {NodeListOf<Element>} rows
  * @param {{row: Element|null, appearance: 'active'|'preview'}} selection
+ * @param {'between'|'left'|'right'} placement
  */
-function drawRail(rail, origin, source, rows, selection) {
+function drawRail(rail, origin, source, rows, selection, placement) {
   rail.replaceChildren();
-  const start = visibleRailPort(source, 'right', origin);
+  const start = visibleRailPort(source, placement === 'left' ? 'left' : 'right', origin);
   if (!start) return;
+  const targetSide = placement === 'right' ? 'right' : 'left';
   const branches = Array.from(rows).flatMap(row => {
-    const port = visibleRailPort(row, 'left', origin);
+    const port = visibleRailPort(row, targetSide, origin);
     return port ? [{row, port}] : [];
   });
   if (!branches.length) return;
 
-  const spineX = (start.x + branches[0].port.x) / 2;
+  const gutterEdge = {left: 0, between: start.x, right: origin.width}[placement];
+  const spineX = (gutterEdge + branches[0].port.x) / 2;
   const heights = [start.y, ...branches.map(({port}) => port.y)];
   const stem = `M ${start.x} ${start.y} H ${spineX}`;
   rail.append(railPath(`${stem} M ${spineX} ${Math.min(...heights)} V ${Math.max(...heights)}`, 'cw-spine'));
@@ -169,7 +172,7 @@ export class ConnectionDashboard extends HTMLElement {
   }
 
   /** @param {string} id @param {import('../types.d.js').CapabilityDomain|null} [domain] */
-  isDefaultModel(id, domain = null) {
+  isTenantDefaultModel(id, domain = null) {
     const defaults=this.profile?.tenant.defaults;
     return ((domain===null || domain===CAPABILITY_DOMAINS.TEXT) && this.connection?.provider===defaults?.provider && id===defaults?.model) ||
       ((domain===null || domain===CAPABILITY_DOMAINS.TRANSCRIPTION) && this.connection?.provider===defaults?.transcription_provider && id===defaults?.transcription_model) ||
@@ -205,17 +208,29 @@ export class ConnectionDashboard extends HTMLElement {
   /** @param {string} id */
   async selectTenant(id) {
     const revision = ++this.revision;
-    this.tenantID = id; this.connectionID = ''; this.modelID = ''; this.secret = ''; this.requestExample = ''; this.profile = null; this.assignments = [];
-    this.message = ''; this.failure = ''; this.accessFailure='';
-    // Show routing while it loads. Mount billing widgets after initial selection.
-    this.render({includeBilling: this.firstElementChild !== null});
-    if (id) {
-      const [profile, assignments] = await Promise.all([backend.fetchTenant(id, this.controller.signal),backend.fetchProviderAssignments(id, this.controller.signal)]);
-      if (revision !== this.revision) return;
-      this.profile = profile; this.assignments = assignments;
-      this.connectionID = this.connections.find(c => c.tenant_ids.includes(id))?.id || '';
-      this.adaptCapabilityForConnection();
+    this.secret = ''; this.requestExample = '';
+    const initialSelection = !this.firstElementChild;
+    if (initialSelection) {
+      // The account inventory identifies the initial tenant and its connected cards.
+      this.tenantID = id;
+      this.render({includeBilling: false});
     }
+    const [profile, assignments] = id ? await Promise.all([
+      backend.fetchTenant(id, this.controller.signal),
+      backend.fetchProviderAssignments(id, this.controller.signal),
+    ]).catch(error => {
+      if (initialSelection && revision === this.revision) this.emitContext();
+      throw error;
+    }) : [null, []];
+    if (revision !== this.revision) return;
+
+    this.tenantID = id;
+    this.profile = profile;
+    this.assignments = assignments;
+    this.connectionID = this.connections.find(c => c.tenant_ids.includes(id))?.id || '';
+    this.modelID = '';
+    this.accessFailure = '';
+    this.adaptCapabilityForConnection();
     this.emitContext();
   }
   /** @param {() => Promise<void>} action */
@@ -310,20 +325,58 @@ export class ConnectionDashboard extends HTMLElement {
           <div class="cw-facts"><small>${escapeHTML(this.providers.find(p=>p.id===c.provider)?.api_service_label || c.provider)}</small><small>${c.tenant_ids.length ? `Used by ${c.tenant_ids.length} tenant${c.tenant_ids.length===1?'':'s'}`:'Unassigned'}</small>${connectionReady(c)?'':'<small>Credentials needed</small>'}</div></article>`;
       }).join('') || '<p class="cw-empty">Create a connection to add provider credentials.</p>'}</div></section>
       <section class="cw-column"><header class="cw-model-header"><h3>Models</h3>${renderTaskPicker(this.availableTasks,this.taskIDs,this.busy)}</header><div class="cw-list" data-scroll-context="models:${escapeHTML([this.tenantID,this.connectionID,...this.taskIDs].join(':'))}">
-      ${modelIDs.filter(matches).map(id=>{const saved=this.isDefaultModel(id);const offering=this.offerings.find(o=>o.provider===this.connection?.provider && o.model===id); const offeringTasks=offering ? tasksForOffering(offering) : [];return `<button class="cw-node ${saved?'selected':this.modelID===id?'preview':''}" data-model="${escapeHTML(id)}" ${disabled}><span class="cw-row"><brand-icon kind="family" identifier="${escapeHTML(this.modelFamilies[id])}"></brand-icon><code>${escapeHTML(id)}</code></span><span class="model-task-icons">${offeringTasks.map(renderTaskIcon).join('')}</span>${saved?'<small class="cw-connected">★ Default model</small>':''}</button>`;}).join('') || `<p class="cw-empty">${this.attached ? this.ready ? (this.provider?.capabilities.length===0 && this.provider.resources.length ? 'This connection provides account resources.' : 'No models for the selected tasks.') : 'Add credentials to choose models. Edit this connection to complete its setup.' : 'Connect to choose models.<br>Use a Connect button in the middle column.'}</p>`}</div></section>`;
+      ${modelIDs.filter(matches).map(id => {
+        const tenantDefault = this.isTenantDefaultModel(id);
+        const offering = this.offerings.find(o => o.provider === this.connection?.provider && o.model === id);
+        const offeringTasks = offering ? tasksForOffering(offering) : [];
+        return `<button class="cw-node ${tenantDefault?'selected':this.modelID===id?'preview':''}" data-model="${escapeHTML(id)}" ${disabled}>
+          <span class="cw-row"><brand-icon kind="family" identifier="${escapeHTML(this.modelFamilies[id])}"></brand-icon><code>${escapeHTML(id)}</code></span>
+          <span class="model-task-icons">${offeringTasks.map(renderTaskIcon).join('')}</span>
+          ${tenantDefault ? '<small class="cw-model-default cw-connected">★ Tenant default</small>' : ''}</button>`;
+      }).join('') || `<p class="cw-empty">${this.attached ? this.ready ? (this.provider?.capabilities.length===0 && this.provider.resources.length ? 'This connection provides account resources.' : 'No models for the selected tasks.') : 'Add credentials to choose models. Edit this connection to complete its setup.' : 'Connect to choose models. Use Connect in the Connections list.'}</p>`}</div></section>`;
+    this.updateProviderDefaultBadges();
     const footer=this.querySelector('[data-route]');
-    if (footer) footer.textContent=this.connection ? `${this.tenantName} ${this.attached?'→':'· Viewing'} ${this.connection.name}${this.attached?'':' · Not connected'}${this.modelID?(this.isDefaultModel(this.modelID)?' · Saved default: ':' · Preview: ')+this.modelID:''}` : `${this.tenantName} · Select a connection`;
+    if (footer) footer.textContent=this.connection ? `${this.tenantName} ${this.attached?'→':'· Viewing'} ${this.connection.name}${this.attached?'':' · Not connected'}${this.modelID?(this.isTenantDefaultModel(this.modelID)?' · Saved default: ':' · Preview: ')+this.modelID:''}` : `${this.tenantName} · Select a connection`;
     for (const list of map.querySelectorAll('.cw-list')) {
       list.scrollTop = scrollPositions.get(list.getAttribute('data-scroll-context')) ?? 0;
       list.addEventListener('scroll', () => this.scheduleDraw(), {passive:true});
     }
     this.scheduleDraw();
   }
+  updateProviderDefaultBadges() {
+    const providerID = this.connection?.provider;
+    const provider = this.profile?.providers.find(candidate => candidate.id === providerID);
+    const defaults = [
+      {model: provider?.text_model, label: 'Provider text default'},
+      {model: provider?.transcription_default_model, label: 'Provider transcription default'},
+      {model: provider?.speech_default_model, label: 'Provider speech default'},
+    ];
+    let changed = false;
+    for (const row of this.querySelectorAll('button[data-model]')) {
+      const model = row.getAttribute('data-model');
+      const labels = defaults.filter(entry => entry.model === model).map(entry => entry.label);
+      const badges = row.querySelectorAll('[data-provider-default]');
+      if (labels.length === badges.length && labels.every((label, index) => label === badges[index].textContent)) continue;
+
+      for (const badge of badges) badge.remove();
+      for (const label of labels) {
+        const badge = document.createElement('small');
+        badge.className = 'cw-model-default';
+        badge.dataset.providerDefault = '';
+        badge.textContent = label;
+        row.append(badge);
+      }
+      changed = true;
+    }
+    if (changed) this.scheduleDraw();
+  }
   drawRoutes() {
     const map = this.querySelector('[data-map]');
     const svg = map?.querySelector('.cw-wires');
     if (!map || !svg) return;
     const [connections, models] = svg.querySelectorAll('g');
+    const [tenantStage, connectionStage] = map.querySelectorAll('.cw-column');
+    const stacked = tenantStage.getBoundingClientRect().top < connectionStage.getBoundingClientRect().top;
     const origin = svg.getBoundingClientRect();
     const tenant = map.querySelector(SELECTED_TENANT_ROW);
     const connection = map.querySelector(SELECTED_ASSIGNED_CONNECTION_ROW);
@@ -331,10 +384,10 @@ export class ConnectionDashboard extends HTMLElement {
 
     drawRail(connections, origin, tenant, map.querySelectorAll('[data-connection-node][data-assigned]'), {
       row: connection, appearance: 'active',
-    });
+    }, stacked ? 'left' : 'between');
     drawRail(models, origin, connection, map.querySelectorAll('[data-model]'), {
-      row: model, appearance: this.isDefaultModel(this.modelID) ? 'active' : 'preview',
-    });
+      row: model, appearance: this.isTenantDefaultModel(this.modelID) ? 'active' : 'preview',
+    }, stacked ? 'right' : 'between');
   }
   promptDisclosures() {
     return Array.from(this.querySelectorAll('details[data-prompt-scope]'), element => {
@@ -379,6 +432,7 @@ export class ConnectionDashboard extends HTMLElement {
       this.billingAccount=billing;this.hostedGrants=grants.filter(grant=>grant.billing_account_id===billing?.id);
       this.assignments=assignments;this.profile=profile;this.accessFailure='';
     },()=>{
+      this.updateProviderDefaultBadges();
       const drafts=[...this.querySelectorAll('form[data-hosted-default]')].map(element=>{
         const form=/** @type {HTMLFormElement} */(element);
         return {grant:form.dataset.hostedDefault,domain:form.querySelector('[data-save-hosted-default]')?.getAttribute('data-save-hosted-default'),values:new FormData(form)};
@@ -448,7 +502,7 @@ export class ConnectionDashboard extends HTMLElement {
     const model=this.provider?.text_models.find(m=>m.id===this.modelID);
     const efforts=this.capability==='text'?(model?.reasoning_effort?.efforts||[]):[];
     const defaults=this.profile?.tenant.defaults;
-    return `${offeringDetails}<form data-default-form><header class="cw-row"><h4>${escapeHTML(this.modelID)}</h4><p class="cw-muted">${this.isDefaultModel(this.modelID,this.capability)?'Saved default':'Preview'} · Save to change ${escapeHTML(this.tenantName)}’s ${this.capability} default.</p></header>
+    return `${offeringDetails}<form data-default-form><header class="cw-row"><h4>${escapeHTML(this.modelID)}</h4><p class="cw-muted">${this.isTenantDefaultModel(this.modelID,this.capability)?'Saved default':'Preview'} · Save to change ${escapeHTML(this.tenantName)}’s ${this.capability} default.</p></header>
     ${efforts.length?`<label class="cw-inline-field">Reasoning effort<select aria-label="Reasoning effort" name="reasoning_effort"><option value="">Provider default</option>${efforts.map(e=>`<option ${e===defaults?.reasoning_effort?'selected':''}>${escapeHTML(e)}</option>`).join('')}</select></label>`:''}
     ${this.capability==='text'?`<details class="cw-prompt" data-prompt-scope="tenant" data-prompt-context="${escapeHTML(this.promptContext)}"><summary>Tenant system prompt</summary><label><span class="visually-hidden">Tenant system prompt</span><textarea name="system_prompt">${escapeHTML(defaults?.system_prompt||'')}</textarea></label></details>`:''}
     <button class="cw-primary" data-action="save-default" type="button" ${this.busy?'disabled':''}>Save ${this.capability} default</button></form>`;
