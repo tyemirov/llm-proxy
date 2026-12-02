@@ -2715,6 +2715,8 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   The rails follow the visible portions of cards. Selecting a model keeps its list position.
   The focused Chromium regression expected one active path and found zero before the change. After the change, four dashboard tests passed, including the busy fixture with 11 assignments, the preview lower in the list, and a 320 px viewport. Frontend lint and the authenticated dashboard black-box test passed.
   The first full run stopped at Go integration when `internal/proxy` exited 1. The focused coverage group passed on rerun. The final `CI=1 make ci` on the same checkout passed all 15 gates, including 191 frontend and 24 authenticated browser tests.
+  Review follow-up brings a newly selected tenant into view in the map. The Chromium test reproduced a viewport ratio of zero for the selected row and now verifies selection above and below the viewport, the assignment rail, and scroll preservation during a connection change.
+  Final review follow-up CI passed along with I331.
   Changed `site/assets/llm-proxy/js/ui/connectionDashboard.js`, `site/assets/llm-proxy/styles.css`, `tests/e2e/management-ui.spec.js`, and `docs/tenant-connections.md`.
 
 - [x] [I331] (P1) Align authenticated dashboard controls in compact rows.
@@ -2732,6 +2734,8 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   The original 467 px row failed the 1 px alignment assertion with a 16.71875 px offset. With a saved limit, the 320 px fixture exposed a 19.71875 px offset until the amount field could shrink without wrapping the action group.
   Focused Chromium checks verified 320, 467, and 1280 px, tab order, funding, refund and receipt behavior, and settled usage. Checkout regressions passed after moving the minimum-funding assertion to Prepaid balance and waiting for account creation before reading it. Frontend lint, the module revision graph, and the token coverage checks passed.
   Final `CI=1 make ci` passed all 15 gates with 100% Go statement coverage, 191 frontend browser tests, and 24 management browser tests.
+  Review follow-up places each pagination button after its record list. The authenticated browser tests first reported inactive request and payment pagination buttons after Tab. The corrected tests advance from the last row to each button, load the next page with Enter, and check pagination after lists in financial history and request evidence.
+  Review follow-up `CI=1 make ci` passed all 15 gates, including 192 frontend browser tests and 24 authenticated browser tests.
   Changed `site/app/index.html`, `site/assets/llm-proxy/styles.css`, the connection, funds, payment history, journal, and usage presentation modules, the coordinated asset revision references, browser regressions, and `docs/tenant-connections.md`.
 
 - [x] [I330] (P1) Isolate MCP connection traffic from model submission limits.
