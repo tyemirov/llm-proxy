@@ -2753,7 +2753,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   The retry passed Go coverage and found a stale 8 px Kimi icon assertion in browser CI. The updated check uses the responsive 0.9 rem size. All 196 frontend tests passed.
   Authenticated browser checks found that the usage cards and prepaid controls wrapped at narrow widths. The checks now assert the responsive metric grid and preserve control order when a row wraps at 320 px. The hosted service check passed after these updates, and the Pages artifact check passed.
   Final `CI=1 make ci` passed all 15 gates on the combined checkout. It verified 196 frontend tests, 24 authenticated browser tests, and 100.0% Go statement coverage. The source manifest matched before and after CI.
-  Changes cover `site/app/index.html`, `styles.css`, `usageDashboard.js`, `constants.js`, the browser checks, and the tenant connections guide.
+  Chromium reproduced a tenant assignment read failure during review. The regression verifies that the graph keeps the previous tenant, turning off All tenants returns to that tenant's usage, and a successful retry updates both views.
+  The first review follow-up CI run found that the ElevenLabs card lost its Connected label while the initial profile response was held. The focused authenticated check passed after the dashboard restored assignment status during initial loading. A separate startup check verifies that a profile error keeps the initial tenant selected in the graph and usage report.
+  Changes cover `site/app/index.html`, `styles.css`, `connectionDashboard.js`, `usageDashboard.js`, `constants.js`, the browser checks, and the tenant connections guide.
 
 - [x] [I334] Give the compact dashboard room to reflow.
   Implement the direction chosen in P021. The dashboard uses the available width up to 80 rem and keeps compact spacing with browser-relative type. Stack tenants, connections, models, and usage panels as space decreases. Keep route selection, rails, dashboard editing, and list scrolling available.
@@ -2771,6 +2773,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   The 468 px regression first found no provider text label. It now verifies the effective text and transcription defaults at 468 px and both labels on a shared default at 320 px. The model preview test verifies the speech label.
   The authenticated attach test initially found one substring match where zero star labels were expected. The exact star assertion passed and verified the provider label before the tenant default was saved. Frontend lint, asset revision consistency, and focused native routing tests passed.
   Final `CI=1 make ci` passed all 15 gates, including 195 frontend browser tests, 24 authenticated browser tests, and 100.0% Go statement coverage.
+  Chromium reproduced a stale provider text default after automatic profile refresh during review. The regression verifies that the label moves to the new default while the model row retains focus and the transcription label stays visible.
   Changes cover the dashboard component and styles, coordinated application revision references, browser tests, and the tenant connection and provider catalog guides.
 
 - [x] [I332] (P2) Draw shared right-angle rails in the tenant dashboard.
