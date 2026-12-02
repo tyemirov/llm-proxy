@@ -20,6 +20,7 @@ This count is independent of recent requests.
 The dashboard presents tenants, connections, and models in that order.
 The dashboard always keeps one tenant selected. It selects the `Default` tenant, or the first tenant when none is named `Default`.
 The selected tenant also controls the usage view.
+Selecting a different tenant in Usage brings its card into view if the search includes it.
 Account-wide usage remains available through the usage scope selector.
 Usage summaries refresh automatically every 30 seconds while the user is authenticated.
 Search filters the visible lists. Each column scrolls when its list exceeds the available space.
@@ -143,8 +144,9 @@ The account label replaces the creation action when the account exists.
 Provider grant actions sit beside the grant state. Each prepaid default selector shares a row with its save action when space permits.
 
 The Prepaid balance panel puts the USD input, Save limit, Remove limit when available, and View financial history on one row when space permits.
-The Add funds and Usage journal headers put their actions on the right.
+The Add funds header puts checkout actions on the right. The Usage journal header puts `Load charges` on the right.
 Funding history and Usage journal group each record's details beside any record action.
+When a record list has another page, its `Load more` button follows the last row.
 
 1. Select `Set up prepaid balance` to create the USD account.
 2. Select `Use provider access` on an active grant.
