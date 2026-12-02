@@ -24,12 +24,15 @@ Selecting a different tenant in Usage brings its card into view if the search in
 Account-wide usage remains available through the usage scope selector.
 Usage summaries refresh automatically every 30 seconds while the user is authenticated.
 Search filters the visible lists. Each column scrolls when its list exceeds the available space.
+The Connections column lists the selected tenant's assigned connections first, followed by the other account connections.
+When a connection is attached, the list brings its card into view.
 
 The authenticated dashboard has a maximum width of 560 px.
 Node labels use 7 px text. Secondary text uses 6 px text.
 Model rows have a minimum height of 18 px. Connection rows have a minimum height of 28 px.
 
 Long names and controls can increase the row height.
+Connection names and assignment status share a line when they fit. The status moves to the next line when space is tight.
 The three columns and their connectors remain visible at a 320 px browser width.
 Dialogs keep their existing field sizes. All configuration, usage, and payment actions remain available.
 
