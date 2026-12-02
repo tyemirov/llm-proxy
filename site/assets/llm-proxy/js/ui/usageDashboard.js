@@ -9,7 +9,7 @@ import {
   NOTICE_KINDS,
   USAGE_DETAIL_KINDS,
   USAGE_DETAIL_PAGE_LIMIT,
-} from "../constants.js?v=20261201dashboard";
+} from "../constants.js?v=20261202connections";
 import {
   fetchAccountUsageFailures,
   fetchAccountUsageRejections,
@@ -18,15 +18,15 @@ import {
   fetchUsageFailures,
   fetchUsageRejections,
   fetchUsageSummary,
-} from "../core/backendClient.js?v=20261201dashboard";
-import { isAbortError } from "../core/managementProfile.js?v=20261201dashboard";
-import { trapDialogFocus } from "./dialogFocus.js?v=20261201dashboard";
+} from "../core/backendClient.js?v=20261202connections";
+import { isAbortError } from "../core/managementProfile.js?v=20261202connections";
+import { trapDialogFocus } from "./dialogFocus.js?v=20261202connections";
 import {
   formatNumber,
   normalizedUsageDetailPage,
   usageDetailPresentation,
   usageStatusLabel,
-} from "./usageFailurePresentation.js?v=20261201dashboard";
+} from "./usageFailurePresentation.js?v=20261202connections";
 import {
   emptyUsageSummary,
   modelDistribution,
@@ -39,7 +39,7 @@ import {
   usageTimeSeriesChart,
   USAGE_BREAKDOWN_VIEWS,
   USAGE_METRICS,
-} from "./usagePresentation.js?v=20261201dashboard";
+} from "./usagePresentation.js?v=20261202connections";
 
 const EMPTY_STRING = "";
 const HTTP_ERROR_STATUS_MINIMUM = 400;

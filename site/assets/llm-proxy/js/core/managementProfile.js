@@ -6,7 +6,7 @@ import {
   PROVIDER_CAPABILITY_LABELS,
   PROVIDER_RESOURCE_LABELS,
   ROUTING_DEFAULTS_INVALID_ERROR,
-} from "../constants.js?v=20261201dashboard";
+} from "../constants.js?v=20261202connections";
 
 const EMPTY_STRING = "";
 const TENANT_NAME_MAXIMUM_CHARACTERS = 80;

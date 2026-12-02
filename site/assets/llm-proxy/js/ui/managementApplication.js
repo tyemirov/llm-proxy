@@ -1,13 +1,13 @@
 // @ts-check
 
-import { createConnectionContextResponsibility } from './connectionContext.js?v=20261201dashboard';
+import { createConnectionContextResponsibility } from './connectionContext.js?v=20261202connections';
 
-import { APP_INTEGRITY_ERROR } from "../constants.js?v=20261201dashboard";
-import { createAdminDashboardResponsibility } from "./adminDashboard.js?v=20261201dashboard";
-import { createAuthenticationLifecycleResponsibility } from "./authenticationLifecycle.js?v=20261201dashboard";
-import { createManagementApplicationState } from "./managementApplicationState.js?v=20261201dashboard";
-import { createNotificationsResponsibility } from "./notifications.js?v=20261201dashboard";
-import { createUsageDashboardResponsibility } from "./usageDashboard.js?v=20261201dashboard";
+import { APP_INTEGRITY_ERROR } from "../constants.js?v=20261202connections";
+import { createAdminDashboardResponsibility } from "./adminDashboard.js?v=20261202connections";
+import { createAuthenticationLifecycleResponsibility } from "./authenticationLifecycle.js?v=20261202connections";
+import { createManagementApplicationState } from "./managementApplicationState.js?v=20261202connections";
+import { createNotificationsResponsibility } from "./notifications.js?v=20261202connections";
+import { createUsageDashboardResponsibility } from "./usageDashboard.js?v=20261202connections";
 
 /**
  * Compose the authenticated management application from non-overlapping UI responsibilities.

@@ -1,21 +1,22 @@
 // @ts-check
 
-import * as backend from '../core/backendClient.js?v=20261201dashboard';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261201dashboard';
-import './usageJournal.js?v=20261201dashboard';
-import './prepaidBalance.js?v=20261201dashboard';
-import './paymentHistory.js?v=20261201dashboard';
-import './fundingCheckout.js?v=20261201dashboard';
+import * as backend from '../core/backendClient.js?v=20261202connections';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261202connections';
+import './usageJournal.js?v=20261202connections';
+import './prepaidBalance.js?v=20261202connections';
+import './paymentHistory.js?v=20261202connections';
+import './fundingCheckout.js?v=20261202connections';
 
-import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS} from '../constants.js?v=20261201dashboard';
+import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS} from '../constants.js?v=20261202connections';
 
-import {MODEL_TASKS, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261201dashboard';
+import {MODEL_TASKS, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261202connections';
 
-import {startAutomaticUpdates, updateManagementData} from '../core/automaticUpdates.js?v=20261201dashboard';
+import {startAutomaticUpdates, updateManagementData} from '../core/automaticUpdates.js?v=20261202connections';
 
 const MCP_PATH = '/mcp';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const SELECTED_TENANT_ROW = '[data-tenant][aria-pressed="true"]';
+const SELECTED_ASSIGNED_CONNECTION_ROW = '[data-connection-node][data-assigned].selected';
 
 export const CONNECTION_CONTEXT_EVENT = 'llm-proxy:connection-context';
 /** @param {unknown} value */
@@ -258,6 +259,8 @@ export class ConnectionDashboard extends HTMLElement {
     if (dialog) { this.updateNotice(); return; }
     const promptDisclosures = this.promptDisclosures();
     const tenantChanged = this.querySelector(SELECTED_TENANT_ROW)?.getAttribute('data-tenant') !== this.tenantID;
+    const assignmentAdded = this.attached && this.querySelector(
+      `[data-connection-node="${CSS.escape(this.connectionID)}"]:not([data-assigned])`);
     const scrollPositions = new Map(Array.from(this.querySelectorAll('.cw-list'), list =>
       [list.getAttribute('data-scroll-context'), list.scrollTop]));
     this.innerHTML = `<section class="connection-dashboard" aria-label="Tenant connections">
@@ -274,6 +277,13 @@ export class ConnectionDashboard extends HTMLElement {
       const tenantRow = this.querySelector(SELECTED_TENANT_ROW);
       if (tenantRow) revealListRow(tenantRow);
     }
+    if (assignmentAdded) {
+      const connectionRow = this.querySelector(SELECTED_ASSIGNED_CONNECTION_ROW);
+      if (connectionRow) {
+        listViewport(connectionRow).list.scrollTop = 0;
+        revealListRow(connectionRow);
+      }
+    }
     this.renderDetails(promptDisclosures); this.renderHostedAccess(); this.updateNotice();
   }
   updateNotice() {
@@ -286,12 +296,15 @@ export class ConnectionDashboard extends HTMLElement {
     const matches = (/** @type {string} */ text) => text.toLowerCase().includes(this.search.toLowerCase());
     const disabled = this.busy ? 'disabled':'';
     const modelIDs = this.attached && this.ready ? this.modelsForSelectedTasks(this.taskIDs) : [];
+    const connections = this.connections.filter(connection => matches(`${connection.name} ${connection.provider}`));
+    const assignedConnections = connections.filter(connection => connection.tenant_ids.includes(this.tenantID));
+    const otherConnections = connections.filter(connection => !connection.tenant_ids.includes(this.tenantID));
     map.innerHTML = `<svg class="cw-wires" aria-hidden="true"><g data-rail="connections"></g><g data-rail="models"></g></svg>
       <section class="cw-column"><header><h3>Tenants <span>${this.tenants.length}</span></h3><button data-action="create-tenant" ${disabled}>Create tenant</button></header>
       <div class="cw-list" data-scroll-context="tenants">
       ${this.tenants.filter(t=>matches(t.name)).map(t=>{const count=this.connections.filter(c=>c.tenant_ids.includes(t.id)).length;return `<button class="cw-node ${t.id===this.tenantID?'selected':''}" data-tenant="${escapeHTML(t.id)}" aria-pressed="${t.id===this.tenantID}" ${disabled}><strong>${escapeHTML(t.name)}</strong><small>${count ? `${count} connection${count===1?'':'s'}`:'No connections yet'}</small></button>`;}).join('')}</div></section>
       <section class="cw-column"><header><h3>Connections <span>${this.connections.length}</span></h3><button data-action="create-connection" ${disabled}>Create connection</button></header><div class="cw-list" data-scroll-context="connections:${escapeHTML(this.tenantID)}">
-      ${this.connections.filter(c=>matches(c.name+' '+c.provider)).map(c=>{
+      ${[...assignedConnections, ...otherConnections].map(c=>{
         const assigned=c.tenant_ids.includes(this.tenantID); const occupied=this.assignments.some(assignment=>assignment.provider===c.provider);
         return `<article class="cw-node ${c.id===this.connectionID?(assigned?'selected':'browsing'):''}" data-connection-node="${escapeHTML(c.id)}" ${assigned ? 'data-assigned' : ''}><div class="cw-row"><button class="cw-name" data-connection="${escapeHTML(c.id)}" ${disabled}>${providerIcon(c.provider)}<strong>${escapeHTML(c.name)}</strong></button>${this.tenantID ? assigned ? '<span class="cw-connected">✓ Connected</span>' : occupied ? '<span class="cw-muted">Provider already connected</span>' : `<button class="cw-connect" data-connect="${escapeHTML(c.id)}" ${disabled}>Connect</button>` : ''}</div>
           <div class="cw-facts"><small>${escapeHTML(this.providers.find(p=>p.id===c.provider)?.api_service_label || c.provider)}</small><small>${c.tenant_ids.length ? `Used by ${c.tenant_ids.length} tenant${c.tenant_ids.length===1?'':'s'}`:'Unassigned'}</small>${connectionReady(c)?'':'<small>Credentials needed</small>'}</div></article>`;
@@ -313,7 +326,7 @@ export class ConnectionDashboard extends HTMLElement {
     const [connections, models] = svg.querySelectorAll('g');
     const origin = svg.getBoundingClientRect();
     const tenant = map.querySelector(SELECTED_TENANT_ROW);
-    const connection = map.querySelector('[data-connection-node][data-assigned].selected');
+    const connection = map.querySelector(SELECTED_ASSIGNED_CONNECTION_ROW);
     const model = map.querySelector(`[data-model="${CSS.escape(this.modelID)}"]`);
 
     drawRail(connections, origin, tenant, map.querySelectorAll('[data-connection-node][data-assigned]'), {

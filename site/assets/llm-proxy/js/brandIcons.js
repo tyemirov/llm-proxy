@@ -1,6 +1,6 @@
 // @ts-check
 
-import { brandIconManifest } from "./brandIconManifest.js?v=20261201dashboard";
+import { brandIconManifest } from "./brandIconManifest.js?v=20261202connections";
 
 export const brandAssetPath = "/assets/llm-proxy/img/brands/";
 

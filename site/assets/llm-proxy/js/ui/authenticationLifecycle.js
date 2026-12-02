@@ -9,23 +9,23 @@ import {
   NOTICE_KINDS,
   NOTICE_SURFACES,
   PUBLIC_SITE_PATH,
-} from "../constants.js?v=20261201dashboard";
+} from "../constants.js?v=20261202connections";
 import {
   fetchAccount,
   FrontendConfigRateLimitError,
   loadFrontendRuntimeConfig,
-} from "../core/backendClient.js?v=20261201dashboard";
+} from "../core/backendClient.js?v=20261202connections";
 import {
   emptyDefaults,
   isAbortError,
   profileFailureMessage,
-} from "../core/managementProfile.js?v=20261201dashboard";
+} from "../core/managementProfile.js?v=20261202connections";
 import {
   applyUserMenuItems,
   readMprUIAuthStatus,
   waitForMprUIAutoOrchestrationReady,
-} from "../core/mprShell.js?v=20261201dashboard";
-import { dispatchManagementReady } from "../core/runtimeTransition.js?v=20261201dashboard";
+} from "../core/mprShell.js?v=20261202connections";
+import { dispatchManagementReady } from "../core/runtimeTransition.js?v=20261202connections";
 
 const EMPTY_STRING = "";
 
