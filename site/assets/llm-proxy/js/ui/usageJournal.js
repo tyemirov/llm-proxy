@@ -1,8 +1,8 @@
 // @ts-check
-import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261202connections';
-import * as backend from '../core/backendClient.js?v=20261202connections';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261202connections';
-import {formatExactUSD} from '../core/exactMoney.js?v=20261202connections';
+import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261202reflow';
+import * as backend from '../core/backendClient.js?v=20261202reflow';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261202reflow';
+import {formatExactUSD} from '../core/exactMoney.js?v=20261202reflow';
 
 /** @param {unknown} value */
 function escapeHTML(value) { return String(value).replace(/[&<>"']/g, character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character] || character)); }

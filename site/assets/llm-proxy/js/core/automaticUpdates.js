@@ -1,5 +1,5 @@
 // @ts-check
-import {MANAGEMENT_AUTO_REFRESH_INTERVAL_MILLISECONDS} from '../constants.js?v=20261202connections';
+import {MANAGEMENT_AUTO_REFRESH_INTERVAL_MILLISECONDS} from '../constants.js?v=20261202reflow';
 
 /** @param {HTMLElement} host */
 function isEditing(host) {

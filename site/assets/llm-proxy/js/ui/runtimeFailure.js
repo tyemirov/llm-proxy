@@ -1,6 +1,6 @@
 // @ts-check
 
-import { COPY, RUNTIME_UI } from "../constants.js?v=20261202connections";
+import { COPY, RUNTIME_UI } from "../constants.js?v=20261202reflow";
 
 /**
  * @returns {HTMLElement}

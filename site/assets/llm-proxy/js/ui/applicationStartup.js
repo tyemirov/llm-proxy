@@ -1,8 +1,8 @@
 // @ts-check
 
-import { RUNTIME_UI } from "../constants.js?v=20261202connections";
-import { dispatchManagementReady } from "../core/runtimeTransition.js?v=20261202connections";
-import { renderRuntimeFailure } from "./runtimeFailure.js?v=20261202connections";
+import { RUNTIME_UI } from "../constants.js?v=20261202reflow";
+import { dispatchManagementReady } from "../core/runtimeTransition.js?v=20261202reflow";
+import { renderRuntimeFailure } from "./runtimeFailure.js?v=20261202reflow";
 
 /** @type {Promise<void> | null} */
 let startupFailurePromise = null;

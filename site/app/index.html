@@ -39,9 +39,9 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&amp;icon_names=content_copy,delete,help,key,visibility,visibility_off&amp;display=block">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
-    <link rel="stylesheet" href="/assets/llm-proxy/styles.css?v=20261202connections">
+    <link rel="stylesheet" href="/assets/llm-proxy/styles.css?v=20261202reflow">
     <link rel="stylesheet" href="/assets/llm-proxy/brand-icons.css">
-    <script type="module" src="/assets/llm-proxy/js/brandIconElement.js?v=20261202connections"></script>
+    <script type="module" src="/assets/llm-proxy/js/brandIconElement.js?v=20261202reflow"></script>
     <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://cdn.jsdelivr.net/npm/js-yaml@5.4.1/dist/browser/js-yaml.umd.min.js"></script>
@@ -51,8 +51,8 @@
       type="application/json"
       data-mpr-ui-bundle-src="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.js"
     ></script>
-    <script type="module" src="/assets/llm-proxy/js/startupGuard.js?v=20261202connections"></script>
-    <script id="llm-proxy-application-module" type="module" src="/assets/llm-proxy/js/app.js?v=20261202connections"></script>
+    <script type="module" src="/assets/llm-proxy/js/startupGuard.js?v=20261202reflow"></script>
+    <script id="llm-proxy-application-module" type="module" src="/assets/llm-proxy/js/app.js?v=20261202reflow"></script>
     <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
   </head>
   <body x-data="llmProxyManagementApplication" x-init="init()">
@@ -108,42 +108,14 @@
 
         <template x-if="authState === states.authenticated">
           <app-surface>
-            <section class="dashboard-hero">
+            <section class="dashboard-hero" x-cloak x-show="dashboardView === dashboardViews.ADMIN">
               <header class="section-header">
-                <div x-show="dashboardView === dashboardViews.ADMIN">
+                <div>
                   <p class="eyebrow" x-text="copy.adminDashboardEyebrow"></p>
                   <h1 x-text="copy.adminDashboardTitle"></h1>
                 </div>
                 <dashboard-actions>
-                  <button type="button" x-show="dashboardView === dashboardViews.ADMIN" x-on:click="openUsageDashboard()" x-text="copy.openUsageDashboard"></button>
-                  <label class="usage-tenant-control" x-show="dashboardView === dashboardViews.USAGE">
-                    <span class="usage-tenant-label" x-text="copy.tenantContext"></span>
-                    <select
-                      x-ref="usageTenantSelector"
-                      x-bind:value="selectedUsageTenantID"
-                      x-on:change="handleUsageTenantSelection($event)"
-                      x-bind:disabled="usageControlsDisabled"
-                      x-bind:aria-label="copy.usageTenant"
-                    >
-                      <option value="" x-bind:selected="usageScopeIsAllTenants" x-text="copy.allTenants"></option>
-                      <template x-for="tenant in tenants" x-bind:key="tenant.id">
-                        <option x-bind:value="tenant.id" x-bind:selected="tenant.id === selectedUsageTenantID" x-text="tenant.name"></option>
-                      </template>
-                    </select>
-                  </label>
-                  <div class="usage-interval-control" role="group" x-show="dashboardView === dashboardViews.USAGE" x-bind:aria-label="copy.usageInterval">
-                    <template x-for="interval in usageIntervals" x-bind:key="interval.id">
-                      <button
-                        type="button"
-                        class="usage-interval-button"
-                        x-bind:class="{ 'is-active': selectedUsageInterval === interval.id }"
-                        x-bind:aria-pressed="selectedUsageInterval === interval.id ? 'true' : 'false'"
-                        x-bind:disabled="usageControlsDisabled"
-                        x-on:click="selectUsageInterval(interval.id)"
-                        x-text="interval.label"
-                      ></button>
-                    </template>
-                  </div>
+                  <button type="button" x-on:click="openUsageDashboard()" x-text="copy.openUsageDashboard"></button>
                 </dashboard-actions>
               </header>
             </section>
@@ -151,6 +123,29 @@
             <template x-if="dashboardView === dashboardViews.USAGE">
               <usage-dashboard>
                 <connection-dashboard x-on:llm-proxy:connection-context="applyConnectionContext($event)"></connection-dashboard>
+                <header class="usage-report-controls">
+                  <div class="usage-report-scope">
+                    <h2 x-text="usageReportTitle"></h2>
+                    <button
+                      type="button"
+                      x-bind:aria-pressed="usageScopeIsAllTenants ? 'true' : 'false'"
+                      x-bind:disabled="usageControlsDisabled || !settingsTenantID"
+                      x-on:click="toggleAllTenants()"
+                      x-text="copy.allTenants"
+                    ></button>
+                  </div>
+                  <div class="usage-interval-control" role="group" x-bind:aria-label="copy.usageInterval">
+                    <template x-for="interval in usageIntervals" x-bind:key="interval.id">
+                      <button
+                        type="button"
+                        x-bind:aria-pressed="selectedUsageInterval === interval.id ? 'true' : 'false'"
+                        x-bind:disabled="usageControlsDisabled"
+                        x-on:click="selectUsageInterval(interval.id)"
+                        x-text="interval.label"
+                      ></button>
+                    </template>
+                  </div>
+                </header>
                 <usage-metrics>
                   <usage-card>
                     <div class="usage-metric-value">
