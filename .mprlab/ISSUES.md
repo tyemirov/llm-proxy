@@ -44,6 +44,25 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B369] Show the selected tenant's assigned connections first.
+  Observed: The selected tenant shows four assignments, but unrelated cards separate its assigned connections. The map initially draws one assigned branch and exposes more branches only after the connection list scrolls.
+  Requirements: Put assigned connections together at the top of the selected tenant's list. Keep the account inventory and existing search available below it. Keep each wire attached to its visible card as the list scrolls.
+  Validation: Reproduce the incomplete map in narrow Chromium with four assignments interleaved with other connections. Verify assigned order and wire geometry before and after scrolling.
+  Result: The Chromium regression observed one of four branches at 468 px before the fix. Afterward it sees all four immediately, verifies wire endpoints through scrolling, and sees the assigned group again after attaching a fifth connection from the bottom of the list. The authenticated dashboard workflow passed.
+  CI recovery: The first full run stopped with `no space left on device` during Go integration tests. Clearing the rebuildable Go compiler cache restored available space. `TestOperationalLiveConfigWritesWithoutProviderKeys` passed with `GOFLAGS=-p=1` and `GOMEMLIMIT=1GiB`.
+  The retry stopped when `TestImageGenerationKeepsTextCapacityAndProvesCancellationAuthority` returned HTTP 500 `media_operation_store_error`. The test passed five isolated runs. Both failing cases passed with temporary data on a task-owned RAM disk.
+  The RAM-backed run passed Go coverage, frontend browser tests, and Pages packaging. The authenticated dashboard test timed out before startup while a Google Fonts stylesheet request was pending. The test now fulfills that request locally and passed three consecutive runs.
+  Resolution: The final full `make ci` run passed, including authenticated Chromium, with 100.0 percent Go statement coverage.
+  Files: `connectionDashboard.js`, `management-ui.spec.js`, `connection-dashboard.spec.js`, `docs/tenant-connections.md`, and the coordinated dashboard asset revision references.
+
+- [x] [B368] Keep connection names readable beside assignment status.
+  Observed: At 468 px, the `Provider already connected` status squeezes connection names such as `Social Threader` into fragments with arbitrary line breaks.
+  Requirements: Give the connection name room to wrap at word boundaries and move the long status to the next line when the row is narrow.
+  Validation: Verify the name and status geometry at 320 and 468 px in Chromium.
+  Result: The name occupied three lines before the fix at 468 px. It fits on one line at both widths with the status below it. Frontend lint passed.
+  Resolution: The final full `make ci` run passed with the narrow viewport regression.
+  Files: `styles.css`, `management-ui.spec.js`, and `docs/tenant-connections.md`.
+
 - [x] [B367] (P1) Keep Funding history controls in sync with background refresh.
   The hosted-service browser trace shows an enabled View receipt button clicked during a funding-orders refresh. Funding history discarded the click before sending a receipt request.
   Reflect the refresh in the Funding history controls and verify the receipt action with a held funding-orders response.
