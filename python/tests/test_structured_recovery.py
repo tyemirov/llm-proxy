@@ -63,7 +63,7 @@ def failed(cause: str = "request_timeout", identifier: str = "attempt-1", status
     return ClientHTTPResponse(status, json.dumps({"error": {
         "code": "structured_request_failed", "state": "failed", "cause": cause,
         "proxy_request_id": identifier,
-    }}))
+    }}), {"X-LLM-Proxy-Retry-Allowed": "same-intent"})
 
 
 def pending(headers: dict[str, str] | None = None) -> ClientHTTPResponse:
@@ -302,7 +302,7 @@ def test_async_request_keeps_its_pending_handoff(clock: Clock) -> None:
     assert clock.sleeps == []
 
 
-def test_retryable_attempt_gets_its_own_bounded_reconciliation_window(clock: Clock) -> None:
+def test_retryable_attempt_keeps_the_original_reconciliation_deadline(clock: Clock) -> None:
     calls: list[str] = []
     outcomes = [ClientHTTPResponse(504, ""), failed(), ClientHTTPResponse(504, ""), succeeded()]
 
@@ -313,8 +313,10 @@ def test_retryable_attempt_gets_its_own_bounded_reconciliation_window(clock: Clo
         return outcomes.pop(0)
 
     client = Client(ClientConfig(base_url="http://localhost", secret="secret", structured_request_retries=3), opener)
-    assert client.post_messages(request()) == '{"ttsText":"Иван."}'
-    assert calls == ["POST", "GET", "POST", "GET"]
+    with pytest.raises(LLMProxyHTTPError) as failure:
+        client.post_messages(request())
+    assert failure.value.status_code == 504
+    assert calls == ["POST", "GET", "POST"]
 
 
 def test_post_recovery_polls_pending_then_returns_saved_result(clock: Clock) -> None:

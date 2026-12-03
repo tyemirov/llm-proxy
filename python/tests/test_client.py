@@ -441,6 +441,7 @@ class CapturedRequest:
     accept: str = ""
     content_type: str = ""
     request_timeout: str = ""
+    authorization: str = ""
     idempotency_key: str = ""
     preference: str = ""
     body: dict[str, Any] | None = None
@@ -466,6 +467,7 @@ class CapturingHandler(BaseHTTPRequestHandler):
             accept=self.headers.get("Accept", ""),
             content_type=self.headers.get("Content-Type", ""),
             request_timeout=self.headers.get("X-LLM-Proxy-Request-Timeout-Seconds", ""),
+            authorization=self.headers.get("Authorization", ""),
             idempotency_key=self.headers.get("Idempotency-Key", ""),
             preference=self.headers.get("Prefer", ""),
             body=json.loads(raw_body),
@@ -589,7 +591,7 @@ def assert_python_v2_request_conforms_to_openapi(captured_request: CapturedReque
     client_body_fields = {
         client_field.name
         for client_field in fields(ClientMessagesRequest)
-        if client_field.name not in {"request_timeout_seconds", "idempotency_key", "respond_async"}
+        if client_field.name not in {"request_timeout_seconds", "idempotency_key", "respond_async", "store"}
     }
     assert client_body_fields == contract_body_fields
     assert captured_request.body is not None
@@ -605,7 +607,9 @@ def assert_python_v2_request_conforms_to_openapi(captured_request: CapturedReque
             declared_query_fields.add(parameter["name"])
     parsed_path = urllib.parse.urlparse(captured_request.path)
     actual_query_fields = set(urllib.parse.parse_qs(parsed_path.query))
-    assert {"key", "provider", "format"}.issubset(declared_query_fields)
+    assert {"provider", "format"}.issubset(declared_query_fields)
+    assert "key" not in declared_query_fields
+    assert captured_request.authorization == "Bearer test-secret"
     assert contract_body_fields.isdisjoint(actual_query_fields)
 
 
@@ -626,7 +630,7 @@ def test_canonical_openapi_declares_web_search_query_as_boolean() -> None:
 
 
 def test_client_posts_v2_body_and_preserves_non_body_query(running_server: RunningServer) -> None:
-    """The public client sends v2 messages in the body and auth in query."""
+    """The public client sends v2 messages in the body and auth in a bearer header."""
 
     client = Client(
         ClientConfig(
@@ -655,7 +659,8 @@ def test_client_posts_v2_body_and_preserves_non_body_query(running_server: Runni
     assert captured_request.content_type == "application/json; charset=utf-8"
     assert captured_request.request_timeout == "27"
     assert parsed_path.path == "/review/v2"
-    assert query_values["key"] == ["test-secret"]
+    assert "key" not in query_values
+    assert CapturingHandler.captured_request.authorization == "Bearer test-secret"
     assert query_values["format"] == ["text/plain"]
     assert query_values["provider"] == ["gemini"]
     assert query_values["keep"] == ["1"]
@@ -938,7 +943,8 @@ def test_client_posts_v2_messages_body(running_server: RunningServer) -> None:
     query_values = urllib.parse.parse_qs(parsed_path.query)
     assert response_text == "reviewed"
     assert parsed_path.path == "/v2"
-    assert query_values["key"] == ["test-secret"]
+    assert "key" not in query_values
+    assert CapturingHandler.captured_request.authorization == "Bearer test-secret"
     assert captured_request.body == {
         "messages": [
             {"role": "user", "content": "Hello", "order": 1},
@@ -947,6 +953,17 @@ def test_client_posts_v2_messages_body(running_server: RunningServer) -> None:
         "web_search": True,
         "model": "deepseek-flash",
     }
+
+
+@pytest.mark.parametrize("store, expected", [(None, []), (False, ["false"]), (True, ["true"])])
+def test_client_posts_openai_storage_as_query(running_server: RunningServer, store: bool | None, expected: list[str]) -> None:
+    client = Client(ClientConfig(base_url=running_server.url, secret="test-secret", provider="openai"))
+    client.post_messages(ClientMessagesRequest(messages=(ClientMessage(role="user", content="Hello"),), store=store))
+
+    request = CapturingHandler.captured_request
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(request.path).query)
+    assert query.get("store", []) == expected
+    assert "store" not in request.body
 
 
 def test_client_posts_schema_constrained_request_with_idempotency_header(running_server: RunningServer) -> None:
@@ -1081,6 +1098,10 @@ def test_config_validation_errors(config_kwargs: dict[str, object], expected_err
         (
             {"messages": (ClientMessage(role="user", content="prompt"),), "web_search": 1},
             "web_search must be a boolean",
+        ),
+        (
+            {"messages": (ClientMessage(role="user", content="prompt"),), "store": "false"},
+            "store must be a boolean",
         ),
         (
             {"messages": (ClientMessage(role="user", content="prompt"),), "request_timeout_seconds": 0},

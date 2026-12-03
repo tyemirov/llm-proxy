@@ -50,8 +50,33 @@ from .client import (
 )
 
 from .quoted import FinancialQuoteInput, FinancialQuote, QuotedExecution, QuotedClient
+from ._sdk_operations import Operation
+from .application_sdk import MultipartPart, SDKHTTPError, SDKRequest, SDKResponse, SDKTransport, application_contract
+from .models import TypedOperations
+from .typed_sdk import BufferedEventStream, TypedOperation, TypedResult
+from .recovery import RecoveryError, RecoveryObservation, RecoveryPolicy, RecoveryTarget, recover_status, submit_and_recover_native
+from .completion import CompletionMetadata, CompletionResult
 
 __all__ = [
+    "Operation",
+    "MultipartPart",
+    "SDKHTTPError",
+    "SDKRequest",
+    "SDKResponse",
+    "SDKTransport",
+    "application_contract",
+    "BufferedEventStream",
+    "TypedOperation",
+    "TypedOperations",
+    "TypedResult",
+    "RecoveryError",
+    "RecoveryObservation",
+    "RecoveryPolicy",
+    "RecoveryTarget",
+    "recover_status",
+    "submit_and_recover_native",
+    "CompletionMetadata",
+    "CompletionResult",
     "FinancialQuoteInput",
     "FinancialQuote",
     "QuotedExecution",

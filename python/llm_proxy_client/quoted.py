@@ -46,6 +46,7 @@ class FinancialQuoteInput:
     execution_kind: str
     provider: str
     _request_json: str = field(repr=False)
+    store: bool | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.processing_digest, str) or not FINANCIAL_DIGEST_PATTERN.fullmatch(self.processing_digest) or not isinstance(self.execution_kind,str) or self.execution_kind not in {"native_v2", "media_operation"} or not isinstance(self.provider, str) or not DIAGNOSTIC_PROVIDER_PATTERN.fullmatch(self.provider):
@@ -56,6 +57,8 @@ class FinancialQuoteInput:
             raise _invalid_input("invalid quoted request") from error
         if not isinstance(request, dict) or not isinstance(request.get("model"), str) or not request["model"].strip():
             raise _invalid_input("quoted request requires an explicit model")
+        if self.store is not None and (self.execution_kind != "native_v2" or not isinstance(self.store, bool)):
+            raise _invalid_input("quoted store requires a boolean native request override")
         if self.execution_kind == "native_v2":
             if not isinstance(request.get("messages"), list) or not request["messages"] or not isinstance(request.get("structured_output"), dict):
                 raise _invalid_input("quoted native request requires messages and structured output")
@@ -73,7 +76,7 @@ class FinancialQuoteInput:
             or request.respond_async
         ):
             raise _invalid_input("quoted native requires structured output with server work budget")
-        return cls(processing_digest, "native_v2", provider, _encoded(request.body()))
+        return cls(processing_digest, "native_v2", provider, _encoded(request.body()), request.store)
 
     @classmethod
     def media(cls, processing_digest: str, request: ClientMediaOperationInput) -> FinancialQuoteInput:
@@ -84,7 +87,10 @@ class FinancialQuoteInput:
 
     def body(self) -> dict[str, Any]:
         """Return an independent complete request body."""
-        return {"processing_digest": self.processing_digest, "intent": {"kind": self.execution_kind, "provider": self.provider, "request": json.loads(self._request_json)}}
+        intent = {"kind": self.execution_kind, "provider": self.provider, "request": json.loads(self._request_json)}
+        if self.store is not None:
+            intent["store"] = self.store
+        return {"processing_digest": self.processing_digest, "intent": intent}
 
 
 def _timestamp(value: str) -> datetime:
