@@ -88,7 +88,7 @@
             <h2>How it works</h2>
             <ol class="resource-steps">
               <li>Send multipart/form-data to /dictate with audio or file as the audio part.</li>
-<li>Authenticate with key=&lt;tenant secret&gt; in the query string.</li>
+<li>Authenticate with Authorization: Bearer &lt;tenant key&gt; in the Authorization header.</li>
 <li>Omit provider and model for tenant defaults or select a dictation-capable provider.</li>
 <li>Receive JSON with the transcribed text.</li>
             </ol>

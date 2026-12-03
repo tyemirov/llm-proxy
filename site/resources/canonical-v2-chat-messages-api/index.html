@@ -87,7 +87,7 @@
           <section>
             <h2>How it works</h2>
             <ol class="resource-steps">
-              <li>Send POST /v2 with messages[] and the tenant key query parameter.</li>
+              <li>Send POST /v2 with messages[] and the tenant bearer header.</li>
 <li>Use system role messages for instructions rather than a body system_prompt.</li>
 <li>Provide order values only when every submitted message has a unique non-negative order.</li>
 <li>Let omitted model resolve to the tenant or selected-provider default.</li>

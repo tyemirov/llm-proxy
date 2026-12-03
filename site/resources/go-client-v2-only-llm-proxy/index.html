@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Go LLM Proxy client with a v2-only transport</title>
+    <title>Send native v2 messages with the Go LLM Proxy client</title>
     <meta name="description" content="Use the Go package to send canonical messages requests through POST /v2.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/resources/go-client-v2-only-llm-proxy/">
-    <meta property="og:title" content="Go LLM Proxy client with a v2-only transport">
+    <meta property="og:title" content="Send native v2 messages with the Go LLM Proxy client">
     <meta property="og:description" content="Use the Go package to send canonical messages requests through POST /v2.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/resources/go-client-v2-only-llm-proxy/">
@@ -27,8 +27,8 @@
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
     <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Go LLM Proxy client with a v2-only transport","description":"Use the Go package to send canonical messages requests through POST /v2.","url":"https://llm-proxy.mprlab.com/resources/go-client-v2-only-llm-proxy/","datePublished":"2026-07-06","dateModified":"2026-08-08","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/go-client-v2-only-llm-proxy/","about":["LLM Proxy","Clients","Go LLM proxy client v2"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"Go LLM Proxy client with a v2-only transport","item":"https://llm-proxy.mprlab.com/resources/go-client-v2-only-llm-proxy/"}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Send native v2 messages with the Go LLM Proxy client","description":"Use the Go package to send canonical messages requests through POST /v2.","url":"https://llm-proxy.mprlab.com/resources/go-client-v2-only-llm-proxy/","datePublished":"2026-07-06","dateModified":"2026-12-03","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/go-client-v2-only-llm-proxy/","about":["LLM Proxy","Clients","Go LLM proxy client v2"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"Send native v2 messages with the Go LLM Proxy client","item":"https://llm-proxy.mprlab.com/resources/go-client-v2-only-llm-proxy/"}]}</script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is the main job of Go LLM proxy client v2?","acceptedAnswer":{"@type":"Answer","text":"The Go package under pkg/llmproxyclient exposes the canonical MessagesRequest and Client.PostMessages path for text requests."}},{"@type":"Question","name":"Who should read this clients resource?","acceptedAnswer":{"@type":"Answer","text":"Go developers integrating application backends with LLM Proxy."}},{"@type":"Question","name":"Does this page claim provider performance or pricing advantages?","acceptedAnswer":{"@type":"Answer","text":"No. The supported claim is about LLM Proxy's documented routing, configuration, management, security, usage, and deployment contracts. Provider cost, speed, rankings, and benchmark claims are not made here."}},{"@type":"Question","name":"Where should setup details come from?","acceptedAnswer":{"@type":"Answer","text":"Use the main README and implementation notes for current command, config, and endpoint details. This page summarizes the workflow without replacing LLM Proxy documentation."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Authenticate an LLM Proxy client with a tenant secret, which covers LLM Proxy client authentication."}}]}</script>
     <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
   </head>
@@ -59,15 +59,15 @@
           <span>/</span>
           <a href="/resources/">Resources</a>
           <span>/</span>
-          <span>Go LLM Proxy client with a v2-only transport</span>
+          <span>Send native v2 messages with the Go LLM Proxy client</span>
         </nav>
         <article>
           <header class="resource-hero">
             <p class="eyebrow">Clients</p>
-            <h1>Go LLM Proxy client with a v2-only transport</h1>
+            <h1>Send native v2 messages with the Go LLM Proxy client</h1>
             <p class="resource-deck">Use the Go package to send canonical messages requests through POST /v2.</p>
             <p class="resource-audience">Go developers integrating application backends with LLM Proxy.</p>
-            <p class="resource-byline">Reviewed 2026-08-08 by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>.</p>
+            <p class="resource-byline">Reviewed 2026-12-03 by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>.</p>
             <div class="resource-actions">
               <a class="resource-button" href="/docs/">Open API reference</a>
               <a class="resource-link" href="/resources/">Browse all resources</a>
@@ -110,9 +110,9 @@
                 <tbody>
 
                         <tr>
-                          <td>v2-only API</td>
-                          <td>The reusable package exposes messages requests rather than multiple text shapes.</td>
-                          <td>Callers standardize on POST /v2.</td>
+                          <td>Native messages</td>
+                          <td>The reusable messages helper sends the canonical conversation shape.</td>
+                          <td>Callers send messages through POST /v2.</td>
                         </tr>
 
 
@@ -181,9 +181,8 @@
           <section>
             <h2>Objections and limitations</h2>
             <ul class="resource-list">
-              <li>The Go client is for text messages, not /dictate multipart uploads.</li>
-<li>It does not implement OpenAI background polling because the server owns that lifecycle.</li>
-<li>Direct REST callers can still use server GET and compatibility POST endpoints outside the client package.</li>
+              <li>The native messages helper covers POST /v2. Use generated operations for multipart dictation, media, and other application operations.</li>
+<li>The proxy owns upstream OpenAI background polling.</li>
             </ul>
           </section>
 

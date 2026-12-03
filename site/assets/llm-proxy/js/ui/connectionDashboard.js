@@ -142,22 +142,28 @@ export class ConnectionDashboard extends HTMLElement {
   revision = 0;
   drawFrame = 0;
   /** @type {HTMLElement|null} */ returnFocus = null;
+  /** @type {Map<string, boolean>} */ storageDrafts = new Map();
 
   connectedCallback() {
     this.controller = new AbortController();
     this.addEventListener('click', event => this.handleClick(event), {signal:this.controller.signal});
     this.addEventListener('focusin', () => this.scheduleDraw(), {signal:this.controller.signal});
     this.addEventListener('focusout', () => this.scheduleDraw(), {signal:this.controller.signal});
+    this.addEventListener('change', event => this.handleStorageChange(event), {signal:this.controller.signal});
     this.addEventListener('input', event => {
       if (event.target instanceof HTMLInputElement && event.target.name === 'dashboard-search') {
         this.search = event.target.value; this.renderMap();
       }
     }, {signal:this.controller.signal});
     this.observer.observe(this);
-    startAutomaticUpdates(this,this.controller.signal,()=>this.updateProviderAccess());
+    startAutomaticUpdates(this, this.controller.signal, async () => {
+      await this.updateProviderAccess();
+      const connection = this.connection;
+      if (connection?.response_storage && this.storageDrafts.has(connection.id)) await this.saveStorageChange(connection);
+    });
     void this.run(async () => { const catalog = await backend.fetchDashboardModels(this.controller.signal); this.modelFamilies = catalog.families; this.offerings = catalog.offerings; await this.reload(); await this.selectTenant(this.defaultTenantID()); });
   }
-  disconnectedCallback() { this.controller.abort(); this.observer.disconnect(); if (this.drawFrame) { cancelAnimationFrame(this.drawFrame); this.drawFrame = 0; } this.secret = ''; this.requestExample = ''; this.revision += 1; }
+  disconnectedCallback() { this.controller.abort(); this.observer.disconnect(); if (this.drawFrame) { cancelAnimationFrame(this.drawFrame); this.drawFrame = 0; } this.secret = ''; this.requestExample = ''; this.storageDrafts.clear(); this.revision += 1; }
   scheduleDraw() {
     if (this.drawFrame) return;
     this.drawFrame = requestAnimationFrame(() => { this.drawFrame = 0; this.drawRoutes(); });
@@ -266,6 +272,8 @@ export class ConnectionDashboard extends HTMLElement {
     this.querySelectorAll('button[data-connection]').forEach(button => {
       if (button instanceof HTMLButtonElement) button.disabled=this.busy;
     });
+    const storage = this.querySelector('[data-store-responses]');
+    if (storage instanceof HTMLInputElement) storage.disabled = this.busy;
   }
   /** @param {{includeBilling?: boolean}} [options] */
   render({includeBilling = true} = {}) {
@@ -402,9 +410,13 @@ export class ConnectionDashboard extends HTMLElement {
     const disabled=this.busy?'disabled':'';
     const c=this.connection;
     if(c) {
+      const storage = c.response_storage;
+      const storageDraft = this.storageDrafts.get(c.id);
       details.innerHTML=`<header class="cw-detail-header"><h3>${escapeHTML(c.name)}</h3><div class="cw-actions"><button data-action="edit-connection" ${disabled}>Edit connection</button>${this.attached?`<button data-action="detach" ${disabled}>Detach from ${escapeHTML(this.tenantName)}</button>`:''}${c.tenant_ids.length===0?`<button data-action="delete-connection" ${disabled}>Delete connection</button>`:''}${this.tenantID?`<button data-action="tenant-details" ${disabled}>Tenant details and API access</button>`:''}</div></header>
       <p class="cw-muted">${c.tenant_ids.length?'Used by '+c.tenant_ids.map(id=>escapeHTML(this.tenants.find(t=>t.id===id)?.name || id)).join(', '):'Unassigned'}</p>
       <dl class="cw-fields">${c.fields.map(f=>`<div><dt>${escapeHTML(f.label)}</dt><dd>${escapeHTML(f.secret?(f.masked_value||'Not configured'):f.value)}</dd></div>`).join('')}</dl>
+      ${storage ? `<label class="cw-inline-field"><input type="checkbox" data-store-responses ${(storageDraft ?? storage.override ?? storage.default) ? 'checked' : ''} ${disabled}>Store responses with OpenAI</label>` : ''}
+      ${storageDraft !== undefined && !this.busy ? '<p class="cw-muted">Response storage change pending.</p>' : ''}
       ${this.provider?.services.length ? `<section class="cw-facts" data-provider-services><h4>Provider services</h4><ul class="cw-facts cw-inline-list">${this.provider.services.map(service=>`<li>${escapeHTML(PROVIDER_CAPABILITY_LABELS[/** @type {keyof typeof PROVIDER_CAPABILITY_LABELS} */(service.operation)])}</li>`).join('')}</ul></section>` : ''}
       ${this.provider?.resources.length ? `<section class="cw-facts" data-provider-resources><h4>Provider resources</h4><ul class="cw-facts cw-inline-list">${this.provider.resources.map(kind=>`<li>${escapeHTML(PROVIDER_RESOURCE_LABELS[/** @type {keyof typeof PROVIDER_RESOURCE_LABELS} */(kind)])}</li>`).join('')}</ul></section>` : ''}
       ${this.attached && this.modelID ? this.modelDetails() : ''}
@@ -585,6 +597,46 @@ export class ConnectionDashboard extends HTMLElement {
       case 'rotate-secret':if(this.profile?.tenant.has_secret)this.confirm('Replace API key','Existing clients must use the new key after replacement.',()=>this.rotateSecret());else void this.run(()=>this.rotateSecret());break;
     }
   }
+  /** @param {Event} event */
+  handleStorageChange(event) {
+    const input = event.target;
+    const connection = this.connection;
+    if (this.busy || !(input instanceof HTMLInputElement) || !input.hasAttribute('data-store-responses') || !connection?.response_storage) return;
+    this.storageDrafts.set(connection.id, input.checked);
+    const restoreFocus = document.activeElement === input;
+    void this.saveStorageChange(connection).then(() => {
+      const checkbox = this.querySelector('[data-store-responses]');
+      if (restoreFocus && this.connectionID === connection.id && checkbox instanceof HTMLInputElement) checkbox.focus();
+    });
+  }
+  /** @param {import('../types.d.js').AccountConnection} connection */
+  async saveStorageChange(connection) {
+    const checked = this.storageDrafts.get(connection.id);
+    if (checked === undefined) return;
+    const signal = this.controller.signal;
+    /** @param {import('../types.d.js').AccountConnection} current */
+    const save = async current => {
+      const storage = current.response_storage;
+      if (!storage) throw new Error(COPY.appIntegrityError);
+      const override = checked === storage.default ? null : checked;
+      return override === storage.override ? current : backend.saveConnectionStorage(current, override, signal);
+    };
+    /** @param {import('../types.d.js').AccountConnection} current */
+    const remember = current => { this.connections = this.connections.map(value => value.id === current.id ? current : value); };
+    await this.run(async () => {
+      let updated;
+      try { updated = await save(connection); }
+      catch (error) {
+        if (!(error instanceof backend.BackendClientError) || error.status !== 409) throw error;
+        const current = await backend.fetchConnection(connection.id, signal);
+        remember(current);
+        updated = await save(current);
+      }
+      remember(updated);
+      this.storageDrafts.delete(connection.id);
+      this.message = 'OpenAI response storage saved.';
+    });
+  }
   async saveProviderPrompt() {
     const c=this.connection;const form=this.querySelector('[data-provider-profile]');
     if(!c || !this.attached || !(form instanceof HTMLFormElement))return;
@@ -686,10 +738,10 @@ export class ConnectionDashboard extends HTMLElement {
     const defaults=profile?.tenant.defaults;
     if(profile && defaults?.provider && defaults.model) {
       const url=new URL(profile.proxy.v2_path,config.proxyOrigin);
-      url.searchParams.set('key','<generated-secret>');url.searchParams.set('provider',defaults.provider);
+      url.searchParams.set('provider',defaults.provider);
       const body=JSON.stringify({model:defaults.model,messages:[{role:'user',content:'Hello'}]});
       const hosted=this.assignments.some(assignment=>assignment.provider===defaults.provider&&assignment.kind==='hosted_access_grant');
-      this.requestExample=`curl '${url}' -H 'Content-Type: application/json'${hosted?" -H 'Idempotency-Key: <unique-request-id>'":''} -d '${body}'`;
+      this.requestExample=`curl '${url}' -H 'Authorization: Bearer <generated-secret>' -H 'Content-Type: application/json'${hosted?" -H 'Idempotency-Key: <unique-request-id>'":''} -d '${body}'`;
     } else this.requestExample='';
     this.dialog('Save your tenant API key',`<p>This key is shown once. Copy it before closing.</p><input readonly aria-label="Tenant API key"><button type="button" data-action="copy-secret">Copy API key</button>${this.requestExample?`<pre>${escapeHTML(this.requestExample)}</pre><button type="button" data-action="copy-example">Copy request example</button>`:'<p>Save a text default to get a request example for this tenant.</p>'}`);
     const keyInput=this.querySelector('input[aria-label="Tenant API key"]');
