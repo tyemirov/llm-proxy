@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -56,7 +57,7 @@ func TestMiniMaxM3CandidateHTTP(t *testing.T) {
 	}
 	for _, limit := range []string{"524288", "524289"} {
 		response := httptest.NewRecorder()
-		router.ServeHTTP(response, httptest.NewRequest("GET", "/?key="+TestSecret+"&provider=minimax&model=minimax-m3&prompt=test&max_tokens="+limit, nil))
+		router.ServeHTTP(response, testhttp.BearerRequest("GET", "/?"+"provider=minimax&model=minimax-m3&prompt=test&max_tokens="+limit, nil, TestSecret))
 		if limit == "524288" {
 			if response.Code != 200 || response.Body.String() != "visible M3 answer" || response.Header().Get("X-LLM-Proxy-Total-Tokens") != "5" {
 				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
@@ -82,7 +83,7 @@ func TestMiniMaxM3DisabledHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest("GET", "/?key="+TestSecret+"&provider=minimax&model=minimax-m3&prompt=test", nil))
+	router.ServeHTTP(response, testhttp.BearerRequest("GET", "/?"+"provider=minimax&model=minimax-m3&prompt=test", nil, TestSecret))
 	if response.Code != 400 {
 		t.Fatalf("disabled route status=%d", response.Code)
 	}
@@ -138,7 +139,7 @@ func TestMiniMaxM3ImagesAndPrices(t *testing.T) {
 			attachments = []map[string]any{{"type": "image", "mime_type": "image/gif", "data": "YQ=="}}
 		}
 		body, _ := json.Marshal(map[string]any{"model": "minimax-m3", "messages": []any{map[string]any{"role": "user", "content": "inspect", "attachments": attachments}}})
-		request := httptest.NewRequest("POST", "/v2?provider=minimax&key="+TestSecret, bytes.NewReader(body))
+		request := testhttp.BearerRequest("POST", "/v2?provider=minimax", bytes.NewReader(body), TestSecret)
 		request.Header.Set("Content-Type", "application/json")
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -118,7 +119,7 @@ func (fixture *xa1dBudgetFixture) start(t *testing.T) {
 func (fixture *xa1dBudgetFixture) request(t *testing.T, secret, extra string) *httptest.ResponseRecorder {
 	t.Helper()
 	response := httptest.NewRecorder()
-	result, err := fixture.server.Client().Get(fixture.server.URL + "/?key=" + secret + "&provider=" + fixture.provider + "&model=" + fixture.model + "&prompt=private-fixture-prompt&max_tokens=128" + extra)
+	result, err := testhttp.Get(fixture.server.Client(), fixture.server.URL+"/?"+"provider="+fixture.provider+"&model="+fixture.model+"&prompt=private-fixture-prompt&max_tokens=128"+extra, secret)
 	if err != nil {
 		t.Error(err)
 		response.Code = 599
@@ -276,7 +277,7 @@ func TestQualificationBudgetXA1DSettledRestartCloseAndTombstone(t *testing.T) {
 func TestQualificationBudgetXA1DOutputAndToolRejection(t *testing.T) {
 	fixture := newXA1DBudgetFixture(t, 1000000, xa1dBudgetAnswer)
 	response := httptest.NewRecorder()
-	fixture.router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+fixture.secret+"&provider=cerebras&model=qwen3.8-27b&prompt=test&max_tokens=129", nil))
+	fixture.router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=cerebras&model=qwen3.8-27b&prompt=test&max_tokens=129", nil, fixture.secret))
 	if response.Code == http.StatusOK || fixture.calls.Load() != 0 {
 		t.Fatalf("wire output cap status=%d calls=%d", response.Code, fixture.calls.Load())
 	}
@@ -551,7 +552,7 @@ func TestQualificationBudgetXA1DPendingFinalizer(t *testing.T) {
 				}
 			})
 			response := httptest.NewRecorder()
-			request := httptest.NewRequest(http.MethodGet, "/?key="+fixture.secret+"&provider=openai&model=gpt-6-luna&prompt=test&max_tokens=128", nil).WithContext(ctx)
+			request := testhttp.BearerRequest(http.MethodGet, "/?"+"provider=openai&model=gpt-6-luna&prompt=test&max_tokens=128", nil, fixture.secret).WithContext(ctx)
 			fixture.router.ServeHTTP(response, request)
 			receipt := fixture.inspect(t)
 			expectedCalls := int64(1)
@@ -712,7 +713,7 @@ func TestQualificationBudgetXA1DConfiguredRouteAndBillableFeatures(t *testing.T)
 	})
 	// The catalog default exceeds this private allowance and must not dispatch.
 	response := httptest.NewRecorder()
-	fixture.router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+fixture.secret+"&provider=openai&model=gpt-6-luna&prompt=test", nil))
+	fixture.router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=openai&model=gpt-6-luna&prompt=test", nil, fixture.secret))
 	if response.Code == http.StatusOK || fixture.calls.Load() != 0 || len(fixture.inspect(t)["attempts"].([]any)) != 0 {
 		t.Fatalf("catalog default escaped private allowance: status=%d calls=%d body=%s", response.Code, fixture.calls.Load(), response.Body.String())
 	}
@@ -724,7 +725,7 @@ func TestQualificationBudgetXA1DConfiguredRouteAndBillableFeatures(t *testing.T)
 		`{"model":"gpt-6-luna","max_tokens":128,"messages":[{"role":"user","content":"test"}],"tools":[{"name":"lookup","description":"Lookup data","parameters":{"type":"object","properties":{},"additionalProperties":false}}]}`,
 		`{"model":"gpt-6-luna","max_tokens":128,"messages":[{"role":"user","content":"test","attachments":[{"type":"image","mime_type":"image/jpeg","data":"aW1hZ2U="}]}]}`,
 	} {
-		request := httptest.NewRequest(http.MethodPost, "/v2?provider=openai&key="+fixture.secret, strings.NewReader(body))
+		request := testhttp.BearerRequest(http.MethodPost, "/v2?provider=openai", strings.NewReader(body), fixture.secret)
 		request.Header.Set("Content-Type", "application/json")
 		rejected := httptest.NewRecorder()
 		fixture.router.ServeHTTP(rejected, request)
@@ -745,7 +746,7 @@ func TestQualificationBudgetXA1DConfiguredRouteAndBillableFeatures(t *testing.T)
 	fixture.router, fixture.server = router, httptest.NewServer(router)
 	// A different enabled model on the same configured connection is outside the exact allowlist.
 	rejected := httptest.NewRecorder()
-	fixture.router.ServeHTTP(rejected, httptest.NewRequest(http.MethodGet, "/?key="+fixture.secret+"&provider=openai&model=gpt-6.2-sol&prompt=test&max_tokens=128", nil))
+	fixture.router.ServeHTTP(rejected, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=openai&model=gpt-6.2-sol&prompt=test&max_tokens=128", nil, fixture.secret))
 	denials := events.Filter(func(event observer.LoggedEntry) bool {
 		reason, _ := event.ContextMap()["error"].(string)
 		return strings.Contains(reason, "qualification_budget_denied") && strings.Contains(reason, "exact priced text offering required")
@@ -813,7 +814,7 @@ func TestQualificationBudgetXA1DGeminiRequiresPrivateOutputAllowance(t *testing.
 		io.WriteString(w, `{"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"answer"}]}],"usage":{"total_input_tokens":2,"total_output_tokens":3,"total_thought_tokens":0,"total_tokens":5}}`)
 	})
 	response := httptest.NewRecorder()
-	fixture.router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+fixture.secret+"&provider=gemini&model=gemini-3.5-flash-lite&prompt=test", nil))
+	fixture.router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=gemini&model=gemini-3.5-flash-lite&prompt=test", nil, fixture.secret))
 	if response.Code == http.StatusOK || fixture.calls.Load() != 0 || len(fixture.inspect(t)["attempts"].([]any)) != 0 {
 		t.Fatalf("Gemini catalog default escaped private allowance: status=%d calls=%d body=%s", response.Code, fixture.calls.Load(), response.Body.String())
 	}
@@ -830,7 +831,7 @@ func TestQualificationBudgetXA1DStructuredOriginAttributionAndReplay(t *testing.
 	body := `{"model":"gpt-6-luna","max_tokens":128,"messages":[{"role":"user","content":"score"}],"structured_output":{"schema":{"type":"object","properties":{"score":{"type":"integer","enum":[1,2,3,4,5,6,7,8,9,10]}},"required":["score"],"additionalProperties":false}}}`
 	firstID := ""
 	for index := 0; index < 2; index++ {
-		request, err := http.NewRequest(http.MethodPost, fixture.server.URL+"/v2?provider=openai&key="+fixture.secret, strings.NewReader(body))
+		request, err := testhttp.NewBearerRequest(http.MethodPost, fixture.server.URL+"/v2?provider=openai", strings.NewReader(body), fixture.secret)
 		if err != nil {
 			t.Fatal(err)
 		}

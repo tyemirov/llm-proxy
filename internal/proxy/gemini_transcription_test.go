@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -88,7 +89,7 @@ func TestGeminiTranscriptionHTTP(t *testing.T) {
 	}
 	server := httptest.NewServer(router)
 	defer server.Close()
-	for _, path := range []string{"/dictate?key=" + TestSecret + "&provider=gemini&model=" + geminiTranscriptionModel, "/dictate?key=" + TestSecret + "&provider=gemini", "/v1/audio/transcriptions"} {
+	for _, path := range []string{"/dictate?" + "provider=gemini&model=" + geminiTranscriptionModel, "/dictate?" + "provider=gemini", "/v1/audio/transcriptions"} {
 		status, body := requestGeminiTranscription(t, server.URL, path, "speech.wav", []byte(testAudioPayload))
 		if status != http.StatusOK || decodeTextResponse(t, body) != "A clear transcript." || strings.Contains(string(body), "private-transcription-id") {
 			t.Fatalf("path=%s status=%d body=%s", path, status, body)
@@ -97,11 +98,11 @@ func TestGeminiTranscriptionHTTP(t *testing.T) {
 	if calls.Load() != 3 {
 		t.Fatalf("calls=%d", calls.Load())
 	}
-	status, body := requestGeminiTranscription(t, server.URL, "/dictate?key="+TestSecret+"&provider=gemini", "speech.wav", nil)
+	status, body := requestGeminiTranscription(t, server.URL, "/dictate?"+"provider=gemini", "speech.wav", nil)
 	if status != 400 || calls.Load() != 3 || !bytes.Contains(body, []byte("invalid_audio_input")) {
 		t.Fatalf("empty audio status=%d calls=%d body=%s", status, calls.Load(), body)
 	}
-	req, err := http.NewRequest(http.MethodGet, server.URL+"/v1/models", nil)
+	req, err := testhttp.NewBearerRequest(http.MethodGet, server.URL+"/v1/models", nil, TestSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +157,7 @@ func TestGeminiTranscriptionManagement(t *testing.T) {
 	}
 	server := httptest.NewServer(router)
 	defer server.Close()
-	status, body := requestGeminiTranscription(t, server.URL, "/dictate?key="+secret.Secret, "speech.wav", []byte(testAudioPayload))
+	status, body := requestGeminiTranscription(t, server.URL, "/dictate", "speech.wav", []byte(testAudioPayload), secret.Secret)
 	if status != 200 || decodeTextResponse(t, body) != "Managed transcript." {
 		t.Fatalf("managed dictation status=%d body=%s", status, body)
 	}
@@ -166,7 +167,7 @@ func TestGeminiTranscriptionManagement(t *testing.T) {
 	if usage.Totals.Requests != 1 {
 		t.Fatalf("usage requests=%d", usage.Totals.Requests)
 	}
-	status, _ = requestGeminiTranscription(t, server.URL, "/dictate?key="+secret.Secret, "speech.txt", []byte(testAudioPayload))
+	status, _ = requestGeminiTranscription(t, server.URL, "/dictate", "speech.txt", []byte(testAudioPayload), secret.Secret)
 	if status != 400 {
 		t.Fatalf("unsupported audio status=%d", status)
 	}
@@ -183,7 +184,7 @@ func TestGeminiTranscriptionManagement(t *testing.T) {
 }
 
 func TestGeminiTranscriptionFailures(t *testing.T) {
-	for _, endpoint := range []string{"/dictate?key=" + TestSecret + "&provider=gemini", "/v1/audio/transcriptions"} {
+	for _, endpoint := range []string{"/dictate?" + "provider=gemini", "/v1/audio/transcriptions"} {
 		for _, scenario := range []struct {
 			name, filename, response    string
 			upstreamStatus, want, calls int
@@ -290,7 +291,7 @@ func TestGeminiTranscriptionFilesCleanup(t *testing.T) {
 			}
 			server := httptest.NewServer(router)
 			defer server.Close()
-			status, body := requestGeminiTranscription(t, server.URL, "/dictate?key="+TestSecret+"&provider=gemini", "speech.wav", audio)
+			status, body := requestGeminiTranscription(t, server.URL, "/dictate?"+"provider=gemini", "speech.wav", audio)
 			want := 502
 			if scenario == "complete" {
 				want = 200
@@ -308,8 +309,12 @@ func TestGeminiTranscriptionFilesCleanup(t *testing.T) {
 	}
 }
 
-func requestGeminiTranscription(t *testing.T, baseURL, path, filename string, audio []byte) (int, []byte) {
+func requestGeminiTranscription(t *testing.T, baseURL, path, filename string, audio []byte, credential ...string) (int, []byte) {
 	t.Helper()
+	transcriptionSecret := TestSecret
+	if len(credential) == 1 {
+		transcriptionSecret = credential[0]
+	}
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	field := "audio"
@@ -334,7 +339,7 @@ func requestGeminiTranscription(t *testing.T, baseURL, path, filename string, au
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", form.FormDataContentType())
-	req.Header.Set("Authorization", "Bearer "+TestSecret)
+	req.Header.Set("Authorization", "Bearer "+transcriptionSecret)
 	response, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -111,7 +112,7 @@ func TestBaiduUnconfiguredTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest("GET", "/?key="+TestSecret+"&provider=baidu&prompt=test", nil))
+	router.ServeHTTP(response, testhttp.BearerRequest("GET", "/?"+"provider=baidu&prompt=test", nil, TestSecret))
 	if response.Code != 409 || strings.TrimSpace(response.Body.String()) != "provider_not_configured" {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body)
 	}

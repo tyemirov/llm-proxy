@@ -134,6 +134,7 @@ func (openAIResponsesTextRouteAdapter) generateText(requestContext context.Conte
 		newEndpointsForResponsesURL(request.provider.textEndpointURL),
 		request.provider.activeTransport.resourceVisibility,
 	)
+	client.storeResponses = request.openAIResponseStorage()
 	return client.openAIRequest(
 		requestContext,
 		"",

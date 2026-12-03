@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -28,7 +29,10 @@ func TestClientProtocolsRejectBeforeDispatch(t *testing.T) {
 		io.WriteString(w, `{"status":"completed","output_text":"unexpected dispatch"}`)
 	}))
 	defer upstream.Close()
-	router, err := buildRouterWithCatalogs(t, proxy.Configuration{Endpoints: providerEndpointOverrides(map[string]string{proxy.ProviderNameOpenAI: upstream.URL}, nil)}, zap.NewNop().Sugar())
+	router, err := buildRouterWithCatalogs(t, proxy.Configuration{Endpoints: providerEndpointOverrides(map[string]string{
+		proxy.ProviderNameOpenAI: upstream.URL,
+		proxy.ProviderNameXAI:    upstream.URL,
+	}, nil)}, zap.NewNop().Sugar())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,11 +49,14 @@ func TestClientProtocolsRejectBeforeDispatch(t *testing.T) {
 		{"wrong bearer", "/v1/models", "", "Bearer invalid", "", "", 401},
 		{"wrong scheme", "/v1/models", "", "Basic value", "", "", 401},
 		{"padded bearer", "/v1/models", "", "Bearer  " + TestSecret, "", "", 401},
-		{"URL key", "/v1/models?key=" + TestSecret, "", "Bearer " + TestSecret, "", "", 400},
+		{"URL key", "/v1/models?key=" + TestSecret, "", "Bearer " + TestSecret, "", "", 401},
+		{"model discovery query", "/v1/models?store=false", "", "Bearer " + TestSecret, "", "", 400},
 		{"invalid body", "/v1/responses", "{", "Bearer " + TestSecret, "application/json", "", 400},
 		{"wrong MIME", "/v1/responses", "{}", "Bearer " + TestSecret, "text/plain", "", 415},
 		{"query controls", "/v1/responses?model=openai/gpt-5.6", "{}", "Bearer " + TestSecret, "application/json", "", 400},
 		{"invalid timeout", "/v1/responses", "{}", "Bearer " + TestSecret, "application/json", "0", 400},
+		{"native storage unsupported", "/v2?provider=xai&store=true", `{"model":"grok-4.5","messages":[{"role":"user","content":"hello"}]}`, "Bearer " + TestSecret, "application/json", "", 400},
+		{"compatible storage unsupported", "/v1/responses", `{"model":"xai/grok-4.5","input":"hello","store":true}`, "Bearer " + TestSecret, "application/json", "", 400},
 	}
 	add := func(name, path string, payload any) {
 		encoded, _ := json.Marshal(payload)
@@ -79,7 +86,7 @@ func TestClientProtocolsRejectBeforeDispatch(t *testing.T) {
 		add("chat controls", "/v1/chat/completions", payload)
 	}
 	for _, mutation := range []map[string]any{
-		{"previous_response_id": "private"}, {"store": true}, {"include": []string{"reasoning.encrypted_content"}}, {"prompt_cache_key": "cache"}, {"reasoning": map[string]any{"summary": "auto"}}, {"text": map[string]any{"verbosity": "low"}}, {"text": map[string]any{"format": map[string]any{"type": "json_object"}}},
+		{"previous_response_id": "private"}, {"include": []string{"reasoning.encrypted_content"}}, {"prompt_cache_key": "cache"}, {"reasoning": map[string]any{"summary": "auto"}}, {"text": map[string]any{"verbosity": "low"}}, {"text": map[string]any{"format": map[string]any{"type": "json_object"}}},
 		{"text": map[string]any{"format": map[string]any{"type": "json_schema"}}}, {"text": map[string]any{"format": map[string]any{"type": "text", "schema": map[string]any{}}}},
 		{"input": 17}, {"input": []any{map[string]any{"type": "item_reference", "id": "remote"}}}, {"input": []any{map[string]any{"role": "tool", "content": "bad"}}}, {"input": []any{map[string]any{"role": "user", "content": "hi", "call_id": "bad"}}},
 		{"input": []any{map[string]any{"type": "function_call", "role": "user"}}}, {"input": []any{map[string]any{"type": "function_call_output", "call_id": "call"}}},
@@ -98,7 +105,7 @@ func TestClientProtocolsRejectBeforeDispatch(t *testing.T) {
 			if strings.HasPrefix(test.path, "/v1/models") {
 				method = "GET"
 			}
-			request, _ := http.NewRequest(method, server.URL+test.path, strings.NewReader(test.body))
+			request, _ := testhttp.NewBearerRequest(method, server.URL+test.path, strings.NewReader(test.body), TestSecret)
 			request.Header.Set("Authorization", test.key)
 			request.Header.Set("Content-Type", test.contentType)
 			if test.timeout != "" {
@@ -116,6 +123,12 @@ func TestClientProtocolsRejectBeforeDispatch(t *testing.T) {
 			path, _, _ := strings.Cut(test.path, "?")
 			if err := contract.ValidateResponse(path, method, response.StatusCode, response.Header, data); err != nil {
 				t.Fatal(err)
+			}
+			if path == "/v2" {
+				if !bytes.Contains(data, []byte("store=true is supported only for OpenAI Responses text routes")) {
+					t.Fatalf("invalid native storage error: %s", data)
+				}
+				return
 			}
 			var body map[string]json.RawMessage
 			if json.Unmarshal(data, &body) != nil || !bytes.Contains(body["error"], []byte("request_id")) {
@@ -156,14 +169,14 @@ func TestClientProtocolsHistoryAndSchemaRejections(t *testing.T) {
 		{"/v1/responses", `{"model":"deepseek/deepseek-flash","input":"hi","tools":[{"type":"function","name":"read","parameters":{"type":"object"}}]}`},
 		{"/v1/responses", `{"model":"openai/gpt-5.6","input":"hi","tools":[{"type":"function","name":"read","parameters":{"type":"object"},"strict":true}]}`},
 		{"/v1/responses", `{"model":"openai/gpt-5.6","input":"hi","tools":[{"type":"function","name":"read","parameters":{"type":"object"}}],"text":{"format":{"type":"json_schema","name":"answer","schema":{"type":"object"}}}}`},
-		{"/v2?key=" + TestSecret, `{"model":"gpt-5.6","messages":[{"role":"unknown","content":"hi"}]}`},
-		{"/v2?key=" + TestSecret, `{"model":"gpt-5.6","messages":[{"role":"user","content":"hi"}],"tools":[{"name":"read","parameters":{"type":"object"}}],"tool_choice":{"mode":"auto","name":"read"}}`},
-		{"/v2?key=" + TestSecret, `{"model":"gpt-5.6","messages":[{"role":"user","content":"hi","tool_calls":[{"id":"a","name":"read","arguments":"{}"}]}]}`},
-		{"/v2?key=" + TestSecret, `{"model":"gpt-5.6","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"a","name":"read","arguments":"{}"}]}]}`},
-		{"/v2?key=" + TestSecret, `{"model":"gpt-5.6","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"a","name":"read","arguments":"{}"}]},{"role":"user","content":"next"}]}`},
-		{"/v2?key=" + TestSecret, `{"model":"gpt-5.6","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"a","name":"read","arguments":"{}"}]},{"role":"tool","tool_call_id":"a","content":"done"},{"role":"assistant","tool_calls":[{"id":"a","name":"read","arguments":"{}"}]},{"role":"tool","tool_call_id":"a","content":"done"}]}`},
+		{"/v2", `{"model":"gpt-5.6","messages":[{"role":"unknown","content":"hi"}]}`},
+		{"/v2", `{"model":"gpt-5.6","messages":[{"role":"user","content":"hi"}],"tools":[{"name":"read","parameters":{"type":"object"}}],"tool_choice":{"mode":"auto","name":"read"}}`},
+		{"/v2", `{"model":"gpt-5.6","messages":[{"role":"user","content":"hi","tool_calls":[{"id":"a","name":"read","arguments":"{}"}]}]}`},
+		{"/v2", `{"model":"gpt-5.6","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"a","name":"read","arguments":"{}"}]}]}`},
+		{"/v2", `{"model":"gpt-5.6","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"a","name":"read","arguments":"{}"}]},{"role":"user","content":"next"}]}`},
+		{"/v2", `{"model":"gpt-5.6","messages":[{"role":"user","content":"hi"},{"role":"assistant","tool_calls":[{"id":"a","name":"read","arguments":"{}"}]},{"role":"tool","tool_call_id":"a","content":"done"},{"role":"assistant","tool_calls":[{"id":"a","name":"read","arguments":"{}"}]},{"role":"tool","tool_call_id":"a","content":"done"}]}`},
 	} {
-		req, _ := http.NewRequest("POST", server.URL+test.path, strings.NewReader(test.body))
+		req, _ := testhttp.NewBearerRequest("POST", server.URL+test.path, strings.NewReader(test.body), TestSecret)
 		req.Header.Set("Authorization", "Bearer "+TestSecret)
 		req.Header.Set("Content-Type", "application/json")
 		res, err := server.Client().Do(req)

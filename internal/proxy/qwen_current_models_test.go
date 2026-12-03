@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -109,14 +110,14 @@ func TestQwenCurrentHTTP(t *testing.T) {
 			}
 			server := httptest.NewServer(router)
 			defer server.Close()
-			target := server.URL + "/?key=" + TestSecret + "&provider=dashscope&model=" + model + "&prompt=test"
+			target := server.URL + "/?" + "provider=dashscope&model=" + model + "&prompt=test"
 			for _, effort := range []string{"", "none", "low", "medium", "xhigh"} {
 				expectedEffort = effort
 				requestURL := target + "&max_tokens=" + strconv.Itoa(currentQwenOutputCeiling(model))
 				if effort != "" {
 					requestURL += "&reasoning_effort=" + effort
 				}
-				response, err := http.Get(requestURL)
+				response, err := testhttp.Get(http.DefaultClient, requestURL, TestSecret)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -127,7 +128,7 @@ func TestQwenCurrentHTTP(t *testing.T) {
 				}
 			}
 			for _, query := range []string{"&reasoning_effort=minimal", "&reasoning_effort=high", "&reasoning_effort=max", "&max_tokens=15", "&max_tokens=" + strconv.Itoa(currentQwenOutputCeiling(model)+1)} {
-				response, err := http.Get(target + query)
+				response, err := testhttp.Get(http.DefaultClient, target+query, TestSecret)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -176,7 +177,7 @@ func TestQwenCurrentImages(t *testing.T) {
 			attachments := []map[string]any{messageMediaPayload("image", "image/png", []byte("image/png")), messageMediaPayload("image", "image/jpeg", []byte("image/jpeg"))}
 			body := mediaV2RequestBody(t, model, "inspect", attachments)
 			body = strings.TrimSuffix(body, "}") + `,"reasoning_effort":"medium"}`
-			response, err := http.Post(server.URL+"/v2?provider=dashscope&key="+TestSecret, "application/json", strings.NewReader(body))
+			response, err := testhttp.Post(http.DefaultClient, server.URL+"/v2?provider=dashscope", "application/json", strings.NewReader(body), TestSecret)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -195,7 +196,7 @@ func TestQwenCurrentImages(t *testing.T) {
 			for index := range excessive {
 				excessive[index] = attachments[0]
 			}
-			response, err = http.Post(server.URL+"/v2?provider=dashscope&key="+TestSecret, "application/json", strings.NewReader(mediaV2RequestBody(t, model, "inspect", excessive)))
+			response, err = testhttp.Post(http.DefaultClient, server.URL+"/v2?provider=dashscope", "application/json", strings.NewReader(mediaV2RequestBody(t, model, "inspect", excessive)), TestSecret)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -364,7 +365,7 @@ func TestQwenCurrentFlashActivation(t *testing.T) {
 		assertCurrentQwenProductionDiscovery(t, identifiers, path)
 	}
 	for _, selection := range []string{"&model=qwen3.8-flash", ""} {
-		response, err := server.Client().Get(server.URL + "/?key=" + TestSecret + "&provider=dashscope&prompt=test&max_tokens=32" + selection)
+		response, err := testhttp.Get(server.Client(), server.URL+"/?"+"provider=dashscope&prompt=test&max_tokens=32"+selection, TestSecret)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -374,7 +375,7 @@ func TestQwenCurrentFlashActivation(t *testing.T) {
 			t.Fatalf("Flash selection=%s status=%d read_error=%v", selection, response.StatusCode, readErr)
 		}
 	}
-	response, err := server.Client().Get(server.URL + "/?key=" + TestSecret + "&provider=dashscope&model=" + currentQwenSharedModel + "&prompt=test&max_tokens=32")
+	response, err := testhttp.Get(server.Client(), server.URL+"/?"+"provider=dashscope&model="+currentQwenSharedModel+"&prompt=test&max_tokens=32", TestSecret)
 	if err != nil {
 		t.Fatal(err)
 	}

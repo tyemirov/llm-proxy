@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -532,7 +533,7 @@ func TestStructuredAsyncRejectsConflictingOptions(t *testing.T) {
 		{name: "total deadline", body: identityConcurrencyBody, timeout: "5"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			request := httptest.NewRequest(http.MethodPost, "/v2?key="+secret, strings.NewReader(scenario.body))
+			request := testhttp.BearerRequest(http.MethodPost, "/v2", strings.NewReader(scenario.body), secret)
 			request.Header.Set("Content-Type", "application/json")
 			request.Header.Set(llmproxycontract.HeaderPrefer, llmproxycontract.PreferenceRespondAsync)
 			if scenario.name != "missing schema" {

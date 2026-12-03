@@ -2,6 +2,7 @@ package proxy_test
 
 import (
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -94,18 +95,18 @@ func TestZAICurrentHTTP(t *testing.T) {
 			for _, method := range []string{"GET", "POST", "v2"} {
 				for _, effort := range []string{"", "low", "high", "max"} {
 					expectedEffort = effort
-					requestURL := server.URL + "/?key=" + TestSecret + "&provider=zai"
+					requestURL := server.URL + "/?" + "provider=zai"
 					var request *http.Request
 					if method == "GET" {
 						requestURL += "&model=" + model + "&prompt=test&max_tokens=131072"
 						if effort != "" {
 							requestURL += "&reasoning_effort=" + effort
 						}
-						request, err = http.NewRequest("GET", requestURL, nil)
+						request, err = testhttp.NewBearerRequest("GET", requestURL, nil, TestSecret)
 					} else {
 						payload := map[string]any{"model": model, "max_tokens": 131072}
 						if method == "v2" {
-							requestURL = server.URL + "/v2?key=" + TestSecret + "&provider=zai"
+							requestURL = server.URL + "/v2?" + "provider=zai"
 							payload["messages"] = []any{map[string]string{"role": "user", "content": "test"}}
 						} else {
 							payload["prompt"] = "test"
@@ -113,7 +114,7 @@ func TestZAICurrentHTTP(t *testing.T) {
 						if effort != "" {
 							payload["reasoning_effort"] = effort
 						}
-						request, err = http.NewRequest("POST", requestURL, strings.NewReader(string(zaiCurrentJSON(t, payload))))
+						request, err = testhttp.NewBearerRequest("POST", requestURL, strings.NewReader(string(zaiCurrentJSON(t, payload))), TestSecret)
 						if err == nil {
 							request.Header.Set("Content-Type", "application/json")
 						}
@@ -133,7 +134,7 @@ func TestZAICurrentHTTP(t *testing.T) {
 				}
 			}
 			for _, suffix := range []string{"&reasoning_effort=none", "&reasoning_effort=minimal", "&reasoning_effort=medium", "&reasoning_effort=xhigh", "&reasoning_effort=invalid", "&max_tokens=131073", "&max_tokens=0"} {
-				response, err := http.Get(server.URL + "/?key=" + TestSecret + "&provider=zai&model=" + model + "&prompt=test" + suffix)
+				response, err := testhttp.Get(http.DefaultClient, server.URL+"/?"+"provider=zai&model="+model+"&prompt=test"+suffix, TestSecret)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -229,7 +230,7 @@ func TestZAICurrentRejectUnsupportedInput(t *testing.T) {
 		}
 		for _, media := range []map[string]any{messageMediaPayload("audio", "audio/wav", []byte("audio"))} {
 			body := mediaV2RequestBody(t, model, "test", []map[string]any{media})
-			request := httptest.NewRequest("POST", "/v2?key="+TestSecret+"&provider=zai", strings.NewReader(body))
+			request := testhttp.BearerRequest("POST", "/v2?"+"provider=zai", strings.NewReader(body), TestSecret)
 			request.Header.Set("Content-Type", "application/json")
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, request)

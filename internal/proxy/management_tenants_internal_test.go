@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -632,7 +633,7 @@ func TestManagedTenantQwenCloudRetirementMigrationReconcilesCurrentTenants(t *te
 	if buildError != nil {
 		t.Fatalf("build migrated router: %v", buildError)
 	}
-	request := httptest.NewRequest(http.MethodGet, "/?key="+qwenOnlySecret+"&provider=openai&model=gpt-6.2-sol&prompt=hello", nil)
+	request := testhttp.BearerRequest(http.MethodGet, "/?"+"provider=openai&model=gpt-6.2-sol&prompt=hello", nil, qwenOnlySecret)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusConflict || upstreamRequestCount != 0 || strings.TrimSpace(response.Body.String()) != string(managedUsageOutcomeProviderNotConfigured) {

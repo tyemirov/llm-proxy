@@ -42,7 +42,7 @@ func TestHostedDictationCancellationBeforeAdmissionPreservesRequestKey(t *testin
 			server := newHostedDictationServer(t, database, upstream.URL, root)
 			var body bytes.Buffer
 			form := multipart.NewWriter(&body)
-			field, target := formFieldAudio, path+"?provider=openai&model=gpt-transcribe&key="+hostedIdentityFixtureKey
+			field, target := formFieldAudio, path+"?provider=openai&model=gpt-transcribe"
 			if path == transcriptionsPath {
 				field, target = "file", path
 				if err := form.WriteField("model", "openai/gpt-transcribe"); err != nil {

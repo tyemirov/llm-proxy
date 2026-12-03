@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -124,7 +125,7 @@ func startHostedFundsProcess(t *testing.T, settings hostedFundsProcessSettings) 
 }
 
 func fundsProcessHTTP(address, key string) (int, string, error) {
-	request, err := http.NewRequest(http.MethodPost, address+"/?key="+hostedIdentityFixtureKey+"&provider=openai&model=gpt-6.2-sol", strings.NewReader(`{"prompt":"funded prompt"}`))
+	request, err := testhttp.NewBearerRequest(http.MethodPost, address+"/?"+"provider=openai&model=gpt-6.2-sol", strings.NewReader(`{"prompt":"funded prompt"}`), hostedIdentityFixtureKey)
 	if err != nil {
 		return 0, "", err
 	}

@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -259,9 +260,9 @@ func TestClientProtocolsSynchronousResponsesAndNativeHistory(t *testing.T) {
 	for _, test := range []struct{ path, body string }{
 		{"/v1/responses", `{"model":"xai/grok-4.5","max_output_tokens":100,"input":[{"role":"developer","content":"Read twice"},{"role":"user","content":"read"},{"role":"assistant","content":[{"type":"output_text","text":"I will read."}]},{"type":"function_call","call_id":"a","name":"read","arguments":"{}"},{"type":"function_call","call_id":"b","name":"read","arguments":"{}"},{"type":"function_call_output","call_id":"a","output":"one"},{"type":"function_call_output","call_id":"b","output":"two"}],"tools":[{"type":"function","name":"read","parameters":{"type":"object","additionalProperties":false},"strict":true}],"parallel_tool_calls":true}`},
 		{"/v1/responses", `{"model":"xai/grok-4.5","max_output_tokens":100,"input":"hi","text":{"format":{"type":"json_schema","name":"answer","schema":{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}}}}`},
-		{"/v2?key=" + TestSecret + "&provider=xai&format=application/json", `{"model":"grok-4.5","max_tokens":100,"messages":[{"role":"user","content":"read"},{"role":"assistant","tool_calls":[{"id":"a","name":"read","arguments":"{}"}]},{"role":"tool","tool_call_id":"a","content":"done"}]}`},
+		{"/v2?" + "provider=xai&format=application/json", `{"model":"grok-4.5","max_tokens":100,"messages":[{"role":"user","content":"read"},{"role":"assistant","tool_calls":[{"id":"a","name":"read","arguments":"{}"}]},{"role":"tool","tool_call_id":"a","content":"done"}]}`},
 	} {
-		req, _ := http.NewRequest("POST", server.URL+test.path, strings.NewReader(test.body))
+		req, _ := testhttp.NewBearerRequest("POST", server.URL+test.path, strings.NewReader(test.body), TestSecret)
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+TestSecret)
 		res, err := server.Client().Do(req)

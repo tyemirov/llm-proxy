@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net"
 	"net/http"
@@ -234,7 +235,7 @@ func TestHostedRuntimeRejectsCatalogWithoutEnabledOfferings(t *testing.T) {
 func hostedRuntimeHTTP(t *testing.T, baseURL, key string, status int) string {
 	t.Helper()
 	client := &http.Client{Transport: hostedIdentityTransport{next: http.DefaultTransport}}
-	message, err := http.NewRequest(http.MethodPost, baseURL+"/?provider=openai&model=gpt-6.2-sol&key="+hostedIdentityFixtureKey, strings.NewReader(`{"prompt":"funded prompt"}`))
+	message, err := testhttp.NewBearerRequest(http.MethodPost, baseURL+"/?provider=openai&model=gpt-6.2-sol", strings.NewReader(`{"prompt":"funded prompt"}`), hostedIdentityFixtureKey)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -200,7 +201,7 @@ func TestDeepSeekRetirementStartup(t *testing.T) {
 			if !failRecord {
 				for index, mode := range []string{chatCompletionThinkingDisabled, chatCompletionThinkingEnabled} {
 					response := httptest.NewRecorder()
-					router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/?key=retirement-secret-%d&prompt=test", index), nil))
+					router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?prompt=test", nil, fmt.Sprintf("retirement-secret-%d", index)))
 					if response.Code != 200 {
 						t.Fatalf("migrated default status=%d body=%s", response.Code, response.Body.String())
 					}

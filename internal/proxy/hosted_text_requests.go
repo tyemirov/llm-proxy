@@ -297,7 +297,8 @@ func hostedTextIntent(request chatRequestParameters) []byte {
 		Reasoning string          `json:"reasoning_effort"`
 		Schema    json.RawMessage `json:"schema,omitempty"`
 		Tools     *toolContract   `json:"tools,omitempty"`
-	}{WebSearch: request.webSearchEnabled, MaxTokens: request.maxTokens, Reasoning: request.reasoningEffort}
+		Store     *bool           `json:"store,omitempty"`
+	}{WebSearch: request.webSearchEnabled, MaxTokens: request.maxTokens, Reasoning: request.reasoningEffort, Store: request.storeResponses}
 	for _, value := range request.messages {
 		item := message{Role: value.role, Content: value.content, ToolCalls: value.toolCalls, ToolCallID: value.toolCallID}
 		for _, media := range value.attachments {

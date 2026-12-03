@@ -1,6 +1,7 @@
 package proxy_test
 
 import (
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -26,7 +27,7 @@ func TestClaudeRetirementHTTP(t *testing.T) {
 	for _, model := range []string{"claude-opus-4-1", "claude-opus-4-1-20250805"} {
 		t.Run(model, func(t *testing.T) {
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=anthropic&model="+model+"&prompt=test", nil))
+			router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=anthropic&model="+model+"&prompt=test", nil, TestSecret))
 			if response.Code != http.StatusBadRequest || upstreamCalls != 0 {
 				t.Fatalf("retired route status=%d upstream calls=%d", response.Code, upstreamCalls)
 			}
@@ -80,7 +81,7 @@ func TestClaudeRetirementSonnetDiscoveryAndDispatch(t *testing.T) {
 		t.Run(model, func(t *testing.T) {
 			previousCalls := upstreamCalls
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=anthropic&model="+model+"&prompt=test", nil))
+			router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=anthropic&model="+model+"&prompt=test", nil, TestSecret))
 			if response.Code != http.StatusBadRequest || upstreamCalls != previousCalls {
 				t.Fatalf("retired Sonnet status=%d upstream calls=%d", response.Code, upstreamCalls-previousCalls)
 			}
@@ -98,7 +99,7 @@ func TestClaudeRetirementSonnetDiscoveryAndDispatch(t *testing.T) {
 		})
 	}
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=anthropic&model=claude-sonnet-5&prompt=test", nil))
+	router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=anthropic&model=claude-sonnet-5&prompt=test", nil, TestSecret))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Sonnet 5 response") {
 		t.Fatalf("Sonnet 5 status=%d body=%s", response.Code, response.Body.String())
 	}

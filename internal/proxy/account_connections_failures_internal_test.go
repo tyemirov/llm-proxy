@@ -37,6 +37,7 @@ func TestAccountConnectionStorageFailuresAreAtomic(t *testing.T) {
 		{"edit", "update", connectionTable},
 		{"edit", "delete", fieldTable},
 		{"edit", "create", fieldTable},
+		{"storage", "update", connectionTable},
 		{"assign", "query", managedTenantTable},
 		{"assign", "query", connectionTable},
 		{"assign", "query", assignmentTable},
@@ -80,6 +81,8 @@ func TestAccountConnectionStorageFailuresAreAtomic(t *testing.T) {
 			switch scenario.action {
 			case "edit":
 				method, path, body = http.MethodPut, "/connections/"+connectionID, `{"name":"Edited","provider":"openai","version":1,"fields":{"api_key":"sk-new"}}`
+			case "storage":
+				method, path, body = http.MethodPatch, "/connections/"+connectionID, `{"version":1,"store_responses":false}`
 			case "assign":
 				method, path, body = http.MethodPut, assignmentPath, fmt.Sprintf(`{"kind":"account_connection","resource_id":%q}`, connectionID)
 			case "detach":
@@ -118,6 +121,7 @@ func newAccountConnectionHTTPFixture(t *testing.T, middleware ...gin.HandlerFunc
 	group.POST(managementConnectionsPath, service.saveConnectionHandler(true))
 	group.GET(managementConnectionPath, service.getConnectionHandler())
 	group.PUT(managementConnectionPath, service.saveConnectionHandler(false))
+	group.PATCH(managementConnectionPath, service.saveConnectionStorageHandler())
 	group.DELETE(managementConnectionPath, service.deleteConnectionHandler())
 	tenants := group.Group(managementTenantPath)
 	tenants.GET("", service.tenantProfileHandler())

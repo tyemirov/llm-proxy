@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -572,7 +573,7 @@ func uploadTestAsset(t *testing.T, router http.Handler, secret string, mimeType 
 
 func postV2MediaRequest(t *testing.T, router http.Handler, secret string, payload []byte) *httptest.ResponseRecorder {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodPost, "/v2?key="+secret+"&format=text/plain", bytes.NewReader(payload))
+	request := testhttp.BearerRequest(http.MethodPost, "/v2?"+"format=text/plain", bytes.NewReader(payload), secret)
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)

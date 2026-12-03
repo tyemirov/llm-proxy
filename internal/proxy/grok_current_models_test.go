@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -67,11 +68,11 @@ func TestGrokCurrentHTTP(t *testing.T) {
 	defer server.Close()
 	for _, effort := range []string{"", "low", "medium", "high", "xhigh"} {
 		expectedEffort = effort
-		requestURL := server.URL + "/?key=" + TestSecret + "&provider=xai&model=" + currentGrokModel + "&prompt=test&max_tokens=4096"
+		requestURL := server.URL + "/?" + "provider=xai&model=" + currentGrokModel + "&prompt=test&max_tokens=4096"
 		if effort != "" {
 			requestURL += "&reasoning_effort=" + effort
 		}
-		response, err := http.Get(requestURL)
+		response, err := testhttp.Get(http.DefaultClient, requestURL, TestSecret)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +83,7 @@ func TestGrokCurrentHTTP(t *testing.T) {
 		}
 	}
 	for _, effort := range []string{"none", "minimal", "max"} {
-		response, err := http.Get(server.URL + "/?key=" + TestSecret + "&provider=xai&model=" + currentGrokModel + "&prompt=test&reasoning_effort=" + effort)
+		response, err := testhttp.Get(http.DefaultClient, server.URL+"/?"+"provider=xai&model="+currentGrokModel+"&prompt=test&reasoning_effort="+effort, TestSecret)
 		if err != nil {
 			t.Fatal(err)
 		}

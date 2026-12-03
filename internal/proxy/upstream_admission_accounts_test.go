@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -104,7 +104,7 @@ func TestUpstreamAdmissionSharesAccountCapacityAcrossTenants(t *testing.T) {
 	results := make(chan error, 6)
 	send := func(tenant, prompt string) {
 		go func() {
-			request, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/?key="+url.QueryEscape(secrets[tenant])+"&provider=deepseek&prompt="+prompt, nil)
+			request, err := testhttp.NewBearerRequestWithContext(ctx, http.MethodGet, server.URL+"/?"+"provider=deepseek&prompt="+prompt, nil, secrets[tenant])
 			if err != nil {
 				results <- err
 				return

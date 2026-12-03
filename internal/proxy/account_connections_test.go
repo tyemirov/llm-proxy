@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"go.uber.org/zap"
 )
 
@@ -189,7 +190,7 @@ func TestAccountConnectionSharedRoutingAndTenantUsage(t *testing.T) {
 		exchange(http.MethodPut, "/connections/"+id, map[string]any{"name": "Production", "provider": "openai", "version": current["version"], "fields": map[string]string{"api_key": credential}}, http.StatusOK)
 		for _, secret := range secrets {
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?"+url.Values{"key": {secret}, "prompt": {"hello"}}.Encode(), nil))
+			router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+url.Values{"prompt": {"hello"}}.Encode(), nil, secret))
 			if response.Code != http.StatusOK {
 				t.Fatalf("shared route status=%d body=%s", response.Code, response.Body.String())
 			}
@@ -227,7 +228,7 @@ func TestAccountConnectionSharedRoutingAndTenantUsage(t *testing.T) {
 	}
 	for _, secret := range secrets {
 		response := httptest.NewRecorder()
-		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?"+url.Values{"key": {secret}, "prompt": {"after restart"}}.Encode(), nil))
+		router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+url.Values{"prompt": {"after restart"}}.Encode(), nil, secret))
 		if response.Code != http.StatusOK {
 			t.Fatalf("restart lost tenant access or provider credentials: status=%d", response.Code)
 		}

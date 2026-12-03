@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -58,16 +59,16 @@ func TestRequestLogsExcludeQueryContent(testingInstance *testing.T) {
 		expectedStatusCode int
 	}{
 		{
-			requestPath:        fmt.Sprintf("/?prompt=%s&system_prompt=%s&key=%s&api_key=%s", promptQueryValue, systemPromptQueryValue, tenantSecretQueryValue, rejectedProviderKeyQueryValue),
+			requestPath:        fmt.Sprintf("/?prompt=%s&system_prompt=%s&api_key=%s", promptQueryValue, systemPromptQueryValue, rejectedProviderKeyQueryValue),
 			expectedStatusCode: http.StatusBadRequest,
 		},
 		{
-			requestPath:        fmt.Sprintf("/?prompt=%s&system_prompt=%s&key=%s&web_search=%s", promptQueryValue, systemPromptQueryValue, tenantSecretQueryValue, invalidWebSearchQueryValue),
+			requestPath:        fmt.Sprintf("/?prompt=%s&system_prompt=%s&web_search=%s", promptQueryValue, systemPromptQueryValue, invalidWebSearchQueryValue),
 			expectedStatusCode: http.StatusBadRequest,
 		},
 	}
 	for _, requestScenario := range requestScenarios {
-		request := httptest.NewRequest(http.MethodGet, requestScenario.requestPath, nil)
+		request := testhttp.BearerRequest(http.MethodGet, requestScenario.requestPath, nil, tenantSecretQueryValue)
 		responseRecorder := httptest.NewRecorder()
 
 		router.ServeHTTP(responseRecorder, request)
@@ -122,8 +123,8 @@ func TestChatHandlerValidatesModel(testingInstance *testing.T) {
 			defer mockServer.Close()
 			router := NewTestRouter(subTestInstance, mockServer.URL)
 
-			requestPath := fmt.Sprintf("/?prompt=%s&model=%s&key=%s", TestPrompt, testScenario.modelIdentifier, TestSecret)
-			request := httptest.NewRequest(http.MethodGet, requestPath, nil)
+			requestPath := fmt.Sprintf("/?prompt=%s&model=%s", TestPrompt, testScenario.modelIdentifier)
+			request := testhttp.BearerRequest(http.MethodGet, requestPath, nil, TestSecret)
 			responseRecorder := httptest.NewRecorder()
 
 			router.ServeHTTP(responseRecorder, request)
@@ -165,7 +166,7 @@ func TestChatHandlerAcceptsJSONBody(testingInstance *testing.T) {
 
 	router := NewTestRouter(testingInstance, mockServer.URL)
 	requestBody := bytes.NewBufferString(`{"prompt":"` + russianPrompt + `","model":"` + "gpt-6-sol" + `","web_search":false,"system_prompt":"` + systemPrompt + `"}`)
-	request := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret, requestBody)
+	request := testhttp.BearerRequest(http.MethodPost, "/", requestBody, TestSecret)
 	request.Header.Set("Content-Type", "application/json")
 	responseRecorder := httptest.NewRecorder()
 
@@ -226,14 +227,14 @@ func TestChatHandlersApplyPublicReasoningEffortOverTenantDefault(testingInstance
 		body           string
 		expectedEffort string
 	}{
-		{name: "GET query", method: http.MethodGet, path: "/?key=" + TestSecret + "&prompt=review&reasoning_effort=high", expectedEffort: "high"},
-		{name: "root JSON", method: http.MethodPost, path: "/?key=" + TestSecret, body: `{"prompt":"review","reasoning_effort":"high"}`, expectedEffort: "high"},
-		{name: "v2 JSON", method: http.MethodPost, path: "/v2?key=" + TestSecret, body: `{"messages":[{"role":"user","content":"review"}],"reasoning_effort":"high"}`, expectedEffort: "high"},
-		{name: "omitted field", method: http.MethodPost, path: "/v2?key=" + TestSecret, body: `{"messages":[{"role":"user","content":"review"}]}`, expectedEffort: "xhigh"},
+		{name: "GET query", method: http.MethodGet, path: "/?" + "prompt=review&reasoning_effort=high", expectedEffort: "high"},
+		{name: "root JSON", method: http.MethodPost, path: "/", body: `{"prompt":"review","reasoning_effort":"high"}`, expectedEffort: "high"},
+		{name: "v2 JSON", method: http.MethodPost, path: "/v2", body: `{"messages":[{"role":"user","content":"review"}],"reasoning_effort":"high"}`, expectedEffort: "high"},
+		{name: "omitted field", method: http.MethodPost, path: "/v2", body: `{"messages":[{"role":"user","content":"review"}]}`, expectedEffort: "xhigh"},
 	}
 	for requestIndex, testCase := range testCases {
 		testingInstance.Run(testCase.name, func(subTest *testing.T) {
-			request := httptest.NewRequest(testCase.method, testCase.path, strings.NewReader(testCase.body))
+			request := testhttp.BearerRequest(testCase.method, testCase.path, strings.NewReader(testCase.body), TestSecret)
 			if testCase.method == http.MethodPost {
 				request.Header.Set("Content-Type", "application/json")
 			}
@@ -282,20 +283,20 @@ func TestChatHandlersRejectInvalidPublicReasoningEffortBeforeUpstreamRequest(tes
 		body            string
 		expectedMessage string
 	}{
-		{name: "GET query", method: http.MethodGet, path: "/?key=" + TestSecret + "&prompt=review&model=" + withoutReasoning + "&reasoning_effort=high"},
-		{name: "root JSON", method: http.MethodPost, path: "/?key=" + TestSecret, body: `{"prompt":"review","model":"` + withoutReasoning + `","reasoning_effort":"high"}`},
-		{name: "v2 JSON", method: http.MethodPost, path: "/v2?key=" + TestSecret, body: `{"messages":[{"role":"user","content":"review"}],"model":"` + withoutReasoning + `","reasoning_effort":"high"}`},
-		{name: "supported route with unsupported effort", method: http.MethodPost, path: "/v2?key=" + TestSecret, body: `{"messages":[{"role":"user","content":"review"}],"model":"gpt-6.1-sol","reasoning_effort":"none"}`},
-		{name: "GET blank effort", method: http.MethodGet, path: "/?key=" + TestSecret + "&prompt=review&model=" + "gpt-6-sol" + "&reasoning_effort="},
-		{name: "root JSON blank effort", method: http.MethodPost, path: "/?key=" + TestSecret, body: `{"prompt":"review","model":"` + "gpt-6-sol" + `","reasoning_effort":""}`},
-		{name: "v2 JSON blank effort", method: http.MethodPost, path: "/v2?key=" + TestSecret, body: `{"messages":[{"role":"user","content":"review"}],"model":"` + "gpt-6-sol" + `","reasoning_effort":""}`},
-		{name: "root JSON null effort", method: http.MethodPost, path: "/?key=" + TestSecret, body: `{"prompt":"review","model":"` + "gpt-6.2-sol" + `","reasoning_effort":null}`},
-		{name: "v2 JSON null effort", method: http.MethodPost, path: "/v2?key=" + TestSecret, body: `{"messages":[{"role":"user","content":"review"}],"model":"` + "gpt-6.2-sol" + `","reasoning_effort":null}`},
-		{name: "root JSON nonstring effort", method: http.MethodPost, path: "/?key=" + TestSecret, body: `{"prompt":"review","model":"` + "gpt-6.2-sol" + `","reasoning_effort":1}`, expectedMessage: "invalid JSON request"},
+		{name: "GET query", method: http.MethodGet, path: "/?" + "prompt=review&model=" + withoutReasoning + "&reasoning_effort=high"},
+		{name: "root JSON", method: http.MethodPost, path: "/", body: `{"prompt":"review","model":"` + withoutReasoning + `","reasoning_effort":"high"}`},
+		{name: "v2 JSON", method: http.MethodPost, path: "/v2", body: `{"messages":[{"role":"user","content":"review"}],"model":"` + withoutReasoning + `","reasoning_effort":"high"}`},
+		{name: "supported route with unsupported effort", method: http.MethodPost, path: "/v2", body: `{"messages":[{"role":"user","content":"review"}],"model":"gpt-6.1-sol","reasoning_effort":"none"}`},
+		{name: "GET blank effort", method: http.MethodGet, path: "/?" + "prompt=review&model=" + "gpt-6-sol" + "&reasoning_effort="},
+		{name: "root JSON blank effort", method: http.MethodPost, path: "/", body: `{"prompt":"review","model":"` + "gpt-6-sol" + `","reasoning_effort":""}`},
+		{name: "v2 JSON blank effort", method: http.MethodPost, path: "/v2", body: `{"messages":[{"role":"user","content":"review"}],"model":"` + "gpt-6-sol" + `","reasoning_effort":""}`},
+		{name: "root JSON null effort", method: http.MethodPost, path: "/", body: `{"prompt":"review","model":"` + "gpt-6.2-sol" + `","reasoning_effort":null}`},
+		{name: "v2 JSON null effort", method: http.MethodPost, path: "/v2", body: `{"messages":[{"role":"user","content":"review"}],"model":"` + "gpt-6.2-sol" + `","reasoning_effort":null}`},
+		{name: "root JSON nonstring effort", method: http.MethodPost, path: "/", body: `{"prompt":"review","model":"` + "gpt-6.2-sol" + `","reasoning_effort":1}`, expectedMessage: "invalid JSON request"},
 	}
 	for _, testCase := range testCases {
 		testingInstance.Run(testCase.name, func(subTest *testing.T) {
-			request := httptest.NewRequest(testCase.method, testCase.path, strings.NewReader(testCase.body))
+			request := testhttp.BearerRequest(testCase.method, testCase.path, strings.NewReader(testCase.body), TestSecret)
 			if testCase.method == http.MethodPost {
 				request.Header.Set("Content-Type", "application/json")
 			}
@@ -345,7 +346,7 @@ func TestChatHandlerAcceptsMessagesJSONBodyForOpenAIResponses(testingInstance *t
 
 	router := NewTestRouter(testingInstance, mockServer.URL)
 	requestBody := bytes.NewBufferString(`{"messages":[{"role":"user","content":"Continue.","order":3},{"role":"assistant","content":"Hi.","order":2},{"role":"system","content":"Follow the contract.","order":0},{"role":"user","content":"Hello.","order":1}],"model":"` + "gpt-6-sol" + `"}`)
-	request := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret+"&format=application/json", requestBody)
+	request := testhttp.BearerRequest(http.MethodPost, "/v2?"+"format=application/json", requestBody, TestSecret)
 	request.Header.Set("Content-Type", "application/json")
 	responseRecorder := httptest.NewRecorder()
 
@@ -418,7 +419,7 @@ func TestChatHandlerCompletesIncompleteGPT55JSONBody(testingInstance *testing.T)
 		testingInstance.Fatalf(messageBuildRouterError, buildRouterError)
 	}
 	requestBody := bytes.NewBufferString(`{"prompt":"search current model facts","model":"` + "gpt-6-sol" + `","web_search":true}`)
-	request := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret, requestBody)
+	request := testhttp.BearerRequest(http.MethodPost, "/", requestBody, TestSecret)
 	request.Header.Set("Content-Type", "application/json")
 	responseRecorder := httptest.NewRecorder()
 
@@ -456,7 +457,7 @@ func TestChatHandlerRejectsOversizedJSONBody(testingInstance *testing.T) {
 	}
 
 	requestBody := bytes.NewBufferString(`{"prompt":"this body is intentionally larger than the configured JSON prompt limit"}`)
-	request := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret, requestBody)
+	request := testhttp.BearerRequest(http.MethodPost, "/", requestBody, TestSecret)
 	request.Header.Set("Content-Type", "application/json")
 	responseRecorder := httptest.NewRecorder()
 

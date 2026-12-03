@@ -41,6 +41,42 @@ func (migrator connectionMigrationFailureMigrator) DropTable(values ...interface
 	return migrator.Migrator.DropTable(values...)
 }
 
+func (migrator connectionMigrationFailureMigrator) AddColumn(model any, name string) error {
+	if *migrator.stage == "response storage" && name == "StoreResponses" {
+		return errInternalTestDatabase
+	}
+	return migrator.Migrator.AddColumn(model, name)
+}
+
+func TestAccountConnectionResponseStorageMigrationFailure(t *testing.T) {
+	failureStage := ""
+	database, err := gorm.Open(connectionMigrationFailureDialector{sqlite.Open(filepath.Join(t.TempDir(), "migration.db")), &failureStage}, &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cipher := internalManagedProviderKeyCipher()
+	providers := internalManagementProviderRegistry()
+	if err := initializeManagedTenantSchema(database, cipher, providers); err != nil {
+		t.Fatal(err)
+	}
+	model := &managedAccountConnectionRecord{}
+	const column = "StoreResponses"
+	if err := database.Migrator().DropColumn(model, column); err != nil {
+		t.Fatal(err)
+	}
+	failureStage = "response storage"
+	if err := initializeManagedTenantSchema(database, cipher, providers); !errors.Is(err, errInternalTestDatabase) || !errors.Is(err, errManagedTenantSchemaMigration) {
+		t.Fatalf("storage migration returned %v", err)
+	}
+	if database.Migrator().HasColumn(model, column) {
+		t.Fatal("failed migration changed the schema")
+	}
+	failureStage = ""
+	if err := initializeManagedTenantSchema(database, cipher, providers); err != nil || !database.Migrator().HasColumn(model, column) {
+		t.Fatalf("storage migration did not recover on retry: %v", err)
+	}
+}
+
 func TestAccountConnectionMigrationFailuresPreservePredecessor(t *testing.T) {
 	for _, stage := range []string{"schema", "query", "connection", "assignment", "drop", "decrypt", "identifier", "encryption"} {
 		t.Run(stage, func(t *testing.T) {

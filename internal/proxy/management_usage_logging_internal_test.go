@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -300,7 +301,7 @@ func TestManagedUsageWriterKeepsPublicResponsesIndependentFromPersistence(t *tes
 		ResponseRecorder: httptest.NewRecorder(),
 		delay:            flushDelay,
 	}
-	router.ServeHTTP(successResponse, httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(rawSecret)+"&prompt=hello", nil))
+	router.ServeHTTP(successResponse, testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello", nil, rawSecret))
 	if successResponse.Code != http.StatusOK || strings.TrimSpace(successResponse.Body.String()) != "queue ok" {
 		t.Fatalf("success status=%d body=%q", successResponse.Code, successResponse.Body.String())
 	}
@@ -321,7 +322,7 @@ func TestManagedUsageWriterKeepsPublicResponsesIndependentFromPersistence(t *tes
 		t.Fatal("first usage insert did not start")
 	}
 
-	queuedRequest := httptest.NewRequest(http.MethodPost, "/?key="+url.QueryEscape(rawSecret), strings.NewReader("{"))
+	queuedRequest := testhttp.BearerRequest(http.MethodPost, "/", strings.NewReader("{"), rawSecret)
 	queuedRequest.Header.Set("Content-Type", "application/json")
 	queuedResponse := httptest.NewRecorder()
 	router.ServeHTTP(queuedResponse, queuedRequest)
@@ -329,7 +330,7 @@ func TestManagedUsageWriterKeepsPublicResponsesIndependentFromPersistence(t *tes
 		t.Fatalf("queued status=%d body=%q", queuedResponse.Code, queuedResponse.Body.String())
 	}
 
-	droppedRequest := httptest.NewRequest(http.MethodPost, "/v2?key="+url.QueryEscape(rawSecret), strings.NewReader("{"))
+	droppedRequest := testhttp.BearerRequest(http.MethodPost, "/v2", strings.NewReader("{"), rawSecret)
 	droppedRequest.Header.Set("Content-Type", "application/json")
 	droppedResponse := httptest.NewRecorder()
 	router.ServeHTTP(droppedResponse, droppedRequest)

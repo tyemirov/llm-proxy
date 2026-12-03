@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -892,7 +893,7 @@ func TestManagementDashScopeWorkspaceChangeVerifiesRetainedKeyAndRoutesWithStore
 	}
 
 	secret := generateManagementTenantSecret(t, router, sessionCookie, tenantID)
-	proxyRequest := httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(secret)+"&provider=dashscope&model="+proxy.ModelNameDashScopeQwenPlus+"&prompt=hello", nil)
+	proxyRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"provider=dashscope&model="+proxy.ModelNameDashScopeQwenPlus+"&prompt=hello", nil, secret)
 	proxyResponse := httptest.NewRecorder()
 	router.ServeHTTP(proxyResponse, proxyRequest)
 	if proxyResponse.Code != http.StatusOK || strings.TrimSpace(proxyResponse.Body.String()) != "tenant workspace ok" {

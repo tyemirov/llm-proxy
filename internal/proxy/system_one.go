@@ -84,12 +84,12 @@ func systemOneClientAdapter(configuration Configuration, auth tenantAuthenticato
 		c.Header("Cache-Control", "no-store")
 		c.Header("Vary", "Authorization")
 		c.Header("X-Request-ID", requestIDFromContext(c))
-		values := c.Request.Header.Values("Authorization")
-		if len(values) != 1 || len(values[0]) < 7 || !strings.EqualFold(values[0][:7], "Bearer ") || strings.TrimSpace(values[0][7:]) != values[0][7:] {
+		credential, valid := tenantBearerCredential(c.Request)
+		if !valid {
 			writeSystemOneError(c, 401, "", "A tenant bearer key is required.")
 			return
 		}
-		requestTenant, ok := auth.authenticate(c.Request.Context(), values[0][7:])
+		requestTenant, ok := auth.authenticate(c.Request.Context(), credential)
 		if !ok {
 			writeSystemOneError(c, 401, "", "The tenant bearer key is invalid.")
 			return

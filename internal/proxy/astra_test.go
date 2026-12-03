@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -59,11 +60,11 @@ func TestAstraHTTP(t *testing.T) {
 	defer server.Close()
 	for _, effort := range []string{"", "low", "medium", "high", "xhigh", "max"} {
 		expectedEffort = effort
-		requestURL := server.URL + "/?key=" + TestSecret + "&provider=openai&model=" + astraModel + "&prompt=test&max_tokens=4096"
+		requestURL := server.URL + "/?" + "provider=openai&model=" + astraModel + "&prompt=test&max_tokens=4096"
 		if effort != "" {
 			requestURL += "&reasoning_effort=" + effort
 		}
-		response, err := http.Get(requestURL)
+		response, err := testhttp.Get(http.DefaultClient, requestURL, TestSecret)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -74,7 +75,7 @@ func TestAstraHTTP(t *testing.T) {
 		}
 	}
 	for _, effort := range []string{"none", "minimal"} {
-		response, err := http.Get(server.URL + "/?key=" + TestSecret + "&provider=openai&model=" + astraModel + "&prompt=test&reasoning_effort=" + effort)
+		response, err := testhttp.Get(http.DefaultClient, server.URL+"/?"+"provider=openai&model="+astraModel+"&prompt=test&reasoning_effort="+effort, TestSecret)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +84,7 @@ func TestAstraHTTP(t *testing.T) {
 			t.Fatalf("invalid effort=%s status=%d calls=%d", effort, response.StatusCode, calls)
 		}
 	}
-	response, err := http.Get(server.URL + "/?key=" + TestSecret + "&provider=openai&model=" + astraModel + "&prompt=test&max_tokens=128001")
+	response, err := testhttp.Get(http.DefaultClient, server.URL+"/?"+"provider=openai&model="+astraModel+"&prompt=test&max_tokens=128001", TestSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +281,7 @@ func TestAstraLive(t *testing.T) {
 		}
 		t.Logf("Astra live %s passed", scenario)
 	}
-	response, err := client.Get(server.URL + "/?key=" + TestSecret + "&provider=openai&model=gpt-6-astra&reasoning_effort=low&max_tokens=4096&web_search=true&prompt=Find+the+official+OpenAI+API+documentation+homepage+and+return+its+URL.")
+	response, err := testhttp.Get(client, server.URL+"/?"+"provider=openai&model=gpt-6-astra&reasoning_effort=low&max_tokens=4096&web_search=true&prompt=Find+the+official+OpenAI+API+documentation+homepage+and+return+its+URL.", TestSecret)
 	if err != nil {
 		t.Fatal("Astra web search transport failed")
 	}

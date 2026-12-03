@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -168,12 +169,12 @@ func TestGrok47ExactResponsesAndPrivateReasoning(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	router := grok47Router(t, upstream.URL, true)
 	for _, effort := range []string{"", "low", "medium", "high", "xhigh"} {
-		target := "/?key=" + TestSecret + "&provider=xai&model=" + grok47Model + "&prompt=synthetic&max_tokens=4096"
+		target := "/?" + "provider=xai&model=" + grok47Model + "&prompt=synthetic&max_tokens=4096"
 		if effort != "" {
 			target += "&reasoning_effort=" + effort
 		}
 		response := httptest.NewRecorder()
-		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
+		router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, target, nil, TestSecret))
 		if response.Code != http.StatusOK || response.Body.String() != "visible" || response.Header().Get("X-LLM-Proxy-Total-Tokens") != "10" {
 			t.Fatalf("effort=%s status=%d body=%s", effort, response.Code, response.Body.String())
 		}
@@ -183,14 +184,14 @@ func TestGrok47ExactResponsesAndPrivateReasoning(t *testing.T) {
 	}
 	for _, effort := range []string{"none", "minimal", "max"} {
 		response := httptest.NewRecorder()
-		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=xai&model="+grok47Model+"&prompt=synthetic&reasoning_effort="+effort, nil))
+		router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=xai&model="+grok47Model+"&prompt=synthetic&reasoning_effort="+effort, nil, TestSecret))
 		if response.Code != http.StatusBadRequest || calls.Load() != 5 {
 			t.Fatalf("invalid effort=%s status=%d calls=%d", effort, response.Code, calls.Load())
 		}
 	}
 	disabled := grok47Router(t, upstream.URL, false)
 	response := httptest.NewRecorder()
-	disabled.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=xai&model="+grok47Model+"&prompt=synthetic", nil))
+	disabled.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=xai&model="+grok47Model+"&prompt=synthetic", nil, TestSecret))
 	if response.Code != http.StatusBadRequest || calls.Load() != 5 {
 		t.Fatalf("disabled route dispatched: status=%d calls=%d", response.Code, calls.Load())
 	}
@@ -308,7 +309,7 @@ func TestGrok47StatelessContinuation(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	router := grok47Router(t, upstream.URL, true)
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=xai&model="+grok47Model+"&prompt=synthetic&max_tokens=32&reasoning_effort=xhigh", nil))
+	router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=xai&model="+grok47Model+"&prompt=synthetic&max_tokens=32&reasoning_effort=xhigh", nil, TestSecret))
 	if response.Code != http.StatusOK || response.Body.String() != "first second" || response.Header().Get("X-LLM-Proxy-Total-Tokens") != "20" || calls.Load() != 2 {
 		t.Fatalf("continuation status=%d body=%s calls=%d", response.Code, response.Body.String(), calls.Load())
 	}

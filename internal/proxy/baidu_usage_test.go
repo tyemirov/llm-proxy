@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -53,7 +54,7 @@ func TestBaiduResponsePolicyPreservesManagedUsage(t *testing.T) {
 			key := generateManagementTenantSecret(t, router, owner, tenantID)
 			server := httptest.NewServer(router)
 			defer server.Close()
-			response, err := server.Client().Post(server.URL+"/v2?key="+key+"&provider=baidu", "application/json", strings.NewReader(`{"messages":[{"role":"user","content":"test"}]}`))
+			response, err := testhttp.Post(server.Client(), server.URL+"/v2?"+"provider=baidu", "application/json", strings.NewReader(`{"messages":[{"role":"user","content":"test"}]}`), key)
 			if err != nil {
 				t.Fatal(err)
 			}

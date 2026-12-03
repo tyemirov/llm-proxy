@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -40,11 +41,11 @@ func TestGeminiQualifiedModelsExactDeveloperCutover(t *testing.T) {
 		want  int
 	}{{"", http.StatusOK}, {"gemini-3.8-flash", http.StatusOK}, {"gemini-3.5-flash", http.StatusBadRequest}, {"gemini-3.7-flash", http.StatusBadRequest}} {
 		response := httptest.NewRecorder()
-		path := "/?provider=gemini&key=" + TestSecret + "&prompt=test"
+		path := "/?provider=gemini&" + "prompt=test"
 		if c.model != "" {
 			path += "&model=" + c.model
 		}
-		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, path, nil, TestSecret))
 		if response.Code != c.want {
 			t.Errorf("Developer route model=%q status=%d want=%d", c.model, response.Code, c.want)
 		}
@@ -53,7 +54,7 @@ func TestGeminiQualifiedModelsExactDeveloperCutover(t *testing.T) {
 		t.Errorf("Developer models dispatched=%v", dispatched)
 	}
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, proxy.PublicCapabilitiesPath, nil))
+	router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, proxy.PublicCapabilitiesPath, nil, TestSecret))
 	var public proxy.PublicCapabilityCatalog
 	if err := json.Unmarshal(response.Body.Bytes(), &public); err != nil {
 		t.Fatal(err)
@@ -96,7 +97,7 @@ func TestGeminiQualifiedModelsIncomplete(t *testing.T) {
 				t.Fatal(err)
 			}
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest("GET", "/?key="+TestSecret+"&provider=gemini&model="+model+"&prompt=test", nil))
+			router.ServeHTTP(response, testhttp.BearerRequest("GET", "/?"+"provider=gemini&model="+model+"&prompt=test", nil, TestSecret))
 			if response.Code != http.StatusBadGateway || strings.Contains(response.Body.String(), "partial answer") || !reflect.DeepEqual(methods, []string{"POST", "DELETE"}) {
 				t.Fatalf("status=%d lifecycle=%v body=%s", response.Code, methods, response.Body)
 			}

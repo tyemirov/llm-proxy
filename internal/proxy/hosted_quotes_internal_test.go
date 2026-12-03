@@ -27,14 +27,17 @@ import (
 )
 
 type quotedFixture struct {
-	server      *httptest.Server
-	database    *gormManagedTenantDatabase
-	calls       *atomic.Int64
-	runtime     *applicationQuoteRuntime
-	output      *atomic.Value
-	providerURL string
-	root        string
-	prices      journalReservation
+	server          *httptest.Server
+	database        *gormManagedTenantDatabase
+	calls           *atomic.Int64
+	creations       *atomic.Int64
+	storage         *atomic.Pointer[bool]
+	responseExpired *atomic.Bool
+	runtime         *applicationQuoteRuntime
+	output          *atomic.Value
+	providerURL     string
+	root            string
+	prices          journalReservation
 }
 
 func newQuotedFixture(t *testing.T) quotedFixture {
@@ -42,10 +45,26 @@ func newQuotedFixture(t *testing.T) quotedFixture {
 	database, _, _, prices := newHostedRatingFixture(t)
 	seedHostedFunds(t, database, 5)
 	calls := &atomic.Int64{}
+	creations := &atomic.Int64{}
+	storage := &atomic.Pointer[bool]{}
+	responseExpired := &atomic.Bool{}
 	output := &atomic.Value{}
 	output.Store(`{"id":"quoted-provider-result","status":"completed","output_text":"{\"answer\":\"quoted\"}","usage":{"input_tokens":1000,"output_tokens":100,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}}`)
-	provider := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+	provider := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls.Add(1)
+		if request.Method == http.MethodPost {
+			creations.Add(1)
+		}
+		if request.Method == http.MethodGet && responseExpired.Load() {
+			writer.WriteHeader(http.StatusNotFound)
+			return
+		}
+		var input struct {
+			Store *bool `json:"store"`
+		}
+		if json.NewDecoder(request.Body).Decode(&input) == nil {
+			storage.Store(input.Store)
+		}
 		writer.Header().Set("Content-Type", "application/json")
 		io.WriteString(writer, output.Load().(string))
 	}))
@@ -61,7 +80,7 @@ func newQuotedFixture(t *testing.T) quotedFixture {
 	registerApplicationFinancialRoutes(router, newTenantAuthenticator(management.store), zap.NewNop().Sugar(), database)
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
-	return quotedFixture{server: server, database: database, calls: calls, runtime: runtime, output: output, providerURL: provider.URL, root: root, prices: prices}
+	return quotedFixture{server: server, database: database, calls: calls, creations: creations, storage: storage, responseExpired: responseExpired, runtime: runtime, output: output, providerURL: provider.URL, root: root, prices: prices}
 }
 func quoteNativeInput() map[string]any {
 	return map[string]any{"processing_digest": strings.Repeat("a", 64), "intent": map[string]any{"kind": "native_v2", "provider": "openai", "request": map[string]any{"model": "gpt-6.2-sol", "messages": []map[string]string{{"role": "user", "content": "quoted private input"}}, "structured_output": map[string]any{"schema": map[string]any{"type": "object", "properties": map[string]any{"answer": map[string]any{"type": "string"}}, "required": []string{"answer"}, "additionalProperties": false}}}}}
@@ -123,6 +142,7 @@ func (fixture quotedFixture) exchange(t *testing.T, method, path, key string, bo
 func TestHostedQuoteNativeBoundExecutionAndRead(t *testing.T) {
 	fixture := newQuotedFixture(t)
 	input := quoteNativeInput()
+	input["intent"].(map[string]any)["store"] = false
 	quote := fixture.exchange(t, "POST", "", "quote-one", input, 201)
 	if quote["state"] != "reserved" || quote["maximum_cents"] != "3" || quote["currency"] != "USD" || fixture.calls.Load() != 0 {
 		t.Fatalf("quote=%v calls=%d", quote, fixture.calls.Load())
@@ -133,16 +153,21 @@ func TestHostedQuoteNativeBoundExecutionAndRead(t *testing.T) {
 		t.Fatal("lost quote response created second quote")
 	}
 	path := "/" + quote["id"].(string)
+	changed := quoteNativeInput()
+	changed["intent"].(map[string]any)["store"] = true
+	fixture.exchange(t, "POST", "", "quote-one", changed, 409)
+	fixture.exchange(t, "POST", path+"/executions", "", changed, 409)
 	fixture.exchange(t, "GET", path, "", nil, 200)
 	if fixture.calls.Load() != 0 {
 		t.Fatal("quote/read dispatched provider")
 	}
 	result := fixture.exchange(t, "POST", path+"/executions", "", input, 200)
-	if result["answer"] != "quoted" {
+	if store := fixture.storage.Load(); result["answer"] != "quoted" || store == nil || *store {
 		t.Fatal(result)
 	}
 	fixture.exchange(t, "GET", path+"/executions", "", nil, 200)
 	fixture.exchange(t, "POST", path+"/executions", "", input, 200)
+	fixture.exchange(t, "POST", path+"/executions", "", changed, 409)
 	if fixture.calls.Load() != 1 {
 		t.Fatal("quoted replay repeated provider execution")
 	}
@@ -185,6 +210,39 @@ func TestHostedQuoteReleaseExpiryAndChangedIntent(t *testing.T) {
 		t.Fatal("unconsumed quote called provider")
 	}
 	assertHostedFundsBalance(t, fixture.database, 5, 5)
+}
+
+func TestHostedQuoteTransientResponseExpiryPreventsRedispatch(t *testing.T) {
+	fixture := newQuotedFixture(t)
+	fixture.output.Store(`{"id":"transient-provider-result","status":"in_progress"}`)
+	fixture.responseExpired.Store(true)
+	input := quoteNativeInput()
+	input["intent"].(map[string]any)["store"] = false
+	quote := fixture.exchange(t, "POST", "", "expired-openai-response", input, http.StatusCreated)
+	path := "/" + quote["id"].(string) + "/executions"
+	fixture.exchange(t, "POST", path, "", input, http.StatusBadGateway)
+	calls := fixture.calls.Load()
+	if store := fixture.storage.Load(); calls != 3 || fixture.creations.Load() != 1 || store == nil || *store {
+		t.Fatal("expected provider dispatch with an expired transient response")
+	}
+	var request managedJournalRequestRecord
+	if err := fixture.database.database.Where(&managedJournalRequestRecord{ID: quote["request_id"].(string)}).First(&request).Error; err != nil || request.State != journalRequestUncertain || request.UsageState != journalUsageUnknown {
+		t.Fatalf("transient expiration lost uncertain execution state: %s (%v)", request.State, err)
+	}
+	var attempts []managedJournalAttemptRecord
+	if err := fixture.database.database.Where(&managedJournalAttemptRecord{RequestID: request.ID}).Find(&attempts).Error; err != nil || len(attempts) != 1 || attempts[0].ProviderRequestID != "transient-provider-result" || attempts[0].State != journalAttemptUncertain {
+		t.Fatalf("transient expiration replaced the accepted provider attempt: %v", err)
+	}
+	for _, model := range []any{&managedJournalObservationRecord{}, &managedFundsSettlementRecord{}} {
+		var count int64
+		if err := fixture.database.database.Model(model).Count(&count).Error; err != nil || count != 0 {
+			t.Fatalf("transient expiration created an unsupported %T record: %d (%v)", model, count, err)
+		}
+	}
+	fixture.exchange(t, "POST", path, "", input, http.StatusConflict)
+	if fixture.calls.Load() != calls {
+		t.Fatal("retry repeated the paid provider request")
+	}
 }
 
 func TestHostedQuoteKnownProcessingFailureSettlesWithoutResult(t *testing.T) {

@@ -3,10 +3,11 @@ package proxy_test
 import (
 	"encoding/json"
 	"errors"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
+
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -713,11 +714,7 @@ func assertTestCatalogManagementSchema(testingInstance *testing.T, responseBody 
 
 func assertTestCatalogRoute(testingInstance *testing.T, router http.Handler, tenantSecret string) {
 	testingInstance.Helper()
-	request := httptest.NewRequest(
-		http.MethodGet,
-		"/?key="+url.QueryEscape(tenantSecret)+"&provider="+testCatalogProviderAlias+"&model="+testCatalogModelID+"&prompt=hello",
-		nil,
-	)
+	request := testhttp.BearerRequest(http.MethodGet, "/?"+"provider="+testCatalogProviderAlias+"&model="+testCatalogModelID+"&prompt=hello", nil, tenantSecret)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != testCatalogProviderResponse {

@@ -3,6 +3,7 @@ package proxy
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"sort"
 	"time"
 
@@ -11,14 +12,21 @@ import (
 )
 
 type openAIModelRecord struct {
-	ID      string `json:"id"`
-	Object  string `json:"object"`
-	Created int64  `json:"created"`
-	OwnedBy string `json:"owned_by"`
+	ID           string                  `json:"id"`
+	Object       string                  `json:"object"`
+	Created      int64                   `json:"created"`
+	OwnedBy      string                  `json:"owned_by"`
+	TextOffering *PublicProviderOffering `json:"llm_proxy_text_offering,omitempty"`
 }
 
 func openAIModelsHandler(catalog *ProviderCatalog, providers *providerRegistry) gin.HandlerFunc {
 	owners := map[string]string{}
+	textOfferings := map[string]PublicProviderOffering{}
+	for _, offering := range catalog.modelCatalog.Offerings {
+		if slices.Contains(offering.Operations, ModelOperationText) {
+			textOfferings[providerOfferingIdentifier(offering.Provider, offering.Model)] = publicProviderOffering(offering)
+		}
+	}
 	for _, model := range catalog.runtimeSchema.Models {
 		owners[model.ID] = model.Publisher
 	}
@@ -31,12 +39,23 @@ func openAIModelsHandler(catalog *ProviderCatalog, providers *providerRegistry) 
 			writeOpenAIError(c, 400, "unsupported_parameter", "Query parameters are unsupported.")
 			return
 		}
-		registry := providers.forTenant(authenticatedTenantFromContext(c))
+		requestTenant := authenticatedTenantFromContext(c)
+		registry := providers.forTenant(requestTenant)
 		records := []openAIModelRecord{}
 		for _, provider := range catalog.runtimeSchema.Providers {
+			settings := requestTenant.providerSettings[providerID(provider.ID)]
+			if settings.hostedGrantID != "" && settings.hostedGrantState != hostedGrantActive {
+				continue
+			}
 			for _, offering := range provider.Offerings {
 				supported := false
+				var textOffering *PublicProviderOffering
 				for _, operation := range offering.Operations {
+					if settings.hostedGrantID != "" && !slices.ContainsFunc(settings.hostedOfferings, func(allowed hostedGrantOffering) bool {
+						return allowed.Model == offering.Model && slices.Contains(allowed.Operations, operation)
+					}) {
+						continue
+					}
 					switch operation {
 					case ModelOperationTypedDecision:
 						definition := registry.definitions[providerID(provider.ID)]
@@ -46,6 +65,10 @@ func openAIModelsHandler(catalog *ProviderCatalog, providers *providerRegistry) 
 					case ModelOperationText:
 						_, _, err := registry.resolveTextRequest(provider.ID, offering.Model, "", "", false)
 						supported = supported || err == nil
+						if err == nil {
+							projection := textOfferings[providerOfferingIdentifier(provider.ID, offering.Model)]
+							textOffering = &projection
+						}
 					case ModelOperationDictation:
 						_, _, err := registry.resolveDictationRequest(provider.ID, offering.Model, "", "")
 						supported = supported || err == nil
@@ -58,7 +81,7 @@ func openAIModelsHandler(catalog *ProviderCatalog, providers *providerRegistry) 
 							identifier = offering.Model
 						}
 					}
-					records = append(records, openAIModelRecord{ID: identifier, Object: "model", Created: offering.Created, OwnedBy: owners[offering.Model]})
+					records = append(records, openAIModelRecord{ID: identifier, Object: "model", Created: offering.Created, OwnedBy: owners[offering.Model], TextOffering: textOffering})
 				}
 			}
 		}

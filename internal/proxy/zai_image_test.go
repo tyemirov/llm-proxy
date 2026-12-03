@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -96,7 +97,7 @@ func TestZAIImageHTTP(t *testing.T) {
 			t.Fatal(err)
 		}
 		payload["reasoning_effort"] = "high"
-		response, err := http.Post(server.URL+"/v2?key="+TestSecret+"&provider=zai", "application/json", bytes.NewReader(zaiCurrentJSON(t, payload)))
+		response, err := testhttp.Post(http.DefaultClient, server.URL+"/v2?"+"provider=zai", "application/json", bytes.NewReader(zaiCurrentJSON(t, payload)), TestSecret)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -240,7 +241,7 @@ func TestZAIImageStoredAsset(t *testing.T) {
 	}{{imageBytes, 200}, {zaiImageBytes(t, "png", 6001, 1), 413}} {
 		asset := uploadTestAsset(t, router, TestSecret, "image/png", scenario.data)
 		body := mediaV2RequestBody(t, "glm-5.3-flash", "inspect", []map[string]any{{"type": "image", "mime_type": "image/png", "asset_id": asset.AssetID}})
-		response, err := http.Post(server.URL+"/v2?provider=zai&key="+TestSecret, "application/json", strings.NewReader(body))
+		response, err := testhttp.Post(http.DefaultClient, server.URL+"/v2?provider=zai", "application/json", strings.NewReader(body), TestSecret)
 		if err != nil {
 			t.Fatal(err)
 		}

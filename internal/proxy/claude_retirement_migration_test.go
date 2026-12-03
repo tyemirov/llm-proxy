@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -211,7 +212,7 @@ func TestClaudeRetirementStartup(t *testing.T) {
 			if !failRecord {
 				for index := range 2 {
 					response := httptest.NewRecorder()
-					router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/?key=claude-retirement-secret-%d&prompt=test", index), nil))
+					router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?prompt=test", nil, fmt.Sprintf("claude-retirement-secret-%d", index)))
 					if response.Code != 200 {
 						t.Fatalf("migrated default status=%d body=%s", response.Code, response.Body.String())
 					}

@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -122,11 +123,11 @@ func TestSelectedOutputCeilingsFollowCatalog(t *testing.T) {
 			}
 			request := func(maximum int) int {
 				response := httptest.NewRecorder()
-				path := fmt.Sprintf("/?key=%s&provider=%s&model=%s&prompt=test&reasoning_effort=medium", TestSecret, route.provider, route.model)
+				path := fmt.Sprintf("/?provider=%s&model=%s&prompt=test&reasoning_effort=medium", route.provider, route.model)
 				if maximum != 0 {
 					path += fmt.Sprintf("&max_tokens=%d", maximum)
 				}
-				router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+				router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, path, nil, TestSecret))
 				return response.Code
 			}
 			if status := request(0); status != 200 || !slices.Equal(maxima, []int{route.maximum}) {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -108,7 +109,7 @@ func TestDictateHandlerSuccessWithAudioField(t *testing.T) {
 
 	router := newDictationRouter(t, upstreamServer.URL, TestTimeout)
 	body, contentType := buildMultipartAudioRequest(t, "audio")
-	request := httptest.NewRequest(http.MethodPost, "/dictate?key="+TestSecret, body)
+	request := testhttp.BearerRequest(http.MethodPost, "/dictate", body, TestSecret)
 	request.Header.Set("Content-Type", contentType)
 	responseRecorder := httptest.NewRecorder()
 
@@ -125,7 +126,7 @@ func TestDictateHandlerSuccessWithAudioField(t *testing.T) {
 func TestDictateHandlerRejectsObsoleteFileField(t *testing.T) {
 	router := newDictationRouter(t, "http://example.invalid", TestTimeout)
 	body, contentType := buildMultipartAudioRequest(t, "file")
-	request := httptest.NewRequest(http.MethodPost, "/dictate?key="+TestSecret, body)
+	request := testhttp.BearerRequest(http.MethodPost, "/dictate", body, TestSecret)
 	request.Header.Set("Content-Type", contentType)
 	responseRecorder := httptest.NewRecorder()
 
@@ -169,7 +170,7 @@ func TestDictateHandlerRejectsOversizedAudio(t *testing.T) {
 				subTest.Fatalf("Close writer error: %v", closeError)
 			}
 
-			request := httptest.NewRequest(http.MethodPost, "/dictate?key="+TestSecret, body)
+			request := testhttp.BearerRequest(http.MethodPost, "/dictate", body, TestSecret)
 			request.Header.Set("Content-Type", writer.FormDataContentType())
 			responseRecorder := httptest.NewRecorder()
 			router.ServeHTTP(responseRecorder, request)
@@ -202,9 +203,9 @@ func TestDictateHandlerSupportsModelOverride(t *testing.T) {
 	body, contentType := buildMultipartAudioRequest(t, "audio")
 
 	query := url.Values{}
-	query.Set("key", TestSecret)
+
 	query.Set("model", modelOverride)
-	request := httptest.NewRequest(http.MethodPost, "/dictate?"+query.Encode(), body)
+	request := testhttp.BearerRequest(http.MethodPost, "/dictate?"+query.Encode(), body, TestSecret)
 	request.Header.Set("Content-Type", contentType)
 	responseRecorder := httptest.NewRecorder()
 
@@ -239,7 +240,7 @@ func TestDictateHandlerValidationAndAuth(t *testing.T) {
 	})
 
 	t.Run("invalid multipart form returns bad request", func(subTest *testing.T) {
-		request := httptest.NewRequest(http.MethodPost, "/dictate?key="+TestSecret, strings.NewReader("not-multipart"))
+		request := testhttp.BearerRequest(http.MethodPost, "/dictate", strings.NewReader("not-multipart"), TestSecret)
 		request.Header.Set("Content-Type", "text/plain")
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)
@@ -258,7 +259,7 @@ func TestDictateHandlerValidationAndAuth(t *testing.T) {
 			subTest.Fatalf("Close writer error: %v", closeError)
 		}
 
-		request := httptest.NewRequest(http.MethodPost, "/dictate?key="+TestSecret, body)
+		request := testhttp.BearerRequest(http.MethodPost, "/dictate", body, TestSecret)
 		request.Header.Set("Content-Type", writer.FormDataContentType())
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)
@@ -278,7 +279,7 @@ func TestDictateHandlerUpstreamFailures(t *testing.T) {
 
 		router := newDictationRouter(subTest, upstreamServer.URL, TestTimeout)
 		body, contentType := buildMultipartAudioRequest(subTest, "audio")
-		request := httptest.NewRequest(http.MethodPost, "/dictate?key="+TestSecret, body)
+		request := testhttp.BearerRequest(http.MethodPost, "/dictate", body, TestSecret)
 		request.Header.Set("Content-Type", contentType)
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)
@@ -297,7 +298,7 @@ func TestDictateHandlerUpstreamFailures(t *testing.T) {
 
 		router := newDictationRouter(subTest, "https://transcriptions.invalid", TestTimeout)
 		body, contentType := buildMultipartAudioRequest(subTest, "audio")
-		request := httptest.NewRequest(http.MethodPost, "/dictate?key="+TestSecret, body)
+		request := testhttp.BearerRequest(http.MethodPost, "/dictate", body, TestSecret)
 		request.Header.Set("Content-Type", contentType)
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)

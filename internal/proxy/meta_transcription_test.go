@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -90,7 +91,7 @@ func TestMetaTranscriptionPreservesPublicUploadLimit(t *testing.T) {
 	}
 	server := httptest.NewServer(router)
 	defer server.Close()
-	for _, endpoint := range []string{"/dictate?key=" + TestSecret + "&provider=meta", "/v1/audio/transcriptions"} {
+	for _, endpoint := range []string{"/dictate?" + "provider=meta", "/v1/audio/transcriptions"} {
 		status, body := requestMetaTranscription(t, server.URL, endpoint, metaTranscriptionWAV(16000, 1))
 		if status != 413 || calls.Load() != 0 {
 			t.Fatalf("status=%d calls=%d body=%s", status, calls.Load(), body)
@@ -160,7 +161,7 @@ func TestMetaTranscriptionAudioValidation(t *testing.T) {
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			before := calls.Load()
-			status, body := requestMetaTranscription(t, server.URL, "/dictate?key="+TestSecret+"&provider=meta", scenario.audio)
+			status, body := requestMetaTranscription(t, server.URL, "/dictate?"+"provider=meta", scenario.audio)
 			wantCalls := before
 			if scenario.want == 200 {
 				wantCalls++
@@ -173,7 +174,7 @@ func TestMetaTranscriptionAudioValidation(t *testing.T) {
 }
 
 func TestMetaTranscriptionFailures(t *testing.T) {
-	for _, endpoint := range []string{"/dictate?key=" + TestSecret + "&provider=meta", "/v1/audio/transcriptions"} {
+	for _, endpoint := range []string{"/dictate?" + "provider=meta", "/v1/audio/transcriptions"} {
 		for _, scenario := range []struct {
 			name, body     string
 			upstream, want int
@@ -219,7 +220,7 @@ func TestMetaTranscriptionCancellation(t *testing.T) {
 	}
 	server := httptest.NewServer(router)
 	defer server.Close()
-	status, body := requestMetaTranscription(t, server.URL, "/dictate?key="+TestSecret+"&provider=meta", metaTranscriptionWAV(16000, 1))
+	status, body := requestMetaTranscription(t, server.URL, "/dictate?"+"provider=meta", metaTranscriptionWAV(16000, 1))
 	if status != 504 {
 		t.Fatalf("status=%d body=%s", status, body)
 	}
@@ -265,8 +266,12 @@ func metaTranscriptionWAV(rate, seconds int) []byte {
 	return data
 }
 
-func requestMetaTranscription(t *testing.T, origin, endpoint string, audio []byte) (int, []byte) {
+func requestMetaTranscription(t *testing.T, origin, endpoint string, audio []byte, credential ...string) (int, []byte) {
 	t.Helper()
+	transcriptionSecret := TestSecret
+	if len(credential) == 1 {
+		transcriptionSecret = credential[0]
+	}
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	field := "audio"
@@ -290,7 +295,7 @@ func requestMetaTranscription(t *testing.T, origin, endpoint string, audio []byt
 	if err != nil {
 		t.Fatal(err)
 	}
-	request.Header.Set("Authorization", "Bearer "+TestSecret)
+	request.Header.Set("Authorization", "Bearer "+transcriptionSecret)
 	request.Header.Set("Content-Type", form.FormDataContentType())
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
@@ -355,7 +360,7 @@ func TestMetaTranscriptionHTTP(t *testing.T) {
 	for _, rate := range []int{16000, 24000} {
 		wantAudio := metaTranscriptionWAV(rate, 1)
 		expectedAudio.Store(wantAudio)
-		for _, endpoint := range []string{"/dictate?key=" + TestSecret + "&provider=meta&model=" + metaTranscriptionModel, "/dictate?key=" + TestSecret + "&provider=meta", "/v1/audio/transcriptions"} {
+		for _, endpoint := range []string{"/dictate?" + "provider=meta&model=" + metaTranscriptionModel, "/dictate?" + "provider=meta", "/v1/audio/transcriptions"} {
 			status, data := requestMetaTranscription(t, server.URL, endpoint, wantAudio)
 			if status != 200 || decodeTextResponse(t, data) != "A clear transcript." || strings.Contains(string(data), "private") {
 				t.Fatalf("status=%d body=%s", status, data)
@@ -406,7 +411,7 @@ func TestMetaTranscriptionManagement(t *testing.T) {
 	}
 	server := httptest.NewServer(router)
 	defer server.Close()
-	status, body := requestMetaTranscription(t, server.URL, "/dictate?key="+secret.Secret, metaTranscriptionWAV(16000, 1))
+	status, body := requestMetaTranscription(t, server.URL, "/dictate", metaTranscriptionWAV(16000, 1), secret.Secret)
 	if status != 200 || decodeTextResponse(t, body) != "Managed transcript." {
 		t.Fatalf("managed dictation status=%d body=%s", status, body)
 	}
@@ -416,7 +421,7 @@ func TestMetaTranscriptionManagement(t *testing.T) {
 	if usage.Totals.Requests != 1 {
 		t.Fatalf("usage requests=%d", usage.Totals.Requests)
 	}
-	status, _ = requestMetaTranscription(t, server.URL, "/dictate?key="+secret.Secret, []byte("invalid WAV"))
+	status, _ = requestMetaTranscription(t, server.URL, "/dictate", []byte("invalid WAV"), secret.Secret)
 	if status != 400 {
 		t.Fatalf("unsupported audio status=%d", status)
 	}

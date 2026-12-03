@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"image"
 	"image/color"
 	"image/png"
@@ -198,16 +199,16 @@ func TestGeminiCurrentModelsVertexLive(t *testing.T) {
 					payload["structured_output"] = map[string]any{"schema": map[string]any{"type": "object", "properties": map[string]any{"answer": map[string]string{"type": "string"}}, "required": []string{"answer"}, "additionalProperties": false}}
 				}
 				body, _ := json.Marshal(payload)
-				request, err := http.NewRequest(http.MethodPost, server.URL+"/v2?key="+url.QueryEscape(secret)+"&provider="+provider, bytes.NewReader(body))
+				request, err := testhttp.NewBearerRequest(http.MethodPost, server.URL+"/v2?"+"provider="+provider, bytes.NewReader(body), secret)
 				if err != nil {
 					t.Fatal(err)
 				}
 				if scenario != "schema" && scenario != "image" && scenario != "audio" {
-					query := url.Values{"key": {secret}, "provider": {provider}, "model": {model}, "prompt": {"Return only the word OK."}, "max_tokens": {"4096"}}
+					query := url.Values{"provider": {provider}, "model": {model}, "prompt": {"Return only the word OK."}, "max_tokens": {"4096"}}
 					if scenario != "default" {
 						query.Set("reasoning_effort", scenario)
 					}
-					request, err = http.NewRequest(http.MethodGet, server.URL+"/?"+query.Encode(), nil)
+					request, err = testhttp.NewBearerRequest(http.MethodGet, server.URL+"/?"+query.Encode(), nil, secret)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -254,7 +255,7 @@ func TestGeminiCurrentModelsVertexLive(t *testing.T) {
 	if gemini4 {
 		return
 	}
-	for _, path := range []string{"/dictate?key=" + TestSecret + "&provider=vertex&model=gemini-3.5-transcribe-preview", "/v1/audio/transcriptions"} {
+	for _, path := range []string{"/dictate?" + "provider=vertex&model=gemini-3.5-transcribe-preview", "/v1/audio/transcriptions"} {
 		t.Run(path[:strings.Index(path+"?", "?")], func(t *testing.T) {
 			var body bytes.Buffer
 			writer := multipart.NewWriter(&body)
@@ -273,7 +274,7 @@ func TestGeminiCurrentModelsVertexLive(t *testing.T) {
 			if err = writer.Close(); err != nil {
 				t.Fatal(err)
 			}
-			request, err := http.NewRequest(http.MethodPost, server.URL+path, &body)
+			request, err := testhttp.NewBearerRequest(http.MethodPost, server.URL+path, &body, TestSecret)
 			if err != nil {
 				t.Fatal(err)
 			}

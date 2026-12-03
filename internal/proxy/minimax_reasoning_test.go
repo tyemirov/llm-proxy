@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -60,7 +61,7 @@ func TestMiniMaxReasoningSeparation(t *testing.T) {
 			}
 			server := httptest.NewServer(router)
 			defer server.Close()
-			response, err := http.Get(server.URL + "/?key=" + TestSecret + "&provider=minimax&model=" + model + "&prompt=test")
+			response, err := testhttp.Get(http.DefaultClient, server.URL+"/?"+"provider=minimax&model="+model+"&prompt=test", TestSecret)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -169,7 +169,7 @@ func TestHostedTextPollingTransportRecoverySettlesOnlyOneDispatch(t *testing.T) 
 	for _, scenario := range []struct {
 		name      string
 		wantPolls int64
-	}{{"normal-poll", 1}, {"truncated-poll", 2}} {
+	}{{"normal-poll", 1}, {"truncated-poll", 2}, {"delayed-visibility", 2}} {
 		t.Run(scenario.name, func(t *testing.T) {
 			database, _, management, prices := newHostedRatingFixture(t)
 			seedHostedFunds(t, database, 5)
@@ -182,7 +182,12 @@ func TestHostedTextPollingTransportRecoverySettlesOnlyOneDispatch(t *testing.T) 
 					calls.Add(1)
 					_, _ = io.WriteString(writer, `{"id":"private-recovered-poll","status":"in_progress"}`)
 				case http.MethodGet:
-					if polls.Add(1) == 1 && scenario.name == "truncated-poll" {
+					poll := polls.Add(1)
+					if poll == 1 && scenario.name == "delayed-visibility" {
+						writer.WriteHeader(http.StatusNotFound)
+						return
+					}
+					if poll == 1 && scenario.name == "truncated-poll" {
 						writer.Header().Set("Content-Length", "512")
 						_, _ = io.WriteString(writer, `{"id":"private-recovered-poll"`)
 						return

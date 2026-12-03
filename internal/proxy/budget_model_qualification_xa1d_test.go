@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -112,11 +113,11 @@ func TestProviderCatalogXA1DCandidateProtocol(t *testing.T) {
 			defer server.Close()
 			for _, effort := range append([]string{""}, candidate.efforts...) {
 				expectedEffort = effort
-				requestURL := fmt.Sprintf("%s/?key=%s&provider=%s&model=%s&prompt=test&max_tokens=128", server.URL, TestSecret, candidate.provider, candidate.model)
+				requestURL := fmt.Sprintf("%s/?provider=%s&model=%s&prompt=test&max_tokens=128", server.URL, candidate.provider, candidate.model)
 				if effort != "" {
 					requestURL += "&reasoning_effort=" + effort
 				}
-				response, err := http.Get(requestURL)
+				response, err := testhttp.Get(http.DefaultClient, requestURL, TestSecret)
 				if err != nil {
 					t.Fatal(err)
 				}

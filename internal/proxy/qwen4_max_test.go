@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -135,12 +136,12 @@ func TestQwen4MaxExactHTTPAndScopedEfforts(t *testing.T) {
 	router := qwen4MaxRouter(t, upstream.URL, true)
 	requestText := func(handler http.Handler, model, effort string, status int) {
 		t.Helper()
-		target := "/?key=" + TestSecret + "&provider=dashscope&model=" + model + "&prompt=test&max_tokens=4096"
+		target := "/?" + "provider=dashscope&model=" + model + "&prompt=test&max_tokens=4096"
 		if effort != "" {
 			target += "&reasoning_effort=" + effort
 		}
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
+		handler.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, target, nil, TestSecret))
 		if response.Code != status || (status == http.StatusOK && (response.Body.String() != "OK" || response.Header().Get("X-LLM-Proxy-Total-Tokens") != "10")) {
 			t.Fatalf("model=%s effort=%s status=%d body=%s", model, effort, response.Code, response.Body.String())
 		}
@@ -205,7 +206,7 @@ func TestQwen4MaxImagesAndTextOnlySchema(t *testing.T) {
 	router := qwen4MaxRouter(t, upstream.URL, true)
 	attachments := []map[string]any{messageMediaPayload("image", "image/png", []byte("image/png")), messageMediaPayload("image", "image/jpeg", []byte("image/jpeg"))}
 	imageBody := strings.TrimSuffix(mediaV2RequestBody(t, qwen4MaxModel, "inspect", attachments), "}") + `,"reasoning_effort":"high","max_tokens":4096}`
-	imageRequest := httptest.NewRequest(http.MethodPost, "/v2?provider=dashscope&key="+TestSecret, strings.NewReader(imageBody))
+	imageRequest := testhttp.BearerRequest(http.MethodPost, "/v2?provider=dashscope", strings.NewReader(imageBody), TestSecret)
 	imageRequest.Header.Set("Content-Type", "application/json")
 	imageResponse := httptest.NewRecorder()
 	router.ServeHTTP(imageResponse, imageRequest)
@@ -227,7 +228,7 @@ func TestQwen4MaxImagesAndTextOnlySchema(t *testing.T) {
 	for index := range excessive {
 		excessive[index] = attachments[0]
 	}
-	request := httptest.NewRequest(http.MethodPost, "/v2?provider=dashscope&key="+TestSecret, strings.NewReader(mediaV2RequestBody(t, qwen4MaxModel, "inspect", excessive)))
+	request := testhttp.BearerRequest(http.MethodPost, "/v2?provider=dashscope", strings.NewReader(mediaV2RequestBody(t, qwen4MaxModel, "inspect", excessive)), TestSecret)
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)

@@ -2,6 +2,7 @@ package proxy_test
 
 import (
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -79,7 +80,7 @@ func TestMetaCurrentEmberAndWonderStandard(t *testing.T) {
 					body["reasoning_effort"] = effort
 				}
 				response := httptest.NewRecorder()
-				router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v2?provider=meta&key="+TestSecret, strings.NewReader(string(metaCurrentJSON(t, body)))))
+				router.ServeHTTP(response, testhttp.BearerRequest(http.MethodPost, "/v2?provider=meta", strings.NewReader(string(metaCurrentJSON(t, body))), TestSecret))
 				if response.Code != http.StatusOK || response.Body.String() != "visible" || response.Header().Get("X-LLM-Proxy-Total-Tokens") != "7" {
 					t.Fatalf("effort=%q status=%d body=%q", effort, response.Code, response.Body.String())
 				}
@@ -153,18 +154,18 @@ func TestMetaCurrentHTTP(t *testing.T) {
 	for _, method := range []string{"GET", "POST", "v2"} {
 		for _, effort := range []string{"", "minimal", "low", "medium", "high", "xhigh", "max"} {
 			expectedEffort = effort
-			requestURL := server.URL + "/?key=" + TestSecret + "&provider=meta"
+			requestURL := server.URL + "/?" + "provider=meta"
 			var request *http.Request
 			if method == "GET" {
 				requestURL += "&model=" + currentMetaModel + "&prompt=test&max_tokens=4096"
 				if effort != "" {
 					requestURL += "&reasoning_effort=" + effort
 				}
-				request, err = http.NewRequest("GET", requestURL, nil)
+				request, err = testhttp.NewBearerRequest("GET", requestURL, nil, TestSecret)
 			} else {
 				payload := map[string]any{"model": currentMetaModel, "max_tokens": 4096}
 				if method == "v2" {
-					requestURL = server.URL + "/v2?key=" + TestSecret + "&provider=meta"
+					requestURL = server.URL + "/v2?" + "provider=meta"
 					payload["messages"] = []any{map[string]string{"role": "user", "content": "test"}}
 				} else {
 					payload["prompt"] = "test"
@@ -172,7 +173,7 @@ func TestMetaCurrentHTTP(t *testing.T) {
 				if effort != "" {
 					payload["reasoning_effort"] = effort
 				}
-				request, err = http.NewRequest("POST", requestURL, strings.NewReader(string(metaCurrentJSON(t, payload))))
+				request, err = testhttp.NewBearerRequest("POST", requestURL, strings.NewReader(string(metaCurrentJSON(t, payload))), TestSecret)
 				if err == nil {
 					request.Header.Set("Content-Type", "application/json")
 				}
@@ -192,7 +193,7 @@ func TestMetaCurrentHTTP(t *testing.T) {
 		}
 	}
 	for _, effort := range []string{"none", "invalid"} {
-		response, err := http.Get(server.URL + "/?key=" + TestSecret + "&provider=meta&model=" + currentMetaModel + "&prompt=test&reasoning_effort=" + effort)
+		response, err := testhttp.Get(http.DefaultClient, server.URL+"/?"+"provider=meta&model="+currentMetaModel+"&prompt=test&reasoning_effort="+effort, TestSecret)
 		if err != nil {
 			t.Fatal(err)
 		}

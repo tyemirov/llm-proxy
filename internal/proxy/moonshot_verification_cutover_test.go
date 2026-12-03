@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"go.uber.org/zap"
 )
 
@@ -59,12 +60,12 @@ func TestMoonshotVerificationCutoverConnectionAndDefault(t *testing.T) {
 	secret := generateManagementTenantSecret(t, router, owner, tenantID)
 	generate := func(model string, expectedStatus int) {
 		t.Helper()
-		query := url.Values{"key": {secret}, "provider": {proxy.ProviderNameMoonshot}, "prompt": {"Reply OK"}}
+		query := url.Values{"provider": {proxy.ProviderNameMoonshot}, "prompt": {"Reply OK"}}
 		if model != "" {
 			query.Set("model", model)
 		}
 		response := httptest.NewRecorder()
-		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?"+query.Encode(), nil))
+		router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+query.Encode(), nil, secret))
 		if response.Code != expectedStatus || (expectedStatus == http.StatusOK && response.Body.String() != "OK") || strings.Contains(response.Body.String(), "private reasoning") {
 			t.Fatalf("model=%q status=%d body=%s", model, response.Code, response.Body.String())
 		}

@@ -94,50 +94,41 @@ func tenantAuthenticatedHandler(authenticator tenantAuthenticator, structuredLog
 }
 
 func mediaTenantAuthenticatedHandler(authenticator tenantAuthenticator, structuredLogger *zap.SugaredLogger, handler gin.HandlerFunc) gin.HandlerFunc {
-	return func(ginContext *gin.Context) {
-		telemetry := newRequestTelemetry(requestIDFromContext(ginContext), requestLogPath(ginContext.Request.URL))
-		ginContext.Request = ginContext.Request.WithContext(requestContextWithTelemetry(ginContext.Request.Context(), telemetry))
-		authenticationStartedAt := time.Now()
-		authorization := ginContext.GetHeader("Authorization")
-		const bearerPrefix = "Bearer "
-		if !strings.HasPrefix(authorization, bearerPrefix) || strings.TrimSpace(strings.TrimPrefix(authorization, bearerPrefix)) == "" || ginContext.Query(queryParameterKey) != "" {
-			telemetry.addPhase(requestTelemetryPhaseAuthentication, time.Since(authenticationStartedAt))
-			structuredLogger.Warnw(logEventForbiddenRequest, logFieldRequestID, requestIDFromContext(ginContext))
-			ginContext.String(http.StatusForbidden, errorMissingClientKey)
-			ginContext.Abort()
-			return
-		}
-		requestTenant, authenticated := authenticator.authenticate(ginContext.Request.Context(), strings.TrimPrefix(authorization, bearerPrefix))
-		if !authenticated {
-			telemetry.addPhase(requestTelemetryPhaseAuthentication, time.Since(authenticationStartedAt))
-			if ginContext.Request.Context().Err() != nil {
-				ginContext.Status(statusClientClosedRequest)
-				ginContext.Abort()
-				return
-			}
-			structuredLogger.Warnw(logEventForbiddenRequest, logFieldRequestID, requestIDFromContext(ginContext))
-			ginContext.String(http.StatusForbidden, errorMissingClientKey)
-			ginContext.Abort()
-			return
-		}
-		ginContext.Set(contextKeyTenant, requestTenant)
-		telemetry.addPhase(requestTelemetryPhaseAuthentication, time.Since(authenticationStartedAt))
-		handler(ginContext)
+	return tenantAuthenticatedHandler(authenticator, structuredLogger, handler)
+}
+
+func tenantBearerCredential(request *http.Request) (string, bool) {
+	values := request.Header.Values("Authorization")
+	query, queryError := url.ParseQuery(request.URL.RawQuery)
+	if queryError != nil || query.Has(queryParameterKey) || len(values) != 1 {
+		return "", false
 	}
+	const bearerPrefix = "Bearer "
+	authorization := values[0]
+	if len(authorization) <= len(bearerPrefix) || !strings.EqualFold(authorization[:len(bearerPrefix)], bearerPrefix) {
+		return "", false
+	}
+	credential := authorization[len(bearerPrefix):]
+	if strings.ContainsAny(credential, " \t\r\n,") {
+		return "", false
+	}
+	return credential, true
 }
 
 func authenticateTenantRequest(ginContext *gin.Context, authenticator tenantAuthenticator, structuredLogger *zap.SugaredLogger) bool {
-	requestTenant, authenticated := authenticator.authenticate(ginContext.Request.Context(), ginContext.Query(queryParameterKey))
+	credential, valid := tenantBearerCredential(ginContext.Request)
+	var requestTenant tenant
+	authenticated := false
+	if valid {
+		requestTenant, authenticated = authenticator.authenticate(ginContext.Request.Context(), credential)
+	}
 	if !authenticated {
 		if ginContext.Request.Context().Err() != nil {
 			ginContext.Status(statusClientClosedRequest)
 			ginContext.Abort()
 			return false
 		}
-		structuredLogger.Warnw(
-			logEventForbiddenRequest,
-			logFieldRequestID, requestIDFromContext(ginContext),
-		)
+		structuredLogger.Warnw(logEventForbiddenRequest, logFieldRequestID, requestIDFromContext(ginContext))
 		ginContext.String(http.StatusForbidden, errorMissingClientKey)
 		ginContext.Abort()
 		return false

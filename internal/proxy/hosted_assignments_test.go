@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -90,7 +91,7 @@ func TestHostedAssignmentExplicitChoiceIsolationAndRestart(t *testing.T) {
 		t.Fatalf("invalid assignment representation: %s", listing.body)
 	}
 	secret := generateManagementTenantSecret(t, router, owner, tenant)
-	request, err := http.NewRequest(http.MethodGet, server.URL+"/?key="+secret+"&provider=openai&model=gpt-6-astra&prompt=test", nil)
+	request, err := testhttp.NewBearerRequest(http.MethodGet, server.URL+"/?"+"provider=openai&model=gpt-6-astra&prompt=test", nil, secret)
 	if err != nil {
 		t.Fatal(err)
 	}

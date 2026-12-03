@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -55,6 +56,9 @@ func structuredRequestStatusHandler(store *structuredRequestStore) gin.HandlerFu
 			writeStructuredRequestError(ginContext, http.StatusInternalServerError, llmproxycontract.ErrorCodeStructuredRequestStore, "", "", "")
 			return
 		}
+		if record.State == structuredRequestStateFailed && !record.Asynchronous && (record.StatusCode == http.StatusTooManyRequests || record.StatusCode == http.StatusBadGateway || record.StatusCode == http.StatusServiceUnavailable || record.StatusCode == http.StatusGatewayTimeout) {
+			ginContext.Header(llmproxycontract.HeaderRetryAllowed, llmproxycontract.RetrySameIntent)
+		}
 		writeStructuredRequestRecord(ginContext, record, store.now().UTC())
 	}
 }
@@ -71,6 +75,7 @@ func writeStructuredRequestRecord(ginContext *gin.Context, record structuredRequ
 	ginContext.Header(llmproxycontract.HeaderStructuredRequestState, record.State)
 	switch record.State {
 	case structuredRequestStateSucceeded:
+		writeNativeCompletionHeaders(ginContext.Writer.Header(), record.Provider, record.Model, record.ProxyRequestID)
 		ginContext.Data(http.StatusOK, structuredJSONContentType, append([]byte(nil), record.Result...))
 	case structuredRequestStateNotDispatched, structuredRequestStateDispatched:
 		startedAt, _ := time.Parse(time.RFC3339Nano, record.StartedAt)
@@ -128,6 +133,12 @@ func submitStructuredChatRequest(
 		writeStructuredRequestError(ginContext, http.StatusBadRequest, llmproxycontract.ErrorCodeStructuredRequestInvalid, "", "", "")
 		recordManagedUsageValidationFailure(managedTenants, structuredLogger, ginContext, requestTenant, usageEndpointV2, requestStart)
 		return false
+	}
+	if chatRequest.storeResponses != nil {
+		canonicalBody, _ = json.Marshal(struct {
+			Request json.RawMessage `json:"request"`
+			Store   bool            `json:"store"`
+		}{Request: canonicalBody, Store: *chatRequest.storeResponses})
 	}
 	intentSHA256 := structuredRequestIntent(chatRequest.provider.identifier.string(), chatRequest.model.string(), canonicalBody)
 	record, _, beginError := store.beginWithMode(
@@ -231,10 +242,18 @@ func submitStructuredChatRequest(
 	}
 	markRequestOutcome(ginContext, requestOutcomeSuccess, managedUsageOutcomeSuccess)
 	writeTokenUsageHeaders(ginContext.Writer.Header(), generation.usage)
+	writeNativeCompletionHeaders(ginContext.Writer.Header(), chatRequest.provider.identifier.string(), chatRequest.model.string(), record.ProxyRequestID)
 	ginContext.Header(llmproxycontract.HeaderStructuredRequestState, structuredRequestStateSucceeded)
 	ginContext.Data(http.StatusOK, structuredJSONContentType, []byte(generation.content.text()))
 	recordManagedUsage(managedTenants, structuredLogger, ginContext, requestTenant, usageEndpointV2, http.StatusOK, generation.usage, requestStart)
 	return false
+}
+
+func writeNativeCompletionHeaders(headers http.Header, provider, model, identity string) {
+	headers.Set(llmproxycontract.HeaderResolvedProvider, provider)
+	headers.Set(llmproxycontract.HeaderResolvedModel, model)
+	headers.Set(llmproxycontract.HeaderRequestID, identity)
+	headers.Set(llmproxycontract.HeaderCompletionState, llmproxycontract.CompletionCompleted)
 }
 
 func completeAsyncStructuredRequest(ctx context.Context, upstreamProviders *providerRouter, request chatRequestParameters, requestTenant tenant, intentSHA256 string, store *structuredRequestStore, managedTenants *managedTenantStore, logger *zap.SugaredLogger, startedAt time.Time) {

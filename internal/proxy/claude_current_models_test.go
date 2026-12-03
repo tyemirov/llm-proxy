@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -73,19 +74,19 @@ func TestClaudeCurrentModelsHTTP(t *testing.T) {
 			}
 			for _, effort := range append([]string{""}, currentClaudeEfforts...) {
 				expectedEffort = effort
-				query := "/?key=" + TestSecret + "&provider=anthropic&model=" + model + "&prompt=test"
+				query := "/?" + "provider=anthropic&model=" + model + "&prompt=test"
 				if effort != "" {
 					query += "&reasoning_effort=" + effort
 				}
 				response := httptest.NewRecorder()
-				router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, query, nil))
+				router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, query, nil, TestSecret))
 				if response.Code != http.StatusOK || response.Body.String() != "visible answer" || response.Header().Get("X-LLM-Proxy-Total-Tokens") != "5" {
 					t.Fatalf("Claude %s effort=%s status=%d body=%s", model, effort, response.Code, response.Body.String())
 				}
 			}
 			for _, parameters := range []string{"model=" + model + "&reasoning_effort=none", "model=" + model + "&max_tokens=128001", "model=claude-sonnet-4-6&reasoning_effort=high"} {
 				response := httptest.NewRecorder()
-				router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=anthropic&prompt=test&"+parameters, nil))
+				router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=anthropic&prompt=test&"+parameters, nil, TestSecret))
 				if response.Code != http.StatusBadRequest {
 					t.Fatalf("invalid Claude input status=%d body=%s", response.Code, response.Body.String())
 				}
@@ -203,7 +204,7 @@ func TestClaudeCurrentModelsContinuation(t *testing.T) {
 				t.Fatal(err)
 			}
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=anthropic&model="+model+"&prompt=test&max_tokens=32&reasoning_effort=max", nil))
+			router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=anthropic&model="+model+"&prompt=test&max_tokens=32&reasoning_effort=max", nil, TestSecret))
 			if response.Code != http.StatusOK || response.Body.String() != "visible suffix" || calls != 2 || response.Header().Get("X-LLM-Proxy-Total-Tokens") != "10" {
 				t.Fatalf("continuation status=%d calls=%d body=%s usage=%s", response.Code, calls, response.Body.String(), response.Header().Get("X-LLM-Proxy-Total-Tokens"))
 			}
@@ -299,7 +300,7 @@ func TestClaudeCurrentModelsImageRejection(t *testing.T) {
 					expected = http.StatusBadRequest
 				}
 				body, _ := json.Marshal(map[string]any{"model": model, "messages": []any{map[string]any{"role": "user", "content": "inspect", "attachments": attachments}}})
-				request := httptest.NewRequest(http.MethodPost, "/v2?provider=anthropic&key="+TestSecret, bytes.NewReader(body))
+				request := testhttp.BearerRequest(http.MethodPost, "/v2?provider=anthropic", bytes.NewReader(body), TestSecret)
 				request.Header.Set("Content-Type", "application/json")
 				response := httptest.NewRecorder()
 				router.ServeHTTP(response, request)

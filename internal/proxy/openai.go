@@ -32,13 +32,15 @@ type OpenAIClient struct {
 	httpClient         HTTPDoer
 	endpoints          *Endpoints
 	resourceVisibility pollableResourceVisibilityPolicy
+	storeResponses     bool
 }
 
 // NewOpenAIClient constructs an OpenAIClient initialized with the supplied components.
 func NewOpenAIClient(httpClient HTTPDoer, endpoints *Endpoints) *OpenAIClient {
 	return &OpenAIClient{
-		httpClient: httpClient,
-		endpoints:  endpoints,
+		httpClient:     httpClient,
+		endpoints:      endpoints,
+		storeResponses: defaultOpenAIResponseStorage,
 	}
 }
 
@@ -47,6 +49,7 @@ func newPollableOpenAIClient(httpClient HTTPDoer, endpoints *Endpoints, resource
 		httpClient:         httpClient,
 		endpoints:          endpoints,
 		resourceVisibility: resourceVisibility,
+		storeResponses:     defaultOpenAIResponseStorage,
 	}
 }
 
@@ -83,7 +86,7 @@ func hasFinalMessage(rawPayload []byte) bool {
 
 // openAIRequest sends messages to the OpenAI responses API and returns the resulting text.
 func (client *OpenAIClient) openAIRequest(parentContext context.Context, openAIKey string, modelIdentifier textModelDefinition, messages chatMessages, webSearchEnabled bool, maxTokens *int, reasoningEffort string, structuredOutput *structuredOutputSchema, tools *callerTools, structuredLogger *zap.SugaredLogger) (textGenerationResult, error) {
-	payloadBytes, inputError := (responsesCodec{variation: responsesOpenAI}).encodeRequest(modelIdentifier, messages, webSearchEnabled, maxTokens, reasoningEffort, structuredOutput, tools)
+	payloadBytes, inputError := (responsesCodec{variation: responsesOpenAI, storeResponses: client.storeResponses}).encodeRequest(modelIdentifier, messages, webSearchEnabled, maxTokens, reasoningEffort, structuredOutput, tools)
 	if inputError != nil {
 		return textGenerationResult{}, inputError
 	}
@@ -244,7 +247,7 @@ func (client *OpenAIClient) startSynthesisContinuation(parentContext context.Con
 		keyModel:              modelIdentifier,
 		keyPreviousResponseID: previousResponseID,
 		keyBackground:         true,
-		keyStore:              true,
+		keyStore:              client.storeResponses,
 		keyToolChoice:         toolChoiceNone,
 		keyInput:              synthesisInstructionPrimary,
 		keyText: map[string]any{

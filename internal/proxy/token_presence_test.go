@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	_ "github.com/glebarez/go-sqlite"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"go.uber.org/zap"
 	"io"
 	"net/http"
@@ -264,7 +265,7 @@ func TestTokenPresenceCompatibilityJSON(t *testing.T) {
 			secret := generateManagementTenantSecret(t, router, owner, tenantID)
 			server := httptest.NewServer(router)
 			defer server.Close()
-			response, err := server.Client().Post(server.URL+"/v2?key="+secret+"&provider=openai&format=application/json", "application/json", strings.NewReader(`{"model":"gpt-6.2-sol","messages":[{"role":"user","content":"text"}],"tools":[{"name":"read","parameters":{"type":"object"}}]}`))
+			response, err := testhttp.Post(server.Client(), server.URL+"/v2?"+"provider=openai&format=application/json", "application/json", strings.NewReader(`{"model":"gpt-6.2-sol","messages":[{"role":"user","content":"text"}],"tools":[{"name":"read","parameters":{"type":"object"}}]}`), secret)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -294,7 +295,7 @@ func TestTokenPresenceVertexNegativeOutput(t *testing.T) {
 	server, _ := vertexHTTPFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"candidates":[{"content":{"parts":[{"text":"answer"}]},"finishReason":"STOP"}],"usageMetadata":{"candidatesTokenCount":-1,"thoughtsTokenCount":5}}`)
 	})
-	response, err := http.Get(server.URL + "/?key=" + TestSecret + "&provider=gemini&prompt=test")
+	response, err := testhttp.Get(http.DefaultClient, server.URL+"/?"+"provider=gemini&prompt=test", TestSecret)
 	if err != nil {
 		t.Fatal(err)
 	}

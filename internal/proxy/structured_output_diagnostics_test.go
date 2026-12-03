@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -58,7 +59,7 @@ func TestStructuredOutputFailuresExposeOnlyBoundedPrivateClassification(t *testi
 			server := httptest.NewServer(router)
 			defer server.Close()
 			payload, _ := json.Marshal(map[string]any{"model": "gpt-6-sol", "messages": []map[string]string{{"role": "user", "content": "private-prompt-do-not-log"}}, "structured_output": map[string]any{"schema": schema}})
-			request, err := http.NewRequest(http.MethodPost, server.URL+"/v2?key="+TestSecret, bytes.NewReader(payload))
+			request, err := testhttp.NewBearerRequest(http.MethodPost, server.URL+"/v2", bytes.NewReader(payload), TestSecret)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -81,7 +82,7 @@ func TestStructuredOutputFailuresExposeOnlyBoundedPrivateClassification(t *testi
 				t.Fatalf("public failure changed: %s", body)
 			}
 			for i := 0; i < 2; i++ {
-				observation, _ := http.NewRequest(http.MethodGet, server.URL+"/v2/requests?key="+TestSecret, nil)
+				observation, _ := testhttp.NewBearerRequest(http.MethodGet, server.URL+"/v2/requests", nil, TestSecret)
 				observation.Header.Set(llmproxycontract.HeaderIdempotencyKey, "diagnostic:"+test.name)
 				observed, err := server.Client().Do(observation)
 				if err != nil {

@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -19,7 +21,7 @@ import (
 	"time"
 
 	"github.com/glebarez/sqlite"
-	"github.com/golang-jwt/jwt/v5"
+
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
 	"github.com/tyemirov/tauth/pkg/sessionvalidator"
@@ -332,7 +334,7 @@ func TestManagementStaticPagesAndUnauthenticatedAPI(t *testing.T) {
 		t.Fatalf("allowed mutation headers=%v", allowedMutationResponse.Header())
 	}
 
-	missingSecretRequest := httptest.NewRequest(http.MethodGet, "/?key=", nil)
+	missingSecretRequest := testhttp.BearerRequest(http.MethodGet, "/", nil, "")
 	missingSecretResponse := httptest.NewRecorder()
 	router.ServeHTTP(missingSecretResponse, missingSecretRequest)
 	if missingSecretResponse.Code != http.StatusForbidden {
@@ -531,7 +533,7 @@ func TestManagementConnectionPersistsUpdatedCredential(t *testing.T) {
 
 	requestWithUpdatedKey := func(proxyRouter http.Handler) {
 		t.Helper()
-		proxyRequest := httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(secretPayload.Secret)+"&provider=deepseek&model="+proxy.ModelNameDeepSeekFlash+"&prompt=hello", nil)
+		proxyRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"provider=deepseek&model="+proxy.ModelNameDeepSeekFlash+"&prompt=hello", nil, secretPayload.Secret)
 		proxyResponse := httptest.NewRecorder()
 		proxyRouter.ServeHTTP(proxyResponse, proxyRequest)
 		if proxyResponse.Code != http.StatusOK || strings.TrimSpace(proxyResponse.Body.String()) != "updated key ok" {
@@ -761,7 +763,7 @@ func TestManagementRoutingDefaultsRequireExplicitConnectionChoices(t *testing.T)
 	if decodeError := json.Unmarshal(secretResponse.Body.Bytes(), &secretPayload); decodeError != nil {
 		t.Fatalf("decode generated secret: %v", decodeError)
 	}
-	proxyRequest := httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(secretPayload.Secret)+"&prompt=hello", nil)
+	proxyRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello", nil, secretPayload.Secret)
 	proxyResponse := httptest.NewRecorder()
 	router.ServeHTTP(proxyResponse, proxyRequest)
 	if proxyResponse.Code != http.StatusOK || strings.TrimSpace(proxyResponse.Body.String()) != "keyed default ok" {
@@ -779,7 +781,7 @@ func TestManagementRoutingDefaultsRequireExplicitConnectionChoices(t *testing.T)
 	if closeDictationError := dictationWriter.Close(); closeDictationError != nil {
 		t.Fatalf("close disabled dictation body: %v", closeDictationError)
 	}
-	dictationRequest := httptest.NewRequest(http.MethodPost, "/dictate?key="+url.QueryEscape(secretPayload.Secret), dictationBody)
+	dictationRequest := testhttp.BearerRequest(http.MethodPost, "/dictate", dictationBody, secretPayload.Secret)
 	dictationRequest.Header.Set("Content-Type", dictationWriter.FormDataContentType())
 	dictationResponse := httptest.NewRecorder()
 	router.ServeHTTP(dictationResponse, dictationRequest)
@@ -1174,7 +1176,7 @@ func TestManagementDatabasePersistenceAndOpenFailures(t *testing.T) {
 	}
 
 	reloadedRouter := newManagementRouterWithDatabasePath(t, proxy.Configuration{Endpoints: providerEndpoints(upstreamServer.URL, proxy.ProviderNameDeepSeek)}, databasePath)
-	reloadedRequest := httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(secretPayload.Secret)+"&prompt=hello", nil)
+	reloadedRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello", nil, secretPayload.Secret)
 	reloadedResponse := httptest.NewRecorder()
 	reloadedRouter.ServeHTTP(reloadedResponse, reloadedRequest)
 	if reloadedResponse.Code != http.StatusOK || strings.TrimSpace(reloadedResponse.Body.String()) != "persisted ok" {
@@ -1417,7 +1419,7 @@ func TestManagedAuthenticationReadsThroughConcurrentSQLiteWriter(t *testing.T) {
 
 	responseDone := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
-		request := httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(secret)+"&prompt=hello", nil)
+		request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello", nil, secret)
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
 		responseDone <- response
@@ -1612,7 +1614,7 @@ func TestManagementGeneratedSecretSupportsDictationAndRejectsMultipartProviderKe
 			if closeError := writer.Close(); closeError != nil {
 				subTest.Fatalf("close multipart: %v", closeError)
 			}
-			request := httptest.NewRequest(http.MethodPost, "/dictate?key="+url.QueryEscape(secretPayload.Secret), body)
+			request := testhttp.BearerRequest(http.MethodPost, "/dictate", body, secretPayload.Secret)
 			request.Header.Set("Content-Type", writer.FormDataContentType())
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, request)
@@ -1690,7 +1692,7 @@ func TestManagementUsageSummaryRecordsManagedProxyRequests(t *testing.T) {
 		t.Fatalf("decode secret: %v", decodeError)
 	}
 
-	textRequest := httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(secretPayload.Secret)+"&prompt=hello", nil)
+	textRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello", nil, secretPayload.Secret)
 	textResponse := httptest.NewRecorder()
 	router.ServeHTTP(textResponse, textRequest)
 	if textResponse.Code != http.StatusOK || strings.TrimSpace(textResponse.Body.String()) != "managed usage ok" {
@@ -1709,7 +1711,7 @@ func TestManagementUsageSummaryRecordsManagedProxyRequests(t *testing.T) {
 	if closeError := audioWriter.Close(); closeError != nil {
 		t.Fatalf("close multipart: %v", closeError)
 	}
-	dictationRequest := httptest.NewRequest(http.MethodPost, "/dictate?key="+url.QueryEscape(secretPayload.Secret), audioBody)
+	dictationRequest := testhttp.BearerRequest(http.MethodPost, "/dictate", audioBody, secretPayload.Secret)
 	dictationRequest.Header.Set("Content-Type", audioWriter.FormDataContentType())
 	dictationResponse := httptest.NewRecorder()
 	router.ServeHTTP(dictationResponse, dictationRequest)
@@ -1717,14 +1719,14 @@ func TestManagementUsageSummaryRecordsManagedProxyRequests(t *testing.T) {
 		t.Fatalf("dictation status=%d body=%s", dictationResponse.Code, dictationResponse.Body.String())
 	}
 
-	invalidTextRequest := httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(secretPayload.Secret)+"&prompt=hello&max_tokens=0", nil)
+	invalidTextRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello&max_tokens=0", nil, secretPayload.Secret)
 	invalidTextResponse := httptest.NewRecorder()
 	router.ServeHTTP(invalidTextResponse, invalidTextRequest)
 	if invalidTextResponse.Code != http.StatusBadRequest {
 		t.Fatalf("invalid text status=%d body=%s", invalidTextResponse.Code, invalidTextResponse.Body.String())
 	}
 
-	invalidV2Request := httptest.NewRequest(http.MethodPost, "/v2?key="+url.QueryEscape(secretPayload.Secret), bytes.NewBufferString(`{"messages":[{"role":"user","content":"hello"}],"max_tokens":0}`))
+	invalidV2Request := testhttp.BearerRequest(http.MethodPost, "/v2", bytes.NewBufferString(`{"messages":[{"role":"user","content":"hello"}],"max_tokens":0}`), secretPayload.Secret)
 	invalidV2Request.Header.Set("Content-Type", "application/json")
 	invalidV2Response := httptest.NewRecorder()
 	router.ServeHTTP(invalidV2Response, invalidV2Request)
@@ -1737,7 +1739,7 @@ func TestManagementUsageSummaryRecordsManagedProxyRequests(t *testing.T) {
 	if closeError := invalidDictationWriter.Close(); closeError != nil {
 		t.Fatalf("close invalid multipart: %v", closeError)
 	}
-	invalidDictationRequest := httptest.NewRequest(http.MethodPost, "/dictate?key="+url.QueryEscape(secretPayload.Secret), invalidDictationBody)
+	invalidDictationRequest := testhttp.BearerRequest(http.MethodPost, "/dictate", invalidDictationBody, secretPayload.Secret)
 	invalidDictationRequest.Header.Set("Content-Type", invalidDictationWriter.FormDataContentType())
 	invalidDictationResponse := httptest.NewRecorder()
 	router.ServeHTTP(invalidDictationResponse, invalidDictationRequest)
@@ -1835,11 +1837,11 @@ func TestManagementPreRouteValidationFailuresHaveNoUsageDimensions(t *testing.T)
 	}
 
 	query := url.Values{
-		"key":      []string{secretPayload.Secret},
+
 		"provider": []string{"__credential_validation__"},
 		"prompt":   []string{"hello"},
 	}
-	request := httptest.NewRequest(http.MethodGet, "/?"+query.Encode(), nil)
+	request := testhttp.BearerRequest(http.MethodGet, "/?"+query.Encode(), nil, secretPayload.Secret)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusBadRequest {
@@ -1909,16 +1911,16 @@ func TestManagementUnconfiguredProviderRequestsAreRejectedWithCanonicalRoutes(t 
 	}
 	for _, requestCase := range requestCases {
 		query := url.Values{
-			"key":      []string{secretPayload.Secret},
+
 			"provider": []string{proxy.ProviderNameGemini},
 		}
 		if requestCase.method == http.MethodGet {
 			query.Set("prompt", "hello")
 		}
-		request := httptest.NewRequest(
+		request := testhttp.BearerRequest(
 			requestCase.method,
 			requestCase.path+"?"+query.Encode(),
-			strings.NewReader(requestCase.body),
+			strings.NewReader(requestCase.body), secretPayload.Secret,
 		)
 		if requestCase.method == http.MethodPost {
 			request.Header.Set("Content-Type", "application/json")
@@ -1999,13 +2001,13 @@ func TestManagementAdminUsersDashboard(t *testing.T) {
 		t.Fatalf("decode secret: %v", decodeError)
 	}
 
-	textRequest := httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(secretPayload.Secret)+"&prompt=hello", nil)
+	textRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello", nil, secretPayload.Secret)
 	textResponse := httptest.NewRecorder()
 	router.ServeHTTP(textResponse, textRequest)
 	if textResponse.Code != http.StatusOK {
 		t.Fatalf("text status=%d body=%s", textResponse.Code, textResponse.Body.String())
 	}
-	rejectedRequest := httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(secretPayload.Secret)+"&prompt=hello&provider="+proxy.ProviderNameMeta+"&model="+proxy.ModelNameMuseSpark11, nil)
+	rejectedRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello&provider="+proxy.ProviderNameMeta+"&model="+proxy.ModelNameMuseSpark11, nil, secretPayload.Secret)
 	rejectedResponse := httptest.NewRecorder()
 	router.ServeHTTP(rejectedResponse, rejectedRequest)
 	if rejectedResponse.Code != http.StatusConflict {
@@ -2169,9 +2171,9 @@ func TestManagementMetaProviderRoutesWithEncryptedTenantKey(t *testing.T) {
 	}
 
 	proxyRequestValues := url.Values{}
-	proxyRequestValues.Set("key", secretResponse.Secret)
+
 	proxyRequestValues.Set("prompt", "hello")
-	proxyRequest := httptest.NewRequest(http.MethodGet, "/?"+proxyRequestValues.Encode(), nil)
+	proxyRequest := testhttp.BearerRequest(http.MethodGet, "/?"+proxyRequestValues.Encode(), nil, secretResponse.Secret)
 	proxyResponse := httptest.NewRecorder()
 	router.ServeHTTP(proxyResponse, proxyRequest)
 	if proxyResponse.Code != http.StatusOK || strings.TrimSpace(proxyResponse.Body.String()) != "managed meta ok" {
@@ -2196,15 +2198,15 @@ func TestManagementMetaProviderRoutesWithEncryptedTenantKey(t *testing.T) {
 	if !strings.HasPrefix(replacementSecretResponse.Secret, "llmp_") || replacementSecretResponse.Secret == secretResponse.Secret {
 		t.Fatalf("replacement secret=%q original=%q", replacementSecretResponse.Secret, secretResponse.Secret)
 	}
-	replacedProxyRequest := httptest.NewRequest(http.MethodGet, "/?"+proxyRequestValues.Encode(), nil)
+	replacedProxyRequest := testhttp.BearerRequest(http.MethodGet, "/?"+proxyRequestValues.Encode(), nil, secretResponse.Secret)
 	replacedProxyResponse := httptest.NewRecorder()
 	router.ServeHTTP(replacedProxyResponse, replacedProxyRequest)
 	if replacedProxyResponse.Code != http.StatusForbidden {
 		t.Fatalf("replaced key status=%d want=%d", replacedProxyResponse.Code, http.StatusForbidden)
 	}
-	proxyRequestValues.Set("key", replacementSecretResponse.Secret)
+
 	replacementProxyResponse := httptest.NewRecorder()
-	router.ServeHTTP(replacementProxyResponse, httptest.NewRequest(http.MethodGet, "/?"+proxyRequestValues.Encode(), nil))
+	router.ServeHTTP(replacementProxyResponse, testhttp.BearerRequest(http.MethodGet, "/?"+proxyRequestValues.Encode(), nil, replacementSecretResponse.Secret))
 	if replacementProxyResponse.Code != http.StatusOK {
 		t.Fatalf("replacement key status=%d body=%q", replacementProxyResponse.Code, replacementProxyResponse.Body.String())
 	}
@@ -2279,20 +2281,20 @@ func TestManagementGeneratedSecretOmittedProviderUsesTenantDefaults(t *testing.T
 	}
 
 	omittedQuery := url.Values{}
-	omittedQuery.Set("key", secretResponse.Secret)
+
 	omittedQuery.Set("prompt", "hello omitted")
 	omittedResponse := httptest.NewRecorder()
-	router.ServeHTTP(omittedResponse, httptest.NewRequest(http.MethodGet, "/?"+omittedQuery.Encode(), nil))
+	router.ServeHTTP(omittedResponse, testhttp.BearerRequest(http.MethodGet, "/?"+omittedQuery.Encode(), nil, secretResponse.Secret))
 	if omittedResponse.Code != http.StatusOK {
 		t.Fatalf("omitted status=%d body=%s", omittedResponse.Code, omittedResponse.Body.String())
 	}
 
 	explicitQuery := url.Values{}
-	explicitQuery.Set("key", secretResponse.Secret)
+
 	explicitQuery.Set("prompt", "hello explicit")
 	explicitQuery.Set("provider", proxy.ProviderNameOpenAI)
 	explicitResponse := httptest.NewRecorder()
-	router.ServeHTTP(explicitResponse, httptest.NewRequest(http.MethodGet, "/?"+explicitQuery.Encode(), nil))
+	router.ServeHTTP(explicitResponse, testhttp.BearerRequest(http.MethodGet, "/?"+explicitQuery.Encode(), nil, secretResponse.Secret))
 	if explicitResponse.Code != http.StatusOK {
 		t.Fatalf("explicit status=%d body=%s", explicitResponse.Code, explicitResponse.Body.String())
 	}
@@ -2312,14 +2314,14 @@ func TestManagementGeneratedSecretOmittedProviderUsesTenantDefaults(t *testing.T
 func TestProxyRejectsClientSuppliedProviderKeys(t *testing.T) {
 	router := NewTestRouter(t, "https://upstream.invalid")
 
-	queryRequest := httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&prompt=hello&api_key=sk-client", nil)
+	queryRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello&api_key=sk-client", nil, TestSecret)
 	queryResponse := httptest.NewRecorder()
 	router.ServeHTTP(queryResponse, queryRequest)
 	if queryResponse.Code != http.StatusBadRequest || strings.TrimSpace(queryResponse.Body.String()) != "client provider API keys are not accepted" {
 		t.Fatalf("query status=%d body=%q", queryResponse.Code, queryResponse.Body.String())
 	}
 
-	jsonRequest := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret, bytes.NewBufferString(`{"prompt":"hello","openai_api_key":"sk-client"}`))
+	jsonRequest := testhttp.BearerRequest(http.MethodPost, "/", bytes.NewBufferString(`{"prompt":"hello","openai_api_key":"sk-client"}`), TestSecret)
 	jsonRequest.Header.Set("Content-Type", "application/json")
 	jsonResponse := httptest.NewRecorder()
 	router.ServeHTTP(jsonResponse, jsonRequest)
@@ -2327,7 +2329,7 @@ func TestProxyRejectsClientSuppliedProviderKeys(t *testing.T) {
 		t.Fatalf("json status=%d body=%q", jsonResponse.Code, jsonResponse.Body.String())
 	}
 
-	qwenCloudJSONRequest := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret, bytes.NewBufferString(`{"prompt":"hello","qwen_cloud_token_plan_api_key":"sk-client"}`))
+	qwenCloudJSONRequest := testhttp.BearerRequest(http.MethodPost, "/", bytes.NewBufferString(`{"prompt":"hello","qwen_cloud_token_plan_api_key":"sk-client"}`), TestSecret)
 	qwenCloudJSONRequest.Header.Set("Content-Type", "application/json")
 	qwenCloudJSONResponse := httptest.NewRecorder()
 	router.ServeHTTP(qwenCloudJSONResponse, qwenCloudJSONRequest)
@@ -2335,7 +2337,7 @@ func TestProxyRejectsClientSuppliedProviderKeys(t *testing.T) {
 		t.Fatalf("qwen cloud json status=%d body=%q", qwenCloudJSONResponse.Code, qwenCloudJSONResponse.Body.String())
 	}
 
-	jsonQueryRequest := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret+"&provider_api_key=sk-client", bytes.NewBufferString(`{"prompt":"hello"}`))
+	jsonQueryRequest := testhttp.BearerRequest(http.MethodPost, "/?"+"provider_api_key=sk-client", bytes.NewBufferString(`{"prompt":"hello"}`), TestSecret)
 	jsonQueryRequest.Header.Set("Content-Type", "application/json")
 	jsonQueryResponse := httptest.NewRecorder()
 	router.ServeHTTP(jsonQueryResponse, jsonQueryRequest)
@@ -2343,7 +2345,7 @@ func TestProxyRejectsClientSuppliedProviderKeys(t *testing.T) {
 		t.Fatalf("json query status=%d body=%q", jsonQueryResponse.Code, jsonQueryResponse.Body.String())
 	}
 
-	v2QueryRequest := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret+"&xai_api_key=sk-client", bytes.NewBufferString(`{"messages":[{"role":"user","content":"hello"}]}`))
+	v2QueryRequest := testhttp.BearerRequest(http.MethodPost, "/v2?"+"xai_api_key=sk-client", bytes.NewBufferString(`{"messages":[{"role":"user","content":"hello"}]}`), TestSecret)
 	v2QueryRequest.Header.Set("Content-Type", "application/json")
 	v2QueryResponse := httptest.NewRecorder()
 	router.ServeHTTP(v2QueryResponse, v2QueryRequest)
@@ -2351,7 +2353,7 @@ func TestProxyRejectsClientSuppliedProviderKeys(t *testing.T) {
 		t.Fatalf("v2 query status=%d body=%q", v2QueryResponse.Code, v2QueryResponse.Body.String())
 	}
 
-	miniMaxQueryRequest := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret+"&minimax_api_key=sk-client", bytes.NewBufferString(`{"messages":[{"role":"user","content":"hello"}]}`))
+	miniMaxQueryRequest := testhttp.BearerRequest(http.MethodPost, "/v2?"+"minimax_api_key=sk-client", bytes.NewBufferString(`{"messages":[{"role":"user","content":"hello"}]}`), TestSecret)
 	miniMaxQueryRequest.Header.Set("Content-Type", "application/json")
 	miniMaxQueryResponse := httptest.NewRecorder()
 	router.ServeHTTP(miniMaxQueryResponse, miniMaxQueryRequest)
@@ -2359,7 +2361,7 @@ func TestProxyRejectsClientSuppliedProviderKeys(t *testing.T) {
 		t.Fatalf("minimax query status=%d body=%q", miniMaxQueryResponse.Code, miniMaxQueryResponse.Body.String())
 	}
 
-	v2JSONRequest := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret, bytes.NewBufferString(`{"messages":[{"role":"user","content":"hello"}],"anthropic_api_key":"sk-client"}`))
+	v2JSONRequest := testhttp.BearerRequest(http.MethodPost, "/v2", bytes.NewBufferString(`{"messages":[{"role":"user","content":"hello"}],"anthropic_api_key":"sk-client"}`), TestSecret)
 	v2JSONRequest.Header.Set("Content-Type", "application/json")
 	v2JSONResponse := httptest.NewRecorder()
 	router.ServeHTTP(v2JSONResponse, v2JSONRequest)
@@ -2367,7 +2369,7 @@ func TestProxyRejectsClientSuppliedProviderKeys(t *testing.T) {
 		t.Fatalf("v2 json status=%d body=%q", v2JSONResponse.Code, v2JSONResponse.Body.String())
 	}
 
-	dictationQueryRequest := httptest.NewRequest(http.MethodPost, "/dictate?key="+TestSecret+"&gemini_api_key=sk-client", nil)
+	dictationQueryRequest := testhttp.BearerRequest(http.MethodPost, "/dictate?"+"gemini_api_key=sk-client", nil, TestSecret)
 	dictationQueryResponse := httptest.NewRecorder()
 	router.ServeHTTP(dictationQueryResponse, dictationQueryRequest)
 	if dictationQueryResponse.Code != http.StatusBadRequest {

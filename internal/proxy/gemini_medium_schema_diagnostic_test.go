@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
 	"go.uber.org/zap"
@@ -283,7 +284,7 @@ func TestGeminiMediumSchemaDiagnosticPublicFailures(t *testing.T) {
 			}
 			server := httptest.NewServer(router)
 			defer server.Close()
-			request, err := http.NewRequest(http.MethodPost, server.URL+"/v2?provider=gemini&key="+TestSecret, strings.NewReader(`{"model":"gemini-3.5-flash-lite","max_tokens":32768,"reasoning_effort":"medium","messages":[{"role":"user","content":"Return a synthetic JSON answer."}],"structured_output":{"schema":{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}}}`))
+			request, err := testhttp.NewBearerRequest(http.MethodPost, server.URL+"/v2?provider=gemini", strings.NewReader(`{"model":"gemini-3.5-flash-lite","max_tokens":32768,"reasoning_effort":"medium","messages":[{"role":"user","content":"Return a synthetic JSON answer."}],"structured_output":{"schema":{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}}}`), TestSecret)
 			if err != nil {
 				t.Fatal(err)
 			}

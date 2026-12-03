@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -49,11 +50,7 @@ func TestV2RoutesExactOrderedImageAndAudioAttachmentsThroughGemini(testingInstan
 		messageMediaPayload("image", "image/jpeg", secondImage),
 		messageMediaPayload("audio", "audio/m4a", audio),
 	})
-	request := httptest.NewRequest(
-		http.MethodPost,
-		"/v2?key="+TestSecret+"&provider="+proxy.ProviderNameGemini+"&format=application/json",
-		strings.NewReader(requestBody),
-	)
+	request := testhttp.BearerRequest(http.MethodPost, "/v2?"+"provider="+proxy.ProviderNameGemini+"&format=application/json", strings.NewReader(requestBody), TestSecret)
 	request.Header.Set("Content-Type", "application/json")
 	responseRecorder := httptest.NewRecorder()
 
@@ -217,7 +214,7 @@ func TestV2RoutesExactOrderedImagesThroughProviderAdapters(testingInstance *test
 				messageMediaPayload("image", "image/png", firstImage),
 				messageMediaPayload("image", "image/jpeg", secondImage),
 			})
-			request := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret+"&provider="+testCase.provider+"&format=application/json", strings.NewReader(requestBody))
+			request := testhttp.BearerRequest(http.MethodPost, "/v2?"+"provider="+testCase.provider+"&format=application/json", strings.NewReader(requestBody), TestSecret)
 			request.Header.Set("Content-Type", "application/json")
 			responseRecorder := httptest.NewRecorder()
 			router.ServeHTTP(responseRecorder, request)
@@ -308,11 +305,7 @@ func TestV2AppliesNewProviderMediaLimitsAtTheBoundary(testingInstance *testing.T
 			}
 
 			perform := func(attachments []map[string]any) *httptest.ResponseRecorder {
-				request := httptest.NewRequest(
-					http.MethodPost,
-					"/v2?key="+TestSecret+"&provider="+testCase.provider+"&format=text/plain",
-					strings.NewReader(mediaV2RequestBody(subTest, testCase.model, "inspect", attachments)),
-				)
+				request := testhttp.BearerRequest(http.MethodPost, "/v2?"+"provider="+testCase.provider+"&format=text/plain", strings.NewReader(mediaV2RequestBody(subTest, testCase.model, "inspect", attachments)), TestSecret)
 				request.Header.Set("Content-Type", "application/json")
 				responseRecorder := httptest.NewRecorder()
 				router.ServeHTTP(responseRecorder, request)
@@ -482,11 +475,7 @@ func TestV2RejectsInvalidOrUnsupportedMediaBeforeUpstreamWork(testingInstance *t
 			if marshalError != nil {
 				subTest.Fatalf("marshal request: %v", marshalError)
 			}
-			request := httptest.NewRequest(
-				http.MethodPost,
-				"/v2?key="+TestSecret+"&provider="+testCase.provider,
-				strings.NewReader(string(bodyBytes)),
-			)
+			request := testhttp.BearerRequest(http.MethodPost, "/v2?"+"provider="+testCase.provider, strings.NewReader(string(bodyBytes)), TestSecret)
 			request.Header.Set("Content-Type", "application/json")
 			responseRecorder := httptest.NewRecorder()
 
@@ -524,7 +513,7 @@ func TestCompatibilityMessagesRejectMediaAndV2IgnoresCompatibilityBodyLimit(test
 	compatibilityBodyBytes, _ := json.Marshal(map[string]any{
 		"messages": []map[string]any{{"role": "user", "content": "inspect", "attachments": []any{validImage}}},
 	})
-	compatibilityRequest := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret, strings.NewReader(string(compatibilityBodyBytes)))
+	compatibilityRequest := testhttp.BearerRequest(http.MethodPost, "/", strings.NewReader(string(compatibilityBodyBytes)), TestSecret)
 	compatibilityRequest.Header.Set("Content-Type", "application/json")
 	compatibilityResponse := httptest.NewRecorder()
 	router.ServeHTTP(compatibilityResponse, compatibilityRequest)
@@ -533,11 +522,7 @@ func TestCompatibilityMessagesRejectMediaAndV2IgnoresCompatibilityBodyLimit(test
 	}
 
 	oversizedBody := mediaV2RequestBody(testingInstance, proxy.ModelNameGemini36Flash, strings.Repeat("x", 600), []map[string]any{validImage})
-	oversizedRequest := httptest.NewRequest(
-		http.MethodPost,
-		"/v2?key="+TestSecret+"&provider="+proxy.ProviderNameGemini,
-		strings.NewReader(oversizedBody),
-	)
+	oversizedRequest := testhttp.BearerRequest(http.MethodPost, "/v2?"+"provider="+proxy.ProviderNameGemini, strings.NewReader(oversizedBody), TestSecret)
 	oversizedRequest.Header.Set("Content-Type", "application/json")
 	oversizedResponse := httptest.NewRecorder()
 	router.ServeHTTP(oversizedResponse, oversizedRequest)

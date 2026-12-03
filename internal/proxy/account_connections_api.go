@@ -30,14 +30,20 @@ type managementConnectionRequest struct {
 }
 
 type managementConnectionResponse struct {
-	ID        string                            `json:"id"`
-	Name      string                            `json:"name"`
-	Provider  string                            `json:"provider"`
-	Version   uint64                            `json:"version"`
-	Fields    []managementProviderFieldResponse `json:"fields"`
-	TenantIDs []string                          `json:"tenant_ids"`
-	CreatedAt string                            `json:"created_at"`
-	UpdatedAt string                            `json:"updated_at"`
+	ID              string                            `json:"id"`
+	Name            string                            `json:"name"`
+	Provider        string                            `json:"provider"`
+	Version         uint64                            `json:"version"`
+	Fields          []managementProviderFieldResponse `json:"fields"`
+	TenantIDs       []string                          `json:"tenant_ids"`
+	CreatedAt       string                            `json:"created_at"`
+	UpdatedAt       string                            `json:"updated_at"`
+	ResponseStorage *managementResponseStorage        `json:"response_storage,omitempty"`
+}
+
+type managementResponseStorage struct {
+	Default  bool  `json:"default"`
+	Override *bool `json:"override"`
 }
 
 type managementConnectionsResponse struct {
@@ -103,7 +109,11 @@ func (service *managementService) connectionResponseWithSettings(record managedA
 		tenants = append(tenants, assignment.TenantID)
 	}
 	sort.Strings(tenants)
-	return managementConnectionResponse{ID: record.ID, Name: record.Name, Provider: record.ProviderID, Version: record.Version, Fields: fields, TenantIDs: tenants, CreatedAt: record.CreatedAt.Format(time.RFC3339), UpdatedAt: record.UpdatedAt.Format(time.RFC3339)}
+	response := managementConnectionResponse{ID: record.ID, Name: record.Name, Provider: record.ProviderID, Version: record.Version, Fields: fields, TenantIDs: tenants, CreatedAt: record.CreatedAt.Format(time.RFC3339), UpdatedAt: record.UpdatedAt.Format(time.RFC3339)}
+	if service.providers.definitions[providerID(record.ProviderID)].supportsResponseStorage() {
+		response.ResponseStorage = &managementResponseStorage{Default: defaultOpenAIResponseStorage, Override: record.StoreResponses}
+	}
+	return response
 }
 
 func writeConnectionError(ctx *gin.Context, err error) {
@@ -320,6 +330,48 @@ func (service *managementService) saveConnectionHandler(create bool) gin.Handler
 		}
 		if create {
 			writeConnectionCreation(ctx, creation)
+			return
+		}
+		ctx.Header(headerCacheControl, cacheControlNoStore)
+		ctx.JSON(http.StatusOK, response)
+	}
+}
+
+func (service *managementService) saveConnectionStorageHandler() gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		var input struct {
+			Version        uint64          `json:"version"`
+			StoreResponses json.RawMessage `json:"store_responses"`
+		}
+		var override *bool
+		if err := decodeManagementJSON(ctx, &input); err != nil || input.Version == 0 || json.Unmarshal(input.StoreResponses, &override) != nil {
+			writeConnectionError(ctx, errManagedConnectionInvalid)
+			return
+		}
+		requestContext := ctx.Request.Context()
+		owner := managementPrincipalFromContext(ctx).userID
+		record, err := service.store.database.accountConnection(requestContext, owner, ctx.Param("connection_id"))
+		if err != nil {
+			writeConnectionError(ctx, err)
+			return
+		}
+		if record.Version != input.Version {
+			writeConnectionError(ctx, errManagedConnectionConflict)
+			return
+		}
+		if !service.providers.definitions[providerID(record.ProviderID)].supportsResponseStorage() {
+			writeConnectionError(ctx, errManagedConnectionInvalid)
+			return
+		}
+		record.Version++
+		record.UpdatedAt = service.store.now()
+		record.StoreResponses = override
+		response, err := service.connectionResponse(record)
+		if err == nil {
+			err = service.store.database.saveAccountConnectionStorage(requestContext, record, input.Version)
+		}
+		if err != nil {
+			writeConnectionError(ctx, err)
 			return
 		}
 		ctx.Header(headerCacheControl, cacheControlNoStore)
