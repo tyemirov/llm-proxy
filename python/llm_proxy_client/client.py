@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import json
+import math
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from types import MappingProxyType
 from typing import Any, Mapping, Protocol, Sequence, cast
 
@@ -71,6 +75,9 @@ ASSET_ID_PATTERN = re.compile(r"^ast_[0-9a-f]{32}$")
 MEDIA_OPERATION_ID_PATTERN = re.compile(r"^mop_[0-9a-f]{32}$")
 MEDIA_VOICE_ID_PATTERN = re.compile(r"^voi_[0-9a-f]{32}$")
 IDEMPOTENCY_KEY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+STRUCTURED_RECONCILIATION_SECONDS = 900
+STRUCTURED_TRANSIENT_STATUSES = {"request_timeout": 504, "provider_rate_limited": 429, "service_unavailable": 503}
+STRUCTURED_FINAL_ERROR_CODES = frozenset({"structured_request_failed", "structured_request_outcome_unknown", "hosted_result_expired"})
 
 
 class LLMProxyClientError(ValueError):
@@ -100,6 +107,10 @@ class LLMProxyHTTPError(RuntimeError):
 class LLMProxyTransportError(RuntimeError):
     """Raised when the HTTP transport cannot complete the request."""
 
+    def __init__(self, message: str, headers: Mapping[str, str] | None = None) -> None:
+        super().__init__(message)
+        self.headers = MappingProxyType({key.lower(): value for key, value in (headers or {}).items()})
+
 
 @dataclass(frozen=True)
 class ClientHTTPResponse:
@@ -127,8 +138,10 @@ class ClientTextRequestResult:
     updated_at: str = ""
     elapsed_seconds: int = 0
     output: str = ""
+    headers: Mapping[str, str] = field(default_factory=dict, repr=False, compare=False)
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "headers", MappingProxyType(dict(self.headers)))
         if not isinstance(self.state, str) or self.state not in {"not_dispatched", "dispatched", "succeeded"}:
             raise LLMProxyTransportError("llm_proxy_client_transport_failure: invalid text request state")
         if self.state == "succeeded":
@@ -231,8 +244,11 @@ class ClientConfig:
     provider: str = ""
     model_profile_path: str = ""
     model_profile_reader: ModelProfileReader | None = None
+    structured_request_retries: int = 0
 
     def __post_init__(self) -> None:
+        if type(self.structured_request_retries) is not int or self.structured_request_retries < 0:
+            raise LLMProxyClientError("llm_proxy_client_invalid_config: structured_request_retries must be a non-negative integer")
         if not self.base_url.strip():
             raise LLMProxyClientError("llm_proxy_client_invalid_config: missing base_url")
         parsed_url = urllib.parse.urlparse(self.base_url.strip())
@@ -1167,34 +1183,111 @@ class Client:
                     f"{MODEL_PROFILE_SUBJECT} path={self.config.model_profile_path.strip()!r}"
                 )
             model_profile = self.config._current_model_profile()
-            return self._post_json(
-                request._body_with_model(model_profile.model),
-                self.config._messages_post_url_for_provider(model_profile.provider),
-                request,
-            )
-        return self._post_json(
-            request.body(),
-            self.config.messages_post_url(),
-            request,
-        )
+            payload = request._body_with_model(model_profile.model)
+            address = self.config._messages_post_url_for_provider(model_profile.provider)
+        else:
+            payload = request.body()
+            address = self.config.messages_post_url()
+        if self.config.structured_request_retries and request.structured_output is not None and not request.respond_async:
+            return self._post_structured_with_recovery(payload, address, request)
+        return self._post_json(payload, address, request)
 
     def get_text_request(self, idempotency_key: str) -> ClientTextRequestResult:
         """Read a hosted or structured text request without provider dispatch."""
 
         if not isinstance(idempotency_key, str) or not IDEMPOTENCY_KEY_PATTERN.fullmatch(idempotency_key):
             raise LLMProxyClientError("llm_proxy_client_invalid_request: invalid idempotency key")
+        for attempt in range(self.config.structured_request_retries + 1):
+            try:
+                return self._get_text_request(idempotency_key)
+            except (LLMProxyHTTPError, LLMProxyTransportError) as error:
+                if attempt == self.config.structured_request_retries or not _retryable_text_read(error):
+                    raise
+                _wait_for_structured_retry(_structured_retry_delay(attempt + 1, error.headers), error)
+        raise AssertionError("text request retry loop did not return")
+
+    def _get_text_request(self, idempotency_key: str, timeout: float | None = None) -> ClientTextRequestResult:
         source = urllib.parse.urlsplit(self.config.messages_post_url())
         query = urllib.parse.parse_qs(source.query, keep_blank_values=True)
         query.pop(PROVIDER_QUERY_KEY, None)
         query.pop(FORMAT_QUERY_KEY, None)
         address = urllib.parse.urlunsplit((source.scheme, source.netloc, source.path.rstrip("/") + "/requests", urllib.parse.urlencode(query, doseq=True), ""))
         request = urllib.request.Request(address, headers={ACCEPT_HEADER: "application/json", IDEMPOTENCY_KEY_HEADER: idempotency_key}, method="GET")
-        response = _open_response(self.opener or default_response_opener, request, "operation=text_request")
-        if response.status_code == 202:
-            return _decode_text_request_pending(response.body)
-        if response.status_code != 200 or response.headers.get(TEXT_REQUEST_STATE_HEADER.lower()) != "succeeded":
-            raise LLMProxyTransportError("llm_proxy_client_transport_failure: invalid text request result")
-        return ClientTextRequestResult(state="succeeded", output=response.body)
+        response = _open_response(self.opener or default_response_opener, request, "operation=text_request", timeout)
+        try:
+            if response.status_code == 202:
+                return _decode_text_request_pending(response.body, response.headers)
+            if response.status_code != 200 or response.headers.get(TEXT_REQUEST_STATE_HEADER.lower()) != "succeeded":
+                raise LLMProxyTransportError("llm_proxy_client_transport_failure: invalid text request result")
+            return ClientTextRequestResult(state="succeeded", output=response.body, headers=response.headers)
+        except LLMProxyTransportError as error:
+            raise LLMProxyTransportError(str(error), response.headers) from error
+
+    def _post_structured_with_recovery(self, payload: dict[str, Any], address: str, request: ClientMessagesRequest) -> str:
+        try:
+            return self._post_json(payload, address, request)
+        except LLMProxyRequestPendingError as pending:
+            last_outcome: LLMProxyHTTPError | LLMProxyTransportError | LLMProxyRequestPendingError = pending
+            delay = _structured_retry_delay(1, pending.snapshot.headers)
+        except (LLMProxyHTTPError, LLMProxyTransportError) as error:
+            if not _retryable_text_read(error) and not _transient_structured_failure(error):
+                raise
+            last_outcome = error
+            delay = _retry_after_seconds(error.headers)
+
+        deadline = time.monotonic() + (request.request_timeout_seconds or STRUCTURED_RECONCILIATION_SECONDS)
+        retries_used = 0
+        pending_polls = 0
+        retried_request_ids: set[str] = set()
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= delay:
+                raise last_outcome
+            if delay:
+                _wait_for_structured_retry(delay, last_outcome)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise last_outcome
+            try:
+                result = self._get_text_request(request.idempotency_key, remaining)
+            except (LLMProxyHTTPError, LLMProxyTransportError) as error:
+                last_outcome = error
+                if retries_used == self.config.structured_request_retries:
+                    raise
+                failure_id = _transient_structured_failure(error)
+                if failure_id:
+                    if failure_id in retried_request_ids:
+                        raise
+                    retried_request_ids.add(failure_id)
+                    retries_used += 1
+                    delay = _structured_retry_delay(retries_used, error.headers)
+                    if deadline - time.monotonic() <= delay:
+                        raise
+                    _wait_for_structured_retry(delay, error)
+                    if deadline - time.monotonic() <= 0:
+                        raise
+                    try:
+                        return self._post_json(payload, address, request)
+                    except LLMProxyRequestPendingError as pending:
+                        last_outcome = pending
+                        delay = _structured_retry_delay(1, pending.snapshot.headers)
+                    except (LLMProxyHTTPError, LLMProxyTransportError) as submission_error:
+                        if not _retryable_text_read(submission_error) and not _transient_structured_failure(submission_error):
+                            raise
+                        last_outcome = submission_error
+                        delay = _retry_after_seconds(submission_error.headers)
+                    deadline = time.monotonic() + (request.request_timeout_seconds or STRUCTURED_RECONCILIATION_SECONDS)
+                elif _retryable_text_read(error):
+                    retries_used += 1
+                    delay = _structured_retry_delay(retries_used, error.headers)
+                else:
+                    raise
+            else:
+                if result.state == "succeeded":
+                    return result.output
+                last_outcome = LLMProxyRequestPendingError(result)
+                pending_polls += 1
+                delay = _structured_retry_delay(pending_polls, result.headers)
 
     def upload_asset(self, data: bytes, mime_type: str) -> ClientAsset:
         """Upload exact tenant media bytes and return their asset record."""
@@ -1483,7 +1576,16 @@ class Client:
         failure_context = request_failure_context(request_payload, request_url, request.request_timeout_seconds)
         response = _open_response(self.opener or default_response_opener, prepared_request, failure_context)
         if response.status_code == 202:
-            raise LLMProxyRequestPendingError(_decode_text_request_pending(response.body))
+            try:
+                snapshot = _decode_text_request_pending(response.body, response.headers)
+            except LLMProxyTransportError as error:
+                raise LLMProxyTransportError(str(error), response.headers) from error
+            raise LLMProxyRequestPendingError(snapshot)
+        if self.config.structured_request_retries and request.structured_output is not None and not request.respond_async:
+            try:
+                ClientTextRequestResult(state="succeeded", output=response.body)
+            except LLMProxyTransportError as error:
+                raise LLMProxyTransportError(str(error), response.headers) from error
         return response.body
 
 
@@ -1820,17 +1922,27 @@ def default_response_opener(request: urllib.request.Request, *, timeout: float |
     """Execute a prepared request and retain its HTTP status and headers."""
 
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        response_body = cast(bytes, response.read())
-        return ClientHTTPResponse(status_code=response.status, body=response_body.decode("utf-8"), headers=dict(response.headers.items()))
+        headers = dict(response.headers.items())
+        try:
+            response_body = cast(bytes, response.read())
+            return ClientHTTPResponse(status_code=response.status, body=response_body.decode("utf-8"), headers=headers)
+        except (http.client.HTTPException, UnicodeError, OSError) as error:
+            raise LLMProxyTransportError("llm_proxy_client_transport_failure: response body read failed", headers) from error
 
 
 def _open_response(opener: ResponseOpener, request: urllib.request.Request, failure_context: str, timeout: float | None = None) -> ClientHTTPResponse:
     try:
         response = opener(request, timeout=timeout)
     except urllib.error.HTTPError as error:
-        body = error.read().decode("utf-8", errors="replace")
-        raise LLMProxyHTTPError(error.code, body, str(error.reason), failure_context, dict(error.headers.items())) from error
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        headers = dict(error.headers.items())
+        try:
+            body = error.read().decode("utf-8", errors="replace")
+        except (http.client.HTTPException, OSError) as read_error:
+            raise LLMProxyHTTPError(error.code, "", str(error.reason), failure_context, headers) from read_error
+        finally:
+            error.close()
+        raise LLMProxyHTTPError(error.code, body, str(error.reason), failure_context, headers) from error
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException, UnicodeError) as error:
         reason = error.reason if isinstance(error, urllib.error.URLError) else str(error)
         raise LLMProxyTransportError(f"llm_proxy_client_transport_failure: {failure_context} reason={reason}") from error
     if not isinstance(response, ClientHTTPResponse):
@@ -1840,7 +1952,7 @@ def _open_response(opener: ResponseOpener, request: urllib.request.Request, fail
     return response
 
 
-def _decode_text_request_pending(body: str) -> ClientTextRequestResult:
+def _decode_text_request_pending(body: str, headers: Mapping[str, str] | None = None) -> ClientTextRequestResult:
     try:
         value = json.loads(body)
     except json.JSONDecodeError as error:
@@ -1848,7 +1960,60 @@ def _decode_text_request_pending(body: str) -> ClientTextRequestResult:
     fields = {"state", "proxy_request_id", "started_at", "updated_at", "elapsed_seconds"}
     if not isinstance(value, dict) or set(value) != fields or value["state"] not in ("not_dispatched", "dispatched"):
         raise LLMProxyTransportError("llm_proxy_client_transport_failure: invalid text request receipt")
-    return ClientTextRequestResult(**value)
+    return ClientTextRequestResult(**value, headers=headers or {})
+
+
+def _retryable_text_read(error: LLMProxyHTTPError | LLMProxyTransportError) -> bool:
+    if isinstance(error, LLMProxyTransportError):
+        return True
+    if error.proxy_error_code in STRUCTURED_FINAL_ERROR_CODES:
+        return False
+    return error.status_code in {408, 429} or 500 <= error.status_code < 600 or (
+        error.status_code == 404 and error.proxy_error_code == "structured_request_not_found"
+    )
+
+
+def _transient_structured_failure(error: LLMProxyHTTPError | LLMProxyTransportError) -> str:
+    if not isinstance(error, LLMProxyHTTPError) or error.proxy_error_code != "structured_request_failed":
+        return ""
+    failure = json.loads(error.body)["error"]
+    cause = failure.get("cause")
+    if failure.get("state") != "failed" or not isinstance(cause, str) or STRUCTURED_TRANSIENT_STATUSES.get(cause) != error.status_code:
+        return ""
+    identifier = failure.get("proxy_request_id")
+    return identifier if isinstance(identifier, str) and identifier.strip() else ""
+
+
+def _retry_after_seconds(headers: Mapping[str, str]) -> float:
+    value = headers.get("retry-after", "").strip()
+    if value.isascii() and value.isdecimal():
+        try:
+            return float(value)
+        except ValueError:
+            return 0.0
+    try:
+        parsed = parsedate_to_datetime(value)
+        if parsed.tzinfo is None:
+            return 0.0
+        return max(0.0, parsed.timestamp() - time.time())
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+
+
+def _structured_retry_delay(attempt: int, headers: Mapping[str, str]) -> float:
+    delay = (10, 20, 40, 60)[min(attempt - 1, 3)]
+    return max(float(delay), _retry_after_seconds(headers))
+
+
+def _wait_for_structured_retry(
+    delay: float, outcome: LLMProxyHTTPError | LLMProxyTransportError | LLMProxyRequestPendingError,
+) -> None:
+    if not math.isfinite(delay) or delay > threading.TIMEOUT_MAX:
+        raise outcome
+    try:
+        time.sleep(delay)
+    except (OverflowError, ValueError) as error:
+        raise outcome from error
 
 
 def _proxy_error_code(body: str) -> str:

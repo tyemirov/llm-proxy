@@ -258,6 +258,42 @@ check for an explicit wait after a submission or a quoted execution call. It
 reads wrapped errors and retains the deadline when a response body is
 truncated or a pending payload is invalid.
 
+### Python structured request recovery
+
+Set `structured_request_retries` when constructing the Python client to opt in
+to recovery. A value of three allows three retries after the initial attempt.
+The default is zero. Supply a stable key for each distinct review and a JSON
+schema for its output.
+
+```python
+from llm_proxy_client import Client, ClientConfig, ClientMessage, ClientMessagesRequest, ClientStructuredOutput
+
+client = Client(ClientConfig(
+    base_url=base_url, secret=tenant_secret, structured_request_retries=3,
+))
+request = ClientMessagesRequest(
+    messages=(ClientMessage(role="user", content=review_prompt),),
+    model=model,
+    structured_output=ClientStructuredOutput(schema=review_schema),
+    idempotency_key=review_key,
+    request_timeout_seconds=work_budget_seconds,
+)
+review = client.post_messages(request)
+```
+
+When a gateway times out, the client checks the original key. It returns saved
+output immediately and polls work that the proxy reports as pending. Failed
+status reads use incremental backoff and honor a longer `Retry-After`. The
+configured request budget also bounds each reconciliation window. The default
+window is 900 seconds when the caller omits a budget.
+
+The client submits again with the same key only when the saved failure confirms
+a timeout, provider rate limit, or temporary service outage. A customer-owned
+synchronous request can then start a new attempt. A hosted request retains its
+failed execution. An uncertain or expired execution ends recovery. A content
+or schema rejection is terminal. Each call shares its retry budget across
+failed reads and additional submissions.
+
 ## Media client cutover
 
 This media contract change requires one coordinated server and client update.

@@ -4921,6 +4921,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Features
 
+- [x] [F115] (P1) Recover synchronous structured requests in the Python client.
+  The caller selects bounded retries at client construction. After a lost response, the client reads the original key and returns its saved output when available. A confirmed transient failure permits another submission. All 241 Python tests passed. A Bulgarian consumer recovered both narration chunks from a controlled gateway after HTTP 504 and preserved their order and text.
+
 - [x] [F114] (P1) Add opt-in retries for Go structured status reads.
   Set the retry policy when constructing the client. The SDK defaults to one
   attempt and offers the same retry policy to durable job schedulers. SDK race
