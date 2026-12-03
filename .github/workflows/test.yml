@@ -12,6 +12,10 @@ on:
     paths:
       - '**/*.go'
       - 'python/**'
+      - 'node/**'
+      - 'sdk/**'
+      - 'Package.swift'
+      - 'docs/openapi.yaml'
       - 'go.mod'
       - 'go.sum'
       - 'Makefile'
@@ -101,8 +105,41 @@ jobs:
       - name: Run frontend qualification
         run: make ci-frontend PLAYWRIGHT_INSTALL_FLAGS=
 
+  sdk-ios:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      LLM_PROXY_IOS_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Run Swift package conformance
+        run: make test-sdk-conformance-ios
+
+  sdk-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LLM_PROXY_ANDROID_SYSTEM_IMAGE: 'system-images;android-36;google_apis;x86_64'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare the Android SDK and emulator
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "emulator" "$LLM_PROXY_ANDROID_SYSTEM_IMAGE"
+      - name: Run Android package conformance
+        run: make test-sdk-conformance-android
+
   test:
-    needs: [backend, backend-checks, frontend]
+    needs: [backend, backend-checks, frontend, sdk-ios, sdk-android]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
@@ -112,7 +149,11 @@ jobs:
           BACKEND_RESULT: ${{ needs.backend.result }}
           BACKEND_CHECKS_RESULT: ${{ needs.backend-checks.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
+          IOS_SDK_RESULT: ${{ needs.sdk-ios.result }}
+          ANDROID_SDK_RESULT: ${{ needs.sdk-android.result }}
         run: |
           test "$BACKEND_RESULT" = success
           test "$BACKEND_CHECKS_RESULT" = success
           test "$FRONTEND_RESULT" = success
+          test "$IOS_SDK_RESULT" = success
+          test "$ANDROID_SDK_RESULT" = success
