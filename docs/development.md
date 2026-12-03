@@ -6,11 +6,11 @@ Run commands from the repository root. Live-provider checks can incur provider c
 
 This repository exposes the standard local targets used by MPR app repos:
 
-Hosted CI runs Go coverage, backend supporting checks, and frontend qualification in three independent jobs.
+Hosted CI runs Go coverage, backend supporting checks, frontend qualification, iOS simulator conformance, and Android emulator conformance in separate jobs.
 The coverage job has a 60-minute limit for setup, compilation, and tests.
 Go coverage uses nine passes across every package: funds, payments, media, runtime, two other hosted groups, and three remaining groups.
 Each pass retains the existing ten-minute Go test limit. The coverage gate combines all profiles and the executable probes.
-The other qualification jobs have ten-minute limits.
+The protocol acceptance job exercises the pinned OpenCode executable against a local gateway for Chat Completions and Responses. The test uses an offline npm cache and captures startup logs on failure.
 These jobs run every portable gate from local `make ci`.
 They do not require a private Gateway release or operator credentials.
 Local and lifecycle CI also require the real installed Gateway qualification.
@@ -26,7 +26,7 @@ Frontend tests use `test-results/frontend/`. Authentication tests use `test-resu
 These ignored directories preserve failure screenshots and traces from both CI stages.
 Playwright clears each output directory before the next run of that suite.
 
-The required `Test / test` check passes only when all three jobs succeed.
+The required `Test / test` check passes only when all five jobs succeed.
 A failed, cancelled, skipped, or missing job result prevents success.
 
 | Command | Purpose |
@@ -37,6 +37,13 @@ A failed, cancelled, skipped, or missing job result prevents success.
 | `make ci-backend` | Run the portable Go suite and require 100% statement coverage. |
 | `make test-installed-gateway` | Require an installed Gateway executable and run the real selected-manifest planner plus the portable facade test. |
 | `make test-coverage-contract` | Verify all Go test groups, merged coverage counts, and executable probe inputs. |
+| `make test-client-protocols` | Run the OpenAI SDK and OpenCode protocol acceptance tests against local gateway fixtures. |
+| `make test-sdk-conformance` | Run the installed Go, Python, and Node.js clients against the shared fixture suite. |
+| `make test-sdk-conformance-ios` | Run the installed Swift package in an iOS simulator. |
+| `make test-sdk-conformance-android` | Run the installed Kotlin AAR in an Android emulator. |
+| `make generate-sdk-contract` | Refresh the generated Go and Swift source bundles and the Python package's contract profile. |
+| `make python-sdk-artifacts` | Generate Python bindings and build the SDK wheel and source distribution. |
+| `make node-sdk-artifacts` | Generate Node.js bindings and declarations and build the SDK tarball. |
 | `make test-structured-poll-wire` | Verify that the Go client retains `Retry-After` when a local HTTP server sends a truncated status response. |
 | `make ci-backend-checks` | Run release checks, Go and Python analysis, protocol acceptance, admission race tests, Python tests, and local provider preflight. |
 | `make ci-frontend` | Run frontend analysis, browser tests, the Pages artifact check, and the management authentication test. |
@@ -191,6 +198,14 @@ listed provider must have its key:
 ```shell
 LLM_PROXY_LIVE_PROVIDERS=openai,gemini \
   make test-live-providers LIVE_ENV_FILE=configs/.env
+```
+
+Run the paid OpenAI response storage checks with the test credential. The
+checks use a disposable tenant and synthetic text to verify inherited storage,
+request and connection overrides, background polling, and synthesis.
+
+```shell
+uv run --no-project --env-file configs/.env -- make test-live-openai-response-storage
 ```
 
 Run the complete current Qwen model matrix through the saved Singapore

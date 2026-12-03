@@ -369,19 +369,18 @@ managed event, while successive OpenAI snapshots for one response id replace
 one another. A recovered request records one success and no failure; a request
 deadline records one `504` with all usage observed before the deadline.
 
-Bundled clients intentionally expose only the canonical `POST /v2` message
-contract. The installable Go CLI maps prompt flags or stdin into v2 `system`
-and `user` messages. The reusable Go package additionally exposes closed
-image/audio attachment constructors that copy bytes, derive canonical base64,
-and attach only to user messages. The Python package exposes the same media
-contract. The CLI remains a text-only caller of the same endpoint.
-Their optional `reasoning_effort` input serializes the same canonical field;
-the clients reject only blank local input and leave exact model-capability
-validation to the proxy edge.
-Their optional request-timeout input serializes
+The Go, Python, and Node.js native messages helpers use the canonical
+`POST /v2` contract. The Go CLI maps prompt flags or stdin into v2 `system`
+and `user` messages. The Go and Python helpers construct image and audio
+attachments with canonical base64. All five SDKs expose the documented
+application operation profile, including media and recovery. [SDK client guide](../client-guide.md#application-sdks)
+
+Native messages helpers serialize optional `reasoning_effort` for the proxy to
+validate against the selected route. Their optional request-timeout input serializes
 `X-LLM-Proxy-Request-Timeout-Seconds` on each messages request. The Go CLI uses
-`--request-timeout-seconds`; the Go and Python packages expose
-`RequestTimeoutSeconds` and `request_timeout_seconds` on their request types.
+`--request-timeout-seconds`. The Go, Python, and Node.js packages expose
+`RequestTimeoutSeconds`, `request_timeout_seconds`, and `requestTimeoutSeconds`
+on their native messages request types.
 Omission delegates to the server default. Bundled transports add no unrelated
 total-response timeout; Go contexts and explicitly injected transports remain
 independent caller-owned cancellation mechanisms.
@@ -391,9 +390,9 @@ The server keeps `GET /` and compatibility JSON `POST /` available for direct
 REST callers. Direct `GET /` accepts an optional `web_search` query value only
 as exact `true` or `false`; omission means false, and every other supplied
 spelling returns `400` before route resolution. JSON `POST /` and `POST /v2`
-use a native boolean body field. The Go package, Go CLI, and Python package
-remain v2-only, remove `web_search` inherited from a configured base URL, and
-serialize that body field as a JSON boolean. The Python request constructor
+use a native boolean body field. The native messages helpers remove
+`web_search` inherited from a configured base URL and serialize the body field
+as a JSON boolean. The Python request constructor
 also rejects non-boolean runtime values before HTTP.
 
 This permits a managed-tenant owner to change the tenant's routing default in

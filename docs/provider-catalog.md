@@ -751,8 +751,8 @@ Offerings use `request_profile` to select a stable payload shape:
 | `openai_responses_reasoning_tools` | Adds reasoning controls and enabled web-search tools. |
 | `minimax_chat_completions` | Sends `reasoning_split: true` for separate reasoning output. |
 
-All OpenAI Responses text requests also send `background: true` and
-`store: true`. llm-proxy polls the stored OpenAI response server-side until it
+OpenAI Responses text requests send `background: true` and the effective
+`store` value. llm-proxy polls the OpenAI response server-side until it
 reaches a documented terminal state or the request's effective work budget
 expires. Only `queued` and `in_progress` are pending states; unknown states do
 not trigger polling. Only `completed` can produce a successful response.
@@ -762,7 +762,10 @@ resume endpoint. Separately published provider-specific deferred, batch, or
 asynchronous APIs are not implicit variants of these routes and are not
 activated by an arbitrary response `id`.
 
-The OpenAI adapter requests provider storage because background Responses need `store: true`.
+OpenAI response storage defaults to `true`. The connection checkbox sets the
+default for requests using that connection. A request can override it with
+the `store` parameter. Background polling uses OpenAI's temporary response
+state when `store` is `false`.
 For ordinary customer-credential text, the response identifier remains in the active request lifecycle.
 Hosted recovery retains private provider identifiers in its journal.
 The proxy does not expose these provider identifiers.
