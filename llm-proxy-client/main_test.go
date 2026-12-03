@@ -25,6 +25,7 @@ type capturedProxyRequest struct {
 	path           string
 	contentType    string
 	accept         string
+	authorization  string
 	requestTimeout string
 	body           string
 }
@@ -77,6 +78,7 @@ func TestCommandPostsPromptAsV2UserMessage(t *testing.T) {
 			path:           httpRequest.URL.RequestURI(),
 			contentType:    httpRequest.Header.Get("Content-Type"),
 			accept:         httpRequest.Header.Get("Accept"),
+			authorization:  httpRequest.Header.Get("Authorization"),
 			requestTimeout: httpRequest.Header.Get(llmproxycontract.HeaderRequestTimeoutSeconds),
 			body:           string(bodyBytes),
 		}
@@ -126,7 +128,7 @@ func TestCommandPostsPromptAsV2UserMessage(t *testing.T) {
 		t.Fatalf("path=%q", parsedRequestURL.Path)
 	}
 	queryValues := parsedRequestURL.Query()
-	if queryValues.Get("key") != "test-secret" {
+	if queryValues.Has("key") || capturedRequest.authorization != "Bearer test-secret" {
 		t.Fatalf("key=%q", queryValues.Get("key"))
 	}
 	if queryValues.Get("format") != "text/plain" {
@@ -191,6 +193,7 @@ func TestCommandV2ExchangeConformsToCanonicalOpenAPI(t *testing.T) {
 		}
 		responseBody := []byte("contract-reviewed")
 		responseHeader := http.Header{}
+		responseHeader.Set(llmproxycontract.HeaderRequestID, "AAAAAAAAAAAAAAAAAAAAAAAAAA")
 		responseHeader.Set("Content-Type", "text/plain; charset=utf-8")
 		responseHeader.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "9")
 		if validationError := contract.ValidateResponse("/v2", http.MethodPost, http.StatusOK, responseHeader, responseBody); validationError != nil {
@@ -240,6 +243,7 @@ func TestCommandReadsEnvironmentAndStdin(t *testing.T) {
 		}
 		capturedRequest = capturedProxyRequest{
 			path:           httpRequest.URL.RequestURI(),
+			authorization:  httpRequest.Header.Get("Authorization"),
 			requestTimeout: httpRequest.Header.Get(llmproxycontract.HeaderRequestTimeoutSeconds),
 			body:           string(bodyBytes),
 		}
@@ -260,7 +264,7 @@ func TestCommandReadsEnvironmentAndStdin(t *testing.T) {
 	if stdout.String() != "stdin-ok" {
 		t.Fatalf("stdout=%q", stdout.String())
 	}
-	if !strings.Contains(capturedRequest.path, "key=env-secret") {
+	if strings.Contains(capturedRequest.path, "env-secret") || capturedRequest.authorization != "Bearer env-secret" {
 		t.Fatalf("path=%q", capturedRequest.path)
 	}
 	parsedRequestURL, parseError := url.Parse(capturedRequest.path)
@@ -289,6 +293,7 @@ func TestCommandReadsPromptFileAndOptionalBodyFields(t *testing.T) {
 		}
 		capturedRequest = capturedProxyRequest{
 			path:           httpRequest.URL.RequestURI(),
+			authorization:  httpRequest.Header.Get("Authorization"),
 			requestTimeout: httpRequest.Header.Get(llmproxycontract.HeaderRequestTimeoutSeconds),
 			body:           string(bodyBytes),
 		}
@@ -617,6 +622,7 @@ func TestCommandReportsProxyAndIOErrors(t *testing.T) {
 			}
 			responseBody := []byte(`{"error":{"code":"provider_error","provider":"openai","upstream_status":503,"retryable":true,"request_id":"fixture-request-id","retry_after":null}}`)
 			responseHeader := http.Header{}
+			responseHeader.Set(llmproxycontract.HeaderRequestID, "AAAAAAAAAAAAAAAAAAAAAAAAAA")
 			responseHeader.Set("Content-Type", "application/json; charset=utf-8")
 			responseHeader.Set(llmproxycontract.HeaderRequestID, "fixture-request-id")
 			responseHeader.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "360")
