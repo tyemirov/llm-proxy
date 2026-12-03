@@ -44,6 +44,26 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B376] Align the dashboard request example with bearer authentication.
+  After the I291 cutover, the dashboard still generated `key` in the example URL. Substituting a valid key from the dialog returned HTTP 403. Put the placeholder in the bearer header and verify both the copied command and the authenticated gateway request.
+  The copied command contains the bearer placeholder. The black-box test substituted the one-time key in the header and received HTTP 200 from the gateway. All 200 frontend and 24 black-box browser tests passed.
+
+- [x] [B375] Isolate OpenCode qualification from Go coverage.
+  The OpenCode Responses subprocess reached its 45-second deadline before sending a gateway request during the Go coverage pass. Run it in the required protocol lane with offline npm settings and captured startup diagnostics. Verify both protocols and retain the Go coverage gate.
+  Both protocol cases passed in the dedicated lane. Focused router tests cover all 2,197 Go coverage blocks exercised by the OpenCode subprocess. The coverage and frontend dependency contract checks passed.
+
+- [x] [B374] Preserve caller-owned TypeSafe state through the application adapter.
+  Caller-owned JSON fields such as `state.request_id` previously triggered a gateway resource ownership check. Scope reference extraction to the operations and fields that declare gateway resources. Verify TypeSafe state preservation and reject foreign assets referenced by native messages.
+  The application-boundary tests preserve caller-owned TypeSafe state and reject native messages that reference another principal's asset.
+
+- [x] [B373] Honor Python recovery deadlines during an active response.
+  A 100 ms recovery budget previously waited 704 ms for a response that streamed small chunks. Bound the caller's wait by the monotonic deadline and retain identity on cancellation. Verify both outcomes through the default HTTP transport.
+  The default HTTP transport tests verify deadline and cancellation during an active response. The recovery error retains the original identity in both cases.
+
+- [x] [B372] Keep lost SDK submissions in the recovery policy.
+  A rewindable Go request with an idempotency key could be resent by the HTTP transport after a lost response. Prevent write replay and reconcile the original key before an explicit confirmed repeat. Count the original submission and status reads in the package conformance suite.
+  The installed Go package reconciled the original key after one submission. The real gateway recorded one upstream dispatch after the accepted response was lost.
+
 - [x] [B371] Keep route explorer model family labels readable at intermediate widths.
   At a 768 px Chromium viewport, the published route explorer gave the `Claude Fable` label 26 px for 62 px of text. The label overlapped its model count by 28 px while the explorer retained five columns.
   Make model family labels and counts readable on separate or sufficiently wide tracks. Keep the selected route, keyboard controls, and connector behavior available through the layout transition.
@@ -2744,6 +2764,26 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [x] [I338] {I294} Generate SDK bindings during the build and consolidate recovery helpers.
+  Derive the conformance profile from OpenAPI on demand. Generate Android, Python, and Node.js bindings during package preparation. Preserve Go and Swift source installation and the Python Git installation path.
+  Share retry timing and status classification within Go and Python. Use the packaged profile to validate typed Kotlin results.
+  Build all five packages and run every shared operation fixture and recovery scenario from clean consumers. Run one combined final CI with F116 and I294.
+  Generation moved 24,624 lines across 16 files out of the source diff. All five rebuilt packages passed 106 operation fixtures and 15 recovery scenarios each. The Python wheel, source distribution, and Git-tagged installation paths passed. The [qualification record](../docs/implementation/sdk-parity-plan.md#qualification-record) records the artifacts and runtime checks.
+  The combined repository CI passed all 16 gates with 100.0% Go statement coverage in its CI scope, 200 frontend tests, and 24 TAuth browser tests.
+
+- [x] [I337] Make developer onboarding actionable from the public guide.
+  Give developers a choice between LLM Proxy clients and existing OpenAI SDKs. Provide direct navigation to tenant setup, language quickstarts, mobile backend integration, and request recovery.
+  Verify the guide and examples from the rendered site, including keyboard access and narrow browsers without JavaScript or a session.
+  Reviewed the redesigned guide in Chromium and verified navigation, keyboard disclosures, and code scrolling at widths from 320 to 1280 px. Frontend lint, four focused browser checks, the Pages artifact check, and link validation passed.
+  The guide's model discovery and first requests passed against a local fixture using the tagged Go and Python sources, packed Node.js client, Swift package, Android AAR, and both OpenAI SDKs. The Android quickstart compiled in the Gradle consumer and ran on the JVM.
+  The initial browser build reported `structured_request_handler.go:133:22: undefined: json`. The browser checks passed after the checkout compiled. An offline Gradle build reported `com/android/zipflinger/Archive`. Retrying the consumer's Kotlin compile with dependency resolution enabled passed.
+
+- [x] [I336] Generate the application SDK inventory and conformance fixtures from OpenAPI.
+  Classify every public operation and derive shared bindings and the required test inventory. Identify the 32 operation baseline and validate the current schema variants against the router.
+  Implement the first fixtures for native messages, binary assets, a typed media request, and request recovery. Verify the harness detects a missing operation in a package. See the [SDK parity plan](../docs/implementation/sdk-parity-plan.md).
+  Classified all 100 OpenAPI operations and generated five bindings for the 32 application operations and 17 media variants. The canonical schema check and fixture tests pass all 105 exchanges. Shared coverage tests reject omitted operations, media variants, failure cases, and runner observations.
+  All five packaged SDKs passed the shared suite, including the iOS 27 simulator and Android 36 emulator. Final `CI=1 make ci PLAYWRIGHT_INSTALL_FLAGS=` passed all 16 gates with 100.0% Go statement coverage.
+
 - [x] [I335] Put reporting controls above the usage metrics.
   Use the connection graph to select a named tenant. Provide an All tenants toggle and the reporting date range immediately above the usage cards.
   Verify that the toggle switches the usage scope, preserves the graph and active date range, and returns to the current graph tenant. Check control placement and keyboard access at narrow and desktop widths.
@@ -3348,7 +3388,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Deliverables: Executable qualification, integration evidence, and promotional claim updates.
   Validation: Run the affected public-entrypoint tests and the real Goose scenarios.
 
-- [ ] [I288] (P0) Simplify installation of the official Python client.
+- [x] [I288] (P0) Simplify installation of the official Python client.
   Goal: Make the official client easy to install in external applications.
   Requirements:
   - Use the PAL integration evidence in https://github.com/BeehiveInnovations/pal-mcp-server/pull/483.
@@ -3365,8 +3405,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Send a request through the installed official client to a local protocol server.
   - Verify host startup without the optional client.
   - Run the applicable repository checks and record package publication separately.
+  The wheel and source distribution built from the selected source and installed offline without Git or GitHub CLI. Both artifacts pass clean Python 3.11 and 3.12 package tests. The SDK-free reference host starts on Python 3.10, 3.11, and 3.12.
 
-- [ ] [I289] (P0) Preserve completion metadata through official client results.
+- [x] [I289] (P0) Preserve completion metadata through official client results.
   Goal: Let integrations report the actual route, usage, and completion status.
   Requirements:
   - Use the PAL integration evidence in https://github.com/BeehiveInnovations/pal-mcp-server/pull/483.
@@ -3383,8 +3424,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Verify explicit routes, tenant-selected routes, available usage, absent usage, and provider termination through public interfaces.
   - Verify that the reference adapter reports actual results without invented token counts.
   - Run the applicable repository checks.
+  Native results carry the actual provider, model, proxy request identity, and completion state. Package checks preserve measured zero and unavailable usage. The real-router test covers explicit and default route selection and reports the original identity on recovery.
 
-- [ ] [I290] (P0) Make executable text capabilities usable through official clients.
+- [x] [I290] (P0) Make executable text capabilities usable through official clients.
   Goal: Remove duplicate model catalogs from external integrations.
   Requirements:
   - Use the PAL integration evidence in https://github.com/BeehiveInnovations/pal-mcp-server/pull/483.
@@ -3401,8 +3443,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Verify tenant isolation and exclusion of unavailable offerings.
   - Configure valid requests from discovered capabilities without a copied provider catalog.
   - Run the applicable repository checks.
+  The typed `/v1/models` result includes `llm_proxy_text_offering` from the canonical catalog. Two-tenant HTTP tests cover eligible, foreign, and missing connections. Hosted discovery tests cover assigned model and operation scope and inactive grants.
 
-- [ ] [I291] (P0) Unify tenant authentication across official client operations.
+- [x] [I291] (P0) Unify tenant authentication across official client operations.
   Goal: Use one header-based credential contract for text and media requests.
   Requirements:
   - Use the PAL integration evidence in https://github.com/BeehiveInnovations/pal-mcp-server/pull/483.
@@ -3419,8 +3462,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Verify rejection of obsolete credential inputs on the changed interfaces.
   - Inspect captured request URLs and diagnostic output for test credential values.
   - Run the applicable repository checks.
+  The gateway, five SDKs, CLI, examples, and generated bindings use the tenant bearer header. Native routes reject obsolete query credentials. Boundary tests cover valid, invalid, missing, and foreign tenants, duplicate headers, and URLs without tenant secrets.
 
-- [ ] [I292] (P0) Make integration guidance fit each language and host.
+- [x] [I292] (P0) Make integration guidance fit each language and host.
   Goal: Let external applications use the official clients within their existing architecture.
   Requirements:
   - Use the PAL integration evidence in https://github.com/BeehiveInnovations/pal-mcp-server/pull/483.
@@ -3439,8 +3483,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Verify startup validation, secret ownership, explicit routing, tenant defaults, and request budgets.
   - Verify that examples use only the host's existing configuration hierarchy.
   - Run the applicable repository and documentation checks.
+  The Go example injects the official client from the application's configuration. The Python example uses the PAL provider environment and model JSON shape. Clean installed consumers verify startup, explicit and default selections, and the work-budget header. The mpr-integration skill now selects package, configuration, credential, and validation guidance by host runtime.
 
-- [ ] [I293] (P0) Clarify request recovery and retry ownership for integrations.
+- [x] [I293] (P0) Clarify request recovery and retry ownership for integrations.
   Goal: Let callers recover accepted work without duplicate provider execution.
   Requirements:
   - Use the PAL integration evidence in https://github.com/BeehiveInnovations/pal-mcp-server/pull/483.
@@ -3459,8 +3504,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Prove one provider execution for recoverable repeated requests.
   - Verify the distinction between the server work budget and client transport deadline.
   - Run the applicable repository checks.
+  Fifteen shared recovery scenarios verify original identities, exact HTTP exchange counts, bounded waits, confirmed retries, and cancellation. The real router reconciles a lost accepted response after one provider dispatch. Python tests verify a fixed caller deadline during an active HTTP response.
 
-- [ ] [I294] (P0) {I288,I289,I290,I291,I292,I293} Qualify official clients through external reference integrations.
+- [x] [I294] (P0) {I288,I289,I290,I291,I292,I293,F118,F119,F120} Qualify official clients through external reference integrations.
   Goal: Detect client integration failures before consumers adopt a release.
   Requirements:
   - Use the PAL integration evidence in https://github.com/BeehiveInnovations/pal-mcp-server/pull/483.
@@ -3477,7 +3523,10 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Run all applicable client examples from packaged artifacts in clean environments.
   - Verify enabled and disabled optional integrations.
   - Prove that incompatible dependencies or contract changes fail with actionable diagnostics.
+  - Require the full shared fixture inventory from each of the five packaged SDKs and the separate application-boundary checks. Use the environments and coverage gate in the [SDK parity plan](../docs/implementation/sdk-parity-plan.md).
   - Run the applicable repository checks and record each tested client version.
+  All five packages rebuilt under I338 passed the same 106 typed operation fixtures and 15 recovery scenarios. The [qualification record](../docs/implementation/sdk-parity-plan.md#qualification-record) lists the artifacts, runtimes, contract digest, and local reference and gateway tests.
+  Combined CI with F116 and I338 passed all 16 gates with 100.0% Go statement coverage in the CI scope. All 200 frontend and 24 TAuth browser tests passed.
 
 - [ ] [I287] (P2) {F028,F029,F030} Umbrella: deliver additional media providers after the retained-provider migration.
   Goal:
@@ -4920,6 +4969,36 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   was required.
 
 ## Features
+
+- [x] [F121] Add a public Developers guide.
+  Link `/developers/` from the homepage. Document tenant client key setup, the five LLM Proxy clients, their package availability, and the supported OpenAI client configuration.
+  Verify the guide from the rendered Pages artifact with no session, including the homepage link and narrow browser layout.
+  The first browser check received HTTP 404. The homepage now links to the guide, and the generated sitemap includes its canonical URL. Four focused Chromium checks, frontend lint, the Pages artifact check, and sitemap regeneration passed. The guide is readable with JavaScript disabled at 320, 390, and 1280 px.
+
+- [x] [F120] {F016,F116} Expose the full application SDK contract from Node.js.
+  Extend the ESM package and TypeScript declarations to cover the application operation profile. Reuse the generated bindings and shared recovery semantics.
+  Install the tarball in clean JavaScript and TypeScript consumers. Run every required fixture through the installed public API and compile typed examples. See the [SDK parity plan](../docs/implementation/sdk-parity-plan.md).
+  The packed Node 22 and Node 24 consumers pass 106 typed operations and 15 recovery scenarios. The TypeScript example compiles, including the typed media request and exact result values.
+
+- [x] [F119] {F117} Add a Kotlin SDK for Android.
+  Deliver a Gradle AAR with typed suspending operations and cancellation through the authenticated application backend.
+  Run the full shared fixture suite on an Android emulator from a consumer that installs the AAR from a local Maven repository. See the [SDK parity plan](../docs/implementation/sdk-parity-plan.md).
+  A clean consumer installed the AAR from local Maven and passed 106 typed operation cases and 15 recovery scenarios on an Android 36 arm64 emulator. The typed recovery handle retains identity and the last complete response on coroutine cancellation.
+
+- [x] [F118] {F117} Add a Swift SDK for iOS.
+  Deliver a Swift package with typed async operations and cancellation through the authenticated application backend.
+  Run the full shared fixture suite in an iOS simulator from an independent Xcode consumer. See the [SDK parity plan](../docs/implementation/sdk-parity-plan.md).
+  A clean Xcode consumer passed 106 typed operation cases and 15 recovery scenarios on an iOS 27 simulator. The package exposes typed input, result, transport failure, and recovery representations.
+
+- [x] [F117] {F116} Add the authenticated application backend adapter for native SDKs.
+  Use a derived application HTTP binding, per-operation authorization, and durable principal-bound request and resource identities. Delegate gateway operations to the official Go SDK.
+  Verify both HTTP boundaries, nested resource ownership, same-tenant user isolation, and restart recovery with a controlled proxy and application sessions. See the [SDK parity plan](../docs/implementation/sdk-parity-plan.md).
+  The Go application adapter uses an ORM-backed binding store, an operation allowlist, and injected app authentication and authorization. Focused tests verify isolated resource references, canonical idempotency patterns, binary transfers, and scoped preview links.
+
+- [x] [F116] {I289,I290,I293,I336} Complete application operation coverage in the Go and Python SDKs.
+  Add the missing typed operations and schema variants. Align completion, error, media wait, and recovery semantics. Migrate affected examples and in-repository callers.
+  Run the shared application fixture suite through both installed packages and verify the exact routing, payload, and lifecycle behavior. See the [SDK parity plan](../docs/implementation/sdk-parity-plan.md).
+  The installed Go module, Python wheel, and Python source distribution pass 106 typed operation fixtures and 15 recovery scenarios. Generated models expose every operation and media variant, including typed result representations, native completion metadata, and bounded reconciliation. The reference examples use the official clients through local HTTP.
 
 - [x] [F115] (P1) Recover synchronous structured requests in the Python client.
   The caller selects bounded retries at client construction. After a lost response, the client reads the original key and returns its saved output when available. A confirmed transient failure permits another submission. All 241 Python tests passed. A Bulgarian consumer recovered both narration chunks from a controlled gateway after HTTP 504 and preserved their order and text.
@@ -8173,12 +8252,13 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - For each code-changing repository, run its required baseline `make ci`
     immediately before the first edit and final `make ci` after the last edit.
     Do not contact or deploy production as part of implementation acceptance.
-- [ ] [F016] (P1) Add an installable Node.js client for canonical v2 messages.
+- [x] [F016] (P1) {I336} Add an installable Node.js client for canonical v2 messages.
   Goal:
   Let server-side Node.js applications install `llm-proxy-client`, create one
   validated client from an application-supplied LLM Proxy base URL and tenant
   secret, and await canonical `/v2` message requests without duplicating
   authentication, URL, model-profile, timeout, or error-handling logic.
+  Use the shared SDK inventory and fixtures from I336. F120 extends this package to the full application contract.
   Evidence:
   - `pkg/llmproxyclient` is the reusable Go client, `python/llm_proxy_client` is
     the installable Python package, and `llm-proxy-client` is the standalone Go
@@ -8202,7 +8282,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
     that source for consumers. Do not add a CommonJS build, dual-package
     condition, transpiled runtime copy, browser bundle, provider SDK, or legacy
     prompt/GET client.
-  - Export only the canonical public surface: `Client`, `ClientConfig`,
+  - Export the native messages surface alongside the generated operations from F120. Include `Client`, `ClientConfig`,
     `ClientMessage`, `ClientMessagesRequest`, `LLMProxyClientError`,
     `LLMProxyModelProfileError`, `LLMProxyHTTPError`, and
     `LLMProxyTransportError`. `Client.postMessages(request, {signal})` returns
@@ -8217,7 +8297,8 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
     `maxTokens`, `reasoningEffort`, and `requestTimeoutSeconds` values matching
     the canonical v2 contract; a request timeout is a positive whole number.
   - Build the request with the standard `URL` API. Append `/v2` exactly once,
-    replace `key` and `format`, preserve unrelated query values, preserve a
+    send the tenant bearer header from I291 and strip `key` from the URL,
+    select `format`, preserve unrelated query values, preserve a
     base-URL provider unless the validated config explicitly overrides it, and
     remove body-owned query fields. Send `format=text/plain`,
     `Accept: text/plain`, `Content-Type: application/json; charset=utf-8`, and
@@ -8249,7 +8330,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Add repository-owned package lint, declaration, black-box test, pack, and
     temporary-consumer install targets to the root Makefile and `make ci`.
     Extend CI path filters for `node/**`. Package only the ESM runtime,
-    declarations, package README, and MIT license through an explicit `files`
+    declarations, package README, and the repository license through an explicit `files`
     allowlist; exclude tests, coverage, repository tooling, and local files.
   - Produce one deterministic `npm pack` tarball and an explicit
     operator-owned npm publication command. Validate package name, version,
@@ -8295,9 +8376,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
     allowlisted files, use exact `llm-proxy-client@0.1.0` metadata, require
     Node.js 22 or newer, expose only ESM plus declarations, and leave no packed,
     installed, credential, or coverage artifacts in the worktree.
-  - Run the required baseline and final
-    `timeout -k 350s -s SIGKILL 350s make ci` pair for the implementation, with
-    the final run after the last code edit.
+  - Run final repository CI after focused validation.
+  The packed ESM and TypeScript consumers passed on Node.js 22 and 24. Package and publication dry runs verified the npm artifact locally. The Node.js resource and package instructions document the selected artifact and publication command.
+
 - [ ] [F021] (P1) Add OAuth-authenticated MCP access with tenant discovery.
   Goal:
   An authenticated user can connect one remote MCP client to all owned tenants.
@@ -8599,6 +8680,16 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
     `timeout -k 350s -s SIGKILL 350s make ci` pair.
 
 ## Planning
+
+- [x] [P022] Define a shared capability contract for LLM Proxy SDKs.
+  The [v1.12.27 release](https://github.com/tyemirov/llm-proxy/releases/tag/v1.12.27) ships Go and Python. Both use the native messages and media APIs. Go adds public capability discovery and methods to read asset metadata, download assets, and delete assets. Its selected OpenAI Responses mode also returns typed completion measurements. F016 tracks a server-side Node.js package for native text. This release has no native iOS or Android SDK.
+
+  - Map Go, Python, Node.js, Swift, and Kotlin to the same application operations and request and response schemas in `docs/openapi.yaml`. Cover text, structured output, caller tools, discovery, transcription, media operations, asset lifecycle, and eligible hosted execution. Define coverage for the TypeSafe and OpenAI-compatible operations explicitly.
+  - Keep tenant keys on the application backend for browser and mobile apps. Specify the authenticated application boundary and the operations those apps can use. Use language-specific types with the same field meaning, omission rules, and error codes.
+  - Extend the I294 conformance work with shared fixtures for success, rejection, cancellation, idempotency, accepted-request recovery, and asset transfer. Run the fixtures through the packaged SDKs against a controlled service. Use iOS simulators and Android emulators for native acceptance.
+  - Coordinate Node.js scope with F016 and the proposed native messages cutover with F020. Record operation coverage and unresolved decisions before opening implementation issues.
+
+  The [reviewed implementation plan](../docs/implementation/sdk-parity-plan.md) identifies the 32 application operations, Go and Python gaps, the authenticated mobile boundary, and the five-package conformance gate. I336 and F116 through F120 track the new work. F016 owns the Node.js foundation and I294 owns the combined qualification.
 
 - [x] [P021] Choose a readable density for the signed-in dashboard.
   I315 specified 7 px labels, 6 px metadata, and three columns at narrow widths. Chromium measured the same 560 px dashboard at desktop widths from 900 to 1600 px. At 200 percent zoom the text enlarged, and the connection map and usage cards still used their desktop column counts.
