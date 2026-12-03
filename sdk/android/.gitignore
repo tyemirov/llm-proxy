@@ -1,0 +1,6 @@
+.gradle/
+build/
+library/build/
+consumer/.gradle/
+consumer/build/
+local.properties
