@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 )
 
 const missingPromptErrorMessage = "missing prompt parameter"
@@ -28,9 +29,12 @@ func TestRequestWithoutPromptReturnsMissingPromptError(testingInstance *testing.
 	testingInstance.Cleanup(server.Close)
 	requestURL, _ := url.Parse(server.URL)
 	queryValues := requestURL.Query()
-	queryValues.Set(keyQueryParameter, serviceSecretValue)
+
 	requestURL.RawQuery = queryValues.Encode()
-	httpResponse, requestError := http.Get(requestURL.String())
+	httpResponse, requestError := testhttp.Get(http.DefaultClient,
+
+		requestURL.String(), serviceSecretValue,
+	)
 	if requestError != nil {
 		testingInstance.Fatalf("GET failed: %v", requestError)
 	}

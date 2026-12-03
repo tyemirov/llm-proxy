@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"gopkg.in/yaml.v3"
 	"net"
 	"net/url"
 	"os"
@@ -19,8 +20,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -132,6 +131,7 @@ builtin printf 'total:\t(statements)\t%s\n' "${CI_COVERAGE_TOTAL:-100.0%}"
 		"test-upstream-admission-race",
 		"go-test",
 		"python-test",
+		"test-sdk-conformance-server",
 		"frontend-test",
 		"test-openapi-pages-artifact",
 		"test-management-auth-blackbox",
@@ -191,7 +191,7 @@ builtin printf 'total:\t(statements)\t%s\n' "${CI_COVERAGE_TOTAL:-100.0%}"
 		if err != nil {
 			t.Fatalf("concurrent Go checks failed: %v\n%s", err, output)
 		}
-		if !strings.Contains(string(output), "CI PASSED: all 15 gates completed") {
+		if !strings.Contains(string(output), "CI PASSED: all 16 gates completed") {
 			t.Fatalf("concurrent checks omitted completion evidence:\n%s", output)
 		}
 	})
@@ -237,7 +237,7 @@ builtin printf 'total:\t(statements)\t%s\n' "${CI_COVERAGE_TOTAL:-100.0%}"
 			"CI summary",
 			"Go coverage verification",
 			"100.0%",
-			"CI PASSED: all 15 gates completed; Go statement coverage 100.0%.",
+			"CI PASSED: all 16 gates completed; Go statement coverage 100.0%.",
 		} {
 			if !strings.Contains(outputText, expectedFragment) {
 				testingInstance.Fatalf("complete CI output omitted %q:\n%s", expectedFragment, outputText)
@@ -1651,10 +1651,15 @@ done
 [[ -n "${response_path}" ]]
 
 request_url=""
+authorization=""
 while IFS= read -r config_line; do
   if [[ "${config_line}" == url\ =\ \"* ]]; then
     request_url="${config_line#url = \"}"
     request_url="${request_url%\"}"
+  fi
+  if [[ "${config_line}" == header* ]]; then
+    authorization="${config_line#header = \"}"
+    authorization="${authorization%\"}"
   fi
 done <"${curl_config_path}"
 [[ -n "${request_url}" ]]
@@ -1668,10 +1673,11 @@ fi
 call_index=$((call_index + 1))
 builtin printf '%s' "${call_index}" >"${call_count_path}"
 builtin printf '%s' "${request_url}" >"${CURL_CAPTURE_DIRECTORY}/url-${call_index}"
+builtin printf '%s' "${authorization}" >"${CURL_CAPTURE_DIRECTORY}/authorization-${call_index}"
 builtin printf '%s' "${request_body}" >"${CURL_CAPTURE_DIRECTORY}/body-${call_index}"
 builtin printf '%s' "${request_timeout_seconds}" >"${CURL_CAPTURE_DIRECTORY}/timeout-${call_index}"
 
-if [[ "${request_url}" == "https://llm-proxy-api.mprlab.com/v2/identity?key="* ]]; then
+if [[ "${request_url}" == "https://llm-proxy-api.mprlab.com/v2/identity" ]]; then
   builtin printf 'HTTP/1.1 200 OK\r\nX-LLM-Proxy-Request-ID: AAAAAAAAAAAAAAAAAAAAAAAAAA\r\n\r\n' >"${headers_path}"
   builtin printf '{"tenant_id":"%s"}' "${FAKE_TENANT_ID:?}" >"${response_path}"
   builtin printf '%s' '200'
@@ -1720,8 +1726,12 @@ builtin printf '%s' '200'
 		testingInstance.Fatalf("read production live-test preflight URL: %v", preflightURLError)
 	}
 	preflightURL, preflightParseError := url.Parse(string(preflightURLBytes))
-	if preflightParseError != nil || preflightURL.Path != "/v2/identity" || preflightURL.Query().Get("key") != defaultTenantSecret || preflightURL.Query().Has("provider") {
+	if preflightParseError != nil || preflightURL.Path != "/v2/identity" || preflightURL.Query().Has("key") || preflightURL.Query().Has("provider") {
 		testingInstance.Fatalf("production live-test used invalid preflight URL: %s error=%v", preflightURLBytes, preflightParseError)
+	}
+	preflightAuthorization, authError := os.ReadFile(filepath.Join(captureDirectory, "authorization-1"))
+	if authError != nil || string(preflightAuthorization) != "Authorization: Bearer "+defaultTenantSecret {
+		testingInstance.Fatal("production identity preflight omitted bearer authentication")
 	}
 	for _, expectedCase := range []string{
 		"case=typesafe-text provider=typesafe status=200",
@@ -1758,8 +1768,12 @@ builtin printf '%s' '200'
 		if requestURL.Scheme != "https" || requestURL.Host != "llm-proxy-api.mprlab.com" || requestURL.Path != "/v2" {
 			testingInstance.Fatalf("production live-test call %d used non-production endpoint: %s", captureIndex, requestURL)
 		}
+		authorization, authError := os.ReadFile(filepath.Join(captureDirectory, "authorization-"+strconv.Itoa(captureIndex)))
+		if authError != nil || string(authorization) != "Authorization: Bearer "+defaultTenantSecret {
+			testingInstance.Fatalf("production live-test call %d omitted bearer authentication", captureIndex)
+		}
 		query := requestURL.Query()
-		if query.Get("key") != defaultTenantSecret || query.Get("provider") != expectedProvider || query.Get("format") != "text/plain" {
+		if query.Has("key") || query.Get("provider") != expectedProvider || query.Get("format") != "text/plain" {
 			testingInstance.Fatalf("production live-test call %d used unexpected tenant or route query: %s", captureIndex, requestURL)
 		}
 		if captureIndex == 10 {
@@ -2098,7 +2112,7 @@ func TestOperationalLiveProviderHarnessKeepsDisposableTenantKeyInternal(testingI
 	if strings.Contains(scriptText, "LLM_PROXY_DEFAULT_TENANT_KEY") {
 		testingInstance.Fatal("live-provider harness uses the production Default tenant key variable")
 	}
-	if !strings.Contains(scriptText, `if ! live_tenant_key="$(python3`) || strings.Count(scriptText, `key=${live_tenant_key}`) != 2 {
+	if !strings.Contains(scriptText, `if ! live_tenant_key="$(python3`) || strings.Count(scriptText, `Authorization: Bearer ${live_tenant_key}`) != 2 {
 		testingInstance.Fatal("live-provider harness does not keep its generated tenant key internal")
 	}
 }

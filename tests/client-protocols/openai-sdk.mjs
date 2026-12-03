@@ -28,5 +28,5 @@ assert.ok(finished);
 const models=await client.models.list();assert.ok(models.data.some(record=>record.id===model));
 const transcription=await client.audio.transcriptions.create({model:'openai/gpt-transcribe',file:await toFile(Buffer.from('fixture audio'),'sample.wav')});
 assert.equal(transcription.text,'fixture transcription');
-await assert.rejects(client.responses.create({model,input:'hello',store:true}),error=>error.status===400&&error.error.code==='invalid_request');
+await assert.rejects(client.responses.create({model,input:'hello',previous_response_id:'unsupported-private-id'}),error=>error.status===400&&error.error.code==='invalid_request');
 console.log('OpenAI SDK text, tools, events, discovery, transcription, and errors passed.');

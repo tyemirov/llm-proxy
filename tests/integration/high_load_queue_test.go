@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
@@ -91,7 +92,7 @@ func TestIntegrationHighLoadQueue(testingInstance *testing.T) {
 	requestURL, _ := url.Parse(server.URL)
 	queryValues := requestURL.Query()
 	queryValues.Set(promptQueryParameter, promptValue)
-	queryValues.Set(keyQueryParameter, serviceSecretValue)
+
 	requestURL.RawQuery = queryValues.Encode()
 
 	type result struct {
@@ -100,7 +101,7 @@ func TestIntegrationHighLoadQueue(testingInstance *testing.T) {
 		err    error
 	}
 	request := func(results chan<- result) {
-		response, err := server.Client().Get(requestURL.String())
+		response, err := testhttp.Get(server.Client(), requestURL.String(), serviceSecretValue)
 		if err != nil {
 			results <- result{err: err}
 			return

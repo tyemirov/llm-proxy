@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 )
 
 const webSearchQueryParameter = "web_search"
@@ -45,12 +46,15 @@ func TestClientResponseDelivery(testingInstance *testing.T) {
 			requestURL, _ := url.Parse(server.URL)
 			queryValues := requestURL.Query()
 			queryValues.Set(promptQueryParameter, promptValue)
-			queryValues.Set(keyQueryParameter, serviceSecretValue)
+
 			if testCase.webSearch {
 				queryValues.Set(webSearchQueryParameter, "true")
 			}
 			requestURL.RawQuery = queryValues.Encode()
-			httpResponse, requestError := http.Get(requestURL.String())
+			httpResponse, requestError := testhttp.Get(http.DefaultClient,
+
+				requestURL.String(), serviceSecretValue,
+			)
 			if requestError != nil {
 				subTest.Fatalf(getFailedFormat, requestError)
 			}
@@ -94,9 +98,12 @@ func TestIntegrationConfiguration(testingInstance *testing.T) {
 		requestURL, _ := url.Parse(server.URL)
 		queryValues := requestURL.Query()
 		queryValues.Set(promptQueryParameter, promptValue)
-		queryValues.Set(keyQueryParameter, "wrong")
+
 		requestURL.RawQuery = queryValues.Encode()
-		httpResponse, requestError := http.Get(requestURL.String())
+		httpResponse, requestError := testhttp.Get(http.DefaultClient,
+
+			requestURL.String(), "wrong",
+		)
 		if requestError != nil {
 			subTest.Fatalf(getFailedFormat, requestError)
 		}

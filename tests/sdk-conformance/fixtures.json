@@ -1,0 +1,3978 @@
+{
+  "cases": [
+    {
+      "id": "messages-unicode-and-explicit-false",
+      "operationId": "postV2Messages",
+      "request": {
+        "query": {
+          "format": "text/plain"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "Summarize café and 東京."
+              }
+            ],
+            "max_tokens": 256,
+            "web_search": false
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/plain",
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "X-LLM-Proxy-Request-ID": "sdk-messages-unicode-and-explicit-false",
+          "X-LLM-Proxy-Resolved-Provider": "openai",
+          "X-LLM-Proxy-Resolved-Model": "gpt-6-sol",
+          "X-LLM-Proxy-Completion-State": "completed",
+          "X-LLM-Proxy-Request-Tokens": "0",
+          "X-LLM-Proxy-Response-Tokens": "5",
+          "X-LLM-Proxy-Total-Tokens": "5"
+        },
+        "body": {
+          "text": "Café and 東京 are preserved."
+        }
+      }
+    },
+    {
+      "id": "asset-upload-exact-binary",
+      "operationId": "uploadTenantAsset",
+      "request": {
+        "contentType": "image/png",
+        "body": {
+          "base64": "iVBORw0KGgoAAAECA//+"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300"
+        },
+        "body": {
+          "json": {
+            "asset_id": "ast_00000000000000000000000000000001",
+            "mime_type": "image/png",
+            "size_bytes": 15,
+            "state": "available",
+            "created_at": "2026-12-03T00:00:00Z",
+            "expires_at": "2026-12-04T00:00:00Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "asset-download-exact-binary",
+      "operationId": "downloadTenantAsset",
+      "request": {
+        "path": {
+          "asset_id": "ast_00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "image/png"
+        },
+        "body": {
+          "base64": "iVBORw0KGgoAAAECA//+"
+        }
+      }
+    },
+    {
+      "id": "dictionary-model-omission",
+      "operationId": "createTenantMediaOperation",
+      "variant": "ProviderDictionaryOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-dictionary"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.dictionary.create",
+            "provider": "elevenlabs",
+            "input": {
+              "name": "Names",
+              "rules": [
+                {
+                  "type": "alias",
+                  "string_to_replace": "MPR",
+                  "alias": "Marco Polo Research"
+                }
+              ]
+            },
+            "controls": {}
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "audio.dictionary.create",
+            "provider": "elevenlabs",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "structured-request-pending",
+      "operationId": "getV2StructuredRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-structured"
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+          "X-LLM-Proxy-Structured-Request-State": "dispatched"
+        },
+        "body": {
+          "json": {
+            "state": "dispatched",
+            "proxy_request_id": "sdk-request-1",
+            "started_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:01Z",
+            "elapsed_seconds": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "transcription-multipart-exact-binary",
+      "operationId": "createTranscription",
+      "request": {
+        "contentType": "multipart/form-data",
+        "body": {
+          "multipart": [
+            {
+              "name": "model",
+              "text": "openai/gpt-transcribe"
+            },
+            {
+              "name": "file",
+              "filename": "sample.wav",
+              "contentType": "audio/wav",
+              "base64": "UklGRgAAAABXQVZF"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+          "X-Request-ID": "sdk-transcription-1",
+          "X-LLM-Proxy-Request-ID": "sdk-transcription-1",
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300"
+        },
+        "body": {
+          "json": {
+            "text": "A spoken example."
+          }
+        }
+      }
+    },
+    {
+      "id": "structured-request-throttled-read",
+      "operationId": "getV2StructuredRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-structured"
+        }
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Retry-After": "2"
+        },
+        "body": {
+          "text": ""
+        }
+      }
+    },
+    {
+      "id": "operation-cancelTenantMediaOperation",
+      "operationId": "cancelTenantMediaOperation",
+      "request": {
+        "path": {
+          "operation_id": "mop_00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "audio.dictionary.create",
+            "provider": "elevenlabs",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-createChatCompletion",
+      "operationId": "createChatCompletion",
+      "request": {
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "model": "openai/gpt-5.6",
+            "messages": [
+              {
+                "role": "user",
+                "content": "Hello."
+              }
+            ],
+            "store": false,
+            "max_tokens": 256
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "X-LLM-Proxy-Request-ID": "sdk-request",
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "X-Request-ID": "sdk-request",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "id": "chatcmpl-sdk-fixture",
+            "object": "chat.completion",
+            "created": 1,
+            "model": "sdk-fixture",
+            "choices": [],
+            "usage": {
+              "prompt_tokens": 1,
+              "completion_tokens": 1,
+              "total_tokens": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-createFinancialQuote",
+      "operationId": "createFinancialQuote",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-fixture-key"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "processing_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "intent": {
+              "kind": "native_v2",
+              "provider": "openai",
+              "request": {
+                "model": "gpt-5.6",
+                "messages": [
+                  {
+                    "role": "user",
+                    "content": "Return a decision."
+                  }
+                ],
+                "structured_output": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "decision"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "id": "quote-00000000000000000000000000000001",
+            "revision": 1,
+            "state": "reserved",
+            "execution_kind": "native_v2",
+            "processing_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "price_snapshot_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "request_id": "request-00000000000000000000000000000001",
+            "reservation_id": "request-00000000000000000000000000000001",
+            "pricing_revision": "sdk-fixture",
+            "currency": "USD",
+            "maximum_cents": "9007199254740993",
+            "expires_at": "2026-12-03T00:05:00Z",
+            "created_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "execution_id": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-createQuotedExecution",
+      "operationId": "createQuotedExecution",
+      "request": {
+        "path": {
+          "quote_id": "quote-00000000000000000000000000000001"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "processing_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "intent": {
+              "kind": "native_v2",
+              "provider": "openai",
+              "request": {
+                "model": "gpt-5.6",
+                "messages": [
+                  {
+                    "role": "user",
+                    "content": "Return a decision."
+                  }
+                ],
+                "structured_output": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "decision"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "X-LLM-Proxy-Processing-Digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "X-LLM-Proxy-Quote-ID": "quote-00000000000000000000000000000001",
+          "X-LLM-Proxy-Request-Digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "decision": true
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-createResponse",
+      "operationId": "createResponse",
+      "request": {
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "model": "openai/gpt-5.6",
+            "input": "Hello.",
+            "store": false,
+            "max_output_tokens": 256
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "X-LLM-Proxy-Request-ID": "sdk-request",
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "X-Request-ID": "sdk-request",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "id": "resp_sdk_fixture",
+            "object": "response",
+            "created_at": 1,
+            "completed_at": 1,
+            "status": "completed",
+            "model": "sdk-fixture",
+            "output": [],
+            "error": null,
+            "incomplete_details": null,
+            "store": false,
+            "usage": {
+              "input_tokens": 1,
+              "output_tokens": 1,
+              "total_tokens": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-deleteTenantAsset",
+      "operationId": "deleteTenantAsset",
+      "request": {
+        "path": {
+          "asset_id": "ast_00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {}
+      }
+    },
+    {
+      "id": "operation-getApplicationFinancialRequest",
+      "operationId": "getApplicationFinancialRequest",
+      "request": {
+        "path": {
+          "request_id": "request-00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "request_id": "sdk-fixture",
+            "reservation_id": "sdk-fixture",
+            "execution_id": "sdk-fixture",
+            "execution_kind": "text_request",
+            "request_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pricing_revision": "sdk-fixture",
+            "price_snapshot_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "currency": "USD",
+            "maximum_cents": "1",
+            "reservation_state": "held",
+            "reservation_revision": 1,
+            "execution_state": "accepted",
+            "state": "pending",
+            "receipt": null,
+            "updated_at": "2026-12-03T00:00:00Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-getApplicationFinancialRequestByIdempotency",
+      "operationId": "getApplicationFinancialRequestByIdempotency",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-fixture-key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "request_id": "sdk-fixture",
+            "reservation_id": "sdk-fixture",
+            "execution_id": "sdk-fixture",
+            "execution_kind": "text_request",
+            "request_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pricing_revision": "sdk-fixture",
+            "price_snapshot_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "currency": "USD",
+            "maximum_cents": "1",
+            "reservation_state": "held",
+            "reservation_revision": 1,
+            "execution_state": "accepted",
+            "state": "pending",
+            "receipt": null,
+            "updated_at": "2026-12-03T00:00:00Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-getFinancialQuote",
+      "operationId": "getFinancialQuote",
+      "request": {
+        "path": {
+          "quote_id": "quote-00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "id": "quote-00000000000000000000000000000001",
+            "revision": 1,
+            "state": "reserved",
+            "execution_kind": "native_v2",
+            "processing_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "price_snapshot_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "request_id": "request-00000000000000000000000000000001",
+            "reservation_id": "request-00000000000000000000000000000001",
+            "pricing_revision": "sdk-fixture",
+            "currency": "USD",
+            "maximum_cents": "9007199254740993",
+            "expires_at": "2026-12-03T00:05:00Z",
+            "created_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "execution_id": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-getFinancialQuoteByKey",
+      "operationId": "getFinancialQuoteByKey",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-fixture-key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "id": "quote-00000000000000000000000000000001",
+            "revision": 1,
+            "state": "reserved",
+            "execution_kind": "native_v2",
+            "processing_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "price_snapshot_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "request_id": "request-00000000000000000000000000000001",
+            "reservation_id": "request-00000000000000000000000000000001",
+            "pricing_revision": "sdk-fixture",
+            "currency": "USD",
+            "maximum_cents": "9007199254740993",
+            "expires_at": "2026-12-03T00:05:00Z",
+            "created_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "execution_id": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-getProviderDiagnostics",
+      "operationId": "getProviderDiagnostics",
+      "request": {
+        "path": {
+          "provider": "elevenlabs"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "provider": "sdk-fixture",
+            "scope": "tenant",
+            "operations_total": 1,
+            "queued": 1,
+            "running": 1,
+            "succeeded": 1,
+            "failed": 1,
+            "cancelled": 1,
+            "uncertain": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-getProviderDiagnosticsHeaders",
+      "operationId": "getProviderDiagnosticsHeaders",
+      "request": {
+        "path": {
+          "provider": "elevenlabs"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store"
+        }
+      }
+    },
+    {
+      "id": "operation-getPublicCapabilities",
+      "operationId": "getPublicCapabilities",
+      "request": {},
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Origin": "*",
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "revision": "sdk-fixture",
+            "operations": [
+              {
+                "id": "text",
+                "input_artifacts": [
+                  "text"
+                ],
+                "output_artifacts": [
+                  "text"
+                ]
+              }
+            ],
+            "providers": [
+              {
+                "identifier": "sdk-fixture",
+                "label": "sdk-fixture",
+                "credential_kinds": [
+                  "api_key"
+                ],
+                "resources": [],
+                "services": []
+              }
+            ],
+            "publishers": [
+              {
+                "identifier": "sdk-fixture",
+                "label": "sdk-fixture",
+                "model_count": 1
+              }
+            ],
+            "families": [
+              {
+                "identifier": "sdk-fixture",
+                "publisher": "sdk-fixture",
+                "label": "sdk-fixture",
+                "weight_access": "proprietary"
+              }
+            ],
+            "models": [
+              {
+                "identifier": "sdk-fixture",
+                "publisher": "sdk-fixture",
+                "family": "sdk-fixture",
+                "version": "sdk-fixture",
+                "operations": [
+                  "text"
+                ],
+                "media_inputs": [],
+                "capabilities": [
+                  "text"
+                ],
+                "provider_offerings": [
+                  "sdk-fixture"
+                ],
+                "domains": [
+                  "text"
+                ]
+              }
+            ],
+            "offerings": [
+              {
+                "identifier": "sdk-fixture",
+                "provider": "sdk-fixture",
+                "model": "sdk-fixture",
+                "capabilities": [
+                  "text"
+                ],
+                "wire_contract": "sdk-fixture",
+                "execution_lifecycle": "synchronous_completion",
+                "output_token_limit": 1,
+                "reasoning_efforts": [],
+                "controls": [],
+                "limits": [],
+                "media_limits": [],
+                "domains": [
+                  "text"
+                ]
+              }
+            ],
+            "prices": [
+              {
+                "provider": "sdk-fixture",
+                "model": "sdk-fixture",
+                "operation": "text",
+                "available": false,
+                "rates": [],
+                "minimum_charge": {
+                  "currency": "USD",
+                  "amount": "1",
+                  "unit": "sdk-fixture"
+                },
+                "source": "https://example.com/pricing",
+                "last_verified": "sdk-fixture",
+                "unavailable_reason": "sdk-fixture"
+              }
+            ],
+            "counts": {
+              "providers": 1,
+              "model_publishers": 1,
+              "model_families": 1,
+              "exact_models": 1,
+              "provider_offerings": 1
+            },
+            "max_prompt_bytes": 1,
+            "max_input_audio_bytes": 1,
+            "max_request_timeout_seconds": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-getQuotedExecution",
+      "operationId": "getQuotedExecution",
+      "request": {
+        "path": {
+          "quote_id": "quote-00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "X-LLM-Proxy-Processing-Digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "X-LLM-Proxy-Quote-ID": "quote-00000000000000000000000000000001",
+          "X-LLM-Proxy-Request-Digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "decision": true
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-getTenantAsset",
+      "operationId": "getTenantAsset",
+      "request": {
+        "path": {
+          "asset_id": "ast_00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "asset_id": "ast_00000000000000000000000000000001",
+            "mime_type": "image/png",
+            "size_bytes": 15,
+            "state": "available",
+            "created_at": "2026-12-03T00:00:00Z",
+            "expires_at": "2026-12-04T00:00:00Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-getTenantIdentity",
+      "operationId": "getTenantIdentity",
+      "request": {},
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "tenant_id": "sdk-fixture"
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-getTenantMediaCapabilities",
+      "operationId": "getTenantMediaCapabilities",
+      "request": {},
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "catalog_revision": "sdk-fixture",
+            "routes": [],
+            "resources": [],
+            "services": []
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-getTenantMediaOperation",
+      "operationId": "getTenantMediaOperation",
+      "request": {
+        "path": {
+          "operation_id": "mop_00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "audio.dictionary.create",
+            "provider": "elevenlabs",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-getTenantMediaVoice",
+      "operationId": "getTenantMediaVoice",
+      "request": {
+        "path": {
+          "voice_id": "voi_00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "voice_id": "voi_00000000000000000000000000000001",
+            "provider": "sdk-fixture",
+            "mode": "preset",
+            "language": "en",
+            "display_name": "sdk-fixture",
+            "default": false,
+            "sample_rates": [],
+            "default_sample_rate": 1,
+            "description": "sdk-fixture",
+            "category": "sdk-fixture",
+            "labels": {},
+            "high_quality_base_model_ids": [],
+            "verified_languages": [],
+            "preview": "/model/v1/voices/voi_00000000000000000000000000000001/previews/0"
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-getTenantMediaVoicePreview",
+      "operationId": "getTenantMediaVoicePreview",
+      "request": {
+        "path": {
+          "preview": "0",
+          "voice_id": "voi_00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "audio/mpeg"
+        },
+        "body": {
+          "base64": "UklGRgAAAABXQVZF"
+        }
+      }
+    },
+    {
+      "id": "operation-getTenantProviderResource",
+      "operationId": "getTenantProviderResource",
+      "request": {
+        "path": {
+          "kind": "metadata",
+          "provider": "elevenlabs"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "provider": "sdk-fixture",
+            "models": []
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-listClientModels",
+      "operationId": "listClientModels",
+      "request": {},
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "X-LLM-Proxy-Request-ID": "sdk-request",
+          "X-Request-ID": "sdk-request",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "object": "list",
+            "data": []
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-listTenantMediaVoices",
+      "operationId": "listTenantMediaVoices",
+      "request": {
+        "query": {
+          "provider": "sdk-fixture"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "voices": [],
+            "has_more": false,
+            "total_count": 1,
+            "next_cursor": "sdk-fixture"
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-postDictation",
+      "operationId": "postDictation",
+      "request": {
+        "contentType": "multipart/form-data",
+        "body": {
+          "multipart": [
+            {
+              "name": "audio",
+              "filename": "sample.wav",
+              "contentType": "audio/wav",
+              "base64": "UklGRgAAAABXQVZF"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "text": "sdk-fixture"
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-postSystemOne",
+      "operationId": "postSystemOne",
+      "request": {
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "model": "jev-latest",
+            "state": "A billing question.",
+            "questions": {
+              "billing": {
+                "type": "noul",
+                "instructions": "Is this about billing?"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "X-Request-ID": "sdk-request",
+          "X-TypeSafe-Request-ID": "sdk-request",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "model": "jev-latest",
+            "answers": {
+              "billing": {
+                "type": "noul",
+                "noul": 0.98
+              }
+            },
+            "usage": {
+              "input_tokens": 3,
+              "output_tokens": 2
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "operation-releaseFinancialQuote",
+      "operationId": "releaseFinancialQuote",
+      "request": {
+        "path": {
+          "quote_id": "quote-00000000000000000000000000000001"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "revision": 1,
+            "state": "released"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "id": "quote-00000000000000000000000000000001",
+            "revision": 2,
+            "state": "released",
+            "execution_kind": "native_v2",
+            "processing_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "price_snapshot_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "request_id": "request-00000000000000000000000000000001",
+            "reservation_id": "request-00000000000000000000000000000001",
+            "pricing_revision": "sdk-fixture",
+            "currency": "USD",
+            "maximum_cents": "9007199254740993",
+            "expires_at": "2026-12-03T00:05:00Z",
+            "created_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "execution_id": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "media-AvatarCreationOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "AvatarCreationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-AvatarCreationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "avatar.create",
+            "provider": "heygen",
+            "input": {
+              "name": "sdk-fixture",
+              "image_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {}
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "avatar.create",
+            "provider": "heygen",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-AvatarVideoOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "AvatarVideoOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-AvatarVideoOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "avatar.video.generate",
+            "provider": "heygen",
+            "input": {
+              "avatar_id": "ava_00000000000000000000000000000001",
+              "audio_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {
+              "engine": "avatar_iv",
+              "aspect_ratio": "16:9",
+              "resolution": "720p"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "avatar.video.generate",
+            "provider": "heygen",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-DictatorAlignmentOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "DictatorAlignmentOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-DictatorAlignmentOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.align",
+            "provider": "dictator",
+            "model": "whisper-tiny",
+            "input": {
+              "audio_asset_id": "ast_00000000000000000000000000000001",
+              "transcript": "sdk-fixture"
+            },
+            "controls": {
+              "language": "en"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "audio.align",
+            "provider": "dictator",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z",
+            "model": "whisper-tiny"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-DictatorDiarizationOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "DictatorDiarizationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-DictatorDiarizationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.diarize",
+            "provider": "dictator",
+            "model": "whisper-tiny",
+            "input": {
+              "audio_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {
+              "language": "en"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "audio.diarize",
+            "provider": "dictator",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z",
+            "model": "whisper-tiny"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-DictatorSpeechGenerationOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "DictatorSpeechGenerationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-DictatorSpeechGenerationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.speech.generate",
+            "provider": "dictator",
+            "model": "qwen3-tts",
+            "input": {
+              "text": "sdk-fixture",
+              "voice_id": "voi_00000000000000000000000000000001"
+            },
+            "controls": {
+              "language": "en",
+              "text_format": "plain",
+              "sample_rate_hz": 24000
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "audio.speech.generate",
+            "provider": "dictator",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z",
+            "model": "qwen3-tts"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-DictatorSubtitleOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "DictatorSubtitleOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-DictatorSubtitleOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "subtitles.create",
+            "provider": "dictator",
+            "model": "whisper-tiny",
+            "input": {
+              "audio_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {
+              "granularity": "word",
+              "group_size": 1,
+              "language": "en"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "subtitles.create",
+            "provider": "dictator",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z",
+            "model": "whisper-tiny"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-DictatorTranscriptionOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "DictatorTranscriptionOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-DictatorTranscriptionOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.transcribe",
+            "provider": "dictator",
+            "model": "whisper-tiny",
+            "input": {
+              "audio_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {
+              "language": "en"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "audio.transcribe",
+            "provider": "dictator",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z",
+            "model": "whisper-tiny"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-DictatorVoiceExtractionOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "DictatorVoiceExtractionOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-DictatorVoiceExtractionOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.voice.extract",
+            "provider": "dictator",
+            "model": "whisper-tiny",
+            "input": {
+              "audio_asset_id": "ast_00000000000000000000000000000001",
+              "transcript": "sdk-fixture",
+              "display_name": "sdk-fixture",
+              "language": "en"
+            },
+            "controls": {}
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "audio.voice.extract",
+            "provider": "dictator",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z",
+            "model": "whisper-tiny"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-ImageEditingOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "ImageEditingOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-ImageEditingOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "image.edit",
+            "provider": "elevenlabs",
+            "model": "gpt-image-2",
+            "input": {
+              "prompt": "sdk-fixture",
+              "image_asset_ids": [
+                "ast_00000000000000000000000000000001"
+              ]
+            },
+            "controls": {
+              "surface": "images",
+              "quality": "low",
+              "size": "1024x1024",
+              "background": "opaque",
+              "output_format": "png",
+              "output_count": 1
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "image.edit",
+            "provider": "elevenlabs",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z",
+            "model": "gpt-image-2"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-ImageGenerationOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "ImageGenerationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-ImageGenerationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "image.generate",
+            "provider": "elevenlabs",
+            "model": "gpt-image-2",
+            "input": {
+              "prompt": "sdk-fixture"
+            },
+            "controls": {
+              "surface": "images",
+              "quality": "low",
+              "size": "1024x1024",
+              "background": "opaque",
+              "output_format": "png",
+              "output_count": 1
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "image.generate",
+            "provider": "elevenlabs",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z",
+            "model": "gpt-image-2"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-ProviderAlignmentOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "ProviderAlignmentOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-ProviderAlignmentOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.align",
+            "provider": "elevenlabs",
+            "input": {
+              "audio_asset_id": "ast_00000000000000000000000000000001",
+              "transcript": "sdk-fixture"
+            },
+            "controls": {}
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "audio.align",
+            "provider": "elevenlabs",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-ProviderSpeechConversionOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "ProviderSpeechConversionOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-ProviderSpeechConversionOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.speech.convert",
+            "provider": "elevenlabs",
+            "model": "sdk-model",
+            "input": {
+              "voice_id": "voi_00000000000000000000000000000001",
+              "audio_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {
+              "input_format": "other",
+              "output_format": "sdk-fixture"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "audio.speech.convert",
+            "provider": "elevenlabs",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z",
+            "model": "sdk-model"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-ProviderSpeechGenerationOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "ProviderSpeechGenerationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-ProviderSpeechGenerationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.speech.generate",
+            "provider": "elevenlabs",
+            "model": "sdk-model",
+            "input": {
+              "text": "sdk-fixture",
+              "voice_id": "voi_00000000000000000000000000000001"
+            },
+            "controls": {
+              "output_format": "sdk-fixture",
+              "timestamps": false
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "audio.speech.generate",
+            "provider": "elevenlabs",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z",
+            "model": "sdk-model"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-VideoGenerationOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "VideoGenerationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-VideoGenerationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "video.generate",
+            "provider": "heygen",
+            "model": "sdk-model",
+            "input": {},
+            "controls": {}
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "video.generate",
+            "provider": "heygen",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z",
+            "model": "sdk-model"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-VideoLipSyncOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "VideoLipSyncOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-VideoLipSyncOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "video.lipsync",
+            "provider": "heygen",
+            "input": {
+              "video_asset_id": "ast_00000000000000000000000000000001",
+              "audio_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {
+              "mode": "speed"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "video.lipsync",
+            "provider": "heygen",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "media-VideoTranslationOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "VideoTranslationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-VideoTranslationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "video.translate",
+            "provider": "heygen",
+            "input": {
+              "video_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {
+              "mode": "speed",
+              "output_languages": [
+                "en"
+              ]
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "video.translate",
+            "provider": "heygen",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-cancelTenantMediaOperation",
+      "operationId": "cancelTenantMediaOperation",
+      "request": {
+        "path": {
+          "operation_id": "mop_00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "insufficient_funds",
+              "provider": "sdk-fixture",
+              "upstream_status": 100,
+              "retryable": false,
+              "request_id": "sdk-fixture",
+              "retry_after": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-createChatCompletion",
+      "operationId": "createChatCompletion",
+      "request": {
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "model": "openai/gpt-5.6",
+            "messages": [
+              {
+                "role": "user",
+                "content": "Hello."
+              }
+            ],
+            "store": false,
+            "max_tokens": 256
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Cache-Control": "no-store",
+          "X-LLM-Proxy-Request-ID": "sdk-request",
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "X-Request-ID": "sdk-request",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "message": "sdk-fixture",
+              "type": "invalid_request_error",
+              "param": null,
+              "code": "sdk-fixture",
+              "request_id": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-createFinancialQuote",
+      "operationId": "createFinancialQuote",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-fixture-key"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "processing_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "intent": {
+              "kind": "native_v2",
+              "provider": "openai",
+              "request": {
+                "model": "gpt-5.6",
+                "messages": [
+                  {
+                    "role": "user",
+                    "content": "Return a decision."
+                  }
+                ],
+                "structured_output": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "decision"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-createQuotedExecution",
+      "operationId": "createQuotedExecution",
+      "request": {
+        "path": {
+          "quote_id": "quote-00000000000000000000000000000001"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "processing_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "intent": {
+              "kind": "native_v2",
+              "provider": "openai",
+              "request": {
+                "model": "gpt-5.6",
+                "messages": [
+                  {
+                    "role": "user",
+                    "content": "Return a decision."
+                  }
+                ],
+                "structured_output": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "decision": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "decision"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-createResponse",
+      "operationId": "createResponse",
+      "request": {
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "model": "openai/gpt-5.6",
+            "input": "Hello.",
+            "store": false,
+            "max_output_tokens": 256
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Cache-Control": "no-store",
+          "X-LLM-Proxy-Request-ID": "sdk-request",
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "X-Request-ID": "sdk-request",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "message": "sdk-fixture",
+              "type": "invalid_request_error",
+              "param": null,
+              "code": "sdk-fixture",
+              "request_id": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-createTenantMediaOperation",
+      "operationId": "createTenantMediaOperation",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-dictionary"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.dictionary.create",
+            "provider": "elevenlabs",
+            "input": {
+              "name": "Names",
+              "rules": [
+                {
+                  "type": "alias",
+                  "string_to_replace": "MPR",
+                  "alias": "Marco Polo Research"
+                }
+              ]
+            },
+            "controls": {}
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-createTranscription",
+      "operationId": "createTranscription",
+      "request": {
+        "contentType": "multipart/form-data",
+        "body": {
+          "multipart": [
+            {
+              "name": "model",
+              "text": "openai/gpt-transcribe"
+            },
+            {
+              "name": "file",
+              "filename": "sample.wav",
+              "contentType": "audio/wav",
+              "base64": "UklGRgAAAABXQVZF"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Cache-Control": "no-store",
+          "X-LLM-Proxy-Request-ID": "sdk-request",
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "X-Request-ID": "sdk-request",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "message": "sdk-fixture",
+              "type": "invalid_request_error",
+              "param": null,
+              "code": "sdk-fixture",
+              "request_id": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-deleteTenantAsset",
+      "operationId": "deleteTenantAsset",
+      "request": {
+        "path": {
+          "asset_id": "ast_00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "insufficient_funds",
+              "provider": "sdk-fixture",
+              "upstream_status": 100,
+              "retryable": false,
+              "request_id": "sdk-fixture",
+              "retry_after": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-downloadTenantAsset",
+      "operationId": "downloadTenantAsset",
+      "request": {
+        "path": {
+          "asset_id": "ast_00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "insufficient_funds",
+              "provider": "sdk-fixture",
+              "upstream_status": 100,
+              "retryable": false,
+              "request_id": "sdk-fixture",
+              "retry_after": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-getApplicationFinancialRequest",
+      "operationId": "getApplicationFinancialRequest",
+      "request": {
+        "path": {
+          "request_id": "request-00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {}
+      }
+    },
+    {
+      "id": "rejection-getApplicationFinancialRequestByIdempotency",
+      "operationId": "getApplicationFinancialRequestByIdempotency",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-fixture-key"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {}
+      }
+    },
+    {
+      "id": "rejection-getFinancialQuote",
+      "operationId": "getFinancialQuote",
+      "request": {
+        "path": {
+          "quote_id": "quote-00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-getFinancialQuoteByKey",
+      "operationId": "getFinancialQuoteByKey",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-fixture-key"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-getProviderDiagnostics",
+      "operationId": "getProviderDiagnostics",
+      "request": {
+        "path": {
+          "provider": "elevenlabs"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "invalid_request_timeout"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-getQuotedExecution",
+      "operationId": "getQuotedExecution",
+      "request": {
+        "path": {
+          "quote_id": "quote-00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-getTenantAsset",
+      "operationId": "getTenantAsset",
+      "request": {
+        "path": {
+          "asset_id": "ast_00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "insufficient_funds",
+              "provider": "sdk-fixture",
+              "upstream_status": 100,
+              "retryable": false,
+              "request_id": "sdk-fixture",
+              "retry_after": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-getTenantIdentity",
+      "operationId": "getTenantIdentity",
+      "request": {},
+      "response": {
+        "status": 400,
+        "headers": {
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "invalid_request_timeout"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-getTenantMediaCapabilities",
+      "operationId": "getTenantMediaCapabilities",
+      "request": {},
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "insufficient_funds",
+              "provider": "sdk-fixture",
+              "upstream_status": 100,
+              "retryable": false,
+              "request_id": "sdk-fixture",
+              "retry_after": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-getTenantMediaOperation",
+      "operationId": "getTenantMediaOperation",
+      "request": {
+        "path": {
+          "operation_id": "mop_00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "insufficient_funds",
+              "provider": "sdk-fixture",
+              "upstream_status": 100,
+              "retryable": false,
+              "request_id": "sdk-fixture",
+              "retry_after": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-getTenantMediaVoice",
+      "operationId": "getTenantMediaVoice",
+      "request": {
+        "path": {
+          "voice_id": "voi_00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "insufficient_funds",
+              "provider": "sdk-fixture",
+              "upstream_status": 100,
+              "retryable": false,
+              "request_id": "sdk-fixture",
+              "retry_after": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-getTenantMediaVoicePreview",
+      "operationId": "getTenantMediaVoicePreview",
+      "request": {
+        "path": {
+          "preview": "0",
+          "voice_id": "voi_00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "insufficient_funds",
+              "provider": "sdk-fixture",
+              "upstream_status": 100,
+              "retryable": false,
+              "request_id": "sdk-fixture",
+              "retry_after": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-getTenantProviderResource",
+      "operationId": "getTenantProviderResource",
+      "request": {
+        "path": {
+          "kind": "metadata",
+          "provider": "elevenlabs"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "insufficient_funds",
+              "provider": "sdk-fixture",
+              "upstream_status": 100,
+              "retryable": false,
+              "request_id": "sdk-fixture",
+              "retry_after": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-listClientModels",
+      "operationId": "listClientModels",
+      "request": {},
+      "response": {
+        "status": 400,
+        "headers": {
+          "Cache-Control": "no-store",
+          "X-LLM-Proxy-Request-ID": "sdk-request",
+          "X-Request-ID": "sdk-request",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "message": "sdk-fixture",
+              "type": "invalid_request_error",
+              "param": null,
+              "code": "sdk-fixture",
+              "request_id": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-listTenantMediaVoices",
+      "operationId": "listTenantMediaVoices",
+      "request": {
+        "query": {
+          "provider": "sdk-fixture"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_voice_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-postDictation",
+      "operationId": "postDictation",
+      "request": {
+        "contentType": "multipart/form-data",
+        "body": {
+          "multipart": [
+            {
+              "name": "audio",
+              "filename": "sample.wav",
+              "contentType": "audio/wav",
+              "base64": "UklGRgAAAABXQVZF"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "invalid_request_timeout"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-postSystemOne",
+      "operationId": "postSystemOne",
+      "request": {
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "model": "jev-latest",
+            "state": "A billing question.",
+            "questions": {
+              "billing": {
+                "type": "noul",
+                "instructions": "Is this about billing?"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "X-Request-ID": "sdk-request",
+          "X-TypeSafe-Request-ID": "sdk-request",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "detail": "sdk-fixture"
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-postV2Messages",
+      "operationId": "postV2Messages",
+      "request": {
+        "query": {
+          "format": "text/plain"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "Summarize café and 東京."
+              }
+            ],
+            "max_tokens": 256,
+            "web_search": false
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "invalid_request_timeout"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-releaseFinancialQuote",
+      "operationId": "releaseFinancialQuote",
+      "request": {
+        "path": {
+          "quote_id": "quote-00000000000000000000000000000001"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "revision": 1,
+            "state": "released"
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "sdk-fixture"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-uploadTenantAsset",
+      "operationId": "uploadTenantAsset",
+      "request": {
+        "contentType": "image/png",
+        "body": {
+          "base64": "iVBORw0KGgoAAAECA//+"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "asset_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-ProviderDictionaryOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "ProviderDictionaryOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-dictionary"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.dictionary.create",
+            "provider": "elevenlabs",
+            "input": {
+              "name": "Names",
+              "rules": [
+                {
+                  "type": "alias",
+                  "string_to_replace": "MPR",
+                  "alias": "Marco Polo Research"
+                }
+              ]
+            },
+            "controls": {}
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-AvatarCreationOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "AvatarCreationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-AvatarCreationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "avatar.create",
+            "provider": "heygen",
+            "input": {
+              "name": "sdk-fixture",
+              "image_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {}
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-AvatarVideoOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "AvatarVideoOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-AvatarVideoOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "avatar.video.generate",
+            "provider": "heygen",
+            "input": {
+              "avatar_id": "ava_00000000000000000000000000000001",
+              "audio_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {
+              "engine": "avatar_iv",
+              "aspect_ratio": "16:9",
+              "resolution": "720p"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-DictatorAlignmentOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "DictatorAlignmentOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-DictatorAlignmentOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.align",
+            "provider": "dictator",
+            "model": "whisper-tiny",
+            "input": {
+              "audio_asset_id": "ast_00000000000000000000000000000001",
+              "transcript": "sdk-fixture"
+            },
+            "controls": {
+              "language": "en"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-DictatorDiarizationOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "DictatorDiarizationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-DictatorDiarizationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.diarize",
+            "provider": "dictator",
+            "model": "whisper-tiny",
+            "input": {
+              "audio_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {
+              "language": "en"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-DictatorSpeechGenerationOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "DictatorSpeechGenerationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-DictatorSpeechGenerationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.speech.generate",
+            "provider": "dictator",
+            "model": "qwen3-tts",
+            "input": {
+              "text": "sdk-fixture",
+              "voice_id": "voi_00000000000000000000000000000001"
+            },
+            "controls": {
+              "language": "en",
+              "text_format": "plain",
+              "sample_rate_hz": 24000
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-DictatorSubtitleOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "DictatorSubtitleOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-DictatorSubtitleOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "subtitles.create",
+            "provider": "dictator",
+            "model": "whisper-tiny",
+            "input": {
+              "audio_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {
+              "granularity": "word",
+              "group_size": 1,
+              "language": "en"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-DictatorTranscriptionOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "DictatorTranscriptionOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-DictatorTranscriptionOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.transcribe",
+            "provider": "dictator",
+            "model": "whisper-tiny",
+            "input": {
+              "audio_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {
+              "language": "en"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-DictatorVoiceExtractionOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "DictatorVoiceExtractionOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-DictatorVoiceExtractionOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.voice.extract",
+            "provider": "dictator",
+            "model": "whisper-tiny",
+            "input": {
+              "audio_asset_id": "ast_00000000000000000000000000000001",
+              "transcript": "sdk-fixture",
+              "display_name": "sdk-fixture",
+              "language": "en"
+            },
+            "controls": {}
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-ImageEditingOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "ImageEditingOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-ImageEditingOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "image.edit",
+            "provider": "elevenlabs",
+            "model": "gpt-image-2",
+            "input": {
+              "prompt": "sdk-fixture",
+              "image_asset_ids": [
+                "ast_00000000000000000000000000000001"
+              ]
+            },
+            "controls": {
+              "surface": "images",
+              "quality": "low",
+              "size": "1024x1024",
+              "background": "opaque",
+              "output_format": "png",
+              "output_count": 1
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-ImageGenerationOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "ImageGenerationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-ImageGenerationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "image.generate",
+            "provider": "elevenlabs",
+            "model": "gpt-image-2",
+            "input": {
+              "prompt": "sdk-fixture"
+            },
+            "controls": {
+              "surface": "images",
+              "quality": "low",
+              "size": "1024x1024",
+              "background": "opaque",
+              "output_format": "png",
+              "output_count": 1
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-ProviderAlignmentOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "ProviderAlignmentOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-ProviderAlignmentOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.align",
+            "provider": "elevenlabs",
+            "input": {
+              "audio_asset_id": "ast_00000000000000000000000000000001",
+              "transcript": "sdk-fixture"
+            },
+            "controls": {}
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-ProviderSpeechConversionOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "ProviderSpeechConversionOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-ProviderSpeechConversionOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.speech.convert",
+            "provider": "elevenlabs",
+            "model": "sdk-model",
+            "input": {
+              "voice_id": "voi_00000000000000000000000000000001",
+              "audio_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {
+              "input_format": "other",
+              "output_format": "sdk-fixture"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-ProviderSpeechGenerationOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "ProviderSpeechGenerationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-ProviderSpeechGenerationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "audio.speech.generate",
+            "provider": "elevenlabs",
+            "model": "sdk-model",
+            "input": {
+              "text": "sdk-fixture",
+              "voice_id": "voi_00000000000000000000000000000001"
+            },
+            "controls": {
+              "output_format": "sdk-fixture",
+              "timestamps": false
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-VideoGenerationOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "VideoGenerationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-VideoGenerationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "video.generate",
+            "provider": "heygen",
+            "model": "sdk-model",
+            "input": {},
+            "controls": {}
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-VideoLipSyncOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "VideoLipSyncOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-VideoLipSyncOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "video.lipsync",
+            "provider": "heygen",
+            "input": {
+              "video_asset_id": "ast_00000000000000000000000000000001",
+              "audio_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {
+              "mode": "speed"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rejection-VideoTranslationOperationRequest",
+      "operationId": "createTenantMediaOperation",
+      "variant": "VideoTranslationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-VideoTranslationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "video.translate",
+            "provider": "heygen",
+            "input": {
+              "video_asset_id": "ast_00000000000000000000000000000001"
+            },
+            "controls": {
+              "mode": "speed",
+              "output_languages": [
+                "en"
+              ]
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "error": {
+              "code": "media_operation_invalid"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "image-generation-aspect-ratio",
+      "operationId": "createTenantMediaOperation",
+      "variant": "AspectRatioImageGenerationOperationRequest",
+      "request": {
+        "headers": {
+          "Idempotency-Key": "sdk-ImageGenerationOperationRequest"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "capability": "image.generate",
+            "provider": "fal",
+            "model": "fal-ai/reve/fast",
+            "input": {
+              "prompt": "A blue room."
+            },
+            "controls": {
+              "aspect_ratio": "16:9",
+              "output_format": "webp",
+              "output_count": 1
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "operation_id": "mop_00000000000000000000000000000001",
+            "capability": "image.generate",
+            "provider": "elevenlabs",
+            "catalog_revision": "sdk-fixture",
+            "state": "queued",
+            "cancellation_state": "not_requested",
+            "outputs": [],
+            "cost": {
+              "available": false,
+              "reason": "provider_price_unavailable"
+            },
+            "accepted_at": "2026-12-03T00:00:00Z",
+            "updated_at": "2026-12-03T00:00:00Z",
+            "deadline_at": "2026-12-03T00:05:00Z",
+            "model": "gpt-image-2"
+          }
+        }
+      }
+    },
+    {
+      "id": "provider-account-wallet-and-explicit-null",
+      "operationId": "getTenantProviderResource",
+      "request": {
+        "path": {
+          "kind": "account",
+          "provider": "elevenlabs"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "provider": "elevenlabs",
+            "billing_type": "wallet",
+            "wallet": {
+              "currency": "usd",
+              "remaining_balance": 1.25,
+              "auto_reload": {
+                "enabled": false,
+                "amount_usd": null,
+                "threshold_usd": null
+              }
+            },
+            "subscription": null,
+            "usage_based": null
+          }
+        }
+      }
+    },
+    {
+      "id": "provider-quotas-and-zero",
+      "operationId": "getTenantProviderResource",
+      "request": {
+        "path": {
+          "kind": "quotas",
+          "provider": "elevenlabs"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "provider": "elevenlabs",
+            "subscription": {
+              "tier": "creator",
+              "status": "active",
+              "character_count": 0,
+              "character_limit": 1000,
+              "credit_extension": {
+                "unlimited": false,
+                "value": 0
+              },
+              "can_extend_credit_limit": false,
+              "current_overage": null,
+              "has_open_invoices": false,
+              "currency": "usd",
+              "next_character_count_reset_unix": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "typesafe-all-question-kinds",
+      "operationId": "postSystemOne",
+      "request": {
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "model": "jev-latest",
+            "state": {
+              "message": "Please help with billing.",
+              "image": "image-1"
+            },
+            "questions": {
+              "billing": {
+                "type": "noul"
+              },
+              "topic": {
+                "type": "choice",
+                "criteria": {
+                  "billing": "A billing question",
+                  "other": null
+                }
+              },
+              "urgency": {
+                "type": "score",
+                "criteria": [
+                  "Can wait",
+                  "Needs attention"
+                ]
+              },
+              "region": {
+                "type": "box",
+                "instructions": "Locate the title."
+              }
+            },
+            "assets": {
+              "image-1": {
+                "type": "image",
+                "format": "png",
+                "data_base64": "iVBORw0KGgoAAAECA//+"
+              }
+            }
+          }
+        },
+        "headers": {
+          "TypeSafe-Danger-Zone-Images": "true"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "X-Request-ID": "sdk-request",
+          "X-TypeSafe-Request-ID": "sdk-request",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "model": "jev-latest",
+            "answers": {
+              "billing": {
+                "type": "noul",
+                "noul": 0.98
+              },
+              "topic": {
+                "type": "choice",
+                "choice": "billing",
+                "confidence": 0.98,
+                "probabilities": {
+                  "billing": 0.98,
+                  "other": 0.02
+                }
+              },
+              "urgency": {
+                "type": "score",
+                "score": 0.5,
+                "confidence": 0.8,
+                "legend": {
+                  "0": "Can wait",
+                  "1": "Needs attention"
+                },
+                "probabilities": {
+                  "0": 0.5,
+                  "1": 0.5
+                }
+              },
+              "region": {
+                "type": "box",
+                "box": {
+                  "top": 0.1,
+                  "left": 0.2,
+                  "bottom": 0.3,
+                  "right": 0.9
+                },
+                "confidence": null
+              }
+            },
+            "usage": {
+              "input_tokens": 3,
+              "output_tokens": 2
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "native-caller-tool-request",
+      "operationId": "postV2Messages",
+      "request": {
+        "query": {
+          "format": "text/plain"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "Read the report."
+              }
+            ],
+            "tools": [
+              {
+                "name": "read_report",
+                "parameters": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              }
+            ],
+            "tool_choice": {
+              "mode": "required"
+            },
+            "parallel_tool_calls": false
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "X-LLM-Proxy-Request-ID": "sdk-native-caller-tool-request",
+          "X-LLM-Proxy-Resolved-Provider": "openai",
+          "X-LLM-Proxy-Resolved-Model": "gpt-6-sol",
+          "X-LLM-Proxy-Completion-State": "completed"
+        },
+        "body": {
+          "json": {
+            "type": "tool_calls",
+            "text": "",
+            "tool_calls": [
+              {
+                "id": "call-1",
+                "name": "read_report",
+                "arguments": "{}"
+              }
+            ],
+            "usage": {
+              "request_tokens": 3,
+              "response_tokens": 2,
+              "total_tokens": 5
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "native-caller-tool-result-turn",
+      "operationId": "postV2Messages",
+      "request": {
+        "query": {
+          "format": "text/plain"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "Read the report."
+              },
+              {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                  {
+                    "id": "call-1",
+                    "name": "read_report",
+                    "arguments": "{}"
+                  }
+                ]
+              },
+              {
+                "role": "tool",
+                "content": "The report is ready.",
+                "tool_call_id": "call-1"
+              }
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/plain",
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "X-LLM-Proxy-Request-ID": "sdk-native-caller-tool-result-turn",
+          "X-LLM-Proxy-Resolved-Provider": "openai",
+          "X-LLM-Proxy-Resolved-Model": "gpt-6-sol",
+          "X-LLM-Proxy-Completion-State": "completed"
+        },
+        "body": {
+          "text": "The report is ready."
+        }
+      }
+    },
+    {
+      "id": "native-structured-output",
+      "operationId": "postV2Messages",
+      "request": {
+        "query": {
+          "format": "text/plain"
+        },
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "Return a decision."
+              }
+            ],
+            "structured_output": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "decision"
+                ],
+                "properties": {
+                  "decision": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "headers": {
+          "Idempotency-Key": "sdk-structured"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "X-LLM-Proxy-Structured-Request-State": "succeeded",
+          "X-LLM-Proxy-Request-ID": "sdk-native-structured-output",
+          "X-LLM-Proxy-Resolved-Provider": "openai",
+          "X-LLM-Proxy-Resolved-Model": "gpt-6-sol",
+          "X-LLM-Proxy-Completion-State": "completed"
+        },
+        "body": {
+          "json": {
+            "decision": false
+          }
+        }
+      }
+    },
+    {
+      "id": "financial-exact-rational-receipt",
+      "operationId": "getApplicationFinancialRequest",
+      "request": {
+        "path": {
+          "request_id": "request-00000000000000000000000000000001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "request_id": "sdk-fixture",
+            "reservation_id": "sdk-fixture",
+            "execution_id": "sdk-fixture",
+            "execution_kind": "text_request",
+            "request_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pricing_revision": "sdk-fixture",
+            "price_snapshot_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "currency": "USD",
+            "maximum_cents": "1",
+            "reservation_state": "settled",
+            "reservation_revision": 1,
+            "execution_state": "completed",
+            "state": "settled",
+            "receipt": {
+              "id": "receipt-sdk",
+              "revision": 1,
+              "exact_customer_charge": {
+                "numerator": "9007199254740993",
+                "denominator": "1000000000000000000"
+              },
+              "posted_cents": "1",
+              "settled_at": "2026-12-03T00:00:00Z"
+            },
+            "updated_at": "2026-12-03T00:00:00Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "chat-completion-buffered-events",
+      "operationId": "createChatCompletion",
+      "request": {
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "model": "openai/gpt-5.6",
+            "messages": [
+              {
+                "role": "user",
+                "content": "Hello."
+              }
+            ],
+            "store": false,
+            "max_tokens": 256,
+            "stream": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "X-LLM-Proxy-Request-ID": "sdk-request",
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "X-Request-ID": "sdk-request",
+          "Content-Type": "text/event-stream"
+        },
+        "body": {
+          "text": "data: {\"id\":\"chatcmpl-sdk-fixture\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"openai/gpt-5.6\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello.\"},\"finish_reason\":\"stop\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"total_tokens\":5}}\n\ndata: [DONE]\n\n"
+        }
+      }
+    },
+    {
+      "id": "responses-buffered-events",
+      "operationId": "createResponse",
+      "request": {
+        "contentType": "application/json",
+        "body": {
+          "json": {
+            "model": "openai/gpt-5.6",
+            "input": "Hello.",
+            "store": false,
+            "max_output_tokens": 256,
+            "stream": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "X-LLM-Proxy-Request-ID": "sdk-request",
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300",
+          "X-Request-ID": "sdk-request",
+          "Content-Type": "text/event-stream"
+        },
+        "body": {
+          "text": "event: response.created\ndata: {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"resp_sdk_fixture\",\"object\":\"response\",\"created_at\":1,\"completed_at\":null,\"status\":\"in_progress\",\"model\":\"sdk-fixture\",\"output\":[],\"error\":null,\"incomplete_details\":null,\"store\":false,\"usage\":null}}\n\nevent: response.in_progress\ndata: {\"type\":\"response.in_progress\",\"sequence_number\":1,\"response\":{\"id\":\"resp_sdk_fixture\",\"object\":\"response\",\"created_at\":1,\"completed_at\":null,\"status\":\"in_progress\",\"model\":\"sdk-fixture\",\"output\":[],\"error\":null,\"incomplete_details\":null,\"store\":false,\"usage\":null}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"sequence_number\":2,\"response\":{\"id\":\"resp_sdk_fixture\",\"object\":\"response\",\"created_at\":1,\"completed_at\":1,\"status\":\"completed\",\"model\":\"sdk-fixture\",\"output\":[],\"error\":null,\"incomplete_details\":null,\"store\":false,\"usage\":{\"input_tokens\":1,\"output_tokens\":1,\"total_tokens\":1}}}\n\n"
+        }
+      }
+    },
+    {
+      "id": "typesafe-gzip-json",
+      "operationId": "postSystemOne",
+      "request": {
+        "contentType": "application/json",
+        "body": {
+          "base64": "H4sIAAAAAAACEzWMQQ6DMAwEvxLtGfoALogjz0hKVIxM0tYOUoXy9zoS3Ea7s3tiz0tkDNji0bPXKIoOokYWTi4QM6WX+xRrKKeHtTcLhhOX0FB/7zZKubBZlES/5XmJmMXpSuJ8yEXv2xG11j+4AwyFhAAAAA=="
+        },
+        "headers": {
+          "Content-Encoding": "gzip"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "X-Request-ID": "sdk-request",
+          "X-TypeSafe-Request-ID": "sdk-request",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "model": "jev-latest",
+            "answers": {
+              "billing": {
+                "type": "noul",
+                "noul": 0.98
+              }
+            },
+            "usage": {
+              "input_tokens": 3,
+              "output_tokens": 2
+            }
+          }
+        }
+      }
+    }
+  ]
+}

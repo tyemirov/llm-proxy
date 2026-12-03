@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 )
 
 const (
@@ -71,11 +72,11 @@ func TestIntegrationResponseDeliveredAfterUpstreamRelease(testingInstance *testi
 			requestURL, _ := url.Parse(server.URL)
 			queryValues := requestURL.Query()
 			queryValues.Set(promptQueryParameter, promptValue)
-			queryValues.Set(keyQueryParameter, serviceSecretValue)
+
 			requestURL.RawQuery = queryValues.Encode()
 
 			go func() {
-				httpResponse, requestError := server.Client().Get(requestURL.String())
+				httpResponse, requestError := testhttp.Get(server.Client(), requestURL.String(), serviceSecretValue)
 				if requestError != nil {
 					requestErrors <- requestError
 					return

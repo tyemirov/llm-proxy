@@ -15,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 )
 
 const (
@@ -152,9 +153,9 @@ func TestIntegrationBackgroundPollSleepDoesNotOccupyUpstreamWorker(testingInstan
 	shortURL, _ := url.Parse(applicationServer.URL)
 	shortQueryValues := shortURL.Query()
 	shortQueryValues.Set(promptQueryParameter, concurrencyShortPrompt)
-	shortQueryValues.Set(keyQueryParameter, serviceSecretValue)
+
 	shortURL.RawQuery = shortQueryValues.Encode()
-	shortResponse, shortRequestError := shortClient.Get(shortURL.String())
+	shortResponse, shortRequestError := testhttp.Get(shortClient, shortURL.String(), serviceSecretValue)
 	if shortRequestError != nil {
 		testingInstance.Fatalf("short request failed before background poll sleep released worker: %v", shortRequestError)
 	}
@@ -192,7 +193,7 @@ func TestIntegrationBackgroundPollSleepDoesNotOccupyUpstreamWorker(testingInstan
 func performConcurrencyPost(applicationURL string, prompt string) (int, error) {
 	requestURL, _ := url.Parse(applicationURL)
 	queryValues := requestURL.Query()
-	queryValues.Set(keyQueryParameter, serviceSecretValue)
+
 	requestURL.RawQuery = queryValues.Encode()
 	requestPayload := map[string]any{
 		"prompt": prompt,
@@ -202,7 +203,10 @@ func performConcurrencyPost(applicationURL string, prompt string) (int, error) {
 	if marshalError != nil {
 		return 0, marshalError
 	}
-	httpResponse, requestError := http.Post(requestURL.String(), contentTypeJSON, bytes.NewReader(requestBytes))
+	httpResponse, requestError := testhttp.Post(http.DefaultClient,
+
+		requestURL.String(), contentTypeJSON, bytes.NewReader(requestBytes), serviceSecretValue,
+	)
 	if requestError != nil {
 		return 0, requestError
 	}

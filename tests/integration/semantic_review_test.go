@@ -15,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 )
 
 const (
@@ -152,7 +153,7 @@ func TestIntegrationLargeSemanticReviewPostUsesRequestMaxTokens(testingInstance 
 
 	requestURL, _ := url.Parse(applicationServer.URL)
 	queryValues := requestURL.Query()
-	queryValues.Set(keyQueryParameter, serviceSecretValue)
+
 	requestURL.RawQuery = queryValues.Encode()
 	requestPayload := map[string]any{
 		"prompt":     largeSemanticReviewPrompt(testingInstance),
@@ -164,7 +165,10 @@ func TestIntegrationLargeSemanticReviewPostUsesRequestMaxTokens(testingInstance 
 	if marshalError != nil {
 		testingInstance.Fatalf("marshal request: %v", marshalError)
 	}
-	httpResponse, requestError := http.Post(requestURL.String(), contentTypeJSON, bytes.NewReader(requestBytes))
+	httpResponse, requestError := testhttp.Post(http.DefaultClient,
+
+		requestURL.String(), contentTypeJSON, bytes.NewReader(requestBytes), serviceSecretValue,
+	)
 	if requestError != nil {
 		testingInstance.Fatalf(requestErrorFormat, requestError)
 	}
@@ -249,7 +253,7 @@ func TestIntegrationLargeSemanticReviewPostPollsBackgroundOpenAIResponse(testing
 
 	requestURL, _ := url.Parse(applicationServer.URL)
 	queryValues := requestURL.Query()
-	queryValues.Set(keyQueryParameter, serviceSecretValue)
+
 	requestURL.RawQuery = queryValues.Encode()
 	requestPayload := map[string]any{
 		"prompt":     largeSemanticReviewPrompt(testingInstance),
@@ -261,7 +265,10 @@ func TestIntegrationLargeSemanticReviewPostPollsBackgroundOpenAIResponse(testing
 	if marshalError != nil {
 		testingInstance.Fatalf("marshal request: %v", marshalError)
 	}
-	httpResponse, requestError := http.Post(requestURL.String(), contentTypeJSON, bytes.NewReader(requestBytes))
+	httpResponse, requestError := testhttp.Post(http.DefaultClient,
+
+		requestURL.String(), contentTypeJSON, bytes.NewReader(requestBytes), serviceSecretValue,
+	)
 	if requestError != nil {
 		testingInstance.Fatalf(requestErrorFormat, requestError)
 	}
@@ -336,7 +343,7 @@ func TestIntegrationLargeSemanticReviewPostCompletesThroughServerSidePolling(tes
 
 	requestURL, _ := url.Parse(applicationServer.URL)
 	queryValues := requestURL.Query()
-	queryValues.Set(keyQueryParameter, serviceSecretValue)
+
 	requestURL.RawQuery = queryValues.Encode()
 	requestPayload := map[string]any{
 		"prompt":     largeSemanticReviewPrompt(testingInstance),
@@ -348,7 +355,10 @@ func TestIntegrationLargeSemanticReviewPostCompletesThroughServerSidePolling(tes
 	if marshalError != nil {
 		testingInstance.Fatalf("marshal request: %v", marshalError)
 	}
-	httpResponse, requestError := http.Post(requestURL.String(), contentTypeJSON, bytes.NewReader(requestBytes))
+	httpResponse, requestError := testhttp.Post(http.DefaultClient,
+
+		requestURL.String(), contentTypeJSON, bytes.NewReader(requestBytes), serviceSecretValue,
+	)
 	if requestError != nil {
 		testingInstance.Fatalf(requestErrorFormat, requestError)
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -138,9 +139,9 @@ func TestIntegrationGatewayContextTimeoutCancelsUpstreamRequest(testingInstance 
 	requestURL, _ := url.Parse(applicationServer.URL)
 	queryValues := requestURL.Query()
 	queryValues.Set(promptQueryParameter, promptValue)
-	queryValues.Set(keyQueryParameter, serviceSecretValue)
+
 	requestURL.RawQuery = queryValues.Encode()
-	httpResponse, requestError := applicationServer.Client().Get(requestURL.String())
+	httpResponse, requestError := testhttp.Get(applicationServer.Client(), requestURL.String(), serviceSecretValue)
 	if requestError != nil {
 		testingInstance.Fatalf(getFailedFormat, requestError)
 	}
@@ -179,10 +180,13 @@ func TestIntegrationUpstreamRequestTimeoutTriggersGatewayTimeout(testingInstance
 			requestURL, _ := url.Parse(server.URL)
 			queryValues := requestURL.Query()
 			queryValues.Set(promptQueryParameter, promptValue)
-			queryValues.Set(keyQueryParameter, serviceSecretValue)
+
 			requestURL.RawQuery = queryValues.Encode()
 			startInstant := time.Now()
-			httpResponse, requestError := http.Get(requestURL.String())
+			httpResponse, requestError := testhttp.Get(http.DefaultClient,
+
+				requestURL.String(), serviceSecretValue,
+			)
 			elapsedDuration := time.Since(startInstant)
 			if requestError != nil {
 				subTest.Fatalf("GET failed: %v", requestError)
@@ -296,7 +300,7 @@ func TestIntegrationRequestTimeoutHeaderValidationAndEcho(testingInstance *testi
 	}
 	for _, testCase := range invalidHeaders {
 		testingInstance.Run(testCase.name, func(subTest *testing.T) {
-			request := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=hello", nil)
+			request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello", nil, serviceSecretValue)
 			for _, value := range testCase.values {
 				request.Header.Add(llmproxycontract.HeaderRequestTimeoutSeconds, value)
 			}
@@ -333,7 +337,7 @@ func TestIntegrationRequestTimeoutHeaderValidationAndEcho(testingInstance *testi
 	}
 	for _, testCase := range acceptedHeaders {
 		testingInstance.Run(testCase.name, func(subTest *testing.T) {
-			request := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=hello", nil)
+			request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello", nil, serviceSecretValue)
 			if testCase.requestedValue != "" {
 				request.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, testCase.requestedValue)
 			}
@@ -378,14 +382,14 @@ func TestIntegrationRequestTimeoutAppliesToEveryUpstreamRoute(testingInstance *t
 		body        io.Reader
 		contentType string
 	}{
-		{name: "get root", method: http.MethodGet, path: "/?key=" + serviceSecretValue + "&prompt=hello"},
-		{name: "post root", method: http.MethodPost, path: "/?key=" + serviceSecretValue, body: strings.NewReader(`{"prompt":"hello"}`), contentType: contentTypeJSON},
-		{name: "post v2", method: http.MethodPost, path: "/v2?key=" + serviceSecretValue, body: strings.NewReader(`{"messages":[{"role":"user","content":"hello"}]}`), contentType: contentTypeJSON},
-		{name: "post dictate", method: http.MethodPost, path: "/dictate?key=" + serviceSecretValue, body: multipartBody, contentType: multipartContentType},
+		{name: "get root", method: http.MethodGet, path: "/?prompt=hello"},
+		{name: "post root", method: http.MethodPost, path: "/", body: strings.NewReader(`{"prompt":"hello"}`), contentType: contentTypeJSON},
+		{name: "post v2", method: http.MethodPost, path: "/v2", body: strings.NewReader(`{"messages":[{"role":"user","content":"hello"}]}`), contentType: contentTypeJSON},
+		{name: "post dictate", method: http.MethodPost, path: "/dictate", body: multipartBody, contentType: multipartContentType},
 	}
 	for _, testCase := range testCases {
 		testingInstance.Run(testCase.name, func(subTest *testing.T) {
-			request := httptest.NewRequest(testCase.method, testCase.path, testCase.body)
+			request := testhttp.BearerRequest(testCase.method, testCase.path, testCase.body, serviceSecretValue)
 			request.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "3")
 			if testCase.contentType != "" {
 				request.Header.Set("Content-Type", testCase.contentType)
@@ -421,7 +425,7 @@ func TestIntegrationRequestTimeoutReturnsCanonicalErrorAndSafeOutcome(testingIns
 		timeoutContractConfiguration(2, 3),
 		zap.New(observedCore).Sugar(),
 	)
-	request := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=secret-prompt", nil).WithContext(callerContext)
+	request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=secret-prompt", nil, serviceSecretValue).WithContext(callerContext)
 	request.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "1")
 	responseRecorder := httptest.NewRecorder()
 
@@ -483,7 +487,7 @@ func TestIntegrationExplicitRequestTimeoutIncludesQueueWait(testingInstance *tes
 
 	firstResponse := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
-		request := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=first", nil)
+		request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=first", nil, serviceSecretValue)
 		request.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "3")
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)
@@ -495,7 +499,7 @@ func TestIntegrationExplicitRequestTimeoutIncludesQueueWait(testingInstance *tes
 		testingInstance.Fatal("first upstream request did not start")
 	}
 
-	queuedRequest := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=queued", nil)
+	queuedRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=queued", nil, serviceSecretValue)
 	queuedRequest.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "1")
 	queuedResponse := httptest.NewRecorder()
 	router.ServeHTTP(queuedResponse, queuedRequest)
@@ -544,14 +548,14 @@ func TestIntegrationRequestTimeoutLogsTerminalOutcomes(testingInstance *testing.
 		zap.New(observedCore).Sugar(),
 	)
 
-	successRequest := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=success", nil)
+	successRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=success", nil, serviceSecretValue)
 	successResponse := httptest.NewRecorder()
 	router.ServeHTTP(successResponse, successRequest)
 	if successResponse.Code != http.StatusOK {
 		testingInstance.Fatalf("success status=%d body=%s", successResponse.Code, successResponse.Body.String())
 	}
 
-	failureRequest := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=failure", nil)
+	failureRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=failure", nil, serviceSecretValue)
 	failureResponse := httptest.NewRecorder()
 	router.ServeHTTP(failureResponse, failureRequest)
 	if failureResponse.Code != http.StatusBadGateway {
@@ -560,7 +564,7 @@ func TestIntegrationRequestTimeoutLogsTerminalOutcomes(testingInstance *testing.
 
 	callerContext, cancelCaller := context.WithCancel(context.Background())
 	cancelCaller()
-	canceledRequest := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=canceled", nil).WithContext(callerContext)
+	canceledRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=canceled", nil, serviceSecretValue).WithContext(callerContext)
 	canceledResponse := httptest.NewRecorder()
 	router.ServeHTTP(canceledResponse, canceledRequest)
 	if canceledResponse.Code != callerCancellationStatusCode {
@@ -591,14 +595,14 @@ func TestIntegrationRequestedTimeoutCanOutliveDefault(testingInstance *testing.T
 		zap.NewNop().Sugar(),
 	)
 
-	defaultRequest := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=hello", nil)
+	defaultRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello", nil, serviceSecretValue)
 	defaultResponse := httptest.NewRecorder()
 	router.ServeHTTP(defaultResponse, defaultRequest)
 	if defaultResponse.Code != http.StatusGatewayTimeout {
 		testingInstance.Fatalf("default status=%d body=%s", defaultResponse.Code, defaultResponse.Body.String())
 	}
 
-	extendedRequest := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=hello", nil)
+	extendedRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello", nil, serviceSecretValue)
 	extendedRequest.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "2")
 	extendedResponse := httptest.NewRecorder()
 	router.ServeHTTP(extendedResponse, extendedRequest)
@@ -620,7 +624,7 @@ func TestIntegrationRequestTimeoutIncludesBodyParsingAndDictation(testingInstanc
 	router := timeoutContractRouter(testingInstance, waitForDeadline, timeoutContractConfiguration(2, 3), zap.NewNop().Sugar())
 
 	blockingJSONBody := newCloseAwareBlockingBody()
-	jsonRequest := httptest.NewRequest(http.MethodPost, "/v2?key="+serviceSecretValue, nil)
+	jsonRequest := testhttp.BearerRequest(http.MethodPost, "/v2", nil, serviceSecretValue)
 	jsonRequest.Body = blockingJSONBody
 	jsonRequest.Header.Set("Content-Type", contentTypeJSON)
 	jsonRequest.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "1")
@@ -634,7 +638,7 @@ func TestIntegrationRequestTimeoutIncludesBodyParsingAndDictation(testingInstanc
 	}
 
 	blockingMultipartBody := newCloseAwareBlockingBody()
-	dictationParsingRequest := httptest.NewRequest(http.MethodPost, "/dictate?key="+serviceSecretValue, nil)
+	dictationParsingRequest := testhttp.BearerRequest(http.MethodPost, "/dictate", nil, serviceSecretValue)
 	dictationParsingRequest.Body = blockingMultipartBody
 	dictationParsingRequest.Header.Set("Content-Type", "multipart/form-data; boundary=blocking")
 	dictationParsingRequest.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "1")
@@ -648,7 +652,7 @@ func TestIntegrationRequestTimeoutIncludesBodyParsingAndDictation(testingInstanc
 	}
 
 	audioBody, contentType := timeoutContractMultipartBody(testingInstance)
-	dictationRequest := httptest.NewRequest(http.MethodPost, "/dictate?key="+serviceSecretValue, audioBody)
+	dictationRequest := testhttp.BearerRequest(http.MethodPost, "/dictate", audioBody, serviceSecretValue)
 	dictationRequest.Header.Set("Content-Type", contentType)
 	dictationRequest.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "1")
 	dictationResponse := httptest.NewRecorder()
@@ -672,7 +676,7 @@ func TestIntegrationDictationSuccessAfterDeadlineIsRejected(testingInstance *tes
 		zap.NewNop().Sugar(),
 	)
 	audioBody, contentType := timeoutContractMultipartBody(testingInstance)
-	request := httptest.NewRequest(http.MethodPost, "/dictate?key="+serviceSecretValue, audioBody)
+	request := testhttp.BearerRequest(http.MethodPost, "/dictate", audioBody, serviceSecretValue)
 	request.Header.Set("Content-Type", contentType)
 	responseRecorder := httptest.NewRecorder()
 
@@ -697,7 +701,7 @@ func TestIntegrationOpenAIPollingConsumesOneRequestBudget(testingInstance *testi
 		timeoutContractConfiguration(2, 3),
 		zap.NewNop().Sugar(),
 	)
-	request := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=hello", nil)
+	request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello", nil, serviceSecretValue)
 	request.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "1")
 	responseRecorder := httptest.NewRecorder()
 
