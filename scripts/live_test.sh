@@ -20,7 +20,6 @@ LIVE_TEST_PROVIDERS=(openai anthropic meta gemini moonshot)
 LONG_COMPLETION_PROVIDERS=(openai anthropic meta gemini)
 SYSTEM_ONE_CASES=(text image)
 TEMPORARY_DIRECTORY=""
-ENCODED_TENANT_SECRET=""
 
 usage() {
   builtin printf '%s\n' \
@@ -51,10 +50,6 @@ cleanup() {
     rm -rf "${TEMPORARY_DIRECTORY}"
   fi
   exit "${exit_status}"
-}
-
-encode_tenant_secret() {
-  printf '%s' "${LLM_PROXY_DEFAULT_TENANT_KEY}" | python3 -c 'import sys; from urllib.parse import quote; print(quote(sys.stdin.read(), safe=""), end="")'
 }
 
 build_echo_request() {
@@ -123,12 +118,16 @@ write_curl_config() {
   if [[ -n "${model_identifier}" ]]; then
     model_query="&model=${model_identifier}"
   fi
-  builtin printf 'url = "%s%s?key=%s%s%s"\n' \
+  local query="${provider_query}${model_query}"
+  query="${query#&}"
+  if [[ -n "${query}" ]]; then
+    query="?${query}"
+  fi
+  builtin printf 'url = "%s%s%s"\nheader = "Authorization: Bearer %s"\n' \
     "${PRODUCTION_API_ORIGIN}" \
     "${request_path}" \
-    "${ENCODED_TENANT_SECRET}" \
-    "${provider_query}" \
-    "${model_query}"
+    "${query}" \
+    "${LLM_PROXY_DEFAULT_TENANT_KEY}"
 }
 
 run_tenant_identity_preflight() {
@@ -333,7 +332,6 @@ node --experimental-strip-types "${SYSTEM_ONE_SCRIPT}" "${PRODUCTION_API_ORIGIN}
 umask 077
 TEMPORARY_DIRECTORY="$(mktemp -d)"
 trap cleanup EXIT HUP INT TERM
-ENCODED_TENANT_SECRET="$(encode_tenant_secret)"
 
 run_tenant_identity_preflight || exit 1
 
