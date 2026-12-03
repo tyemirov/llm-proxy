@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/tyemirov/llm-proxy/internal/clientretry"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 )
 
@@ -76,7 +77,7 @@ type StructuredRequestResult struct {
 	ElapsedSeconds int64  `json:"elapsed_seconds"`
 	FailureCode    string `json:"-"`
 	Output         string `json:"-"`
-	retryAfter     retryAfterAdvice
+	retryAfter     clientretry.Advice
 }
 
 // StructuredRequestPendingError reports pending hosted or structured text.
@@ -137,6 +138,7 @@ func (client Client) readStructuredRequest(contextValue context.Context, idempot
 		Method: http.MethodGet, URL: &requestURL, Header: http.Header{},
 	}).WithContext(contextValue)
 	httpRequest.Header.Set(headerAccept, jsonContentType)
+	httpRequest.Header.Set("Authorization", "Bearer "+client.config.secret)
 	httpRequest.Header.Set(llmproxycontract.HeaderIdempotencyKey, idempotencyKey)
 	httpResponse, httpError := client.httpClient.Do(httpRequest)
 	if httpError != nil {
@@ -145,11 +147,11 @@ func (client Client) readStructuredRequest(contextValue context.Context, idempot
 	responseBody, readError := io.ReadAll(httpResponse.Body)
 	_ = httpResponse.Body.Close()
 	if readError != nil {
-		result := StructuredRequestResult{retryAfter: parseRetryAfter(httpResponse.Header.Get(headerRetryAfter))}
+		result := StructuredRequestResult{retryAfter: clientretry.Parse(httpResponse.Header.Get(clientretry.Header))}
 		return result, fmt.Errorf("%w: read structured request response: %w", ErrClientHTTPFailure, readError)
 	}
 	if httpResponse.StatusCode == http.StatusOK {
-		result := StructuredRequestResult{retryAfter: parseRetryAfter(httpResponse.Header.Get(headerRetryAfter))}
+		result := StructuredRequestResult{retryAfter: clientretry.Parse(httpResponse.Header.Get(clientretry.Header))}
 		if !json.Valid(responseBody) {
 			return result, fmt.Errorf("%w: structured request result is invalid JSON", ErrClientHTTPFailure)
 		}
@@ -159,7 +161,7 @@ func (client Client) readStructuredRequest(contextValue context.Context, idempot
 	}
 	if httpResponse.StatusCode == http.StatusAccepted {
 		pending, err := decodeStructuredRequestPending(responseBody)
-		pending.retryAfter = parseRetryAfter(httpResponse.Header.Get(headerRetryAfter))
+		pending.retryAfter = clientretry.Parse(httpResponse.Header.Get(clientretry.Header))
 		return pending, err
 	}
 	failure := newHTTPFailure(httpResponse.StatusCode, responseBody, httpResponse.Header)

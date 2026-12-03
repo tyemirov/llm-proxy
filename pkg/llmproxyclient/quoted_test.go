@@ -25,6 +25,9 @@ func TestQuotedCreationUsesExplicitFrozenNativeIntent(t *testing.T) {
 		if body["processing_digest"] != digest {
 			t.Error("lost processing identity")
 		}
+		if body["intent"].(map[string]any)["store"] != false {
+			t.Error("lost request storage override")
+		}
 		writer.Header().Set("Content-Type", "application/json")
 		writer.WriteHeader(http.StatusCreated)
 		_, _ = writer.Write([]byte(`{"id":"quote-11111111111111111111111111111111","revision":1,"state":"reserved","execution_kind":"native_v2","processing_digest":"` + digest + `","request_digest":"` + strings.Repeat("b", 64) + `","request_id":"request-22222222222222222222222222222222","reservation_id":"request-22222222222222222222222222222222","pricing_revision":"prices-v1","price_snapshot_digest":"` + strings.Repeat("c", 64) + `","currency":"USD","maximum_cents":"25","expires_at":"2026-11-09T20:00:00Z","created_at":"2026-11-09T19:00:00Z","updated_at":"2026-11-09T19:00:00Z","execution_id":""}`))
@@ -38,7 +41,8 @@ func TestQuotedCreationUsesExplicitFrozenNativeIntent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request, err := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequestInput{Model: "exact-model", Messages: []llmproxyclient.MessageInput{{Role: "user", Content: "Fictional document facts"}}, StructuredOutput: &llmproxyclient.StructuredOutputInput{JSONSchema: json.RawMessage(`{"type":"object"}`)}, IdempotencyKey: "unused-native-header-key"})
+	store := false
+	request, err := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequestInput{Model: "exact-model", Messages: []llmproxyclient.MessageInput{{Role: "user", Content: "Fictional document facts"}}, StructuredOutput: &llmproxyclient.StructuredOutputInput{JSONSchema: json.RawMessage(`{"type":"object"}`)}, IdempotencyKey: "unused-native-header-key", Store: &store})
 	if err != nil {
 		t.Fatal(err)
 	}

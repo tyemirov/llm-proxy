@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tyemirov/llm-proxy/internal/clientretry"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 )
 
@@ -27,6 +28,7 @@ const (
 	queryKey                  = "key"
 	queryModel                = "model"
 	queryProvider             = "provider"
+	queryStore                = "store"
 )
 
 const (
@@ -162,7 +164,7 @@ func NewConfig(input ConfigInput) (Config, error) {
 	}, nil
 }
 
-// MessagesPostURL builds the selected message endpoint URL. Responses uses Bearer authentication.
+// MessagesPostURL builds the selected message endpoint URL. Authentication uses a separate bearer header.
 func (config Config) MessagesPostURL() (string, error) {
 	requestURL, requestError := config.messagesPostURL()
 	if requestError != nil {
@@ -197,7 +199,7 @@ func (config Config) authenticatedPostURL(requestURL url.URL, provider string) u
 	for queryKeyName := range postBodyQueryKeys {
 		queryValues.Del(queryKeyName)
 	}
-	queryValues.Set(queryKey, config.secret)
+	queryValues.Del(queryKey)
 	queryValues.Set(queryFormat, formatQueryValueTextPlain)
 	if provider != "" {
 		queryValues.Set(queryProvider, provider)
@@ -246,6 +248,8 @@ type MessagesRequestInput struct {
 	Model             string
 	// WebSearch is serialized as the native JSON boolean web_search field.
 	WebSearch bool
+	// Store optionally overrides OpenAI Responses application-state storage.
+	Store *bool
 	// MaxTokens optionally limits one provider response. Omission delegates sizing to Proxy.
 	MaxTokens       *int
 	ReasoningEffort *string
@@ -267,6 +271,7 @@ type MessagesRequest struct {
 	messages              []message
 	model                 string
 	webSearch             bool
+	store                 *bool
 	maxTokens             *int
 	reasoningEffort       *string
 	requestTimeoutSeconds *int
@@ -321,10 +326,16 @@ func NewMessagesRequest(input MessagesRequestInput) (MessagesRequest, error) {
 		value := *input.ParallelToolCalls
 		parallel = &value
 	}
+	var store *bool
+	if input.Store != nil {
+		value := *input.Store
+		store = &value
+	}
 	return MessagesRequest{tools: tools, toolChoice: choice, parallelToolCalls: parallel,
 		messages:              messages,
 		model:                 strings.TrimSpace(input.Model),
 		webSearch:             input.WebSearch,
+		store:                 store,
 		maxTokens:             copyOptionalInteger(input.MaxTokens),
 		reasoningEffort:       copyOptionalString(input.ReasoningEffort),
 		requestTimeoutSeconds: requestTimeoutSeconds,
@@ -507,29 +518,36 @@ func (client Client) PostMessages(contextValue context.Context, request Messages
 	if requestError != nil {
 		return "", requestError
 	}
-	body, err := client.postMessagesPayload(contextValue, requestURL, requestBody, request)
+	body, _, err := client.postMessagesPayload(contextValue, requestURL, requestBody, request)
 	return string(body), err
 }
 
 func (client Client) messagesPostRequest(request MessagesRequest) (url.URL, []byte, error) {
-	if client.config.modelProfilePath == "" {
-		return client.config.messagesPostURLForProvider(client.config.provider), request.payloadBody(request.model), nil
+	provider, model := client.config.provider, request.model
+	if client.config.modelProfilePath != "" {
+		if model != "" {
+			return url.URL{}, nil, fmt.Errorf(
+				"%w: request model conflicts with model_profile path=%q",
+				ErrInvalidModelProfile,
+				client.config.modelProfilePath,
+			)
+		}
+		modelProfile, profileError := client.config.currentModelProfile()
+		if profileError != nil {
+			return url.URL{}, nil, profileError
+		}
+		provider, model = modelProfile.provider, modelProfile.model
 	}
-	if request.model != "" {
-		return url.URL{}, nil, fmt.Errorf(
-			"%w: request model conflicts with model_profile path=%q",
-			ErrInvalidModelProfile,
-			client.config.modelProfilePath,
-		)
+	requestURL := client.config.messagesPostURLForProvider(provider)
+	if request.store != nil {
+		query := requestURL.Query()
+		query.Set(queryStore, strconv.FormatBool(*request.store))
+		requestURL.RawQuery = query.Encode()
 	}
-	modelProfile, profileError := client.config.currentModelProfile()
-	if profileError != nil {
-		return url.URL{}, nil, profileError
-	}
-	return client.config.messagesPostURLForProvider(modelProfile.provider), request.payloadBody(modelProfile.model), nil
+	return requestURL, request.payloadBody(model), nil
 }
 
-func (client Client) postMessagesPayload(contextValue context.Context, requestURL url.URL, requestBody []byte, request MessagesRequest) ([]byte, error) {
+func (client Client) postMessagesPayload(contextValue context.Context, requestURL url.URL, requestBody []byte, request MessagesRequest) ([]byte, http.Header, error) {
 	httpRequest := (&http.Request{
 		Method:        http.MethodPost,
 		URL:           &requestURL,
@@ -539,6 +557,7 @@ func (client Client) postMessagesPayload(contextValue context.Context, requestUR
 	}).WithContext(contextValue)
 	httpRequest.Header.Set(headerAccept, formatQueryValueTextPlain)
 	httpRequest.Header.Set(headerContentType, jsonContentType)
+	httpRequest.Header.Set("Authorization", "Bearer "+client.config.secret)
 	if request.requestTimeoutSeconds != nil {
 		httpRequest.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, strconv.Itoa(*request.requestTimeoutSeconds))
 	}
@@ -552,28 +571,28 @@ func (client Client) postMessagesPayload(contextValue context.Context, requestUR
 	return client.readCompletionResponse(httpRequest)
 }
 
-func (client Client) readCompletionResponse(httpRequest *http.Request) ([]byte, error) {
+func (client Client) readCompletionResponse(httpRequest *http.Request) ([]byte, http.Header, error) {
 	httpResponse, httpError := client.httpClient.Do(httpRequest)
 	if httpError != nil {
-		return nil, fmt.Errorf("%w: post request: %v", ErrClientHTTPFailure, httpError)
+		return nil, nil, fmt.Errorf("%w: post request: %v", ErrClientHTTPFailure, httpError)
 	}
 	responseBody, readError := io.ReadAll(httpResponse.Body)
 	_ = httpResponse.Body.Close()
 	if readError != nil {
 		err := fmt.Errorf("%w: read response body: %v", ErrClientHTTPFailure, readError)
-		return nil, withResponseRetryAfter(err, parseRetryAfter(httpResponse.Header.Get(headerRetryAfter)))
+		return nil, httpResponse.Header, withResponseRetryAfter(err, clientretry.Parse(httpResponse.Header.Get(clientretry.Header)))
 	}
 	if httpResponse.StatusCode == http.StatusAccepted {
 		pendingResult, pendingError := decodeStructuredRequestPending(responseBody)
-		retryAfter := parseRetryAfter(httpResponse.Header.Get(headerRetryAfter))
+		retryAfter := clientretry.Parse(httpResponse.Header.Get(clientretry.Header))
 		if pendingError != nil {
-			return nil, withResponseRetryAfter(pendingError, retryAfter)
+			return nil, httpResponse.Header, withResponseRetryAfter(pendingError, retryAfter)
 		}
 		pendingResult.retryAfter = retryAfter
-		return nil, &StructuredRequestPendingError{snapshot: pendingResult}
+		return nil, httpResponse.Header, &StructuredRequestPendingError{snapshot: pendingResult}
 	}
 	if httpResponse.StatusCode < http.StatusOK || httpResponse.StatusCode >= http.StatusMultipleChoices {
-		return nil, newHTTPFailure(httpResponse.StatusCode, responseBody, httpResponse.Header)
+		return nil, httpResponse.Header, newHTTPFailure(httpResponse.StatusCode, responseBody, httpResponse.Header)
 	}
-	return responseBody, nil
+	return responseBody, httpResponse.Header, nil
 }

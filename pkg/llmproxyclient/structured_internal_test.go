@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 	"io"
 	"net/http"
 	"net/url"
@@ -12,7 +13,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 )
 
@@ -166,7 +166,7 @@ func TestStructuredMessagesRequestAndReconciliation(testingInstance *testing.T) 
 
 	statusDoer := structuredClientDoer(func(httpRequest *http.Request) (*http.Response, error) {
 		if httpRequest.Method != http.MethodGet || httpRequest.URL.Path != "/prefix/v2/requests" ||
-			httpRequest.URL.Query().Get(queryKey) != "secret" || httpRequest.URL.Query().Has(queryFormat) ||
+			httpRequest.URL.Query().Has(queryKey) || httpRequest.Header.Get("Authorization") != "Bearer secret" || httpRequest.URL.Query().Has(queryFormat) ||
 			httpRequest.URL.Query().Has(queryProvider) || httpRequest.URL.Query().Has(queryModel) {
 			testingInstance.Fatalf("reconciliation request=%s %s", httpRequest.Method, httpRequest.URL.String())
 		}

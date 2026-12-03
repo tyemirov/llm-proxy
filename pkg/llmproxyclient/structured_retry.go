@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 	"math"
-	"net/http"
 	"time"
 
-	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
+	"github.com/tyemirov/llm-proxy/internal/clientretry"
 )
 
 // RetryPolicy limits retries after an initial attempt. The zero value disables retries.
@@ -42,18 +41,7 @@ func retryableStructuredRead(err error) bool {
 	if !errors.As(err, &failure) {
 		return errors.Is(err, ErrClientHTTPFailure)
 	}
-	switch failure.ProxyErrorCode() {
-	case llmproxycontract.ErrorCodeStructuredRequestFailed, llmproxycontract.ErrorCodeStructuredRequestOutcomeUnknown, llmproxycontract.ErrorCodeHostedResultExpired:
-		return false
-	}
-	switch status := failure.StatusCode(); status {
-	case http.StatusNotFound:
-		return failure.ProxyErrorCode() == llmproxycontract.ErrorCodeStructuredRequestNotFound
-	case http.StatusRequestTimeout, http.StatusTooManyRequests:
-		return true
-	default:
-		return status >= http.StatusInternalServerError && status < 600
-	}
+	return clientretry.RetryableStatus(failure.StatusCode(), failure.ProxyErrorCode(), true)
 }
 
 func (client Client) readStructuredRequestWithRetry(ctx context.Context, idempotencyKey string) (StructuredRequestResult, error) {

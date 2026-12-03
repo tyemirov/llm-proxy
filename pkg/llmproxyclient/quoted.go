@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tyemirov/llm-proxy/internal/clientretry"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 )
 
@@ -33,7 +34,7 @@ type FinancialQuoteInput struct {
 	provider, model, capability string
 }
 
-func newFinancialQuoteInput(digest string, kind FinancialQuoteKind, provider, model, capability string, request json.RawMessage) (FinancialQuoteInput, error) {
+func newFinancialQuoteInput(digest string, kind FinancialQuoteKind, provider, model, capability string, request json.RawMessage, store *bool) (FinancialQuoteInput, error) {
 	if !financialDigestPattern.MatchString(digest) || !diagnosticProviderPattern.MatchString(provider) || strings.TrimSpace(model) == "" {
 		return FinancialQuoteInput{}, fmt.Errorf("%w: incomplete quoted intent", ErrInvalidClientRequest)
 	}
@@ -43,6 +44,10 @@ func newFinancialQuoteInput(digest string, kind FinancialQuoteKind, provider, mo
 	payload := make([]byte, 0, len(prefix)+len(request)+2)
 	payload = append(payload, prefix...)
 	payload = append(payload, request...)
+	if store != nil {
+		payload = append(payload, `,"store":`...)
+		payload = strconv.AppendBool(payload, *store)
+	}
 	payload = append(payload, '}', '}')
 	return FinancialQuoteInput{payload: payload, processingDigest: digest, kind: kind, provider: provider, model: model, capability: capability}, nil
 }
@@ -53,7 +58,7 @@ func NewNativeFinancialQuoteInput(digest, provider string, request MessagesReque
 	if len(request.messages) == 0 || request.structuredOutput == nil || request.model == "" || request.requestTimeoutSeconds != nil || request.respondAsync {
 		return FinancialQuoteInput{}, fmt.Errorf("%w: quoted native intent requires explicit model and structured output with server work budget", ErrInvalidClientRequest)
 	}
-	return newFinancialQuoteInput(digest, FinancialQuoteNative, provider, request.model, "", request.payloadBody(request.model))
+	return newFinancialQuoteInput(digest, FinancialQuoteNative, provider, request.model, "", request.payloadBody(request.model), request.store)
 }
 
 // NewMediaFinancialQuoteInput freezes one supported image-generation or image-edit intent.
@@ -68,7 +73,7 @@ func NewMediaFinancialQuoteInput(digest string, request MediaOperationInput) (Fi
 	if !validJSONObject(request.Input) || !validJSONObject(request.Controls) {
 		return FinancialQuoteInput{}, fmt.Errorf("%w: quoted media input and controls must be objects", ErrInvalidClientRequest)
 	}
-	return newFinancialQuoteInput(digest, FinancialQuoteMedia, request.Provider, request.Model, request.Capability, payload)
+	return newFinancialQuoteInput(digest, FinancialQuoteMedia, request.Provider, request.Model, request.Capability, payload, nil)
 }
 
 // Payload returns an independent copy of the complete quote request JSON.
@@ -327,7 +332,7 @@ func (client Client) quotedExecution(ctx context.Context, method string, quote F
 	if _, completed := err.(*HTTPFailure); completed {
 		return QuotedExecution{}, err
 	}
-	retryAfter := parseRetryAfter(metadata.header.Get(headerRetryAfter))
+	retryAfter := clientretry.Parse(metadata.header.Get(clientretry.Header))
 	unconfirmedResponse := func(err error) (QuotedExecution, error) {
 		return QuotedExecution{}, withResponseRetryAfter(err, retryAfter)
 	}

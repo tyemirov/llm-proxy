@@ -96,6 +96,16 @@ const (
 	PreferenceRespondAsync = "respond-async"
 	// HeaderStructuredRequestState reports the durable state of a structured request.
 	HeaderStructuredRequestState = "X-LLM-Proxy-Structured-Request-State"
+	// HeaderRetryAllowed reports a recorded synchronous request eligible for an explicit same-intent retry.
+	HeaderRetryAllowed = "X-LLM-Proxy-Retry-Allowed"
+	// RetrySameIntent identifies an explicit retry with exactly the same key and validated intent.
+	RetrySameIntent = "same-intent"
+	// HeaderResolvedProvider and HeaderResolvedModel identify the route the proxy selected.
+	HeaderResolvedProvider = "X-LLM-Proxy-Resolved-Provider"
+	HeaderResolvedModel    = "X-LLM-Proxy-Resolved-Model"
+	// HeaderCompletionState reports the completed disposition of a successful native result.
+	HeaderCompletionState = "X-LLM-Proxy-Completion-State"
+	CompletionCompleted   = "completed"
 	// StructuredRequestPath reads retained hosted or structured text requests.
 	StructuredRequestPath = "/v2/requests"
 	// TenantIdentityPath is the authenticated tenant identity endpoint.
