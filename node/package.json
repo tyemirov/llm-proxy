@@ -1,0 +1,15 @@
+{
+  "name": "llm-proxy-client",
+  "version": "0.1.0",
+  "description": "Official server-side LLM Proxy application SDK",
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "exports": {".": {"types": "./index.d.ts", "import": "./index.js"}},
+  "files": ["index.js", "index.d.ts", "operations.js", "operations.d.ts", "models.d.ts", "typed.js", "typed.d.ts", "recovery.js", "recovery.d.ts", "sdk-profile.json", "README.md", "LICENSE"],
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "scripts": {
+    "build": "node ../scripts/sync_sdk_bindings.mjs --target node && node generate-declarations.mjs",
+    "prepack": "npm run --silent build",
+    "test": "npm run --silent build && node --test client.test.mjs"
+  }
+}
