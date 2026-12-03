@@ -9,6 +9,7 @@ BIN_DIR ?= bin
 BINARY_NAME ?= llm-proxy
 PYTHON_PROJECT_DIR ?= python
 PLAYWRIGHT_BROWSERS_PATH := $(CURDIR)/node_modules/.cache/ms-playwright
+NODE_DEPENDENCY_STAMP := $(CURDIR)/node_modules/.llm-proxy-node-dependencies
 FRONTEND_DEPENDENCY_STAMP := $(PLAYWRIGHT_BROWSERS_PATH)/.llm-proxy-frontend-dependencies
 
 export PLAYWRIGHT_BROWSERS_PATH
@@ -39,13 +40,19 @@ go-lint:
 	$(GO) run honnef.co/go/tools/cmd/staticcheck@latest ./...
 	$(GO) run github.com/gordonklaus/ineffassign@latest ./...
 
-python-lint:
+python-lint: prepare-sdk-python
 	cd $(PYTHON_PROJECT_DIR) && $(UV) run --group dev mypy --strict llm_proxy_client ../scripts/snapshot_managed_database.py ../scripts/render_nonpayment_config.py
+
+.PHONY: node-dependencies
+node-dependencies: $(NODE_DEPENDENCY_STAMP)
+
+$(NODE_DEPENDENCY_STAMP): package.json package-lock.json
+	$(NPM) ci
+	@touch "$@"
 
 frontend-dependencies: $(FRONTEND_DEPENDENCY_STAMP)
 
-$(FRONTEND_DEPENDENCY_STAMP): package.json package-lock.json
-	$(NPM) ci
+$(FRONTEND_DEPENDENCY_STAMP): $(NODE_DEPENDENCY_STAMP)
 	./node_modules/.bin/playwright install $(PLAYWRIGHT_INSTALL_FLAGS) chromium
 	@touch "$@"
 
@@ -59,7 +66,7 @@ check-brand-icons: frontend-dependencies
 test-brand-icons: frontend-dependencies
 	$(MAKE) frontend-test FRONTEND_TEST_ARGS='--grep "brand icons"'
 
-test: go-test python-test frontend-test test-openapi-pages-artifact test-management-auth-blackbox test-live-provider-harness
+test: go-test test-client-protocols python-test frontend-test test-openapi-pages-artifact test-management-auth-blackbox test-live-provider-harness
 
 go-test: frontend-dependencies
 	@GO="$(GO)" ./scripts/check_coverage.sh
@@ -79,12 +86,17 @@ test-structured-poll-wire:
 test-hosted-admission-errors:
 	$(GO) test ./internal/proxy -run='^TestHostedJournalAdmissionEntropyFailuresPreserveUnreservedFunds$$' -count=100 -race
 
-python-test:
+python-test: prepare-sdk-python node-dependencies
 	cd $(PYTHON_PROJECT_DIR) && $(UV) run --group dev pytest
 	$(MAKE) python-package-install-test
 
 python-package-install-test:
 	UV="$(UV)" $(UV) run --no-project --with 'pytest>=8.4.0' python -m pytest tests/python_package_contract_test.py
+
+PYTHON_SDK_ARTIFACT_DIR ?= $(CURDIR)/python/dist
+.PHONY: python-sdk-artifacts
+python-sdk-artifacts:
+	$(UV) build --project $(PYTHON_PROJECT_DIR) --out-dir "$(PYTHON_SDK_ARTIFACT_DIR)"
 
 frontend-test: frontend-dependencies
 	$(NPM) run frontend:test $(if $(FRONTEND_TEST_ARGS),-- $(FRONTEND_TEST_ARGS))
@@ -102,6 +114,61 @@ test-openapi-pages-artifact:
 .PHONY: test-openapi-contract
 test-openapi-contract:
 	$(GO) test ./internal/proxy -run '^Test(OpenAPIContract|HostedPaymentsRuntime|HostedPaymentsInbox)' -count=1
+
+.PHONY: generate-sdk-contract check-sdk-contract test-sdk-contract-generator test-sdk-fixtures
+generate-sdk-contract: node-dependencies
+	node scripts/sync_sdk_bindings.mjs
+
+check-sdk-contract: node-dependencies
+	node scripts/sync_sdk_bindings.mjs --check
+
+test-sdk-contract-generator: node-dependencies prepare-sdk-python
+	node --test scripts/generate_sdk_contract.test.mjs scripts/generate_typed_sdk.test.mjs
+
+test-sdk-fixtures: node-dependencies
+	node --test tests/sdk-conformance/harness.test.mjs
+	$(GO) test ./tests/sdk-conformance -count=1
+
+.PHONY: prepare-sdk-python prepare-sdk-node node-sdk-artifacts test-node-sdk node-sdk-lint test-node-sdk-package
+prepare-sdk-python:
+	$(UV) run --no-project --python '>=3.11' python $(PYTHON_PROJECT_DIR)/sdk_build.py
+
+prepare-sdk-node: node-dependencies
+	$(NPM) --prefix node run --silent build
+
+NODE_SDK_ARTIFACT_DIR ?= $(CURDIR)/node/dist
+node-sdk-artifacts: node-dependencies
+	mkdir -p "$(NODE_SDK_ARTIFACT_DIR)"
+	$(NPM) pack ./node --pack-destination "$(NODE_SDK_ARTIFACT_DIR)"
+
+test-node-sdk: prepare-sdk-node
+	node --test node/client.test.mjs
+
+node-sdk-lint: prepare-sdk-node
+	node node/generate-declarations.mjs --check
+	./node_modules/.bin/tsc --allowJs --checkJs --strict --noEmit --module NodeNext --moduleResolution NodeNext --target ES2023 --skipLibCheck --types node node/index.js
+
+test-node-sdk-package: prepare-sdk-node
+	node node/test-package.mjs
+
+.PHONY: test-go-sdk-package test-python-sdk-package test-sdk-conformance-server test-sdk-conformance test-sdk-conformance-ios test-sdk-conformance-android
+test-go-sdk-package: node-dependencies
+	node tests/sdk-conformance/test-go-package.mjs
+
+test-python-sdk-package: prepare-sdk-python node-dependencies
+	cd $(PYTHON_PROJECT_DIR) && $(UV) run --group dev pytest -q tests/test_application_sdk.py tests/test_sdk_recovery_inflight.py -k 'built_package_runs_shared_conformance or optional_plugin or recovery_interrupts_inflight'
+
+test-sdk-conformance-server:
+	$(MAKE) frontend-dependencies check-sdk-contract test-sdk-contract-generator test-sdk-fixtures test-go-sdk-package test-node-sdk node-sdk-lint test-node-sdk-package
+	$(GO) test ./pkg/llmproxysdk ./pkg/llmproxyapp -count=1
+
+test-sdk-conformance: test-sdk-conformance-server test-python-sdk-package
+
+test-sdk-conformance-ios: node-dependencies
+	node sdk/swift/test-conformance.mjs --ios
+
+test-sdk-conformance-android: node-dependencies
+	python3 sdk/android/run_conformance.py
 
 test-management-auth-blackbox: frontend-dependencies prepare-shared-ui
 	$(NPM) run frontend:test:blackbox $(if $(BLACKBOX_TEST_ARGS),-- $(BLACKBOX_TEST_ARGS))
@@ -294,7 +361,7 @@ ci:
 .PHONY: ci-backend ci-backend-checks ci-frontend
 ci-backend: go-test
 
-ci-backend-checks: test-release-policy check-format go-lint python-lint test-protocol-acceptance test-upstream-admission-race python-test test-live-provider-harness
+ci-backend-checks: test-release-policy check-format go-lint python-lint test-protocol-acceptance test-upstream-admission-race python-test test-sdk-conformance-server test-live-provider-harness
 
 ci-frontend: frontend-lint frontend-test test-openapi-pages-artifact test-management-auth-blackbox
 
@@ -338,10 +405,10 @@ test-mcp-oauth: frontend-dependencies
 	$(NPM) run frontend:test:blackbox -- --grep 'MCP OAuth'
 
 test-client-protocols: frontend-dependencies
-	$(GO) test ./internal/proxy -run '^TestClientProtocols' -count=1
+	$(GO) test -tags=opencode_acceptance ./internal/proxy -run '^TestClientProtocols' -count=1
 
 test-protocol-acceptance: frontend-dependencies
-	$(GO) test ./internal/proxy -run '^Test(SystemOne.*|ClientProtocols.*|AccountConnection(Lifecycle|SharedRoutingAndTenantUsage)|Management(ConnectionCredentialsRemainMaskedAndOwnerScoped|DatabasePersistenceAndOpenFailures)|V2(RoutesExactOrderedImageAndAudioAttachmentsThroughGemini|RoutesExactOrderedImagesThroughProviderAdapters|RejectsInvalidOrUnsupportedMediaBeforeUpstreamWork))$$' -count=1
+	$(GO) test -tags=opencode_acceptance ./internal/proxy -run '^Test(SystemOne.*|ClientProtocols.*|AccountConnection(Lifecycle|SharedRoutingAndTenantUsage)|Management(ConnectionCredentialsRemainMaskedAndOwnerScoped|DatabasePersistenceAndOpenFailures)|V2(RoutesExactOrderedImageAndAudioAttachmentsThroughGemini|RoutesExactOrderedImagesThroughProviderAdapters|RejectsInvalidOrUnsupportedMediaBeforeUpstreamWork))$$' -count=1
 
 test-media-operations: frontend-dependencies
 	$(GO) test ./internal/proxy -run '^Test(MediaOperation|TenantAsset|DictatorWorkerIsolation)' -count=1
@@ -465,6 +532,10 @@ test-openai-transcription-retirement:
 test-live-openai-transcription:
 	LLM_PROXY_LIVE_OPENAI_TRANSCRIPTION=true $(GO) test ./internal/proxy -run '^TestOpenAITranscriptionRetirementLive$$' -count=1 -v
 
+.PHONY: test-live-openai-response-storage
+test-live-openai-response-storage:
+	LLM_PROXY_LIVE_OPENAI_RESPONSE_STORAGE=true $(GO) test ./internal/proxy -run '^Test(AccountConnectionResponseStorageLive|OpenAITransientContinuationLive)$$' -count=1 -timeout=9m -v
+
 .PHONY: test-dashscope-media-limits
 test-dashscope-media-limits:
 	$(GO) test ./internal/proxy -run '^TestDashScopeMedia' -count=1
@@ -573,3 +644,7 @@ inventory-dashscope:
 AUTOMATIC_OUTPUT_TEST_PATTERN ?= ^TestAutomaticOutputSizing
 test-automatic-output:
 	$(GO) test ./internal/proxy -run '$(AUTOMATIC_OUTPUT_TEST_PATTERN)' -count=1 $(AUTOMATIC_OUTPUT_TEST_ARGS)
+
+.PHONY: test-tenant-auth
+test-tenant-auth:
+	$(GO) test ./internal/proxy ./pkg/llmproxyclient ./llm-proxy-client ./tests/integration ./tests/llm-proxy -run '$(if $(TENANT_AUTH_TEST_PATTERN),$(TENANT_AUTH_TEST_PATTERN),^Test(TenantBearerAuthentication|MediaOperationAssetsRequireCanonicalBearerAuthentication|OpenAPIContract|ClientProtocols|ClientPostMessages|ConfigMessagesPostURL|Command|ManagementTenantLifecycleAndIsolation|StructuredIdentity))' -count=1
