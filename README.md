@@ -10,7 +10,7 @@ It supports text generation, structured JSON output, transcription, and durable 
 
 - **Change models centrally.** Applications that omit provider and model selection use the tenant default. A saved default change takes effect without application redeployment.
 - **Keep provider credentials in one service.** An account can assign one named provider connection to several tenants. Each tenant retains separate defaults and usage.
-- **Use existing client interfaces.** Supported OpenAI clients, native Go and Python packages, the CLI, and MCP clients can access the service.
+- **Use existing client interfaces.** The application SDK contract supports Go, Python, Node.js, Swift, and Kotlin. The service also supports the prompt CLI, selected OpenAI-compatible clients, and MCP clients.
 - **Track accepted media work.** Durable operations retain status and output assets after a client disconnect. Idempotency keys bind repeated submissions to the accepted operation.
 
 The service fits applications that need several providers, centrally managed model choices, or durable image, audio, and video work.
@@ -41,7 +41,8 @@ curl --fail-with-body \
   --request POST \
   --header 'Content-Type: application/json' \
   --data '{"messages":[{"role":"user","content":"Reply with Hello."}]}' \
-  "$LLM_PROXY_BASE_URL/v2?key=$LLM_PROXY_DEFAULT_TENANT_KEY"
+  --header "Authorization: Bearer $LLM_PROXY_DEFAULT_TENANT_KEY" \
+  "$LLM_PROXY_BASE_URL/v2"
 ```
 
 A successful request returns the model's answer as plain text.
@@ -52,7 +53,7 @@ See the [client guide](docs/client-guide.md) for provider selection, media input
 
 | Interface | Authentication | Use |
 | --- | --- | --- |
-| Native `/v2` | Tenant key in `key` query parameter | Messages, tenant defaults, declared image and audio inputs, provider web search, caller tools, and structured output. |
+| Native `/v2` | Tenant bearer key | Messages, tenant defaults, declared image and audio inputs, provider web search, caller tools, and structured output. |
 | OpenAI `/v1` | Tenant bearer key | Supported Chat Completions, Responses, model discovery, and transcription clients. Select an exact `provider/model`. |
 | TypeSafe `/v1/systemone` | Tenant bearer key | The TypeSafe System One API for Jev decisions. Keep TypeSafe model names and client request syntax. |
 | Media `/model/v1` | Tenant bearer key | Asset uploads, capability discovery, durable operations, cancellation requests, and result downloads. |
@@ -64,8 +65,10 @@ Its event streams contain buffered results after completion, rather than increme
 The `/v1` text endpoints accept text message parts. Native `/v2` provides declared image and audio inputs and provider web search.
 Caller tools require an eligible offering, and the client executes those tools.
 
-The Go package defaults to native `/v2` and also provides a selected Responses protocol.
-The Python package and prompt CLI use native `/v2`.
+The application SDKs share one [operation profile](docs/client-guide.md#application-sdks) across Go, Python, Node.js, iOS, and Android.
+The iOS and Android packages call an authenticated application backend. The backend holds the tenant key.
+The Go, Python, and Node.js packages also provide native messages helpers, and the prompt CLI uses native `/v2`.
+Build a Node.js tarball with `make node-sdk-artifacts` and install it in a Node.js 22 or later backend. [Node.js package and TypeScript example](node/README.md)
 See [MCP setup](docs/mcp.md) for OAuth and client-specific evidence.
 The [OpenAPI file](docs/openapi.yaml) owns the complete HTTP contract.
 
