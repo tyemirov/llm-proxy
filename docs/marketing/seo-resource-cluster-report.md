@@ -200,7 +200,9 @@ Final decision: Pass. All binding thresholds are met, including factual integrit
 
 ### Developer Client Guides
 
-The December 4 independent review checked the Swift and Kotlin installation steps against the v1.12.28 source, verified each guide's links and dates, and confirmed that the Xcode and Gradle workflows support distinct guides. The review added direct links to the tagged source and separated maintainer attribution from verification dates. Use the post-deployment steps above to verify indexing.
+The December 4 independent review checked the original Swift and Kotlin installation steps against the v1.12.28 source, verified each guide's links and dates, and confirmed that the Xcode and Gradle workflows support distinct guides. The review added direct links to the tagged source and separated maintainer attribution from verification dates. Use the post-deployment steps above to verify indexing.
+
+The v1.12.28 Swift package rejected the `string_list` control kind in both typed catalog operations. The Swift guide and developer hub now use a pinned source revision. A Swift 6.4.2 consumer decoded the `stop_sequences` control through `getPublicCapabilities` and `listClientModels` against a local HTTP fixture. [Swift preview source](https://github.com/tyemirov/llm-proxy/tree/ae6cee49aa3752e1e6982610219737d1492bc04b)
 
 | Category | Predeployment score out of 5 |
 |---|---:|
