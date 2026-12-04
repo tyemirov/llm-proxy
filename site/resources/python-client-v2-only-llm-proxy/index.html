@@ -4,10 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Python LLM Proxy client with v2 messages</title>
-    <meta name="description" content="Use ClientMessagesRequest and post_messages for canonical text requests from Python.">
+    <meta name="description" content="Install the tagged LLM Proxy Python client with pip and send native v2 messages from a script or service using your tenant key.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/resources/python-client-v2-only-llm-proxy/">
     <meta property="og:title" content="Python LLM Proxy client with v2 messages">
-    <meta property="og:description" content="Use ClientMessagesRequest and post_messages for canonical text requests from Python.">
+    <meta property="og:description" content="Install the tagged LLM Proxy Python client with pip and send native v2 messages from a script or service using your tenant key.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/resources/python-client-v2-only-llm-proxy/">
     <meta name="twitter:card" content="summary">
@@ -27,7 +27,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
     <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Python LLM Proxy client with v2 messages","description":"Use ClientMessagesRequest and post_messages for canonical text requests from Python.","url":"https://llm-proxy.mprlab.com/resources/python-client-v2-only-llm-proxy/","datePublished":"2026-07-06","dateModified":"2026-12-03","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/python-client-v2-only-llm-proxy/","about":["LLM Proxy","Clients","Python LLM proxy client v2"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Python LLM Proxy client with v2 messages","description":"Install the tagged LLM Proxy Python client with pip and send native v2 messages from a script or service using your tenant key.","url":"https://llm-proxy.mprlab.com/resources/python-client-v2-only-llm-proxy/","datePublished":"2026-07-06","dateModified":"2026-12-04","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/python-client-v2-only-llm-proxy/","about":["LLM Proxy","Clients","Python LLM proxy client v2"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"Python LLM Proxy client with v2 messages","item":"https://llm-proxy.mprlab.com/resources/python-client-v2-only-llm-proxy/"}]}</script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is the main job of Python LLM proxy client v2?","acceptedAnswer":{"@type":"Answer","text":"The Python package exposes ClientMessagesRequest and Client.post_messages for native v2 text, alongside generated application operations."}},{"@type":"Question","name":"Who should read this clients resource?","acceptedAnswer":{"@type":"Answer","text":"Python workflow authors and service developers standardizing on the /v2 messages contract."}},{"@type":"Question","name":"Does this page claim provider performance or pricing advantages?","acceptedAnswer":{"@type":"Answer","text":"No. The supported claim is about LLM Proxy's documented routing, configuration, management, security, usage, and deployment contracts. Provider cost, speed, rankings, and benchmark claims are not made here."}},{"@type":"Question","name":"Where should setup details come from?","acceptedAnswer":{"@type":"Answer","text":"Use the main README and implementation notes for current command, config, and endpoint details. This page summarizes the workflow without replacing LLM Proxy documentation."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Authenticate an LLM Proxy client with a tenant secret, which covers LLM Proxy client authentication."}}]}</script>
     <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
@@ -65,11 +65,11 @@
           <header class="resource-hero">
             <p class="eyebrow">Clients</p>
             <h1>Python LLM Proxy client with v2 messages</h1>
-            <p class="resource-deck">Use ClientMessagesRequest and post_messages for canonical text requests from Python.</p>
+            <p class="resource-deck">Install the tagged LLM Proxy Python client with pip and send native v2 messages from a script or service using your tenant key.</p>
             <p class="resource-audience">Python workflow authors and service developers standardizing on the /v2 messages contract.</p>
-            <p class="resource-byline">Reviewed 2026-12-03 by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>.</p>
+            <p class="resource-byline">Maintained by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>. Updated 2026-12-04.</p>
             <div class="resource-actions">
-              <a class="resource-button" href="/docs/">Open API reference</a>
+              <a class="resource-button" href="/developers/#python-install">Install and try the Python client</a>
               <a class="resource-link" href="/resources/">Browse all resources</a>
             </div>
           </header>
@@ -87,7 +87,7 @@
           <section>
             <h2>How it works</h2>
             <ol class="resource-steps">
-              <li>Install the selected Python wheel or source distribution.</li>
+              <li>Install the client from the GitHub release tag in the Python quickstart using Python 3.11 or later.</li>
 <li>Create ClientConfig with base_url and secret.</li>
 <li>Build ClientMessagesRequest with one or more ClientMessage values.</li>
 <li>Set reasoning_effort only for a nonblank value declared by the resolved route, or omit it to retain the tenant default.</li>
@@ -200,7 +200,7 @@ text = client.post_messages(
         request_timeout_seconds=900,
     )
 )</code></pre>
-            <p>Verified 2026-08-08 by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a> against <code>README.md</code>.</p>
+            <p>Verified 2026-08-08 against <code>README.md</code>.</p>
           </section>
 
           <section>
@@ -255,18 +255,18 @@ text = client.post_messages(
                     </a>
 
 
-                    <a class="resource-related" href="/resources/nodejs-llm-proxy-client/">
+                    <a class="resource-related" href="/resources/ios-swift-llm-proxy-client/">
                       <span>Clients</span>
-                      <strong>LLM Proxy client for Node.js and TypeScript</strong>
+                      <strong>LLM Proxy Swift client for iOS with Swift Package Manager</strong>
                     </a>
 
             </div>
           </section>
 
           <section class="resource-final-cta">
-            <h2>Use this pattern in LLM Proxy</h2>
-            <p>Start from the canonical API reference, then use the management surface when the workflow needs tenant or provider configuration.</p>
-            <a class="resource-button" href="/docs/">Open API reference</a>
+            <h2>Send your first Python request</h2>
+            <p>Use the tagged pip install command and run a complete Python example with your tenant key.</p>
+            <a class="resource-button" href="/developers/#python-install">Install and try the Python client</a>
           </section>
         </article>
       </main>

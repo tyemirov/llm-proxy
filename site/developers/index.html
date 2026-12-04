@@ -3,11 +3,11 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>For developers | LLM Proxy</title>
-    <meta name="description" content="Integrate with LLM Proxy through Go, Python, Node.js, Swift, or Kotlin, or connect your existing OpenAI client.">
+    <title>LLM Proxy SDKs and OpenAI Client Quickstarts</title>
+    <meta name="description" content="Install the Go and Python clients, build the Node.js, Swift, and Kotlin previews, or connect your existing OpenAI SDK to LLM Proxy.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/developers/">
-    <meta property="og:title" content="For developers | LLM Proxy">
-    <meta property="og:description" content="Choose an LLM Proxy client or connect your existing OpenAI client.">
+    <meta property="og:title" content="LLM Proxy SDKs and OpenAI Client Quickstarts">
+    <meta property="og:description" content="Install the Go and Python clients, build the Node.js, Swift, and Kotlin previews, or connect your existing OpenAI SDK to LLM Proxy.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/developers/">
     <meta name="twitter:card" content="summary">
@@ -52,7 +52,7 @@
     </mpr-header>
     <main id="main-content" class="develop-doc">
       <header class="develop-hero">
-        <h1>For developers</h1>
+        <h1>LLM Proxy SDKs and OpenAI client quickstarts</h1>
         <p>Route text and media requests through LLM Proxy with one tenant client key.</p>
         <div class="develop-paths">
           <section class="develop-path develop-path--primary" aria-labelledby="native-path">
@@ -99,12 +99,13 @@
           <section id="clients" aria-labelledby="clients-heading">
             <h2 id="clients-heading">LLM Proxy clients</h2>
             <p>Send a message using the tenant's default model. Backend clients use the API origin and a <a href="#client-key">tenant client key</a>. Mobile clients use your <a href="#mobile-backend">application origin and app access token</a>.</p>
+            <p>Use the <a href="https://github.com/tyemirov/llm-proxy/tree/v1.12.28">v1.12.28 source tree</a> to build the Node.js, Swift, and Kotlin previews.</p>
             <div class="develop-client-list">
               <details id="go" class="develop-disclosure">
                 <summary><span>Go</span><small>Published release</small></summary>
                 <div class="develop-disclosure-body">
-                  <p>In an existing Go module, add the client from the selected release. This example uses Go 1.26.5 and the v1.12.27 release.</p>
-                  <pre class="develop-code" tabindex="0" aria-label="Install the Go client"><code>go get github.com/tyemirov/llm-proxy/pkg/llmproxyclient@v1.12.27</code></pre>
+                  <p>Use Go 1.26.5 or later. Add the client from the release to your Go module.</p>
+                  <pre id="go-install" class="develop-code" tabindex="0" aria-label="Install the Go client"><code>go get github.com/tyemirov/llm-proxy/pkg/llmproxyclient@v1.12.28</code></pre>
                   <p>Save as <code>main.go</code> and run <code>go run .</code>.</p>
                   <pre class="develop-code" tabindex="0" aria-label="First Go request"><code>package main
 
@@ -144,13 +145,14 @@ func main() {
 	}
 	fmt.Println(text)
 }</code></pre>
+                  <a href="/resources/go-client-v2-only-llm-proxy/">Go client guide</a>
                 </div>
               </details>
               <details id="python" class="develop-disclosure">
                 <summary><span>Python</span><small>Published release</small></summary>
                 <div class="develop-disclosure-body">
                   <p>Use Python 3.11 or later in your app's environment. Install the client from a release tag.</p>
-                  <pre class="develop-code" tabindex="0" aria-label="Install the Python client"><code>python -m pip install "llm-proxy-client @ git+https://github.com/tyemirov/llm-proxy.git@v1.12.27#subdirectory=python"</code></pre>
+                  <pre id="python-install" class="develop-code" tabindex="0" aria-label="Install the Python client"><code>python -m pip install "llm-proxy-client @ git+https://github.com/tyemirov/llm-proxy.git@v1.12.28#subdirectory=python"</code></pre>
                   <p>Save as <code>greet.py</code> and run <code>python greet.py</code>.</p>
                   <pre class="develop-code" tabindex="0" aria-label="First Python request"><code>import os
 
@@ -164,13 +166,14 @@ request = ClientMessagesRequest(
     messages=(ClientMessage(role="user", content="Reply with Hello."),),
 )
 print(client.post_messages(request))</code></pre>
+                  <a href="/resources/python-client-v2-only-llm-proxy/">Python client guide</a>
                 </div>
               </details>
               <details id="nodejs" class="develop-disclosure">
                 <summary><span>Node.js and TypeScript</span><small>Source preview</small></summary>
                 <div class="develop-disclosure-body">
-                  <p>Use Node.js 22 or later on the server. Run <code>make node-sdk-artifacts</code> in the source checkout, then install the tarball from <code>node/dist</code> in your app.</p>
-                  <pre class="develop-code" tabindex="0" aria-label="Install the Node.js client"><code>npm install /path/to/llm-proxy-client-0.1.0.tgz</code></pre>
+                  <p id="nodejs-install">Use Node.js 22 or later on the server. Run <code>make node-sdk-artifacts</code> in the source checkout, then install the tarball from <code>node/dist</code> in your app.</p>
+                  <pre class="develop-code" tabindex="0" aria-label="Install the Node.js client"><code>npm install /path/to/llm-proxy/node/dist/llm-proxy-client-0.1.0.tgz</code></pre>
                   <p>Save as <code>greet.mjs</code> and run <code>node greet.mjs</code>. The package includes TypeScript declarations.</p>
                   <pre class="develop-code" tabindex="0" aria-label="First Node.js request"><code>import { Client, ClientConfig, Operation } from "llm-proxy-client";
 
@@ -184,6 +187,7 @@ const response = await client.call(Operation.PostV2Messages, {
   body: { json: { messages: [{ role: "user", content: "Reply with Hello." }] } },
 });
 console.log(response.text());</code></pre>
+                  <a href="/resources/nodejs-llm-proxy-client/">Node.js and TypeScript client guide</a>
                 </div>
               </details>
               <details id="ios" class="develop-disclosure">
@@ -210,13 +214,15 @@ func greet(
     ))
     return try response.text()
 }</code></pre>
+                  <a href="/resources/ios-swift-llm-proxy-client/">Swift client guide for iOS</a>
                 </div>
               </details>
               <details id="android" class="develop-disclosure">
                 <summary><span>Android with Kotlin</span><small>Source preview</small></summary>
                 <div class="develop-disclosure-body">
-                  <p>Build the local Maven artifact from the proxy checkout with JDK 17 and Android SDK 36.</p>
-                  <pre class="develop-code" tabindex="0" aria-label="Build the Android client"><code>cd sdk/android
+                  <p>From the repository root, prepare the Node.js build dependencies and build the local Maven artifact. Use Node.js 22 or later, JDK 17, and Android SDK 36.</p>
+                  <pre class="develop-code" tabindex="0" aria-label="Build the Android client"><code>make node-dependencies
+cd sdk/android
 bash gradlew :library:publishReleasePublicationToConformanceRepository</code></pre>
                   <p>Add <code>sdk/android/build/repository</code> as a Maven repository in your app, and add <code>implementation("com.mprlab:llm-proxy-client:1.0.0")</code> in your module. Use Android API 26 or later and give your app internet access.</p>
                   <pre class="develop-code" tabindex="0" aria-label="First Kotlin request"><code>import com.mprlab.llmproxy.sdk.Client
@@ -233,10 +239,11 @@ suspend fun greet(origin: String, accessToken: suspend () -&gt; String): String 
     val request = SDKRequest.json(body, query = mapOf("format" to "text/plain"))
     return client.call(Operation.POST_V2_MESSAGES, request).text()
 }</code></pre>
+                  <a href="/resources/android-kotlin-llm-proxy-client/">Kotlin client guide for Android</a>
                 </div>
               </details>
             </div>
-            <p class="develop-note">Go and Python install from <a href="https://github.com/tyemirov/llm-proxy/releases">published tags</a>. The five-client operation profile is available in the source that includes the previews. See the <a href="/docs/#operation-postV2Messages">native messages schema</a> for the shared JSON fields.</p>
+            <p class="develop-note">See the <a href="/docs/#operation-postV2Messages">native messages schema</a> for the JSON fields shared by the five clients.</p>
           </section>
 
           <section id="openai-client" aria-labelledby="openai-heading">

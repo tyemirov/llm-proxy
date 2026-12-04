@@ -2800,6 +2800,12 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [x] [I339] Improve discovery of the public client quickstarts.
+  Add SDK-specific metadata and connect the developer hub with the API reference, resource index, repository README, and language guides.
+  Keep the established Go, Python, and Node.js URLs and link to their install steps and first requests. Add distinct Swift and Kotlin source-preview guides for Xcode and Gradle setup through the authenticated app backend.
+  The Pages artifact, frontend lint, and 12 focused Chromium checks passed. A 320 px Chromium run verified the final guide links and install targets with JavaScript disabled. All 55 sitemap URLs matched their canonical and Open Graph URLs. The independent content review's tagged-source and attribution corrections are in the generated guides.
+  Use the [SEO report](../docs/marketing/seo-resource-cluster-report.md#developer-promotion-and-search-verification) for search verification after deployment.
+
 - [x] [I338] {I294} Generate SDK bindings during the build and consolidate recovery helpers.
   Derive the conformance profile from OpenAPI on demand. Generate Android, Python, and Node.js bindings during package preparation. Preserve Go and Swift source installation and the Python Git installation path.
   Share retry timing and status classification within Go and Python. Use the packaged profile to validate typed Kotlin results.

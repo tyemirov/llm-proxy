@@ -16,7 +16,6 @@ const RESOURCE_ROOT = "site/resources";
 const REPORT_PATH = "docs/marketing/seo-resource-cluster-report.md";
 const RESOURCE_PUBLISHED_DATE = "2026-07-06";
 const RESOURCE_DEFAULT_MODIFIED_DATE = "2026-07-11";
-const RESOURCE_INDEX_MODIFIED_DATE = "2026-09-10";
 const CONNECTION_DASHBOARD_MODIFIED_DATE = "2026-09-10";
 const CURRENT_PUBLIC_CONTENT_MODIFIED_DATE = "2026-08-08";
 const PROVIDER_CATALOG_RESOURCE_MODIFIED_DATE = "2026-08-22";
@@ -25,9 +24,15 @@ const LANDING_MODIFIED_DATE = CURRENT_PUBLIC_CONTENT_MODIFIED_DATE;
 const PRODUCT_NAME = "LLM Proxy";
 const API_DOCUMENTATION_PATH = "/docs/";
 const DEVELOPERS_PATH = "/developers/";
-const DEVELOPERS_MODIFIED_DATE = "2026-12-03";
+const DEVELOPER_DISCOVERY_MODIFIED_DATE = "2026-12-04";
 const SDK_PARITY_MODIFIED_DATE = "2026-12-03";
+const MOBILE_PREVIEW_SOURCE = Object.freeze({
+  label: "Get the v1.12.28 source from GitHub",
+  href: "https://github.com/tyemirov/llm-proxy/tree/v1.12.28",
+});
 const CLIENT_AUTHENTICATION_RESOURCE_SLUG = "llm-proxy-client-authentication";
+const SWIFT_SDK_RESOURCE_SLUG = "ios-swift-llm-proxy-client";
+const KOTLIN_SDK_RESOURCE_SLUG = "android-kotlin-llm-proxy-client";
 const NODE_SDK_RESOURCE_SLUG = "nodejs-llm-proxy-client";
 const CURRENT_CONTRACT_DOCUMENTATION_MODIFIED_DATE = CURRENT_PUBLIC_CONTENT_MODIFIED_DATE;
 const MIN_PAGE_COUNT = 40;
@@ -1158,18 +1163,18 @@ return database.Transaction(func(transaction *gorm.DB) error {`,
   page({
     slug: "go-client-v2-only-llm-proxy",
     category: "Clients",
-    modifiedDate: SDK_PARITY_MODIFIED_DATE,
+    modifiedDate: DEVELOPER_DISCOVERY_MODIFIED_DATE,
     primaryKeyword: "Go LLM proxy client v2",
     title: "Send native v2 messages with the Go LLM Proxy client",
-    description: "Use the Go package to send canonical messages requests through POST /v2.",
+    description: "Install the LLM Proxy Go module and send native v2 messages from your backend with a tenant client key and its default model.",
     audience: "Go developers integrating application backends with LLM Proxy.",
     problem: "Reusable clients can expose too many legacy request shapes and force callers to choose between prompt JSON and chat messages.",
     solution: "The Go package under pkg/llmproxyclient exposes the canonical MessagesRequest and Client.PostMessages path for text requests.",
     steps: [
-      "Import github.com/tyemirov/llm-proxy/pkg/llmproxyclient.",
-      "Build a MessagesRequest with NewMessagesRequest.",
-      "Configure base URL and tenant secret.",
-      "Let omitted model stay omitted when provider defaults should apply.",
+      "Add github.com/tyemirov/llm-proxy/pkg/llmproxyclient from the tagged Go module using the Go quickstart.",
+      "Configure the LLM Proxy API origin and load the tenant client key from the backend environment.",
+      "Build a MessagesRequest with NewMessagesRequest and send it with Client.PostMessages.",
+      "Omit the model to use the tenant's default route.",
       "Set MessagesRequestInput.ReasoningEffort only for a nonblank value the resolved route declares.",
       "Set MessagesRequestInput.RequestTimeoutSeconds only when this request needs a specific proxy work budget.",
     ],
@@ -1177,7 +1182,7 @@ return database.Transaction(func(transaction *gorm.DB) error {`,
       ["Native messages", "The reusable messages helper sends the canonical conversation shape.", "Callers send messages through POST /v2."],
       ["Provider query preservation", "Base URLs can include non-payload query parameters such as provider.", "Provider-selected requests still use the canonical body."],
       ["Omitted-model behavior", "The client omits model unless the caller specifies it.", "Server-side defaults remain authoritative."],
-      ["Reasoning-effort override", "MessagesRequestInput serializes an optional nonblank ReasoningEffort value.", "The proxy, not the client, validates exact model capability."],
+      ["Reasoning-effort override", "MessagesRequestInput serializes an optional nonblank ReasoningEffort value.", "The proxy validates the exact model capability."],
       ["Per-request work budget", "RequestTimeoutSeconds serializes the canonical timeout header.", "Go context cancellation remains separate and caller-owned."],
     ],
     examples: [
@@ -1191,42 +1196,39 @@ return database.Transaction(func(transaction *gorm.DB) error {`,
       "The proxy owns upstream OpenAI background polling.",
     ],
     repoExample: {
-      source: "README.md",
-      verifiedOn: CURRENT_CONTRACT_DOCUMENTATION_MODIFIED_DATE,
-      code: `config, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{
-    BaseURL:            "http://localhost:8080/",
-    Secret:             serviceSecret,
-    ModelProfilePath:   userModelProfilePath,
-    ModelProfileReader: os.ReadFile,
-})
-if err != nil {
-    return err
-}
-client, err := llmproxyclient.NewClient(config, http.DefaultClient)
-if err != nil {
-    return err
-}
-requestTimeoutSeconds := 900
+      source: "docs/client-guide.md",
+      verifiedOn: DEVELOPER_DISCOVERY_MODIFIED_DATE,
+      code: `requestTimeoutSeconds := 900
 request, err := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequestInput{
     Messages: []llmproxyclient.MessageInput{
         {Role: "user", Content: "Summarize this"},
     },
     RequestTimeoutSeconds: &requestTimeoutSeconds,
-})`,
+})
+if err != nil {
+    return err
+}
+text, err := client.PostMessages(ctx, request)`,
+    },
+    cta: {
+      heading: "Send your first Go request",
+      body: "Install the tagged module, load your tenant key, and run a complete Go example.",
+      label: "Install and try the Go client",
+      href: `${DEVELOPERS_PATH}#go-install`,
     },
   }),
   page({
     slug: "python-client-v2-only-llm-proxy",
     category: "Clients",
-    modifiedDate: SDK_PARITY_MODIFIED_DATE,
+    modifiedDate: DEVELOPER_DISCOVERY_MODIFIED_DATE,
     primaryKeyword: "Python LLM proxy client v2",
     title: "Python LLM Proxy client with v2 messages",
-    description: "Use ClientMessagesRequest and post_messages for canonical text requests from Python.",
+    description: "Install the tagged LLM Proxy Python client with pip and send native v2 messages from a script or service using your tenant key.",
     audience: "Python workflow authors and service developers standardizing on the /v2 messages contract.",
     problem: "Python callers often start with raw requests and then duplicate provider-specific payload details in scripts.",
     solution: "The Python package exposes ClientMessagesRequest and Client.post_messages for native v2 text, alongside generated application operations.",
     steps: [
-      "Install the selected Python wheel or source distribution.",
+      "Install the client from the GitHub release tag in the Python quickstart using Python 3.11 or later.",
       "Create ClientConfig with base_url and secret.",
       "Build ClientMessagesRequest with one or more ClientMessage values.",
       "Set reasoning_effort only for a nonblank value declared by the resolved route, or omit it to retain the tenant default.",
@@ -1271,21 +1273,167 @@ text = client.post_messages(
     )
 )`,
     },
+    cta: {
+      heading: "Send your first Python request",
+      body: "Use the tagged pip install command and run a complete Python example with your tenant key.",
+      label: "Install and try the Python client",
+      href: `${DEVELOPERS_PATH}#python-install`,
+    },
+  }),
+  evidencedPage({
+    slug: SWIFT_SDK_RESOURCE_SLUG,
+    category: "Clients",
+    publishedDate: DEVELOPER_DISCOVERY_MODIFIED_DATE,
+    relatedSlugs: [KOTLIN_SDK_RESOURCE_SLUG, CLIENT_AUTHENTICATION_RESOURCE_SLUG],
+    primaryKeyword: "LLM Proxy Swift client for iOS",
+    title: "LLM Proxy Swift client for iOS with Swift Package Manager",
+    description: "Add the LLM Proxy Swift source preview in Xcode and send an authenticated request from an iOS 16 or later app through your application backend.",
+    audience: "iOS developers integrating a Swift app with an existing app session and backend.",
+    problem: "An iOS app needs to make model requests on behalf of a signed-in user. The app backend needs to identify that user and select the gateway tenant for the request.",
+    solution: "Add the LLMProxyClient package from a tagged source checkout in Xcode. The Swift client uses URLSession to call the application backend and obtains its access token from an async callback.",
+    quickVerdict: "Use the Swift source preview with iOS 16 or later. The app supplies its current session token and the backend holds the tenant client key.",
+    installSource: MOBILE_PREVIEW_SOURCE,
+    steps: [
+      "Check out the tagged LLM Proxy source. In Xcode, add the checkout root that contains Package.swift as a local package dependency.",
+      "Link the LLMProxyClient product to your iOS target. Use a Swift 6 toolchain and set the app deployment target to iOS 16 or later.",
+      "Mount the Go application adapter at /api/llm/ on your backend. Authenticate the app access token and authorize the requested operation for the caller's tenant.",
+      "Pass the app backend origin and an async callback for the current app access token to Client. The binding adds the /api/llm prefix.",
+      "Await postV2Messages with a user message. The sample reads the text result and retains the completion metadata.",
+    ],
+    features: [
+      ["Swift package product", "Xcode resolves the library and its packaged resources from the checkout.", "Link LLMProxyClient to the existing iOS target."],
+      ["Async session token", "Each client call obtains an access token through the app's session flow.", "Use the callback to return the current token after session refresh."],
+      ["Typed response", "The response includes the declared representation and completion metadata.", "Read status200TextPlain and the resolved route when available."],
+    ],
+    examples: [
+      ["Run a message request from a Swift task", "Use the signed-in session callback and display the text response in the app."],
+      ["Cancel a view's request", "Cancel the Swift task when the view closes. For accepted media work, issue a separate cancellation request when the user asks to stop it."],
+    ],
+    limitations: [
+      "The Swift client is a source preview installed as a local Swift package from the selected tag.",
+      "Your app backend supplies session validation, operation authorization, and the tenant client key.",
+    ],
+    repoExample: {
+      source: "sdk/swift/README.md",
+      verifiedOn: DEVELOPER_DISCOVERY_MODIFIED_DATE,
+      code: `import Foundation
+import LLMProxyClient
+
+let client = try Client(
+    applicationURL: URL(string: configuration.applicationOrigin)!,
+    accessToken: { try await applicationSession.accessToken() }
+)
+let result = try await client.postV2Messages(.init(
+    body: .applicationJson(V2Request(messages: [
+        .v2UserChatMessage(.init(role: .user, content: "Summarize this."))
+    ]))
+))
+if case .status200TextPlain(let text) = result.representation {
+    print(text)
+}
+let completion = result.response.completion`,
+    },
+    faq: [
+      { question: "Which folder do I add in Xcode?", answer: "Add the repository root that contains Package.swift and link its LLMProxyClient product to your target." },
+      { question: "Which URL and key does the Swift app use?", answer: "Pass the origin of your application backend and a callback that returns the app access token. The backend holds the tenant client key and authorizes the call." },
+      { question: "What iOS deployment target does the package require?", answer: "The manifest declares iOS 16 as the minimum deployment target and Swift 6.0 as the package tools version." },
+      { question: "What does cancelling a Swift task stop?", answer: "Task cancellation stops the local URLSession request or wait. Request cancellation of an accepted media operation through its own operation endpoint." },
+    ],
+    cta: {
+      heading: "Set up the backend for your iOS app",
+      body: "Use the application adapter to validate the session token and authorize the first operation.",
+      label: "Configure the iOS app backend",
+      href: `${DEVELOPERS_PATH}#mobile-backend`,
+    },
+    publicationBrief: {
+      allowedClaims: "Swift source preview, local Swift package, iOS 16 minimum, Swift 6 tools, URLSession, async app access token, and typed Swift results.",
+      forbiddenClaims: "Swift Package Index listing, a prebuilt iOS artifact, direct mobile access with a tenant key, and automatic server cancellation.",
+      differentiation: "Xcode package-product setup, a typed message request in a Swift task, and URLSession cancellation.",
+    },
+  }),
+  evidencedPage({
+    slug: KOTLIN_SDK_RESOURCE_SLUG,
+    category: "Clients",
+    publishedDate: DEVELOPER_DISCOVERY_MODIFIED_DATE,
+    relatedSlugs: [SWIFT_SDK_RESOURCE_SLUG, CLIENT_AUTHENTICATION_RESOURCE_SLUG],
+    primaryKeyword: "LLM Proxy Kotlin client for Android",
+    title: "Install the LLM Proxy Kotlin client in an Android app",
+    description: "Build the Android AAR from the LLM Proxy source preview, add the Kotlin client with Gradle, and authenticate requests through your app backend.",
+    audience: "Android developers integrating a Kotlin app that uses Gradle and coroutines.",
+    problem: "An Android app needs a Gradle dependency and a way to authorize model requests using the existing app session. The app backend needs to hold the tenant key and associate each request with the caller.",
+    solution: "Build the Kotlin library into a local Maven repository. The Android app imports the AAR, creates a client for its backend origin, and provides its session token through a suspending callback.",
+    quickVerdict: "Build the Android source preview with JDK 17 and Android SDK 36. The app uses the local Maven artifact with Android API 26 or later.",
+    installSource: MOBILE_PREVIEW_SOURCE,
+    steps: [
+      "Check out the tagged LLM Proxy source. With JDK 17, Android SDK 36, and Node.js 22 or later installed, run make node-dependencies from the checkout root.",
+      "From sdk/android, run bash gradlew :library:publishReleasePublicationToConformanceRepository to generate the bindings and build the AAR.",
+      "Add the checkout's sdk/android/build/repository directory to your app's Gradle repositories. In the app module, add implementation(\"com.mprlab:llm-proxy-client:1.0.0\").",
+      "Use Android API 26 or later and give the app internet access. Mount the Go application adapter at /api/llm/ and authorize the app session on the backend.",
+      "Construct Client with the app backend origin and its session-token callback. Call the messages operation from a coroutine and read the text response.",
+    ],
+    features: [
+      ["Local Maven artifact", "Gradle installs the generated Kotlin client and its dependency metadata together.", "Build the AAR from the tagged source and use the published local coordinates in a separate app."],
+      ["Suspending requests", "Android code can execute requests in its coroutine scope.", "Load the current app access token inside the client callback."],
+      ["Cancellation and recovery", "The caller can stop the local connection and retain the accepted operation identity.", "Let the app reconcile the original operation when a screen is reopened."],
+    ],
+    examples: [
+      ["Send a prompt from an Android app", "Call the messages operation with the signed-in app session and use the returned text."],
+      ["Read asset metadata", "Use getTenantAsset with the app-scoped asset ID and handle the typed HTTP status."],
+    ],
+    limitations: [
+      "The Android library is a source preview built as a local Maven AAR from the selected tag.",
+      "The app backend owns the tenant client key and authorizes the operation for the signed-in user.",
+    ],
+    repoExample: {
+      source: "site/developers/index.html#android",
+      verifiedOn: DEVELOPER_DISCOVERY_MODIFIED_DATE,
+      code: `import com.mprlab.llmproxy.sdk.Client
+import com.mprlab.llmproxy.sdk.ClientConfig
+import com.mprlab.llmproxy.sdk.Operation
+import com.mprlab.llmproxy.sdk.SDKRequest
+import org.json.JSONObject
+
+suspend fun greet(origin: String, accessToken: suspend () -> String): String {
+    val client = Client(ClientConfig(origin, accessToken))
+    val body = JSONObject(
+        """{"messages":[{"role":"user","content":"Reply with Hello."}]}"""
+    )
+    val request = SDKRequest.json(body, query = mapOf("format" to "text/plain"))
+    return client.call(Operation.POST_V2_MESSAGES, request).text()
+}`,
+    },
+    faq: [
+      { question: "Which Gradle repository and dependency do I use?", answer: "Add the local sdk/android/build/repository directory and depend on com.mprlab:llm-proxy-client:1.0.0 from your app module." },
+      { question: "Which Android SDK levels are required?", answer: "Build the library with Android SDK 36 and JDK 17. The minimum Android API level in the resulting library is 26." },
+      { question: "Which token does the Kotlin app send?", answer: "The callback supplies the signed-in app user's access token. The app backend checks it and selects the tenant client key from its own configuration." },
+      { question: "What happens when Android cancels the coroutine?", answer: "The default transport disconnects its HTTP request. The app can reconcile retained work by the original identity or send a separate media cancellation request." },
+    ],
+    cta: {
+      heading: "Set up the backend for your Android app",
+      body: "Connect your app session to the Go application adapter before running the Kotlin request.",
+      label: "Configure the Android app backend",
+      href: `${DEVELOPERS_PATH}#mobile-backend`,
+    },
+    publicationBrief: {
+      allowedClaims: "Kotlin source preview, Gradle AAR with local Maven metadata, Android API 26 minimum, app access-token callback, and coroutine cancellation.",
+      forbiddenClaims: "A Maven Central release, direct mobile access with a tenant key, and automatic server cancellation.",
+      differentiation: "Gradle build and dependency coordinates, Android compilation requirements, and lifecycle handling for a coroutine request.",
+    },
   }),
   page({
     slug: NODE_SDK_RESOURCE_SLUG,
     category: "Clients",
     publishedDate: SDK_PARITY_MODIFIED_DATE,
-    modifiedDate: SDK_PARITY_MODIFIED_DATE,
+    modifiedDate: DEVELOPER_DISCOVERY_MODIFIED_DATE,
     relatedSlugs: [CLIENT_AUTHENTICATION_RESOURCE_SLUG, "canonical-v2-chat-messages-api"],
     primaryKeyword: "Node.js LLM Proxy client",
     title: "LLM Proxy client for Node.js and TypeScript",
-    description: "Install the server-side ESM package and call typed LLM Proxy operations from JavaScript or TypeScript.",
+    description: "Build the LLM Proxy Node.js source preview, install the ESM tarball, and call typed operations from a JavaScript or TypeScript backend.",
     audience: "Node.js backend developers connecting a service to LLM Proxy.",
     problem: "A backend that builds service requests by hand must track wire types, response representations, and request recovery.",
     solution: "The Node.js SDK uses built-in Fetch and generated TypeScript declarations for the same application operations as the other LLM Proxy SDKs.",
     steps: [
-      "Run make node-sdk-artifacts in the selected checkout and install the tarball from node/dist in the backend.",
+      "Use the tagged source and run make node-sdk-artifacts. Install the resulting ESM tarball from node/dist in the backend.",
       "Construct Client with the proxy origin and tenant client key from backend configuration.",
       "Call the selected operation and handle its typed status and content type.",
     ],
@@ -1313,6 +1461,12 @@ const result = await client.callTyped(Operation.PostV2Messages, {
   query: { format: "text/plain" },
   body: { json: { messages: [{ role: "user", content: "Summarize this." }] } },
 });`,
+    },
+    cta: {
+      heading: "Send your first Node.js request",
+      body: "Build the source-preview tarball, install it in a Node.js backend, and run a native messages request.",
+      label: "Build and try the Node.js client",
+      href: `${DEVELOPERS_PATH}#nodejs-install`,
     },
   }),
   page({
@@ -2052,6 +2206,7 @@ console.log(`generated ${pages.length} SEO resource pages`);
  *   features: [string, string, string][],
  *   examples: [string, string][],
  *   limitations: string[],
+ *   installSource?: { label: string, href: string },
  *   repoExample?: { source: string, code: string, verifiedOn: string },
  *   quickVerdict?: string,
  *   faq?: { question: string, answer: string }[],
@@ -2107,12 +2262,18 @@ function evidencedPage(input) {
 function renderResourcePage(resourcePage) {
   const relatedPages = relatedFor(resourcePage);
   const faq = faqFor(resourcePage, relatedPages[0]);
+  const apiAction = { label: "Open API reference", href: API_DOCUMENTATION_PATH };
   const cta = resourcePage.cta || {
     heading: "Use this pattern in LLM Proxy",
     body: "Start from the canonical API reference, then use the management surface when the workflow needs tenant or provider configuration.",
-    label: "Open API reference",
-    href: API_DOCUMENTATION_PATH,
+    ...apiAction,
   };
+  const clientQuickstart = resourcePage.category === "Clients" && resourcePage.cta;
+  const heroAction = clientQuickstart || apiAction;
+  const maintainerLink = '<a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>';
+  const byline = clientQuickstart
+    ? `Maintained by ${maintainerLink}. Updated ${resourcePage.modifiedDate}.`
+    : `Reviewed ${resourcePage.modifiedDate} by ${maintainerLink}.`;
   const articleJsonLd = {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -2173,13 +2334,13 @@ ${renderPublicHeader()}
             <h1>${escapeHTML(resourcePage.title)}</h1>
             <p class="resource-deck">${escapeHTML(resourcePage.description)}</p>
             <p class="resource-audience">${escapeHTML(resourcePage.audience)}</p>
-            <p class="resource-byline">Reviewed ${resourcePage.modifiedDate} by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>.</p>${resourcePage.quickVerdict ? `
+            <p class="resource-byline">${byline}</p>${resourcePage.quickVerdict ? `
             <aside class="resource-verdict" aria-label="Quick verdict">
               <strong>Quick verdict</strong>
               <p>${escapeHTML(resourcePage.quickVerdict)}</p>
             </aside>` : ""}
             <div class="resource-actions">
-              <a class="resource-button" href="${API_DOCUMENTATION_PATH}">Open API reference</a>
+              <a class="resource-button" href="${escapeHTML(heroAction.href)}">${escapeHTML(heroAction.label)}</a>
               <a class="resource-link" href="/resources/">Browse all resources</a>
             </div>
           </header>
@@ -2195,7 +2356,8 @@ ${renderPublicHeader()}
           </section>
 
           <section>
-            <h2>How it works</h2>
+            <h2>How it works</h2>${resourcePage.installSource ? `
+            <p><a href="${escapeHTML(resourcePage.installSource.href)}">${escapeHTML(resourcePage.installSource.label)}</a></p>` : ""}
             <ol class="resource-steps">
               ${resourcePage.steps.map((step) => `<li>${escapeHTML(step)}</li>`).join("\n")}
             </ol>
@@ -2255,7 +2417,7 @@ ${renderPublicHeader()}
           <section>
             <h2>Repository evidence</h2>
             <pre class="usage-snippet"><code>${escapeHTML(resourcePage.repoExample.code)}</code></pre>
-            <p>Verified ${resourcePage.repoExample.verifiedOn} by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a> against <code>${escapeHTML(resourcePage.repoExample.source)}</code>.</p>
+            <p>Verified ${resourcePage.repoExample.verifiedOn}${clientQuickstart ? "" : ` by ${maintainerLink}`} against <code>${escapeHTML(resourcePage.repoExample.source)}</code>.</p>
           </section>` : ""}
 
           <section>
@@ -2343,7 +2505,7 @@ ${renderPublicHeader()}
           <h1>Keep your model options open.</h1>
           <p class="resource-deck">Choose direct HTTP or an official client once, then use these source-backed guides to route across supported providers and models without rebuilding the application boundary.</p>
           <div class="resource-actions">
-            <a class="resource-button" href="/#integrate">Choose an integration</a>
+            <a class="resource-button" href="${DEVELOPERS_PATH}">SDK and OpenAI client quickstarts</a>
             <a class="resource-link" href="/#models">Explore supported models</a>
             <a class="resource-link" href="${API_DOCUMENTATION_PATH}">Open API reference</a>
           </div>
@@ -2373,9 +2535,19 @@ ${renderPublicHeader()}
               <p>Send canonical messages from scripts and services.</p>
             </a>
             <a class="resource-guide-card" href="/resources/${NODE_SDK_RESOURCE_SLUG}/">
-              <span>Official Node.js client</span>
+              <span>Node.js source preview</span>
               <strong>JavaScript and TypeScript</strong>
-              <p>Install the ESM package and call typed operations.</p>
+              <p>Build the ESM tarball and call typed operations from your backend.</p>
+            </a>
+            <a class="resource-guide-card" href="/resources/${SWIFT_SDK_RESOURCE_SLUG}/">
+              <span>Swift source preview</span>
+              <strong>iOS and Xcode</strong>
+              <p>Add the local Swift package and use your app session to make requests.</p>
+            </a>
+            <a class="resource-guide-card" href="/resources/${KOTLIN_SDK_RESOURCE_SLUG}/">
+              <span>Kotlin source preview</span>
+              <strong>Android and Gradle</strong>
+              <p>Build a local Maven artifact and call your app backend from a coroutine.</p>
             </a>
             <a class="resource-guide-card" href="/resources/installable-llm-proxy-cli/">
               <span>Official CLI</span>
@@ -2589,9 +2761,9 @@ function latestResourceModifiedDate() {
 function renderSitemap() {
   const urls = [
     { loc: `${PUBLIC_ORIGIN}/`, lastmod: LANDING_MODIFIED_DATE },
-    { loc: `${PUBLIC_ORIGIN}/resources/`, lastmod: RESOURCE_INDEX_MODIFIED_DATE },
-    { loc: `${PUBLIC_ORIGIN}${API_DOCUMENTATION_PATH}`, lastmod: CURRENT_CONTRACT_DOCUMENTATION_MODIFIED_DATE },
-    { loc: `${PUBLIC_ORIGIN}${DEVELOPERS_PATH}`, lastmod: DEVELOPERS_MODIFIED_DATE },
+    { loc: `${PUBLIC_ORIGIN}/resources/`, lastmod: DEVELOPER_DISCOVERY_MODIFIED_DATE },
+    { loc: `${PUBLIC_ORIGIN}${API_DOCUMENTATION_PATH}`, lastmod: DEVELOPER_DISCOVERY_MODIFIED_DATE },
+    { loc: `${PUBLIC_ORIGIN}${DEVELOPERS_PATH}`, lastmod: DEVELOPER_DISCOVERY_MODIFIED_DATE },
     { loc: `${PUBLIC_ORIGIN}/privacy/`, lastmod: CURRENT_PUBLIC_CONTENT_MODIFIED_DATE },
     { loc: `${PUBLIC_ORIGIN}/terms/`, lastmod: CURRENT_PUBLIC_CONTENT_MODIFIED_DATE },
     ...pages.map((resourcePage) => ({ loc: resourcePage.canonical, lastmod: resourcePage.modifiedDate })),
@@ -2753,14 +2925,22 @@ ${publicationBriefRows}
 ## Site Integration And Discoverability
 
 - The main page links to integration guides, audience resources, /docs/, the generated model matrix, and /resources/ through crawlable anchors; the shared MPR header owns authenticated entry to /app/.
-- The /resources/ hub leads with HTTP, Go, Python, and CLI integration paths, routes three audience needs into differentiated existing guides, and links every generated page by category.
-- Every resource page carries author attribution and links to the derived API reference, /resources/, the shared public shell, and related resources; /docs/ exposes view and download actions for the exact OpenAPI schema.
+- The homepage, Resources, API reference, and repository README link to /developers/. The developer hub links to all five client guides and shows the existing OpenAI SDK setup at /developers/#openai-client.
+- The Resources page links to HTTP, Go, Python, Node.js, Swift, Kotlin, and CLI guides. The language guides link directly to their install steps or app backend setup.
+- Each resource page carries author attribution and links to related resources. The API reference provides the canonical OpenAPI schema in HTML and as a download.
 - sitemap.xml lists /, /docs/, /developers/, /resources/, /privacy/, /terms/, and all ${pages.length} resource URLs with the same trailing-slash canonical form used in internal links.
 - robots.txt allows crawling and references the sitemap.
 
+## Developer Promotion And Search Verification
+
+- Use the established Go and Python guide URLs for tagged installs. The Node.js guide walks through building and installing the source-preview tarball. Use /developers/#openai-client for developers who already use the OpenAI Python or JavaScript SDK.
+- Use the Swift and Kotlin guide URLs for source previews. The Swift guide covers the Xcode package product and async session token. The Kotlin guide covers the Gradle AAR, local Maven setup, and coroutine cancellation. Both guide readers through the authenticated application backend.
+- After the Pages deployment, verify the affected sitemap URLs return HTTP 200 directly and match their canonical and Open Graph URLs. Confirm the repository-derived sitemap dates describe the published content and that robots.txt advertises sitemap.xml.
+- In the dedicated llm-proxy.mprlab.com Search Console property, submit https://llm-proxy.mprlab.com/sitemap.xml and run URL Inspection for /developers/ and the Node.js, Swift, and Kotlin guides. Request indexing for eligible URLs after the live test. Use the indexed status and search impressions by URL to follow discovery.
+
 ## Evaluation Report
 
-Independent quality and risk evaluation: ${currentResourceModifiedDate}
+Independent quality and risk evaluation of the original resource cluster: 2026-12-03
 
 | Category | Score | Notes |
 |---|---:|---|
@@ -2779,6 +2959,24 @@ Independent quality and risk evaluation: ${currentResourceModifiedDate}
 Highest-risk copy was qualified to supported text routes so the promoted POST /v2 clients cannot be read as covering dictation-only models. Future SLA publication language was also reduced to the exact current-contract boundary.
 
 Final decision: Pass. All binding thresholds are met, including factual integrity at 5.
+
+### Developer Client Guides
+
+The December 4 independent review checked the Swift and Kotlin installation steps against the v1.12.28 source, verified each guide's links and dates, and confirmed that the Xcode and Gradle workflows support distinct guides. The review added direct links to the tagged source and separated maintainer attribution from verification dates. Use the post-deployment steps above to verify indexing.
+
+| Category | Predeployment score out of 5 |
+|---|---:|
+| Repository grounding | 5 |
+| Use-case specificity | 5 |
+| Doorway-page safety | 5 |
+| Metadata quality | 4 |
+| Keyword naturalness | 4 |
+| Factual integrity | 5 |
+| Conversion clarity | 4 |
+| Duplicate-content safety | 4 |
+| Site integration and discoverability | 5 |
+| Indexing readiness | 4 |
+| Review handoff | 5 |
 `;
 }
 

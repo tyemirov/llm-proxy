@@ -51,6 +51,12 @@
   gap: 0.75rem;
 }
 
+.resource-article,
+.resource-article article {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
 .resource-hero {
   background: var(--llm-panel-strong);
 }
@@ -276,7 +282,6 @@
 }
 
 .api-reference {
-  grid-template-columns: minmax(0, 1fr);
   max-width: 1040px;
 }
 

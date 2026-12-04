@@ -4,7 +4,7 @@ LLM Proxy is an HTTP service that centralizes AI provider access for application
 It keeps provider credentials on the server and gives each tenant its own client key, model defaults, prompts, and usage view.
 It supports text generation, structured JSON output, transcription, and durable media operations through declared provider routes.
 
-[Explore models](https://llm-proxy.mprlab.com/) · [API reference](https://llm-proxy.mprlab.com/docs/) · [Local setup](docs/local-setup.md) · [License](LICENSE)
+[Explore models](https://llm-proxy.mprlab.com/) · [Developer quickstarts](https://llm-proxy.mprlab.com/developers/) · [API reference](https://llm-proxy.mprlab.com/docs/) · [Local setup](docs/local-setup.md) · [License](LICENSE)
 
 ## Why use it
 
