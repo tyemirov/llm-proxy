@@ -527,18 +527,22 @@ function parseCatalogControl(rawControl, field) {
   const keys = ["id", "kind", "values", "minimum", "maximum", "account_dependent"];
   if (kind === "image_size") keys.push("image_size");
   requireExactKeys(control, keys, field);
-  if (kind !== "enum" && kind !== "integer" && kind !== "boolean" && kind !== "image_size" && kind !== "number") {
+  if (kind !== "enum" && kind !== "integer" && kind !== "boolean" && kind !== "image_size" && kind !== "number" && kind !== "string_list") {
     throw new Error(`public_capabilities_invalid: ${field}.kind value=${kind}`);
   }
   const minimum = kind === "number" ? requiredFiniteNumber(control.minimum, `${field}.minimum`) : nullableNonnegativeInteger(control.minimum, `${field}.minimum`);
   const maximum = kind === "number" ? requiredFiniteNumber(control.maximum, `${field}.maximum`) : nullableNonnegativeInteger(control.maximum, `${field}.maximum`);
-  if ((kind === "number" || kind === "integer") && (minimum === null || maximum === null || minimum > maximum || requiredArray(control.values, `${field}.values`).length !== 0)) {
+  const values = requiredStringArray(control.values, `${field}.values`);
+  if ((kind === "number" || kind === "integer") && (minimum === null || maximum === null || minimum > maximum || values.length !== 0)) {
     throw new Error(`public_capabilities_invalid: ${field} has invalid numeric bounds`);
+  }
+  if (kind === "string_list" && (minimum !== null || maximum !== null || values.length !== 0)) {
+    throw new Error(`public_capabilities_invalid: ${field} has invalid string list metadata`);
   }
   return {
     id: requiredString(control.id, `${field}.id`),
     kind,
-    values: requiredStringArray(control.values, `${field}.values`),
+    values,
     minimum,
     maximum,
     account_dependent: requiredBoolean(control.account_dependent, `${field}.account_dependent`),
