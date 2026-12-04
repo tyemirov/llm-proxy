@@ -60,6 +60,7 @@ def main() -> None:
             gradle + ["assembleDebug", "-PsdkRepository=" + str(build / "repository")],
             cwd=consumer, environment=environment, log=build / "consumer-conformance.log",
         )
+        environment["ANDROID_AVD_HOME"] = str(work)
         created_result = subprocess.run(
             [avdmanager, "create", "avd", "--name", avd_name, "--path", str(work / "avd"), "--package", image],
             input="no\n", text=True, capture_output=True, env=environment,
