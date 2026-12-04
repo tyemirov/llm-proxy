@@ -141,7 +141,10 @@ jobs:
           packages: >-
             platform-tools cmdline-tools;latest platforms;android-36 build-tools;36.0.0
             emulator ${{ env.LLM_PROXY_ANDROID_SYSTEM_IMAGE }}
+      - name: Add the runner to the KVM group
+        run: sudo gpasswd --add "$(id -un)" kvm
       - name: Run Android package conformance
+        shell: sg kvm -c "bash --noprofile --norc -eo pipefail '{0}'"
         run: make test-sdk-conformance-android
 
   test:
