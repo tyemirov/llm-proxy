@@ -44,6 +44,42 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B385] Declare JSON asset downloads as bytes in Node.js.
+  The generated TypeScript result describes JSON asset downloads as decoded values. The runtime returns bytes. Align the declaration with the runtime and compile a packaged consumer that uses the declared byte representation.
+  The installed package exposes `Uint8Array` for JSON asset downloads. The TypeScript consumer compiled and the byte-preservation test passed.
+
+- [x] [B384] Refresh the selected connection's OpenAI storage setting.
+  The connection dashboard can retain stale storage settings after reconnection or return. Update the selected connection while preserving pending edits and their persistence state.
+  Foreground and reconnect refreshes read the selected connection. Pending storage changes use the refreshed version, and unsaved prompts survive refresh. The focused browser check and full frontend suite passed.
+
+- [x] [B383] Bind native request identity to execution inputs.
+  The application adapter includes response format and work timeout in the native request fingerprint. Allow the same intent with different transport settings and preserve conflicts for changed route, body, or execution preference.
+  The application adapter reconciles the same key across changes to `Accept`, response format, and timeout. Tests confirm that changing the route, body, storage setting, or execution preference changes the request identity.
+
+- [x] [B382] Preserve compressed multipart TypeSafe content metadata.
+  Swift and Node.js reject the boundary parameter on compressed multipart requests. Validate the media type and preserve the complete wire header.
+  Swift and Node.js preserve the declared multipart boundary and compressed entity. All five packaged clients passed the added shared fixture.
+
+- [x] [B381] Expose application authorization errors in the native SDKs.
+  Swift and Kotlin attempt to decode application access failures as gateway operation results. Preserve the application error code, original HTTP status, and response metadata.
+  Swift and Kotlin preserve typed application errors on JSON and HEAD responses. HEAD gateway results preserve the original headers and empty body. Android reconciles ambiguous native submissions using the original key. All five packages passed 107 operation fixtures and 16 recovery scenarios on the same OpenAPI revision, including runs on the iOS simulator and Android emulator.
+
+- [x] [B380] Preserve binary voice previews in the Android SDK.
+  The Android generator decodes preview payloads as text when the schema declares binary content encoding. Return bytes for each documented audio media type and verify byte preservation.
+  The Android generator returns `ByteArray` for both binary schema spellings. The MPEG and WAV byte checks and emulator conformance passed.
+
+- [x] [B379] Limit structured recovery to recorded transient failures.
+  A terminal provider output failure can advertise retry permission because the status handler treats every 502 alike. Derive permission from confirmed transient failure evidence and verify that invalid output remains terminal during SDK recovery.
+  Retry permission requires a matching recorded cause and HTTP status for rate limiting, service unavailability, or timeout. Provider output failures retain their terminal status. The gateway regression and shared recovery cases passed.
+
+- [x] [B378] Keep Python client credentials on the configured origin.
+  The default native transport follows redirects after setting the bearer header. Block redirects and preserve the existing HTTP error status, body, and headers.
+  Both default Python transports stop at the redirect response before parsing its destination. Focused checks preserved the original status, body, and headers, including for malformed destinations.
+
+- [x] [B377] Align resource authorization with application request decoding.
+  The application adapter and gateway can interpret the same resource-bearing JSON fields differently. Authorize the canonical request before forwarding and preserve valid caller-defined JSON in opaque fields.
+  The application adapter validates the six resource-bearing requests against the canonical schemas before authorization. Video adapters must agree with the declared asset and persist the same canonical reference. The real-gateway boundary tests and independent review passed. Final CI passed all 16 gates with 100.0% Go statement coverage.
+
 - [x] [B376] Align the dashboard request example with bearer authentication.
   After the I291 cutover, the dashboard still generated `key` in the example URL. Substituting a valid key from the dialog returned HTTP 403. Put the placeholder in the bearer header and verify both the copied command and the authenticated gateway request.
   The copied command contains the bearer placeholder. The black-box test substituted the one-time key in the header and received HTTP 200 from the gateway. All 200 frontend and 24 black-box browser tests passed.
