@@ -226,7 +226,7 @@ the original `Idempotency-Key` after the indicated cooldown.
 
 The SDK recovery policy bounds elapsed time and the number of status reads across the original submission and reconciliation. Status reads honor `Retry-After`. A local deadline or cancellation returns the original key or resource ID and the last complete response. Request media cancellation with the explicit cancellation operation.
 
-A recorded transient failure of a synchronous customer-owned request can return `X-LLM-Proxy-Retry-Allowed: same-intent` on its status read. A caller can opt into one additional submission with the same key, validated intent, and execution preference. An absent or uncertain record preserves its identity for later reconciliation. Hosted and asynchronous records retain their attempt after a terminal failure.
+A synchronous customer-owned request can return `X-LLM-Proxy-Retry-Allowed: same-intent` on its status read after a recorded `429 provider_rate_limited`, `503 service_unavailable`, or `504 request_timeout`. A caller can opt into one additional submission with the same key, validated intent, and execution preference. A terminal provider output failure returns `502 structured_request_failed` with `error.cause` set to `provider_error` and omits the retry header. An absent or uncertain record preserves its identity for later reconciliation. Hosted and asynchronous records retain their attempt after a terminal failure.
 
 An identical `POST /v2` submission reuses a succeeded or active record.
 For customer-owned credentials, a failed synchronous record permits an explicit new attempt with the same request intent.

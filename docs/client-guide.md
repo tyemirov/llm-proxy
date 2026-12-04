@@ -17,6 +17,10 @@ Go, Python, Node.js, Swift, and Kotlin expose the same application operations an
 
 Backend clients take a tenant key from application configuration. Mobile clients route each operation through the application backend under `/api/llm`. Use the Go application adapter with the app's session validator, route and budget authorization, and ORM connection. The adapter resolves the gateway client from the authenticated scope and binds request identities and private resources before returning them. [Go application adapter](../pkg/llmproxyapp/adapter.go).
 
+The adapter authorizes resource-bearing JSON using the documented field names. A provider-specific `video.generate` input can reference a gateway asset through the exact top-level `asset_id` field. Its other input fields and controls carry provider data.
+
+When the application adapter rejects a request, Swift and Kotlin decode an `ApplicationErrorEnvelope` with a stable code, message, and request ID. For `HEAD`, the adapter sends those fields in response headers. The typed result preserves the observed status, headers, and bytes. Gateway errors keep the representations declared for the operation.
+
 Read `llm_proxy_text_offering` on the typed `listClientModels` result for tenant-authorized text offerings, exact model IDs, controls, reasoning values, and limits. Native completion metadata includes the resolved provider and model, request ID, completion state, and measured token counts when available.
 
 Use the bounded recovery API to wait on the original request key or resource ID. It honors retry timing and keeps the last complete response on deadline or cancellation. An explicit option permits one repeat of the same native request when the status read authorizes it. Media cancellation is a separate operation. [Request execution](request-execution.md)
