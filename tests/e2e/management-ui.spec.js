@@ -101,6 +101,9 @@ const applicationForbiddenTAuthFragments = Object.freeze([
   "localStorage",
 ]);
 const repositoryURL = "https://github.com/tyemirov/llm-proxy";
+const taggedSDKSourceURL = `${repositoryURL}/tree/v1.12.28`;
+const swiftSDKSourceURL = `${repositoryURL}/tree/ae6cee49aa3752e1e6982610219737d1492bc04b`;
+const swiftSDKSourceLabel = "Get the pinned Swift source from GitHub";
 const mprUICSSURL = "https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css";
 const mprUIConfigURL = "https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui-config.js";
 const mprUIBundleURL = "https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.js";
@@ -1639,6 +1642,12 @@ test("the Developers guide is readable from the homepage without a session", asy
       await expect(guide.locator("pre").last()).toBeVisible();
       await expect(guide.locator("pre").last()).toContainText(example.call);
     }
+    await expect(clients.locator("#ios").getByRole("link", { name: swiftSDKSourceLabel })).toHaveAttribute(
+      "href", swiftSDKSourceURL,
+    );
+    await expect(clients.getByRole("link", { name: "v1.12.28 source tree" })).toHaveAttribute(
+      "href", taggedSDKSourceURL,
+    );
     await expect(contents.getByRole("link", { name: "OpenAI compatibility" })).toHaveAttribute("href", "#openai-client");
     await page.getByRole("link", { name: "Configure an OpenAI client", exact: true }).click();
     await expect(page).toHaveURL(`${baseURL}${developersPath}#openai-client`);
@@ -1685,9 +1694,11 @@ test("SDK guides connect public documentation to the matching quickstarts withou
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", canonical);
       await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", canonical);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), path).toBe(true);
-      if (section === "mobile-backend") {
+      if (path === swiftSDKResourcePath) {
+        await expect(page.getByRole("link", { name: swiftSDKSourceLabel })).toHaveAttribute("href", swiftSDKSourceURL);
+      } else if (path === kotlinSDKResourcePath) {
         await expect(page.getByRole("link", { name: "Get the v1.12.28 source from GitHub" })).toHaveAttribute(
-          "href", `${repositoryURL}/tree/v1.12.28`,
+          "href", taggedSDKSourceURL,
         );
       }
       const quickstart = `${developersPath}#${section}`;
