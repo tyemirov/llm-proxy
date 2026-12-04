@@ -56,7 +56,7 @@ func structuredRequestStatusHandler(store *structuredRequestStore) gin.HandlerFu
 			writeStructuredRequestError(ginContext, http.StatusInternalServerError, llmproxycontract.ErrorCodeStructuredRequestStore, "", "", "")
 			return
 		}
-		if record.State == structuredRequestStateFailed && !record.Asynchronous && (record.StatusCode == http.StatusTooManyRequests || record.StatusCode == http.StatusBadGateway || record.StatusCode == http.StatusServiceUnavailable || record.StatusCode == http.StatusGatewayTimeout) {
+		if record.State == structuredRequestStateFailed && !record.Asynchronous && llmproxycontract.RetryableStructuredFailure(record.StatusCode, record.FailureCode) {
 			ginContext.Header(llmproxycontract.HeaderRetryAllowed, llmproxycontract.RetrySameIntent)
 		}
 		writeStructuredRequestRecord(ginContext, record, store.now().UTC())
@@ -196,10 +196,10 @@ func submitStructuredChatRequest(
 			completeAsyncStructuredRequest(ctx, upstreamProviders, chatRequest, requestTenant, intentSHA256, store, managedTenants, structuredLogger, requestStart)
 		})
 		if !transferred {
-			if err := store.fail(requestTenant, chatRequest.idempotencyKey, intentSHA256, http.StatusServiceUnavailable, "service_unavailable"); err != nil {
+			if err := store.fail(requestTenant, chatRequest.idempotencyKey, intentSHA256, http.StatusServiceUnavailable, llmproxycontract.ErrorCodeServiceUnavailable); err != nil {
 				structuredLogger.Errorw("save rejected structured request", logFieldRequestID, record.ProxyRequestID)
 			}
-			writeStructuredRequestError(ginContext, http.StatusServiceUnavailable, llmproxycontract.ErrorCodeStructuredRequestFailed, structuredRequestStateFailed, "service_unavailable", record.ProxyRequestID)
+			writeStructuredRequestError(ginContext, http.StatusServiceUnavailable, llmproxycontract.ErrorCodeStructuredRequestFailed, structuredRequestStateFailed, llmproxycontract.ErrorCodeServiceUnavailable, record.ProxyRequestID)
 			markRequestOutcome(ginContext, requestOutcomeProxyOverload, managedUsageOutcomeServiceUnavailable)
 			return false
 		}
@@ -304,7 +304,7 @@ func structuredRequestFailureCause(statusCode int) string {
 	case http.StatusTooManyRequests:
 		return llmproxycontract.ErrorCodeProviderRateLimited
 	case http.StatusServiceUnavailable:
-		return "service_unavailable"
+		return llmproxycontract.ErrorCodeServiceUnavailable
 	case http.StatusGatewayTimeout:
 		return llmproxycontract.ErrorCodeRequestTimeout
 	default:

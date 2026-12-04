@@ -263,7 +263,7 @@ func TestSDKApplicationBoundaryRealGatewayParityAndRecovery(t *testing.T) {
 		body                                  []byte
 	}{
 		{"GET", assetPath, bobCredential, "", nil},
-		{"POST", "/api/llm/v2", bobCredential, "application/json", []byte(`{"model":"gpt-6-sol","messages":[{"role":"user","content":"Foreign input","attachments":[{"kind":"image","asset_id":"` + asset.ID + `","mime_type":"image/png"}]}]}`)},
+		{"POST", "/api/llm/v2", bobCredential, "application/json", []byte(`{"model":"gpt-6-sol","messages":[{"role":"user","content":"Foreign input","attachments":[{"type":"image","asset_id":"` + asset.ID + `","mime_type":"image/png"}]}]}`)},
 	} {
 		status, _, _ := perform(application.URL, denied.method, denied.path, denied.credential, denied.contentType, "", denied.body)
 		if status != http.StatusNotFound || gatewayRequests.Load() != beforeDenied {

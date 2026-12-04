@@ -93,6 +93,9 @@ func TestStructuredOutputFailuresExposeOnlyBoundedPrivateClassification(t *testi
 				if observed.StatusCode != http.StatusBadGateway || observed.Header.Get(llmproxycontract.HeaderStructuredRequestState) != "failed" || calls.Load() != 1 {
 					t.Fatalf("retained observation status=%d calls=%d", observed.StatusCode, calls.Load())
 				}
+				if retry := observed.Header.Get(llmproxycontract.HeaderRetryAllowed); retry != "" {
+					t.Fatalf("terminal output failure advertised retry %q", retry)
+				}
 				body = append(body, observedBody...)
 			}
 			entries := logs.FilterMessage("provider failure").All()

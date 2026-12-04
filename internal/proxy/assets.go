@@ -40,7 +40,7 @@ var (
 	errAssetTooLarge     = errors.New("asset_too_large")
 	errAssetStore        = errors.New("asset_store_error")
 
-	assetIdentifierPattern = regexp.MustCompile(`^ast_[0-9a-f]{32}$`)
+	assetIdentifierPattern = regexp.MustCompile(llmproxycontract.TenantAssetIDPattern)
 )
 
 type tenantAssetMetadata struct {

@@ -1613,6 +1613,15 @@ func (store *mediaOperationStore) credentialReference(requestContext context.Con
 }
 
 func canonicalJSONObject(rawValue json.RawMessage) (json.RawMessage, error) {
+	value, err := decodeMediaJSONObject(rawValue)
+	if err != nil {
+		return nil, err
+	}
+	canonical, _ := json.Marshal(value)
+	return canonical, nil
+}
+
+func decodeMediaJSONObject(rawValue json.RawMessage) (map[string]any, error) {
 	if len(rawValue) == 0 {
 		rawValue = json.RawMessage(`{}`)
 	}
@@ -1622,8 +1631,19 @@ func canonicalJSONObject(rawValue json.RawMessage) (json.RawMessage, error) {
 	if decodeError := decoder.Decode(&value); decodeError != nil || decoder.Decode(&struct{}{}) != io.EOF || value == nil {
 		return nil, errMediaOperationInvalid
 	}
-	canonical, _ := json.Marshal(value)
-	return canonical, nil
+	return value, nil
+}
+
+func videoGenerationAsset(canonicalInput json.RawMessage) (string, error) {
+	input, _ := decodeMediaJSONObject(canonicalInput)
+	return llmproxycontract.VideoGenerationAssetID(input)
+}
+
+func videoGenerationReferencesMatch(expected string, normalizedInput json.RawMessage, validated MediaOperationValidatedRequest) bool {
+	assetID, err := videoGenerationAsset(normalizedInput)
+	return err == nil && assetID == expected && validated.ParentOperationID == "" &&
+		((expected == "" && len(validated.InputAssetIDs) == 0) ||
+			(expected != "" && len(validated.InputAssetIDs) == 1 && validated.InputAssetIDs[0] == expected))
 }
 
 func mediaSHA256Hex(value []byte) string {
@@ -1701,6 +1721,14 @@ func (service *mediaOperationService) prepareNewMediaOperation(requestContext co
 	if credentialError != nil {
 		return mediaOperationRecord{}, MediaOperationValidatedRequest{}, false, credentialError
 	}
+	var videoAssetID string
+	if payload.Capability == llmproxycontract.MediaCapabilityVideoGenerate {
+		var err error
+		videoAssetID, err = videoGenerationAsset(canonicalInput)
+		if err != nil {
+			return mediaOperationRecord{}, MediaOperationValidatedRequest{}, false, errMediaOperationInvalid
+		}
+	}
 	validated, validationError := adapter.Validate(validationContext, MediaOperationAdapterRequest{TenantID: requestTenant.identifier.string(), CredentialReference: credentialVersionReference, Capability: payload.Capability, Provider: payload.Provider, Model: payload.Model, Input: canonicalInput, Controls: canonicalControls})
 	if validationError != nil {
 		return mediaOperationRecord{}, MediaOperationValidatedRequest{}, false, errMediaOperationInvalid
@@ -1708,6 +1736,9 @@ func (service *mediaOperationService) prepareNewMediaOperation(requestContext co
 	canonicalInput, inputError = canonicalJSONObject(validated.Input)
 	canonicalControls, controlsError = canonicalJSONObject(validated.Controls)
 	if inputError != nil || controlsError != nil {
+		return mediaOperationRecord{}, MediaOperationValidatedRequest{}, false, errMediaOperationInvalid
+	}
+	if payload.Capability == llmproxycontract.MediaCapabilityVideoGenerate && !videoGenerationReferencesMatch(videoAssetID, canonicalInput, validated) {
 		return mediaOperationRecord{}, MediaOperationValidatedRequest{}, false, errMediaOperationInvalid
 	}
 	now := service.store.now()
