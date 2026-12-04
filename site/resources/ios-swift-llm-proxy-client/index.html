@@ -85,14 +85,14 @@
 
           <section>
             <h2>How LLM Proxy helps</h2>
-            <p>Add the LLMProxyClient package from a tagged source checkout in Xcode. The Swift client uses URLSession to call the application backend and obtains its access token from an async callback.</p>
+            <p>Add the LLMProxyClient package from the pinned source revision in Xcode. The Swift client uses URLSession to call the application backend and obtains its access token from an async callback.</p>
           </section>
 
           <section>
             <h2>How it works</h2>
-            <p><a href="https://github.com/tyemirov/llm-proxy/tree/v1.12.28">Get the v1.12.28 source from GitHub</a></p>
+            <p><a href="https://github.com/tyemirov/llm-proxy/tree/ae6cee49aa3752e1e6982610219737d1492bc04b">Get the pinned Swift source from GitHub</a></p>
             <ol class="resource-steps">
-              <li>Check out the tagged LLM Proxy source. In Xcode, add the checkout root that contains Package.swift as a local package dependency.</li>
+              <li>Check out the linked LLM Proxy revision. In Xcode, add the checkout root that contains Package.swift as a local package dependency.</li>
 <li>Link the LLMProxyClient product to your iOS target. Use a Swift 6 toolchain and set the app deployment target to iOS 16 or later.</li>
 <li>Mount the Go application adapter at /api/llm/ on your backend. Authenticate the app access token and authorize the requested operation for the caller's tenant.</li>
 <li>Pass the app backend origin and an async callback for the current app access token to Client. The binding adds the /api/llm prefix.</li>
@@ -159,7 +159,7 @@
           <section>
             <h2>Objections and limitations</h2>
             <ul class="resource-list">
-              <li>The Swift client is a source preview installed as a local Swift package from the selected tag.</li>
+              <li>The Swift client is a source preview installed as a local Swift package from the pinned revision.</li>
 <li>Your app backend supplies session validation, operation authorization, and the tenant client key.</li>
             </ul>
           </section>

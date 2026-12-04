@@ -99,7 +99,7 @@
           <section id="clients" aria-labelledby="clients-heading">
             <h2 id="clients-heading">LLM Proxy clients</h2>
             <p>Send a message using the tenant's default model. Backend clients use the API origin and a <a href="#client-key">tenant client key</a>. Mobile clients use your <a href="#mobile-backend">application origin and app access token</a>.</p>
-            <p>Use the <a href="https://github.com/tyemirov/llm-proxy/tree/v1.12.28">v1.12.28 source tree</a> to build the Node.js, Swift, and Kotlin previews.</p>
+            <p>Use the <a href="https://github.com/tyemirov/llm-proxy/tree/v1.12.28">v1.12.28 source tree</a> to build the Node.js and Kotlin previews.</p>
             <div class="develop-client-list">
               <details id="go" class="develop-disclosure">
                 <summary><span>Go</span><small>Published release</small></summary>
@@ -193,7 +193,7 @@ console.log(response.text());</code></pre>
               <details id="ios" class="develop-disclosure">
                 <summary><span>iOS with Swift</span><small>Source preview</small></summary>
                 <div class="develop-disclosure-body">
-                  <p>In Xcode, add the proxy repository root as a local Swift package and link the <code>LLMProxyClient</code> product. The app deployment target is iOS 16 or later. Pass your app backend origin and an async callback that supplies the current app access token.</p>
+                  <p><a href="https://github.com/tyemirov/llm-proxy/tree/ae6cee49aa3752e1e6982610219737d1492bc04b">Get the pinned Swift source from GitHub</a> and add the checkout root to Xcode as a local Swift package. Link the <code>LLMProxyClient</code> product. The app deployment target is iOS 16 or later. Pass your app backend origin and an async callback that supplies the current app access token.</p>
                   <pre class="develop-code" tabindex="0" aria-label="First Swift request"><code>import Foundation
 import LLMProxyClient
 
