@@ -330,8 +330,9 @@ func TestAnthropicCompletionHostedJSONAndStreamReplay(t *testing.T) {
 	server := newHostedAnthropicCompletionServer(t, database, upstream.URL)
 	t.Cleanup(unblock)
 
-	const requestBody = `{"model":"openai/gpt-6.2-sol","max_tokens":64,"messages":[{"role":"user","content":[{"type":"text","text":"first "},{"type":"text","text":"second"}]}],"tools":[{"name":"read","input_schema":{"type":"object","properties":{},"additionalProperties":false}}]}`
-	exchange := func(key, body string) hostedAnthropicCompletionReply {
+	const toolInput = `{"nested":{"z":9007199254740992,"a":[1,2]}}`
+	const requestBody = `{"model":"openai/gpt-6.2-sol","max_tokens":64,"messages":[{"role":"user","content":[{"type":"text","text":"first "},{"type":"text","text":"second"}]},{"role":"assistant","content":[{"type":"tool_use","id":"call_previous","name":"read","input":` + toolInput + `}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"call_previous","content":"already read"}]}],"tools":[{"name":"read","input_schema":{"type":"object","properties":{"nested":{"type":"object"}},"additionalProperties":false}}]}`
+	exchange := func(t *testing.T, key, body string) hostedAnthropicCompletionReply {
 		t.Helper()
 		reply, err := exchangeHostedAnthropicCompletion(t.Context(), server, key, body)
 		if err != nil {
@@ -339,7 +340,7 @@ func TestAnthropicCompletionHostedJSONAndStreamReplay(t *testing.T) {
 		}
 		return reply
 	}
-	missingKey := exchange("", requestBody)
+	missingKey := exchange(t, "", requestBody)
 	assertHostedAnthropicCompletionError(t, missingKey, http.StatusBadRequest, "invalid_request_error")
 	if calls.Load() != 0 || len(read("")["requests"].([]any)) != 0 {
 		t.Fatal("missing key admitted hosted work")
@@ -362,7 +363,7 @@ func TestAnthropicCompletionHostedJSONAndStreamReplay(t *testing.T) {
 		t.Fatal("hosted upstream dispatch did not start")
 	}
 
-	pending := exchange("hosted-order", requestBody)
+	pending := exchange(t, "hosted-order", requestBody)
 	assertHostedAnthropicCompletionError(t, pending, http.StatusConflict, "invalid_request_error")
 	if pending.headers.Get(llmproxycontract.HeaderStructuredRequestState) != structuredRequestStateDispatched || pending.headers.Get(llmproxycontract.HeaderRequestID) == "" || pending.headers.Get(llmproxycontract.HeaderRequestID) == pending.headers.Get(anthropicClientRequestIDHeader) {
 		t.Fatalf("pending identity headers=%v", pending.headers)
@@ -380,7 +381,8 @@ func TestAnthropicCompletionHostedJSONAndStreamReplay(t *testing.T) {
 		t.Fatalf("first completion identity/content=%s", first.reply.body)
 	}
 
-	stream := exchange("hosted-order", `{"stream":true,`+requestBody[1:])
+	equivalent := strings.Replace(requestBody, toolInput, `{ "nested": { "a": [1, 2], "z": 9007199254740992 } }`, 1)
+	stream := exchange(t, "hosted-order", `{"stream":true,`+equivalent[1:])
 	if stream.status != http.StatusOK || !strings.HasPrefix(stream.headers.Get("Content-Type"), "text/event-stream") || stream.headers.Get(anthropicClientRequestIDHeader) == first.reply.headers.Get(anthropicClientRequestIDHeader) {
 		t.Fatalf("stream response status=%d headers=%v body=%s", stream.status, stream.headers, stream.body)
 	}
@@ -391,9 +393,18 @@ func TestAnthropicCompletionHostedJSONAndStreamReplay(t *testing.T) {
 	if !strings.Contains(frames, `"id":"`+message.ID+`"`) || before < 0 || tool <= before || after <= tool || !strings.Contains(frames, `"stop_reason":"max_tokens"`) || !strings.Contains(frames, "event: message_stop") || strings.Contains(frames, "private-hosted-provider") || strings.Contains(frames, "call_2") || strings.Contains(frames, "call_without_evidence") {
 		t.Fatalf("replayed stream changed the saved Messages result: %s", frames)
 	}
-	changed := strings.Replace(requestBody, `{"type":"text","text":"first "},{"type":"text","text":"second"}`, `{"type":"text","text":"first second"}`, 1)
-	conflict := exchange("hosted-order", changed)
-	assertHostedAnthropicCompletionError(t, conflict, http.StatusConflict, "invalid_request_error")
+	for _, change := range []struct {
+		name, original, replacement string
+	}{
+		{"text block boundaries", `{"type":"text","text":"first "},{"type":"text","text":"second"}`, `{"type":"text","text":"first second"}`},
+		{"array order", "[1,2]", "[2,1]"},
+		{"exact numeric value", "9007199254740992", "9007199254740993"},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			conflict := exchange(t, "hosted-order", strings.Replace(requestBody, change.original, change.replacement, 1))
+			assertHostedAnthropicCompletionError(t, conflict, http.StatusConflict, "invalid_request_error")
+		})
+	}
 	entries := read("")["requests"].([]any)
 	if calls.Load() != 1 || len(entries) != 1 || entries[0].(map[string]any)["state"] != "completed" || entries[0].(map[string]any)["execution_id"] != pending.headers.Get(llmproxycontract.HeaderRequestID) {
 		t.Fatalf("dispatches=%d journal=%v", calls.Load(), entries)

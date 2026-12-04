@@ -18,15 +18,30 @@ import (
 const anthropicTestTools = `[{"type":"custom","name":"lookup","input_schema":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"],"additionalProperties":false}}]`
 
 func TestClientProtocolsAnthropicToolRoundTrip(t *testing.T) {
+	type textPart struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	assertTextParts := func(content json.RawMessage, texts ...string) {
+		t.Helper()
+		want := make([]textPart, 0, len(texts))
+		for _, text := range texts {
+			want = append(want, textPart{Type: "input_text", Text: text})
+		}
+		var actual []textPart
+		if err := json.Unmarshal(content, &actual); err != nil || !reflect.DeepEqual(actual, want) {
+			t.Errorf("Responses text parts=%s, want %+v", content, want)
+		}
+	}
 	var calls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var payload struct {
 			Input []struct {
-				Role    string `json:"role"`
-				Type    string `json:"type"`
-				CallID  string `json:"call_id"`
-				Output  string `json:"output"`
-				Content string `json:"content"`
+				Role    string          `json:"role"`
+				Type    string          `json:"type"`
+				CallID  string          `json:"call_id"`
+				Output  string          `json:"output"`
+				Content json.RawMessage `json:"content"`
 			} `json:"input"`
 			ParallelToolCalls *bool           `json:"parallel_tool_calls"`
 			ToolChoice        json.RawMessage `json:"tool_choice"`
@@ -38,14 +53,19 @@ func TestClientProtocolsAnthropicToolRoundTrip(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		if calls.Add(1) <= 2 {
-			if len(payload.Input) != 2 || payload.Input[0].Role != "system" || payload.Input[0].Content != "Look up facts." || string(payload.ToolChoice) != `"required"` || payload.ParallelToolCalls == nil || *payload.ParallelToolCalls {
+			if len(payload.Input) != 2 || payload.Input[0].Role != "system" || string(payload.Input[0].Content) != `"Look up facts."` || payload.Input[1].Role != "user" || string(payload.ToolChoice) != `"required"` || payload.ParallelToolCalls == nil || *payload.ParallelToolCalls {
 				t.Errorf("unexpected tool request: %+v", payload)
+			} else {
+				assertTextParts(payload.Input[1].Content, "How is ", "the weather?")
 			}
-			_, _ = io.WriteString(w, `{"id":"upstream-tool-response","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"First. "}]},{"type":"function_call","call_id":"call_fixture","name":"lookup","arguments":"{\"query\":\"weather\"}"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Last."}]}],"usage":{"input_tokens":10,"output_tokens":3}}`)
+			_, _ = io.WriteString(w, `{"id":"upstream-tool-response","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"First. "},{"type":"output_text","text":"Checking."}]},{"type":"function_call","call_id":"call_fixture","name":"lookup","arguments":"{\"query\":\"weather\"}"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Last. "},{"type":"output_text","text":"Ready."}]}],"usage":{"input_tokens":10,"output_tokens":3}}`)
 			return
 		}
-		if len(payload.Input) != 6 || payload.Input[2].Content != "First. " || payload.Input[3].Type != "function_call" || payload.Input[3].CallID != "call_fixture" || payload.Input[4].Content != "Last." || payload.Input[5].Type != "function_call_output" || payload.Input[5].CallID != "call_fixture" || payload.Input[5].Output != "Tool says sunny." {
+		if len(payload.Input) != 6 || payload.Input[2].Role != "assistant" || payload.Input[3].Type != "function_call" || payload.Input[3].CallID != "call_fixture" || payload.Input[4].Role != "assistant" || payload.Input[5].Type != "function_call_output" || payload.Input[5].CallID != "call_fixture" || payload.Input[5].Output != "Tool says sunny." {
 			t.Errorf("tool result or ordered assistant history changed: %+v", payload.Input)
+		} else {
+			assertTextParts(payload.Input[2].Content, "First. ", "Checking.")
+			assertTextParts(payload.Input[4].Content, "Last. ", "Ready.")
 		}
 		_, _ = io.WriteString(w, `{"status":"completed","output_text":"Sunny.","usage":{"input_tokens":14,"output_tokens":2}}`)
 	}))
@@ -57,7 +77,7 @@ func TestClientProtocolsAnthropicToolRoundTrip(t *testing.T) {
 	server := httptest.NewServer(router)
 	defer server.Close()
 	prefix := `{"model":"openai/gpt-6.2-sol","max_tokens":256,"tools":` + anthropicTestTools + `,"system":[{"type":"text","text":"Look up facts."}],`
-	initial := prefix + `"tool_choice":{"type":"any","disable_parallel_tool_use":true},"messages":[{"role":"user","content":"How is the weather?"}]}`
+	initial := prefix + `"tool_choice":{"type":"any","disable_parallel_tool_use":true},"messages":[{"role":"user","content":[{"type":"text","text":"How is "},{"type":"text","text":"the weather?"}]}]}`
 	response, result := sendAnthropicClientRequest(t, server, http.MethodPost, initial, nil)
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.StatusCode, result)
@@ -69,7 +89,7 @@ func TestClientProtocolsAnthropicToolRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(result, &first); err != nil {
 		t.Fatal(err)
 	}
-	const expected = `[{"type":"text","text":"First. "},{"type":"tool_use","id":"call_fixture","name":"lookup","input":{"query":"weather"}},{"type":"text","text":"Last."}]`
+	const expected = `[{"type":"text","text":"First. "},{"type":"text","text":"Checking."},{"type":"tool_use","id":"call_fixture","name":"lookup","input":{"query":"weather"}},{"type":"text","text":"Last. "},{"type":"text","text":"Ready."}]`
 	if first.StopReason != "tool_use" || string(first.Content) != expected || strings.Contains(string(result), "upstream-tool-response") {
 		t.Fatalf("unexpected tool result: %s", result)
 	}

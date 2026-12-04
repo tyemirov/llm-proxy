@@ -639,6 +639,7 @@ func (contract *Contract) validateEventStream(media map[string]any, body []byte)
 	sequence := 0
 	last := ""
 	done := false
+	anthropic := anthropicStreamSequence{phase: anthropicStreamStart}
 	for _, frame := range strings.Split(strings.TrimSpace(string(body)), "\n\n") {
 		if name == "AnthropicMessageEvent" && strings.TrimSpace(frame) == "" {
 			continue
@@ -682,11 +683,8 @@ func (contract *Contract) validateEventStream(media map[string]any, body []byte)
 			}
 			done = event == "response.completed"
 		case "AnthropicMessageEvent":
-			if value["type"] != event {
-				return fmt.Errorf("invalid Messages event identity")
-			}
-			if sequence == 0 && event != "message_start" && event != "error" {
-				return fmt.Errorf("missing message_start")
+			if err := anthropic.advance(event, value); err != nil {
+				return err
 			}
 			done = event == "message_stop" || event == "error"
 		}
@@ -695,6 +693,58 @@ func (contract *Contract) validateEventStream(media map[string]any, body []byte)
 	}
 	if !done {
 		return fmt.Errorf("incomplete SSE sequence ending %s", last)
+	}
+	return nil
+}
+
+type anthropicStreamPhase string
+
+const (
+	anthropicStreamStart           anthropicStreamPhase = "message_start"
+	anthropicStreamBetweenBlocks   anthropicStreamPhase = "content_block_start or message_delta"
+	anthropicStreamFirstBlockDelta anthropicStreamPhase = "content_block_delta"
+	anthropicStreamRestOfBlock     anthropicStreamPhase = "content_block_delta or content_block_stop"
+	anthropicStreamStop            anthropicStreamPhase = "message_stop"
+)
+
+type anthropicStreamSequence struct {
+	phase          anthropicStreamPhase
+	blockIndex     int
+	blockDeltaType string
+}
+
+func (sequence *anthropicStreamSequence) advance(event string, value map[string]any) error {
+	if value["type"] != event {
+		return fmt.Errorf("invalid Messages event identity")
+	}
+	matchesBlock := value["index"] == float64(sequence.blockIndex)
+	switch {
+	case event == "error":
+	case event == "message_start" && sequence.phase == anthropicStreamStart:
+		sequence.phase = anthropicStreamBetweenBlocks
+	case event == "content_block_start" && sequence.phase == anthropicStreamBetweenBlocks && matchesBlock:
+		switch blockType := value["content_block"].(map[string]any)["type"]; blockType {
+		case "text":
+			sequence.blockDeltaType = "text_delta"
+		case "tool_use":
+			sequence.blockDeltaType = "input_json_delta"
+		default:
+			return fmt.Errorf("unexpected Messages content type %v", blockType)
+		}
+		sequence.phase = anthropicStreamFirstBlockDelta
+	case event == "content_block_delta" && (sequence.phase == anthropicStreamFirstBlockDelta || sequence.phase == anthropicStreamRestOfBlock) && matchesBlock:
+		if deltaType := value["delta"].(map[string]any)["type"]; deltaType != sequence.blockDeltaType {
+			return fmt.Errorf("unexpected Messages delta type %v, expected %s at content index %d", deltaType, sequence.blockDeltaType, sequence.blockIndex)
+		}
+		sequence.phase = anthropicStreamRestOfBlock
+	case event == "content_block_stop" && sequence.phase == anthropicStreamRestOfBlock && matchesBlock:
+		sequence.blockIndex++
+		sequence.phase = anthropicStreamBetweenBlocks
+	case event == "message_delta" && sequence.phase == anthropicStreamBetweenBlocks:
+		sequence.phase = anthropicStreamStop
+	case event == "message_stop" && sequence.phase == anthropicStreamStop:
+	default:
+		return fmt.Errorf("unexpected Messages event %q, expected %s at content index %d", event, sequence.phase, sequence.blockIndex)
 	}
 	return nil
 }

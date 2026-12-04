@@ -369,14 +369,28 @@ func (messages chatMessages) openAIResponsesInput(imageDetail string, preserveRo
 
 func (message *chatMessage) openAIOrderedTextItems() []map[string]any {
 	items := make([]map[string]any, 0, len(message.orderedBlocks))
+	var parts []map[string]any
+	flushText := func() {
+		if len(parts) == 0 {
+			return
+		}
+		var content any = parts
+		if len(parts) == 1 {
+			content = parts[0]["text"]
+		}
+		items = append(items, map[string]any{"role": string(message.role), "content": content})
+		parts = nil
+	}
 	for _, block := range message.orderedBlocks {
 		if block.kind == chatMessageBlockText {
-			items = append(items, map[string]any{"role": string(message.role), "content": block.text})
+			parts = append(parts, map[string]any{"type": "input_text", "text": block.text})
 			continue
 		}
+		flushText()
 		call := message.toolCalls[block.index]
 		items = append(items, map[string]any{"type": "function_call", "call_id": call.ID, "name": call.Name, "arguments": call.Arguments})
 	}
+	flushText()
 	return items
 }
 

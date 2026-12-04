@@ -51,7 +51,9 @@ func anthropicTenantCredential(request *http.Request) (string, bool) {
 }
 
 func setAnthropicClientHeaders(c *gin.Context) {
-	c.Header(anthropicClientRequestIDHeader, requestIDFromContext(c))
+	requestID := requestIDFromContext(c)
+	c.Header(anthropicClientRequestIDHeader, requestID)
+	c.Header("X-Request-ID", requestID)
 	c.Header(headerCacheControl, cacheControlNoStore)
 	c.Header("Vary", anthropicClientKeyHeader+", Authorization")
 }

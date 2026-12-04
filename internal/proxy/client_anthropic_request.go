@@ -269,8 +269,10 @@ func appendAnthropicContent(message *chatMessageCandidate, text *strings.Builder
 		message.attachments = append(message.attachments, media)
 	case anthropicBlockToolUse:
 		block := anthropicValidatedContent[anthropicClientToolUseBlock](raw)
+		// The Messages schema guarantees a single JSON object.
+		arguments, _ := canonicalJSON(block.Input)
 		message.orderedBlocks = append(message.orderedBlocks, chatMessageBlock{kind: chatMessageBlockToolCall, index: len(message.toolCalls)})
-		message.toolCalls = append(message.toolCalls, functionCall{ID: block.ID, Name: block.Name, Arguments: string(block.Input)})
+		message.toolCalls = append(message.toolCalls, functionCall{ID: block.ID, Name: block.Name, Arguments: string(arguments)})
 	}
 	return nil
 }

@@ -190,8 +190,14 @@ func TestClientProtocolsAnthropicErrors(t *testing.T) {
 			}
 			response, result := executeAnthropicClientRequest(t, server, request)
 			assertAnthropicClientError(t, response, result, scenario.status, scenario.kind)
-			if scenario.status == http.StatusMethodNotAllowed && response.Header.Get("Allow") != http.MethodPost {
-				t.Fatalf("Allow=%q", response.Header.Get("Allow"))
+			if scenario.status == http.StatusMethodNotAllowed {
+				if response.Header.Get("Allow") != http.MethodPost {
+					t.Fatalf("Allow=%q", response.Header.Get("Allow"))
+				}
+				requestID := response.Header.Get("Request-Id")
+				if response.Header.Get("X-Request-ID") != requestID || response.Header.Get(llmproxycontract.HeaderRequestID) != requestID {
+					t.Fatalf("inconsistent method error request IDs: %v", response.Header)
+				}
 			}
 		})
 	}
