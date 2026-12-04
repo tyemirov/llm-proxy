@@ -8,6 +8,8 @@ Provider credentials remain on the server. The client executes each caller tool.
 
 `docs/openapi.yaml` defines all HTTP fields and responses. This document explains the supported subset.
 
+Keep the OpenAI or Anthropic SDK you use for calls covered by the proxy contract. Both use an LLM Proxy tenant client key. Select a `provider/model` ID from the tenant's model list. For typed operations and opt-in recovery, see the [LLM Proxy application SDKs](client-guide.md#application-sdks).
+
 ## Connect a TypeSafe client
 
 Use `POST /v1/systemone` with the TypeSafe request body and a tenant bearer key.
@@ -20,7 +22,9 @@ This endpoint uses its own TypeSafe protocol path, separate from the text comple
 
 1. Set the base URL to the API origin followed by `/v1`.
 2. Supply the tenant client key as the SDK API key.
-3. Select an exact `provider/model` identifier from `GET /v1/models`.
+3. Set `LLM_PROXY_MODEL` to an exact `provider/model` identifier from `GET /v1/models`.
+
+The example uses the `openai` JavaScript package and an account-owned provider connection. Use `client.chat.completions.create` for Chat Completions or `client.responses.create` for Responses. See the upstream [OpenAI Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) and [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create).
 
 ```javascript
 import OpenAI from "openai";
@@ -29,9 +33,10 @@ const client = new OpenAI({
   baseURL: "https://llm-proxy-api.mprlab.com/v1",
   apiKey: process.env.LLM_PROXY_CLIENT_KEY,
 });
+
 const result = await client.chat.completions.create({
-  model: "openai/gpt-5.6",
-  messages: [{ role: "user", content: "Explain this function." }],
+  model: process.env.LLM_PROXY_MODEL,
+  messages: [{ role: "user", content: "Reply with Hello." }],
 });
 console.log(result.choices[0].message.content);
 ```
@@ -76,22 +81,24 @@ Use `/v2` for canonical media inputs and supported provider web search.
 ## Connect an Anthropic client
 
 Use the official `@anthropic-ai/sdk` package with the proxy API origin as `baseURL`.
-Set `apiKey` to the tenant client key. The `@anthropic-ai/sdk` package at version `1.17.0` sends it in `Authorization: Bearer`.
+Set `apiKey` to the tenant client key.
 Set `anthropic-version` to `2023-06-01` explicitly in the SDK's default headers.
-Use `GET /v1/models` with tenant bearer authentication to discover an exact `provider/model` and its `llm_proxy_text_offering`.
+Set `LLM_PROXY_MODEL` to an exact `provider/model` from `GET /v1/models`, using tenant bearer authentication. The model record includes its `llm_proxy_text_offering`.
+The example uses an account-owned provider connection. See the upstream [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create).
 
 ```javascript
 import Anthropic from "@anthropic-ai/sdk";
 
 const client = new Anthropic({
-  baseURL: process.env.LLM_PROXY_BASE_URL,
+  baseURL: "https://llm-proxy-api.mprlab.com",
   apiKey: process.env.LLM_PROXY_CLIENT_KEY,
   defaultHeaders: { "anthropic-version": "2023-06-01" },
 });
+
 const request = {
-  model: "openai/gpt-6.2-sol",
+  model: process.env.LLM_PROXY_MODEL,
   max_tokens: 256,
-  messages: [{ role: "user", content: "Summarize this idea in one sentence." }],
+  messages: [{ role: "user", content: "Reply with Hello." }],
 };
 const message = await client.messages.create(request);
 console.log(message.content);

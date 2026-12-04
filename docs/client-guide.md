@@ -1,7 +1,7 @@
 # Client guide
 
 Use the [README first request](../README.md#first-request) for account and tenant setup.
-Use [client protocols](client-protocols.md) for OpenAI clients and the selected Go Responses protocol.
+For the SDK you already use, see [OpenAI client setup](client-protocols.md#connect-an-openai-client) or [Anthropic client setup](client-protocols.md#connect-an-anthropic-client).
 
 ## Application SDKs
 
@@ -23,7 +23,7 @@ When the application adapter rejects a request, Swift and Kotlin decode an `Appl
 
 Read `llm_proxy_text_offering` on the typed `listClientModels` result for tenant-authorized text offerings, exact model IDs, controls, reasoning values, and limits. Native completion metadata includes the resolved provider and model, request ID, completion state, and measured token counts when available.
 
-Use the bounded recovery API to wait on the original request key or resource ID. It honors retry timing and keeps the last complete response on deadline or cancellation. An explicit option permits one repeat of the same native request when the status read authorizes it. Media cancellation is a separate operation. [Request execution](request-execution.md)
+Go, Python, Node.js, Swift, and Kotlin support opt-in, bounded recovery for eligible operations. Use the original request key or resource ID to check accepted work. Status reads honor `Retry-After` and keep the last complete response on deadline or cancellation. An explicit option permits one repeat of the same native request when the status read returns `X-LLM-Proxy-Retry-Allowed: same-intent`. Media cancellation uses the cancellation operation. [Request execution](request-execution.md)
 
 Run `make test-sdk-conformance` for the clean Go, Python, and Node consumers. Run `make test-sdk-conformance-ios` on macOS with Xcode and `make test-sdk-conformance-android` with the Android SDK and an emulator image. The corpus validates every application operation and media request variant through the installed package's public interface. [Conformance suite](../tests/sdk-conformance/README.md).
 
