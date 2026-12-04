@@ -205,7 +205,7 @@ Past implementation results do not establish the current checkout's acceptance.
 | F090 | Decision | Select the initial Bedrock models, regions, verification charges, and applicable provider terms. |
 | F086 | Decision | Select task fixtures, the comparison workflow, and acceptance thresholds. |
 | F080 | Decision | Resolve the exact Moonshot search API and public response contract. |
-| F075 | Decision | Resolve the listed Anthropic protocol and route decisions. |
+| F075 | Complete | Anthropic Messages passed JSON and SSE protocol tests and the enabled-offering streaming sweep. |
 | F087 | Conditional | Establish the Paddle sandbox account and processor qualification inputs. |
 | F081 | Decision | Complete I277 and select the transition from digest-only keys to retained secrets. |
 | F082, F083 | Conditional | Complete F081 before configuration errors and connection attribution in dependency order. |
@@ -271,12 +271,8 @@ They retain each issue's current capability scope.
 
 ### F075: Anthropic client protocol
 
-1. Select one supported `anthropic-version` and an explicit beta-header policy.
-2. Select the first content-block set and structured-output representation.
-3. Define the public result when required upstream usage is unavailable.
-4. Confirm buffered SSE for routes without native streaming.
-5. Record the first-release endpoint scope in OpenAPI and the client guide.
-6. Obtain independent contract review before public protocol tests and implementation.
+Use the [Anthropic Messages client contract and qualification procedure](client-protocols.md#connect-an-anthropic-client).
+Independent review and local qualification covered tenant authentication, hosted replay, output limits, and streaming errors. The installed TypeScript SDK and controlled upstream sweep verified the public listener.
 
 ### F081 and I277: Tenant keys
 

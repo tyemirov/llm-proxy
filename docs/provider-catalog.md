@@ -895,11 +895,15 @@ Provider-specific details:
 * Anthropic text requests use `POST /v1/messages` with `x-api-key` and
   `anthropic-version: 2023-06-01`. The proxy maps system messages to Anthropic's
   top-level `system` field. Anthropic requires `max_tokens`.
-  When the client omits it, the proxy sends the selected model output limit.
-  `stop_reason=max_tokens` starts the common missing-suffix loop.
-  `end_turn` or `stop_sequence` completes the assembled answer.
-  Tool use, paused turns, refusals, and unknown reasons remain upstream failures.
-  Each catalog model with image input sends ordered base64 image blocks before the message text.
+  The proxy sends the selected model output limit when its client interface permits omission.
+  A Messages client receives a `max_tokens` stop with any partial text at its output limit.
+  Native text requests can continue through the shared output-limit loop.
+  A custom stop returns the matched sequence from Anthropic.
+  Paused turns, refusals, and unknown reasons produce provider errors.
+  Image-capable models accept declared base64 image inputs. Messages requests retain the order of their content blocks.
+  The `caller_tools` capability enables custom tools and caller tool results. The offering's `tool_choice` control identifies the supported choices.
+  Claude Sonnet 4.6 also declares `temperature`, `top_p`, and `top_k`. Use either `temperature` or `top_p` per request.
+  [Anthropic tool choice and thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#response-prefill-and-forced-tool-use) · [Anthropic stop reasons](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons#stop_sequence)
 * Z.AI dictation uses the catalog-defined GLM-ASR transport with the selected
   exact dictation model.
 * All xAI text models use the xAI Responses codec at
