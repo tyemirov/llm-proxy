@@ -35,6 +35,72 @@ class TypedTest {
         val result=client.postSystemOne(PostSystemOneRequest(body=PostSystemOneBody.PreEncoded(PreEncodedSystemOneBody(bytes,"application/json")),headers=PostSystemOneHeaders(contentEncoding=Field.Present(PostSystemOneHeadersContentEncoding.VALUE_GZIP_0))))
         assertTrue(result is PostSystemOneResult.Status400ApplicationJson)
     }
+    @Test fun voicePreviewReturnsExactAudioBytes() = runBlocking {
+        val request = GetTenantMediaVoicePreviewRequest(
+            GetTenantMediaVoicePreviewPath(preview = 0, voiceId = "voi_00000000000000000000000000000001")
+        )
+        val previews = mapOf(
+            "audio/mpeg" to byteArrayOf(0x49, 0x44, 0x33, 0, -1, -2),
+            "audio/wav" to byteArrayOf(0x52, 0x49, 0x46, 0x46, 0, -128, -1),
+        )
+        for ((mediaType, expected) in previews) {
+            val client = Client(ClientConfig("https://app.example") { "token" }, Transport {
+                SDKResponse(200, expected, mapOf("Content-Type" to mediaType))
+            })
+            val result = client.getTenantMediaVoicePreview(request)
+            when (mediaType) {
+                "audio/mpeg" -> assertArrayEquals(expected, (result as GetTenantMediaVoicePreviewResult.Status200AudioMpeg).body)
+                "audio/wav" -> assertArrayEquals(expected, (result as GetTenantMediaVoicePreviewResult.Status200AudioWav).body)
+            }
+        }
+    }
+    @Test fun applicationFailureKeepsItsTypedEnvelopeAndRawResponse() = runBlocking {
+        val request = GetTenantAssetRequest(GetTenantAssetPath("ast_00000000000000000000000000000001"))
+        val headers = mapOf("content-type" to "Application/JSON; charset=UTF-8", "retry-after" to "2", "x-llm-proxy-request-id" to "app-fixture")
+        val body = """{"error":{"source":"application","code":"application_resource_not_found","message":"Not Found","request_id":"app-fixture"}}"""
+        val app = Client(ClientConfig("https://app.example") { "token" }, Transport {
+            SDKResponse(404, body.toByteArray(), headers)
+        })
+        val failure = app.getTenantAsset(request) as GetTenantAssetResult.ApplicationFailure
+        assertEquals(404, failure.statusCode)
+        assertEquals(headers, failure.raw.headers)
+        assertArrayEquals(body.toByteArray(), failure.raw.body)
+        assertEquals(JSONValue.parse(body), failure.jsonBody)
+        assertEquals("Not Found", failure.body.error.message)
+        assertEquals("app-fixture", failure.body.error.requestId)
+
+        val gatewayBody = """{"error":{"code":"asset_not_found"}}"""
+        val gateway = Client(ClientConfig("https://app.example") { "token" }, Transport {
+            SDKResponse(404, gatewayBody.toByteArray(), headers)
+        })
+        val assetFailure = gateway.getTenantAsset(request)
+        assertTrue(assetFailure is GetTenantAssetResult.Status404ApplicationJson)
+        assertArrayEquals(gatewayBody.toByteArray(), assetFailure.raw.body)
+    }
+    @Test fun typedHeadFailurePreservesApplicationCodeWithoutABody() = runBlocking {
+        val headers = mapOf(
+            "content-type" to "application/json",
+            "x-llm-proxy-application-error-code" to "application_operation_denied",
+            "x-llm-proxy-application-error-message" to "Forbidden",
+            "x-llm-proxy-request-id" to "app-head-fixture",
+        )
+        val client = Client(ClientConfig("https://app.example") { "token" }, Transport { wire ->
+            assertEquals("HEAD", wire.method)
+            SDKResponse(403, byteArrayOf(), headers)
+        })
+        val result = client.getProviderDiagnosticsHeaders(
+            GetProviderDiagnosticsHeadersRequest(GetProviderDiagnosticsHeadersPath("openai"))
+        ) as GetProviderDiagnosticsHeadersResult.ApplicationFailure
+        assertEquals(403, result.statusCode)
+        assertEquals(headers, result.raw.headers)
+        assertEquals("Forbidden", result.body.error.message)
+        assertEquals("app-head-fixture", result.body.error.requestId)
+        assertNull(result.jsonBody)
+        assertArrayEquals(byteArrayOf(), result.raw.body)
+
+        val gateway = SDKResponse(403, byteArrayOf(), mapOf("content-type" to "application/json"))
+        assertTrue(GetProviderDiagnosticsHeadersResult.decode(gateway) is GetProviderDiagnosticsHeadersResult.StatusdefaultEmpty)
+    }
     @Test fun everyFixtureRunsThroughOperationSpecificTypedRequestsAndResults() = runBlocking {
         val fixtures=JSONValue.parse(File("../../../tests/sdk-conformance/fixtures.json").readText()).obj().getValue("cases").array()
         for(fixtureValue in fixtures) {

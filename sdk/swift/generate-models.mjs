@@ -2,8 +2,8 @@
 
 /** @typedef {{ $ref?: string, type?: string | string[], const?: unknown, enum?: unknown[], allOf?: Schema[], oneOf?: Schema[], anyOf?: Schema[], properties?: Record<string, Schema>, required?: string[], additionalProperties?: boolean | Schema, items?: Schema, if?: Schema, not?: Schema, title?: string }} Schema */
 /** @typedef {{name: string, required: boolean, schema: Schema}} Parameter */
-/** @typedef {{pathParameters: Parameter[], queryParameters: Parameter[], requestHeaders: Parameter[], request?: {content: Record<string, Schema>} | null, responses: Record<string, {content: Record<string, Schema>}>}} OperationBinding */
-/** @typedef {{schemas: Record<string, Schema>, operations: Record<string, OperationBinding>}} ModelProfile */
+/** @typedef {{method: string, pathParameters: Parameter[], queryParameters: Parameter[], requestHeaders: Parameter[], request?: {content: Record<string, Schema>} | null, responses: Record<string, {content: Record<string, Schema>}>}} OperationBinding */
+/** @typedef {{application: {error: {$ref: string}, headErrorHeaders: {code: string, message: string, request_id: string}}, schemas: Record<string, Schema>, operations: Record<string, OperationBinding>}} ModelProfile */
 /** @param {string} reference */
 const referenceName = reference => reference.slice(reference.lastIndexOf("/") + 1);
 
@@ -110,7 +110,16 @@ export function swiftModelFiles(profile) {
   for(const [name,schema]of Object.entries(profile.schemas)) {
     const t=type(schema,name);if(t!==name&&!declarations.has(name))declarations.set(name,`public typealias ${name} = ${t}`);
   }
-  /** @type {string[]} */const operations=[];
+  const applicationError = referenceName(profile.application.error.$ref);
+  const headErrorHeaders = profile.application.headErrorHeaders;
+  const operations = [`func decodeApplicationHeadFailure(_ response: SDKResponse) -> ${applicationError}? {
+    guard response.status >= 400, response.bytes.isEmpty,
+          let codeHeader = response.headers[${literal(headErrorHeaders.code.toLowerCase())}],
+          let code = ApplicationErrorCode(rawValue: codeHeader),
+          let message = response.headers[${literal(headErrorHeaders.message.toLowerCase())}], !message.isEmpty,
+          let requestID = response.headers[${literal(headErrorHeaders.request_id.toLowerCase())}], !requestID.isEmpty else { return nil }
+    return ${applicationError}(error: .init(source: .application, code: code, message: message, requestId: requestID))
+}`];
   for(const [id,o]of Object.entries(profile.operations)) {
     const n=pascal(id);
     /** @type {(Parameter & {location: string, t?: string})[]} */
@@ -135,8 +144,37 @@ export function swiftModelFiles(profile) {
       for(const [media,s]of entries)variants.push({status,media,t:media==='application/json'?type(s,n+'Status'+status+'JSON'):media==='text/event-stream'?`EventStream<${id==='createChatCompletion'?'OpenAIChatChunk':'OpenAIResponseEvent'}>`:media.startsWith('text/')||media==='application/xml'?'String':'Data',c:`status${status}${pascal(media)}`,success:Number(status)<300});
     }
     const representation=`${n}Representation`;
-    operations.push(`public enum ${representation}: Sendable {\n    case unrepresentedHTTPFailure(Data)\n${variants.map(v=>`    case ${v.c}(${v.t})`).join('\n')}\n    public func observedBody() throws -> ObservedBody {\n        switch self {\n        case .unrepresentedHTTPFailure(let bytes):\n            if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)\n${variants.map(v=>`        case .${v.c}${v.t==='EmptyBody'?'':'(let value)'}: return ${v.t==='EmptyBody'?'.empty':v.t==='Data'?'.binary(value)':v.t==='String'?'.text(value)':v.t.startsWith('EventStream')?'.text(value.original)':'.json(try wireJSON(value))'}`).join('\n')}\n        }\n    }\n}`);
-    operations.push(`public struct ${n}Result: TypedOperationResult {\n    public let representation: ${representation}\n    public let response: SDKResponse\n    public var pending: Bool { response.pending }\n    public func observedBody() throws -> ObservedBody { try representation.observedBody() }\n    public init(response: SDKResponse) throws {\n        self.response = response\n        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""\n        if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }\n        switch (response.status, media) {\n${variants.map(v=>`        case (${v.status==='default'?'_':v.status}, ${v.media?literal(v.media):'_' }): representation = .${v.c}(${v.t==='EmptyBody'?'EmptyBody()':v.t==='Data'?'response.bytes':v.t==='String'?'try response.text()':v.t.startsWith('EventStream')?`try ${v.t}(response.text())`:`try JSONDecoder().decode(${v.t}.self, from: response.bytes)`})`).join('\n')}\n        default:\n            if response.status >= 400 { representation = .unrepresentedHTTPFailure(response.bytes); return }\n            throw SDKError.invalidResponse("${id}: undocumented status/content type \\(response.status)/\\(media)")\n        }\n    }\n}`);
+    const head = o.method === 'HEAD';
+    const applicationFailureCondition = head
+      ? 'if let failure = decodeApplicationHeadFailure(response) {'
+      : `if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(${applicationError}.self, from: response.bytes) {`;
+    const checkBody = head
+      ? `guard response.bytes.isEmpty else { throw SDKError.invalidResponse("${id}: HEAD response has a body") }`
+      : 'if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }';
+    const applicationFailureBody = head ? 'case .applicationFailure: return .empty' : 'case .applicationFailure(let value): return .json(try wireJSON(value))';
+    operations.push(`public enum ${representation}: Sendable {\n    case applicationFailure(${applicationError})\n    case unrepresentedHTTPFailure(Data)\n${variants.map(v=>`    case ${v.c}(${v.t})`).join('\n')}\n    public func observedBody() throws -> ObservedBody {\n        switch self {\n        ${applicationFailureBody}\n        case .unrepresentedHTTPFailure(let bytes):\n            if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)\n${variants.map(v=>`        case .${v.c}${v.t==='EmptyBody'?'':'(let value)'}: return ${v.t==='EmptyBody'?'.empty':v.t==='Data'?'.binary(value)':v.t==='String'?'.text(value)':v.t.startsWith('EventStream')?'.text(value.original)':'.json(try wireJSON(value))'}`).join('\n')}\n        }\n    }\n}`);
+    operations.push(`public struct ${n}Result: TypedOperationResult {
+    public let representation: ${representation}
+    public let response: SDKResponse
+    public var pending: Bool { response.pending }
+    public func observedBody() throws -> ObservedBody { try representation.observedBody() }
+    public init(response: SDKResponse) throws {
+        self.response = response
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        ${applicationFailureCondition}
+            representation = .applicationFailure(failure)
+            return
+        }
+        ${checkBody}
+        switch (response.status, media) {
+${variants.map(v=>`        case (${v.status==='default'?'_':v.status}, ${v.media?literal(v.media):'_' }): representation = .${v.c}(${v.t==='EmptyBody'?'EmptyBody()':v.t==='Data'?'response.bytes':v.t==='String'?'try response.text()':v.t.startsWith('EventStream')?`try ${v.t}(response.text())`:`try JSONDecoder().decode(${v.t}.self, from: response.bytes)`})`).join('\n')}
+        default:
+            if response.status >= 400 { representation = .unrepresentedHTTPFailure(response.bytes); return }
+            throw SDKError.invalidResponse("${id}: undocumented status/content type \\(response.status)/\\(media)")
+        }
+    }
+}`);
     operations.push(`public extension Client {\n    func ${id}(_ input: ${n}Request${params.some(p=>p.required)||bodies.length?'':' = '+n+'Request()'}) async throws -> ${n}Result {\n        let response: SDKResponse\n        do { response = try await call(.${id}, input.wire()) }\n        catch SDKError.http(let failure) { response = failure }\n        catch SDKError.transport(let code) { throw OperationTransportFailure(operation: .${id}, identity: ${params.find(p=>p.name==='Idempotency-Key')?'input.idempotencyKey':params.find(p=>p.name==='operation_id')?'input.operationId':params.find(p=>p.name==='quote_id')?'input.quoteId':'nil'}, code: code) }\n        let result = try ${n}Result(response: response)\n        guard (200..<300).contains(response.status) else { throw OperationHTTPFailure(operation: .${id}, result: result, response: response) }\n        return result\n    }\n}`);
   }
   return new Map([

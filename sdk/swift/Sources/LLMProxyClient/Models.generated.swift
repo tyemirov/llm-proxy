@@ -1,6 +1,69 @@
 // Generated from OpenAPI by sdk/swift/generate-models.mjs. Do not edit.
 import Foundation
 
+public enum ApplicationErrorSource: String, Codable, Sendable, Equatable {
+    case `application` = "application"
+}
+
+public enum ApplicationErrorCode: String, Codable, Sendable, Equatable {
+    case `applicationAuthenticationRequired` = "application_authentication_required"
+    case `applicationBindingUnavailable` = "application_binding_unavailable"
+    case `applicationOperationDenied` = "application_operation_denied"
+    case `applicationRequestConflict` = "application_request_conflict"
+    case `applicationRequestNotFound` = "application_request_not_found"
+    case `applicationRequestUncertain` = "application_request_uncertain"
+    case `applicationResourceNotFound` = "application_resource_not_found"
+    case `invalidIdempotencyKey` = "invalid_idempotency_key"
+    case `invalidRequest` = "invalid_request"
+    case `invalidResponse` = "invalid_response"
+}
+
+public struct ApplicationError: Codable, Sendable, Equatable {
+    public var `source`: ApplicationErrorSource
+    public var `code`: ApplicationErrorCode
+    public var `message`: String
+    public var `requestId`: String
+    public init(`source`: ApplicationErrorSource, `code`: ApplicationErrorCode, `message`: String, `requestId`: String) {
+        self.`source` = `source`
+        self.`code` = `code`
+        self.`message` = `message`
+        self.`requestId` = `requestId`
+    }
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.`source` = try container.decode(ApplicationErrorSource.self, forKey: WireKey("source"))
+        self.`code` = try container.decode(ApplicationErrorCode.self, forKey: WireKey("code"))
+        self.`message` = try container.decode(String.self, forKey: WireKey("message"))
+        self.`requestId` = try container.decode(String.self, forKey: WireKey("request_id"))
+        let known = Set(["source","code","message","request_id"])
+        guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("ApplicationError: undeclared property") }
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(`source`, forKey: WireKey("source"))
+        try container.encode(`code`, forKey: WireKey("code"))
+        try container.encode(`message`, forKey: WireKey("message"))
+        try container.encode(`requestId`, forKey: WireKey("request_id"))
+    }
+}
+
+public struct ApplicationErrorEnvelope: Codable, Sendable, Equatable {
+    public var `error`: ApplicationError
+    public init(`error`: ApplicationError) {
+        self.`error` = `error`
+    }
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.`error` = try container.decode(ApplicationError.self, forKey: WireKey("error"))
+        let known = Set(["error"])
+        guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("ApplicationErrorEnvelope: undeclared property") }
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encode(`error`, forKey: WireKey("error"))
+    }
+}
+
 public struct ApplicationFinancialRequestQuote: Codable, Sendable, Equatable {
     public var `id`: String
     public var `processingDigest`: String
@@ -8236,33 +8299,33 @@ public enum VideoGenerationOperationRequestCapability: String, Codable, Sendable
 
 public struct VideoGenerationOperationRequest: Codable, Sendable, Equatable {
     public var `capability`: VideoGenerationOperationRequestCapability
+    public var `input`: [String: JSONValue]
     public var `provider`: String
     public var `model`: String
-    public var `input`: [String: JSONValue]
     public var `controls`: [String: JSONValue]
-    public init(`capability`: VideoGenerationOperationRequestCapability, `provider`: String, `model`: String, `input`: [String: JSONValue], `controls`: [String: JSONValue]) {
+    public init(`capability`: VideoGenerationOperationRequestCapability, `input`: [String: JSONValue], `provider`: String, `model`: String, `controls`: [String: JSONValue]) {
         self.`capability` = `capability`
+        self.`input` = `input`
         self.`provider` = `provider`
         self.`model` = `model`
-        self.`input` = `input`
         self.`controls` = `controls`
     }
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: WireKey.self)
         self.`capability` = try container.decode(VideoGenerationOperationRequestCapability.self, forKey: WireKey("capability"))
+        self.`input` = try container.decode([String: JSONValue].self, forKey: WireKey("input"))
         self.`provider` = try container.decode(String.self, forKey: WireKey("provider"))
         self.`model` = try container.decode(String.self, forKey: WireKey("model"))
-        self.`input` = try container.decode([String: JSONValue].self, forKey: WireKey("input"))
         self.`controls` = try container.decode([String: JSONValue].self, forKey: WireKey("controls"))
-        let known = Set(["capability","provider","model","input","controls"])
+        let known = Set(["capability","input","provider","model","controls"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("VideoGenerationOperationRequest: undeclared property") }
     }
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`capability`, forKey: WireKey("capability"))
+        try container.encode(`input`, forKey: WireKey("input"))
         try container.encode(`provider`, forKey: WireKey("provider"))
         try container.encode(`model`, forKey: WireKey("model"))
-        try container.encode(`input`, forKey: WireKey("input"))
         try container.encode(`controls`, forKey: WireKey("controls"))
     }
 }

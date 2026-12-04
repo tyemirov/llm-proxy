@@ -94,6 +94,7 @@ public extension SDKResponse {
         return nil
     }
     var errorCode: String? {
+        if bytes.isEmpty { return decodeApplicationHeadFailure(self)?.error.code.rawValue }
         guard case .object(let object) = try? json() else { return nil }
         if case .object(let error)? = object["error"], case .string(let code)? = error["code"] { return code }
         if case .string(let code)? = object["code"] { return code }

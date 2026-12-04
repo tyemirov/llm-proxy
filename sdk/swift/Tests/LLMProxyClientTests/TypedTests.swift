@@ -37,6 +37,48 @@ final class TypedTests: XCTestCase {
         XCTAssertEqual(result.response.retryAfter, "2")
         XCTAssertFalse(result.pending)
     }
+
+    func testApplicationFailureKeepsItsTypedEnvelopeAndRawResponse() throws {
+        let headers = ["content-type": "Application/JSON; charset=UTF-8", "retry-after": "2", "x-llm-proxy-request-id": "app-fixture"]
+        let bytes = Data(#"{"error":{"source":"application","code":"application_resource_not_found","message":"Not Found","request_id":"app-fixture"}}"#.utf8)
+        let raw = SDKResponse(status: 404, headers: headers, bytes: bytes)
+        let result = try GetTenantAssetResult(response: raw)
+        guard case .applicationFailure(let envelope) = result.representation else { return XCTFail("expected an application failure") }
+        XCTAssertEqual(envelope.error.source, .application)
+        XCTAssertEqual(envelope.error.code, .applicationResourceNotFound)
+        XCTAssertEqual(envelope.error.message, "Not Found")
+        XCTAssertEqual(envelope.error.requestId, "app-fixture")
+        XCTAssertEqual(result.response.status, 404)
+        XCTAssertEqual(result.response.bytes, bytes)
+        XCTAssertEqual(result.response.headers, headers)
+        guard case .json(let observed) = try result.observedBody() else { return XCTFail("expected JSON") }
+        XCTAssertEqual(observed, try raw.json())
+
+        let gatewayBytes = Data(#"{"error":{"code":"asset_not_found"}}"#.utf8)
+        let gateway = try GetTenantAssetResult(response: SDKResponse(status: 404, headers: headers, bytes: gatewayBytes))
+        guard case .status404ApplicationJson = gateway.representation else { return XCTFail("expected a gateway asset failure") }
+        XCTAssertEqual(gateway.response.bytes, gatewayBytes)
+    }
+
+    func testTypedHeadFailurePreservesApplicationCodeWithoutABody() throws {
+        let headers = ["content-type": "application/json", "x-llm-proxy-application-error-code": "application_operation_denied",
+                       "x-llm-proxy-application-error-message": "Forbidden", "x-llm-proxy-request-id": "app-head-fixture"]
+        let raw = SDKResponse(status: 403, headers: headers, bytes: Data())
+        let result = try GetProviderDiagnosticsHeadersResult(response: raw)
+        guard case .applicationFailure(let envelope) = result.representation else { return XCTFail("expected an application failure") }
+        let failure = OperationHTTPFailure(operation: .getProviderDiagnosticsHeaders, result: result, response: raw)
+        XCTAssertEqual(failure.code, "application_operation_denied")
+        XCTAssertEqual(failure.requestID, "app-head-fixture")
+        XCTAssertEqual(envelope.error.message, "Forbidden")
+        XCTAssertEqual(failure.response.headers, headers)
+        guard case .empty = try failure.observedBody() else { return XCTFail("HEAD has no body") }
+        guard case .empty = try result.representation.observedBody() else { return XCTFail("HEAD representation has no body") }
+
+        let gateway = SDKResponse(status: 403, headers: ["content-type": "application/json"], bytes: Data())
+        let gatewayResult = try GetProviderDiagnosticsHeadersResult(response: gateway)
+        guard case .statusdefaultEmpty = gatewayResult.representation else { return XCTFail("expected a bodyless gateway failure") }
+    }
+
     func testRecoveryRequiresOriginalIdentityAndValidBounds() async throws {
         XCTAssertThrowsError(try RecoveryPolicy(maxReads: 0, timeoutMs: 50))
         XCTAssertThrowsError(try RecoveryPolicy(maxReads: 65, timeoutMs: 50))

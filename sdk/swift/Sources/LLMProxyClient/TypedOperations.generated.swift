@@ -1,6 +1,15 @@
 // Generated from OpenAPI by sdk/swift/generate-models.mjs. Do not edit.
 import Foundation
 
+func decodeApplicationHeadFailure(_ response: SDKResponse) -> ApplicationErrorEnvelope? {
+    guard response.status >= 400, response.bytes.isEmpty,
+          let codeHeader = response.headers["x-llm-proxy-application-error-code"],
+          let code = ApplicationErrorCode(rawValue: codeHeader),
+          let message = response.headers["x-llm-proxy-application-error-message"], !message.isEmpty,
+          let requestID = response.headers["x-llm-proxy-request-id"], !requestID.isEmpty else { return nil }
+    return ApplicationErrorEnvelope(error: .init(source: .application, code: code, message: message, requestId: requestID))
+}
+
 public struct CancelTenantMediaOperationRequest: Sendable {
     public var `operationId`: String
     public init(`operationId`: String) {
@@ -16,6 +25,7 @@ public struct CancelTenantMediaOperationRequest: Sendable {
 }
 
 public enum CancelTenantMediaOperationRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(MediaOperation)
     case status403ApplicationJson(ProviderErrorEnvelope)
@@ -24,6 +34,7 @@ public enum CancelTenantMediaOperationRepresentation: Sendable {
     case status422ApplicationJson(MediaOperationErrorEnvelope)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -42,7 +53,12 @@ public struct CancelTenantMediaOperationResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(MediaOperation.self, from: response.bytes))
@@ -99,6 +115,7 @@ public struct CreateChatCompletionRequest: Sendable {
 }
 
 public enum CreateChatCompletionRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(OpenAIChatCompletion)
     case status200TextEventStream(EventStream<OpenAIChatChunk>)
@@ -119,6 +136,7 @@ public enum CreateChatCompletionRepresentation: Sendable {
     case status504ApplicationJson(OpenAIError)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -149,7 +167,12 @@ public struct CreateChatCompletionResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(OpenAIChatCompletion.self, from: response.bytes))
@@ -215,6 +238,7 @@ public struct CreateFinancialQuoteRequest: Sendable {
 }
 
 public enum CreateFinancialQuoteRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(FinancialQuote)
     case status201ApplicationJson(FinancialQuote)
@@ -230,6 +254,7 @@ public enum CreateFinancialQuoteRepresentation: Sendable {
     case status503ApplicationJson(FinancialQuoteError)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -255,7 +280,12 @@ public struct CreateFinancialQuoteResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(FinancialQuote.self, from: response.bytes))
@@ -316,6 +346,7 @@ public struct CreateQuotedExecutionRequest: Sendable {
 }
 
 public enum CreateQuotedExecutionRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(JSONValue)
     case status202ApplicationJson(CreateQuotedExecutionStatus202JSON)
@@ -331,6 +362,7 @@ public enum CreateQuotedExecutionRepresentation: Sendable {
     case status503ApplicationJson(FinancialQuoteError)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -356,7 +388,12 @@ public struct CreateQuotedExecutionResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(JSONValue.self, from: response.bytes))
@@ -420,6 +457,7 @@ public struct CreateResponseRequest: Sendable {
 }
 
 public enum CreateResponseRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(OpenAIResponse)
     case status200TextEventStream(EventStream<OpenAIResponseEvent>)
@@ -440,6 +478,7 @@ public enum CreateResponseRepresentation: Sendable {
     case status504ApplicationJson(OpenAIError)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -470,7 +509,12 @@ public struct CreateResponseResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(OpenAIResponse.self, from: response.bytes))
@@ -536,6 +580,7 @@ public struct CreateTenantMediaOperationRequest: Sendable {
 }
 
 public enum CreateTenantMediaOperationRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(MediaOperation)
     case status202ApplicationJson(MediaOperation)
@@ -551,6 +596,7 @@ public enum CreateTenantMediaOperationRepresentation: Sendable {
     case status503ApplicationJson(MediaOperationErrorEnvelope)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -576,7 +622,12 @@ public struct CreateTenantMediaOperationResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(MediaOperation.self, from: response.bytes))
@@ -640,6 +691,7 @@ public struct CreateTranscriptionRequest: Sendable {
 }
 
 public enum CreateTranscriptionRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(DictationResponse)
     case status202ApplicationJson(StructuredRequestStatus)
@@ -659,6 +711,7 @@ public enum CreateTranscriptionRepresentation: Sendable {
     case status504ApplicationJson(OpenAIError)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -688,7 +741,12 @@ public struct CreateTranscriptionResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(DictationResponse.self, from: response.bytes))
@@ -741,6 +799,7 @@ public struct DeleteTenantAssetRequest: Sendable {
 }
 
 public enum DeleteTenantAssetRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status204Empty(EmptyBody)
     case status403ApplicationJson(ProviderErrorEnvelope)
@@ -750,6 +809,7 @@ public enum DeleteTenantAssetRepresentation: Sendable {
     case status500ApplicationJson(AssetErrorEnvelope)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status204Empty: return .empty
@@ -769,7 +829,12 @@ public struct DeleteTenantAssetResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (204, _): representation = .status204Empty(EmptyBody())
@@ -812,6 +877,7 @@ public struct DownloadTenantAssetRequest: Sendable {
 }
 
 public enum DownloadTenantAssetRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(JSONValue)
     case status200ApplicationOctetStream(Data)
@@ -833,6 +899,7 @@ public enum DownloadTenantAssetRepresentation: Sendable {
     case status500ApplicationJson(AssetErrorEnvelope)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -864,7 +931,12 @@ public struct DownloadTenantAssetResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(JSONValue.self, from: response.bytes))
@@ -919,6 +991,7 @@ public struct GetApplicationFinancialRequestRequest: Sendable {
 }
 
 public enum GetApplicationFinancialRequestRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(ApplicationFinancialRequest)
     case status400Empty(EmptyBody)
@@ -928,6 +1001,7 @@ public enum GetApplicationFinancialRequestRepresentation: Sendable {
     case status503Empty(EmptyBody)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -947,7 +1021,12 @@ public struct GetApplicationFinancialRequestResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(ApplicationFinancialRequest.self, from: response.bytes))
@@ -990,6 +1069,7 @@ public struct GetApplicationFinancialRequestByIdempotencyRequest: Sendable {
 }
 
 public enum GetApplicationFinancialRequestByIdempotencyRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(ApplicationFinancialRequest)
     case status400Empty(EmptyBody)
@@ -999,6 +1079,7 @@ public enum GetApplicationFinancialRequestByIdempotencyRepresentation: Sendable 
     case status503Empty(EmptyBody)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -1018,7 +1099,12 @@ public struct GetApplicationFinancialRequestByIdempotencyResult: TypedOperationR
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(ApplicationFinancialRequest.self, from: response.bytes))
@@ -1061,6 +1147,7 @@ public struct GetFinancialQuoteRequest: Sendable {
 }
 
 public enum GetFinancialQuoteRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(FinancialQuote)
     case status400ApplicationJson(FinancialQuoteError)
@@ -1075,6 +1162,7 @@ public enum GetFinancialQuoteRepresentation: Sendable {
     case status503ApplicationJson(FinancialQuoteError)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -1099,7 +1187,12 @@ public struct GetFinancialQuoteResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(FinancialQuote.self, from: response.bytes))
@@ -1147,6 +1240,7 @@ public struct GetFinancialQuoteByKeyRequest: Sendable {
 }
 
 public enum GetFinancialQuoteByKeyRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(FinancialQuote)
     case status400ApplicationJson(FinancialQuoteError)
@@ -1161,6 +1255,7 @@ public enum GetFinancialQuoteByKeyRepresentation: Sendable {
     case status503ApplicationJson(FinancialQuoteError)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -1185,7 +1280,12 @@ public struct GetFinancialQuoteByKeyResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(FinancialQuote.self, from: response.bytes))
@@ -1236,6 +1336,7 @@ public struct GetProviderDiagnosticsRequest: Sendable {
 }
 
 public enum GetProviderDiagnosticsRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(ProviderDiagnostics)
     case status400ApplicationJson(GetProviderDiagnosticsStatus400JSON)
@@ -1247,6 +1348,7 @@ public enum GetProviderDiagnosticsRepresentation: Sendable {
     case status500ApplicationJson(GetProviderDiagnosticsStatus500JSON)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -1268,7 +1370,12 @@ public struct GetProviderDiagnosticsResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(ProviderDiagnostics.self, from: response.bytes))
@@ -1316,11 +1423,13 @@ public struct GetProviderDiagnosticsHeadersRequest: Sendable {
 }
 
 public enum GetProviderDiagnosticsHeadersRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200Empty(EmptyBody)
     case statusdefaultEmpty(EmptyBody)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure: return .empty
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200Empty: return .empty
@@ -1336,8 +1445,12 @@ public struct GetProviderDiagnosticsHeadersResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
-        if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if let failure = decodeApplicationHeadFailure(response) {
+            representation = .applicationFailure(failure)
+            return
+        }
+        guard response.bytes.isEmpty else { throw SDKError.invalidResponse("getProviderDiagnosticsHeaders: HEAD response has a body") }
         switch (response.status, media) {
         case (200, _): representation = .status200Empty(EmptyBody())
         case (_, _): representation = .statusdefaultEmpty(EmptyBody())
@@ -1375,10 +1488,12 @@ public struct GetPublicCapabilitiesRequest: Sendable {
 }
 
 public enum GetPublicCapabilitiesRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(PublicCapabilityCatalog)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -1393,7 +1508,12 @@ public struct GetPublicCapabilitiesResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(PublicCapabilityCatalog.self, from: response.bytes))
@@ -1431,6 +1551,7 @@ public struct GetQuotedExecutionRequest: Sendable {
 }
 
 public enum GetQuotedExecutionRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(JSONValue)
     case status202ApplicationJson(StructuredRequestStatus)
@@ -1446,6 +1567,7 @@ public enum GetQuotedExecutionRepresentation: Sendable {
     case status503ApplicationJson(FinancialQuoteError)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -1471,7 +1593,12 @@ public struct GetQuotedExecutionResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(JSONValue.self, from: response.bytes))
@@ -1520,6 +1647,7 @@ public struct GetTenantAssetRequest: Sendable {
 }
 
 public enum GetTenantAssetRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(TenantAsset)
     case status403ApplicationJson(ProviderErrorEnvelope)
@@ -1529,6 +1657,7 @@ public enum GetTenantAssetRepresentation: Sendable {
     case status500ApplicationJson(AssetErrorEnvelope)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -1548,7 +1677,12 @@ public struct GetTenantAssetResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(TenantAsset.self, from: response.bytes))
@@ -1591,6 +1725,7 @@ public struct GetTenantIdentityRequest: Sendable {
 }
 
 public enum GetTenantIdentityRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(TenantIdentity)
     case status400ApplicationJson(GetTenantIdentityStatus400JSON)
@@ -1600,6 +1735,7 @@ public enum GetTenantIdentityRepresentation: Sendable {
     case status499Empty(EmptyBody)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -1619,7 +1755,12 @@ public struct GetTenantIdentityResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(TenantIdentity.self, from: response.bytes))
@@ -1662,12 +1803,14 @@ public struct GetTenantMediaCapabilitiesRequest: Sendable {
 }
 
 public enum GetTenantMediaCapabilitiesRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(MediaCapabilities)
     case status403ApplicationJson(ProviderErrorEnvelope)
     case status403TextPlain(String)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -1684,7 +1827,12 @@ public struct GetTenantMediaCapabilitiesResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(MediaCapabilities.self, from: response.bytes))
@@ -1724,6 +1872,7 @@ public struct GetTenantMediaOperationRequest: Sendable {
 }
 
 public enum GetTenantMediaOperationRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(MediaOperation)
     case status403ApplicationJson(ProviderErrorEnvelope)
@@ -1732,6 +1881,7 @@ public enum GetTenantMediaOperationRepresentation: Sendable {
     case status410ApplicationJson(MediaOperationExpired)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -1750,7 +1900,12 @@ public struct GetTenantMediaOperationResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(MediaOperation.self, from: response.bytes))
@@ -1792,6 +1947,7 @@ public struct GetTenantMediaVoiceRequest: Sendable {
 }
 
 public enum GetTenantMediaVoiceRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(MediaVoice)
     case status403ApplicationJson(ProviderErrorEnvelope)
@@ -1800,6 +1956,7 @@ public enum GetTenantMediaVoiceRepresentation: Sendable {
     case status500ApplicationJson(MediaVoiceErrorEnvelope)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -1818,7 +1975,12 @@ public struct GetTenantMediaVoiceResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(MediaVoice.self, from: response.bytes))
@@ -1863,6 +2025,7 @@ public struct GetTenantMediaVoicePreviewRequest: Sendable {
 }
 
 public enum GetTenantMediaVoicePreviewRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200AudioMpeg(Data)
     case status200AudioWav(Data)
@@ -1873,6 +2036,7 @@ public enum GetTenantMediaVoicePreviewRepresentation: Sendable {
     case status502ApplicationJson(MediaVoiceErrorEnvelope)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200AudioMpeg(let value): return .binary(value)
@@ -1893,7 +2057,12 @@ public struct GetTenantMediaVoicePreviewResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "audio/mpeg"): representation = .status200AudioMpeg(response.bytes)
@@ -1940,6 +2109,7 @@ public struct GetTenantProviderResourceRequest: Sendable {
 }
 
 public enum GetTenantProviderResourceRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(GetTenantProviderResourceStatus200JSON)
     case status403ApplicationJson(ProviderErrorEnvelope)
@@ -1948,6 +2118,7 @@ public enum GetTenantProviderResourceRepresentation: Sendable {
     case status502ApplicationJson(GetTenantProviderResourceStatus502JSON)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -1966,7 +2137,12 @@ public struct GetTenantProviderResourceResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(GetTenantProviderResourceStatus200JSON.self, from: response.bytes))
@@ -2008,6 +2184,7 @@ public struct GetV2StructuredRequestRequest: Sendable {
 }
 
 public enum GetV2StructuredRequestRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(JSONValue)
     case status202ApplicationJson(StructuredRequestStatus)
@@ -2023,6 +2200,7 @@ public enum GetV2StructuredRequestRepresentation: Sendable {
     case status504ApplicationJson(StructuredRequestErrorEnvelope)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -2048,7 +2226,12 @@ public struct GetV2StructuredRequestResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(JSONValue.self, from: response.bytes))
@@ -2097,6 +2280,7 @@ public struct ListClientModelsRequest: Sendable {
 }
 
 public enum ListClientModelsRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(OpenAIModels)
     case status400ApplicationJson(OpenAIError)
@@ -2104,6 +2288,7 @@ public enum ListClientModelsRepresentation: Sendable {
     case status405ApplicationJson(OpenAIError)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -2121,7 +2306,12 @@ public struct ListClientModelsResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(OpenAIModels.self, from: response.bytes))
@@ -2186,6 +2376,7 @@ public struct ListTenantMediaVoicesRequest: Sendable {
 }
 
 public enum ListTenantMediaVoicesRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(MediaVoiceCollection)
     case status400ApplicationJson(MediaVoiceErrorEnvelope)
@@ -2195,6 +2386,7 @@ public enum ListTenantMediaVoicesRepresentation: Sendable {
     case status502ApplicationJson(MediaVoiceErrorEnvelope)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -2214,7 +2406,12 @@ public struct ListTenantMediaVoicesResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(MediaVoiceCollection.self, from: response.bytes))
@@ -2278,6 +2475,7 @@ public struct PostDictationRequest: Sendable {
 }
 
 public enum PostDictationRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(DictationResponse)
     case status202ApplicationJson(StructuredRequestStatus)
@@ -2300,6 +2498,7 @@ public enum PostDictationRepresentation: Sendable {
     case status504TextPlain(String)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -2332,7 +2531,12 @@ public struct PostDictationResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(DictationResponse.self, from: response.bytes))
@@ -2413,6 +2617,7 @@ public struct PostSystemOneRequest: Sendable {
 }
 
 public enum PostSystemOneRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(TypeSafeSystemOneResponse)
     case status400ApplicationJson(TypeSafeHTTPBadRequestError)
@@ -2429,6 +2634,7 @@ public enum PostSystemOneRepresentation: Sendable {
     case status529ApplicationJson(TypeSafeHTTPBadRequestError)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -2455,7 +2661,12 @@ public struct PostSystemOneResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(TypeSafeSystemOneResponse.self, from: response.bytes))
@@ -2535,6 +2746,7 @@ public struct PostV2MessagesRequest: Sendable {
 }
 
 public enum PostV2MessagesRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(PostV2MessagesStatus200JSON)
     case status200ApplicationXml(String)
@@ -2562,6 +2774,7 @@ public enum PostV2MessagesRepresentation: Sendable {
     case status504TextPlain(String)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -2599,7 +2812,12 @@ public struct PostV2MessagesResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(PostV2MessagesStatus200JSON.self, from: response.bytes))
@@ -2672,6 +2890,7 @@ public struct ReleaseFinancialQuoteRequest: Sendable {
 }
 
 public enum ReleaseFinancialQuoteRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status200ApplicationJson(FinancialQuote)
     case status400ApplicationJson(FinancialQuoteError)
@@ -2686,6 +2905,7 @@ public enum ReleaseFinancialQuoteRepresentation: Sendable {
     case status503ApplicationJson(FinancialQuoteError)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status200ApplicationJson(let value): return .json(try wireJSON(value))
@@ -2710,7 +2930,12 @@ public struct ReleaseFinancialQuoteResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(FinancialQuote.self, from: response.bytes))
@@ -2794,6 +3019,7 @@ public struct UploadTenantAssetRequest: Sendable {
 }
 
 public enum UploadTenantAssetRepresentation: Sendable {
+    case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
     case status201ApplicationJson(TenantAsset)
     case status400ApplicationJson(AssetErrorEnvelope)
@@ -2806,6 +3032,7 @@ public enum UploadTenantAssetRepresentation: Sendable {
     case status504TextPlain(String)
     public func observedBody() throws -> ObservedBody {
         switch self {
+        case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
         case .status201ApplicationJson(let value): return .json(try wireJSON(value))
@@ -2828,7 +3055,12 @@ public struct UploadTenantAssetResult: TypedOperationResult {
     public func observedBody() throws -> ObservedBody { try representation.observedBody() }
     public init(response: SDKResponse) throws {
         self.response = response
-        let media = response.headers["content-type"]?.split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let media = response.headers["content-type"]?.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        if response.status >= 400, media == "application/json",
+           let failure = try? JSONDecoder().decode(ApplicationErrorEnvelope.self, from: response.bytes) {
+            representation = .applicationFailure(failure)
+            return
+        }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
         case (201, "application/json"): representation = .status201ApplicationJson(try JSONDecoder().decode(TenantAsset.self, from: response.bytes))

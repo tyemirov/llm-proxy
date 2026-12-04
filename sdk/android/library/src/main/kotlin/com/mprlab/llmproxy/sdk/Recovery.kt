@@ -126,11 +126,12 @@ private fun decodeRecoveryResponse(operation: Operation,response: SDKResponse): 
     Operation.GET_APPLICATION_FINANCIAL_REQUEST_BY_IDEMPOTENCY -> GetApplicationFinancialRequestByIdempotencyResult.decode(response)
     else -> throw SDKInputException("sdk_recovery_operation_invalid")
 }
-private fun jsonFields(response: SDKResponse): Map<String,JSONValue>? = if(response.body.isEmpty() || response.headers["content-type"]?.substringBefore(';') != "application/json") null else try { JSONValue.parse(response.text()).obj() } catch (_: SDKInputException) { null }
+private fun jsonFields(response: SDKResponse): Map<String,JSONValue>? = if(response.body.isEmpty() || response.headers["content-type"]?.substringBefore(';')?.trim()?.lowercase() != "application/json") null else try { JSONValue.parse(response.text()).obj() } catch (_: SDKInputException) { null }
 private fun state(response: SDKResponse): String? = (jsonFields(response)?.get("state") as? JSONValue.Text)?.value
 private fun errorCode(response: SDKResponse): String? { val error=jsonFields(response)?.get("error"); return when(error) { is JSONValue.ObjectValue -> (error.fields["code"] as? JSONValue.Text)?.value; is JSONValue.Text -> error.value; else -> null } }
 private fun shouldRead(operation: Operation,response: SDKResponse): Boolean {
     val code=errorCode(response)
+    if (response.statusCode == 502 && code == "application_request_uncertain") return true
     if(code == "structured_request_failed" || code?.contains("outcome_unknown") == true || code?.contains("expired") == true || code?.contains("uncertain") == true) return false
     if(operation==Operation.GET_TENANT_MEDIA_OPERATION && state(response) in setOf("uncertain","failed","expired","cancelled","succeeded")) return false
     if(response.statusCode==202) return true

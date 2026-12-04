@@ -4,8 +4,8 @@
  * @typedef {Record<string, any> & {$ref?: string, type?: string | string[], const?: any, enum?: any[], allOf?: Schema[], oneOf?: Schema[], anyOf?: Schema[], properties?: Record<string, Schema>, required?: string[], items?: Schema, additionalProperties?: boolean | Schema, format?: string}} Schema
  * @typedef {{name: string, required: boolean, schema: Schema}} Parameter
  * @typedef {{content: Record<string, Schema>, eventContracts?: Record<string, string>}} Response
- * @typedef {{pathParameters: Parameter[], queryParameters: Parameter[], requestHeaders: Parameter[], request: {content: Record<string, Schema>} | null, responses: Record<string, Response>}} Operation
- * @typedef {{schemas: Record<string, Schema>, operations: Record<string, Operation>}} Profile
+ * @typedef {{method: string, pathParameters: Parameter[], queryParameters: Parameter[], requestHeaders: Parameter[], request: {content: Record<string, Schema>} | null, responses: Record<string, Response>}} Operation
+ * @typedef {{application: {error: {$ref: string}}, schemas: Record<string, Schema>, operations: Record<string, Operation>}} Profile
  */
 /** Generate Kotlin records and operation bindings from the application profile.
  * @param {Profile} profile
@@ -170,11 +170,34 @@ export function androidModelFiles(profile) {
     for(const [status,r] of Object.entries(operation.responses)) {
       /** @type {Array<[string, Schema | null]>} */
       const entries=Object.entries(r.content); entries.push(['',null]);
-      for(const [ct,s]of entries){const vn='Status'+status+(ct?cap(ct):'Empty');let t=ct==='application/json'?shape(/** @type {Schema} */ (s),n+vn+'Body'):ct==='text/event-stream'?`EventStream<${r.eventContracts?.[ct]??'JSONValue'}>`:ct===''?'Unit':s?.format==='binary'?'ByteArray':'String';
+      for (const [ct, s] of entries) {
+        const vn = 'Status' + status + (ct ? cap(ct) : 'Empty');
+        const responseSchema = s && flatten(s);
+        const binary = responseSchema?.format === 'binary' || responseSchema?.contentEncoding === 'binary';
+        let t = binary ? 'ByteArray' : 'String';
+        if (ct === 'application/json') t = shape(/** @type {Schema} */ (s), n + vn + 'Body');
+        else if (ct === 'text/event-stream') t = `EventStream<${r.eventContracts?.[ct] ?? 'JSONValue'}>`;
+        else if (ct === '') t = 'Unit';
         let d=ct==='application/json'?decode(/** @type {Schema} */ (s),n+vn+'Body',`decodeResponseJSON(raw, Operation.${operationCase}, ${quote(status)})`):ct==='text/event-stream'?`EventStream.decode(raw.text()) { value -> ${r.eventContracts?.[ct]?r.eventContracts[ct]+'.fromJson(value)':'value'} }`:t==='Unit'?'Unit':t==='ByteArray'?'raw.body':'raw.text()';
         variants.push({status,ct,vn,t,d});}
     }
-    operations.push(`sealed interface ${n}Result : OperationResult {\n${variants.map(v=>`    data class ${v.vn}(val body: ${v.t}, override val raw: SDKResponse) : ${n}Result { override val jsonBody: JSONValue? get() = ${v.ct==='application/json'?encode(operation.responses[v.status].content[v.ct],n+v.vn+'Body','body'):'null'} }`).join('\n')}\n    companion object { fun decode(raw: SDKResponse): ${n}Result {\n        val media = raw.headers["content-type"]?.substringBefore(";")?.trim() ?: ""\n        return when {\n${variants.map(v=>`            ${v.status === 'default' ? 'true' : 'raw.statusCode == '+v.status}${v.ct?` && media == ${quote(v.ct)}`:' && raw.body.isEmpty() && media.isEmpty()'} -> ${v.vn}(${v.d}, raw)`).join('\n')}\n            else -> throw SDKTransportException("sdk_response_undocumented: ${id} status=" + raw.statusCode + " media=" + media)\n        }\n    } }\n}\nsuspend fun Client.${id}(request: ${n}Request${args.every(a=>a.includes(' = '))?` = ${n}Request()`:''}): ${n}Result = ${n}Result.decode(exchange(Operation.${operationCase}, request.wire()))`);
+    const head = operation.method === 'HEAD';
+    const empty = head ? ' && raw.body.isEmpty()' : ' && raw.body.isEmpty() && media.isEmpty()';
+    operations.push(`sealed interface ${n}Result : OperationResult {
+    data class ApplicationFailure(val body: ${refName(profile.application.error)}, override val raw: SDKResponse) : ${n}Result {
+        override val jsonBody: JSONValue? get() = ${head ? 'null' : 'body.toJson()'}
+    }
+${variants.map(v=>`    data class ${v.vn}(val body: ${v.t}, override val raw: SDKResponse) : ${n}Result { override val jsonBody: JSONValue? get() = ${v.ct==='application/json'?encode(operation.responses[v.status].content[v.ct],n+v.vn+'Body','body'):'null'} }`).join('\n')}
+    companion object { fun decode(raw: SDKResponse): ${n}Result {
+        val media = raw.headers["content-type"]?.substringBefore(";")?.trim()?.lowercase() ?: ""
+        decodeApplicationFailure(raw, media${head ? ', head = true' : ''})?.let { return ApplicationFailure(it, raw) }
+        return when {
+${variants.map(v=>`            ${v.status === 'default' ? 'true' : 'raw.statusCode == '+v.status}${v.ct?` && media == ${quote(v.ct)}`:empty} -> ${v.vn}(${v.d}, raw)`).join('\n')}
+            else -> throw SDKTransportException("sdk_response_undocumented: ${id} status=" + raw.statusCode + " media=" + media)
+        }
+    } }
+}
+suspend fun Client.${id}(request: ${n}Request${args.every(a=>a.includes(' = '))?` = ${n}Request()`:''}): ${n}Result = ${n}Result.decode(exchange(Operation.${operationCase}, request.wire()))`);
     consumer.push(`        Operation.${operationCase} -> client.${id}(${n}Request.fromWire(wire, parts))`);
   }
   const header='// Generated from docs/openapi.yaml. Do not edit.\npackage com.mprlab.llmproxy.sdk\n\n';

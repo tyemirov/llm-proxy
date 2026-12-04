@@ -227,7 +227,9 @@ public actor Client {
                 if case .json = body { return "application/json" }
                 return ""
             }()
-            guard binding.request?.contentTypes.contains(contentType) == true else {
+            let mediaType = contentType.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased()
+            guard contentType.rangeOfCharacter(from: .newlines) == nil,
+                  binding.request?.contentTypes.contains(mediaType) == true else {
                 throw SDKError.invalidRequest("operation does not accept the request content type")
             }
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")

@@ -132,6 +132,35 @@ fun parameterValue(operation: Operation, location: String, key: String, value: S
 
 private val contractProfile by lazy { JSONValue.parse(SDKContract.document).obj() }
 private val schemaProfile by lazy { contractProfile.getValue("schemas").obj() }
+private val applicationProfile by lazy { contractProfile.getValue("application").obj() }
+private val applicationErrorSchema by lazy { applicationProfile.getValue("error") }
+private val applicationHeadErrorHeaders by lazy { applicationProfile.getValue("headErrorHeaders").obj() }
+
+internal fun decodeApplicationFailure(raw: SDKResponse, media: String, head: Boolean = false): ApplicationErrorEnvelope? {
+    if (raw.statusCode < 400) return null
+    return try {
+        val value = when {
+            head -> applicationHeadError(raw) ?: return null
+            media == "application/json" -> JSONValue.parse(raw.text())
+            else -> return null
+        }
+        validateJSONSchema(applicationErrorSchema, value)
+        ApplicationErrorEnvelope.fromJson(value)
+    } catch (_: SDKInputException) {
+        null
+    }
+}
+
+private fun applicationHeadError(raw: SDKResponse): JSONValue? {
+    if (raw.body.isNotEmpty()) return null
+    val fields = mutableMapOf<String, JSONValue>("source" to JSONValue.Text("application"))
+    for ((field, name) in applicationHeadErrorHeaders) {
+        val value = raw.headers[name.string().lowercase()] ?: return null
+        fields[field] = JSONValue.Text(value)
+    }
+    return JSONValue.ObjectValue(mapOf("error" to JSONValue.ObjectValue(fields)))
+}
+
 internal fun matchesJSONSchema(schema: JSONValue, value: JSONValue): Boolean = try { validateJSONSchema(schema,value); true } catch (_: SDKInputException) { false }
 internal fun validateJSONSchema(schema: JSONValue, value: JSONValue) {
     if(schema is JSONValue.Bool) { if(!schema.value) throw SDKInputException("sdk_schema_rejected"); return }
