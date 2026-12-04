@@ -3,6 +3,7 @@
 LLM Proxy is an HTTP service that centralizes AI provider access for applications and agents.
 It keeps provider credentials on the server and gives each tenant its own client key, model defaults, prompts, and usage view.
 It supports text generation, structured JSON output, transcription, and durable media operations through declared provider routes.
+Use an existing OpenAI or Anthropic SDK for compatible requests, or use an LLM Proxy SDK for typed operations and opt-in request recovery.
 
 [Explore models](https://llm-proxy.mprlab.com/) · [Developer quickstarts](https://llm-proxy.mprlab.com/developers/) · [API reference](https://llm-proxy.mprlab.com/docs/) · [Local setup](docs/local-setup.md) · [License](LICENSE)
 
@@ -10,7 +11,8 @@ It supports text generation, structured JSON output, transcription, and durable 
 
 - **Change models centrally.** Applications that omit provider and model selection use the tenant default. A saved default change takes effect without application redeployment.
 - **Keep provider credentials in one service.** An account can assign one named provider connection to several tenants. Each tenant retains separate defaults and usage.
-- **Use existing client interfaces.** The application SDK contract supports Go, Python, Node.js, Swift, and Kotlin. The service also supports the prompt CLI, Anthropic Messages clients, selected OpenAI-compatible clients, and MCP clients.
+- **Keep the SDK you already use.** OpenAI Chat Completions and Responses and Anthropic Messages use their supported request and result formats. Set the matching base URL, supply a tenant client key, and choose an exact model ID. [Client protocol setup](docs/client-protocols.md)
+- **Recover accepted work with an LLM Proxy SDK.** Go, Python, Node.js, Swift, and Kotlin offer bounded, opt-in recovery through the original request key or operation ID. [SDK recovery](docs/client-guide.md#application-sdks)
 - **Track accepted media work.** Durable operations retain status and output assets after a client disconnect. Idempotency keys bind repeated submissions to the accepted operation.
 
 The service fits applications that need several providers, centrally managed model choices, or durable image, audio, and video work.
@@ -62,7 +64,8 @@ See the [client guide](docs/client-guide.md) for provider selection, media input
 | Management `/api/management` | TAuth session | Accounts, tenants, connections, defaults, keys, and usage. |
 
 The [client protocol guide](docs/client-protocols.md) defines the accepted Anthropic and OpenAI API subsets.
-Their event streams contain buffered results after completion.
+For the upstream formats, see the [OpenAI Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create), and [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create).
+LLM Proxy sends buffered event streams after generation completes.
 Anthropic Messages supports declared image inputs. Native `/v2` provides declared image and audio inputs and provider web search.
 Caller tools require an eligible offering, and the client executes those tools.
 
