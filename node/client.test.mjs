@@ -38,6 +38,27 @@ test("typed operation calls retain binary bytes, pending responses and retry met
   await assert.rejects(client.call(Operation.GetV2StructuredRequest,{headers:{"Idempotency-Key":"request-1"}}), (error) => error instanceof LLMProxyHTTPError && error.status===429 && error.response.headers["retry-after"]==="2");
 });
 
+test("typed JSON asset downloads return the exact bytes", async () => {
+  const bytes = new TextEncoder().encode('{\n  "answer": "café"\n}\n');
+  const client = new Client(new ClientConfig({baseURL: "https://proxy.example", secret: "fixture-secret"}), async () =>
+    new Response(bytes, {headers: {"Content-Type": "application/json"}}));
+  const result = await client.callTyped(Operation.DownloadTenantAsset, {path: {asset_id: "ast_01234567890123456789012345678901"}});
+  assert.equal(result.mediaType, "application/json");
+  assert.deepEqual(result.value, bytes);
+});
+
+test("typed HEAD keeps representation metadata and returns an empty result", async () => {
+  const contentType = "application/json; charset=utf-8";
+  const client = new Client(new ClientConfig({baseURL: "https://proxy.example", secret: "fixture-secret"}), async (_url, options) => {
+    assert.equal(options.method, "HEAD");
+    return new Response(null, {headers: {"Content-Type": contentType}});
+  });
+  const result = await client.callTyped(Operation.GetProviderDiagnosticsHeaders, {path: {provider: "openai"}});
+  assert.equal(result.mediaType, "");
+  assert.equal(result.value, undefined);
+  assert.equal(result.response.headers["content-type"], contentType);
+});
+
 test("request edge rejects unrecognized operations, parameters and caller credentials", async () => {
   let calls=0;
   const client=new Client(new ClientConfig({baseURL:"https://proxy.example",secret:"fixture-secret"}),async()=>{calls++;return new Response("{}");});

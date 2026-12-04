@@ -295,7 +295,10 @@ export class Client {
     if (request.body!==undefined && !operation.request) throw new LLMProxyClientError("unexpected request body");
     if (request.body!==undefined) {
       const contentType=request.contentType ?? ("json" in request.body ? "application/json" : undefined);
-      if (!contentType || !operation.request?.contentTypes.includes(contentType)) throw new LLMProxyClientError("invalid request content type");
+      if (typeof contentType !== "string"
+          || !operation.request?.contentTypes.includes(contentType.split(";", 1)[0].trim().toLowerCase())) {
+        throw new LLMProxyClientError("invalid request content type");
+      }
       headers.set("Content-Type",contentType);
     }
     const body=bodyValue(request.body,headers);

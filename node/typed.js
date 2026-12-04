@@ -43,13 +43,14 @@ export function typedRequest(input) {
  * @returns {TypedOperationResult<ID>}
  */
 export function typedResult(operationId, response) {
-  const mediaType = response.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  const bytes = response.bytes;
+  const mediaType = bytes.byteLength === 0 ? "" : response.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
   /** @type {unknown} */ let value;
-  if (response.bytes.byteLength === 0) value = undefined;
-  else if (operationId === "downloadTenantAsset") value = response.bytes;
+  if (bytes.byteLength === 0) value = undefined;
+  else if (operationId === "downloadTenantAsset") value = bytes;
   else if (mediaType === "application/json") value = response.json();
   else if (mediaType === "text/event-stream") value = new BufferedEventStream(response.text());
   else if (mediaType.startsWith("text/") || mediaType === "application/xml") value = response.text();
-  else value = response.bytes;
+  else value = bytes;
   return /** @type {TypedOperationResult<ID>} */ ({ status: response.status, mediaType, value, response });
 }
