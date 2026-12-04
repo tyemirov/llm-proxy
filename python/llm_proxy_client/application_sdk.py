@@ -17,8 +17,17 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Mapping, Protocol, cast
 
 from ._sdk_operations import Operation
+from .client import (
+    ASSET_ID_PATTERN,
+    ASSET_MIME_TYPES,
+    ClientAsset,
+    JSONValue,
+    LLMProxyClientError,
+    LLMProxyTransportError,
+    _asset_timestamp,
+    _NoRedirect,
+)
 from .completion import CompletionMetadata, completion_from_headers
-from .client import ASSET_ID_PATTERN, ASSET_MIME_TYPES, ClientAsset, JSONValue, LLMProxyClientError, LLMProxyTransportError, _asset_timestamp
 
 if TYPE_CHECKING:
     from .client import Client
@@ -181,14 +190,6 @@ class SDKTransport(Protocol):
 
     def __call__(self, request: urllib.request.Request, *, timeout: float | None = None) -> SDKResponse:
         """Execute once and return the exact response, including errors."""
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(
-        self, req: urllib.request.Request, fp: Any, code: int, msg: str,
-        headers: Any, newurl: str,
-    ) -> None:
-        return None
 
 
 def default_sdk_transport(request: urllib.request.Request, *, timeout: float | None = None) -> SDKResponse:

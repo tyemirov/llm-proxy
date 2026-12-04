@@ -15,7 +15,17 @@ from contextlib import contextmanager
 
 import pytest
 
-from llm_proxy_client import Client, ClientConfig, Operation, SDKHTTPError, SDKRequest, SDKResponse
+from llm_proxy_client import (
+    Client,
+    ClientConfig,
+    ClientMessage,
+    ClientMessagesRequest,
+    LLMProxyHTTPError,
+    Operation,
+    SDKHTTPError,
+    SDKRequest,
+    SDKResponse,
+)
 
 
 @contextmanager
@@ -87,7 +97,8 @@ def test_application_sdk_rejects_auth_overrides_and_missing_parameters() -> None
         client.call(Operation.GET_TENANT_ASSET, SDKRequest())
 
 
-def test_application_sdk_blocks_redirects_before_credentials_leave_origin() -> None:
+@pytest.mark.parametrize("malformed_location", [False, True])
+def test_application_sdk_blocks_redirects_before_credentials_leave_origin(malformed_location: bool) -> None:
     reached: list[str] = []
 
     class Target(BaseHTTPRequestHandler):
@@ -103,7 +114,7 @@ def test_application_sdk_blocks_redirects_before_credentials_leave_origin() -> N
         class Redirect(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 self.send_response(302)
-                self.send_header("Location", target)
+                self.send_header("Location", "http://[invalid" if malformed_location else target)
                 self.end_headers()
 
             def log_message(self, *_args: object) -> None:
@@ -115,6 +126,59 @@ def test_application_sdk_blocks_redirects_before_credentials_leave_origin() -> N
                 client.call(Operation.LIST_CLIENT_MODELS, SDKRequest())
             assert failure.value.response.status_code == 302
     assert reached == []
+
+
+@pytest.mark.parametrize(("method", "status"), [("POST", 302), ("GET", 307)])
+@pytest.mark.parametrize("location", ["/complete", "http://[invalid"])
+def test_native_transport_preserves_redirect_as_http_error(method: str, status: int, location: str) -> None:
+    requests: list[str] = []
+    redirect = True
+    result = '{"value":"complete"}'
+
+    class Handler(BaseHTTPRequestHandler):
+        def respond(self) -> None:
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            path = self.path.partition("?")[0]
+            requests.append(path)
+            if redirect and path != "/complete":
+                self.send_response(status)
+                self.send_header("Location", location)
+                self.send_header("Retry-After", "2")
+                body = b"redirect response"
+            else:
+                self.send_response(200)
+                self.send_header("X-LLM-Proxy-Structured-Request-State", "succeeded")
+                body = result.encode()
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        do_GET = respond
+        do_POST = respond
+
+        def log_message(self, *_args: object) -> None:
+            pass
+
+    with service(Handler) as origin:
+        client = Client(ClientConfig(base_url=origin, secret="fixture-key"))
+        request = ClientMessagesRequest(messages=(ClientMessage(role="user", content="fixture"),))
+
+        def invoke() -> str | None:
+            if method == "POST":
+                return client.post_messages(request)
+            return client.get_text_request("fixture-request").output
+
+        with pytest.raises(LLMProxyHTTPError) as failure:
+            invoke()
+        assert failure.value.status_code == status
+        assert failure.value.headers["retry-after"] == "2"
+        assert failure.value.body == "redirect response"
+        path = "/v2" if method == "POST" else "/v2/requests"
+        assert requests == [path]
+
+        redirect = False
+        assert invoke() == result
+        assert requests == [path, path]
 
 
 @pytest.fixture(scope="module")

@@ -1976,10 +1976,26 @@ def first_query_value(query_values: dict[str, list[str]], key: str, default: str
     return value
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Keep each authenticated request on its configured URL."""
+
+    def http_error_302(
+        self, req: urllib.request.Request, fp: Any, code: int, msg: str, headers: Any,
+    ) -> None:
+        # Let urllib's default HTTP error handler preserve the response before any Location parsing.
+        return None
+
+    http_error_301 = http_error_302
+    http_error_303 = http_error_302
+    http_error_307 = http_error_302
+    http_error_308 = http_error_302
+
+
 def default_response_opener(request: urllib.request.Request, *, timeout: float | None = None) -> ClientHTTPResponse:
     """Execute a prepared request and retain its HTTP status and headers."""
 
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    opener = urllib.request.build_opener(_NoRedirect())
+    with opener.open(request, timeout=timeout) as response:
         headers = dict(response.headers.items())
         try:
             response_body = cast(bytes, response.read())
