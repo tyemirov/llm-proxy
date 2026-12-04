@@ -3,11 +3,11 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Anthropic Claude Messages proxy for /v2 callers</title>
-    <meta name="description" content="Route shared messages to Anthropic's native Messages API without changing client contracts.">
+    <title>Anthropic Messages API proxy for existing Claude SDKs</title>
+    <meta name="description" content="Use the Anthropic SDK with LLM Proxy for Claude and other supported models. Configure the base URL, tenant key, and Messages API version.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/resources/anthropic-claude-messages-proxy/">
-    <meta property="og:title" content="Anthropic Claude Messages proxy for /v2 callers">
-    <meta property="og:description" content="Route shared messages to Anthropic's native Messages API without changing client contracts.">
+    <meta property="og:title" content="Anthropic Messages API proxy for existing Claude SDKs">
+    <meta property="og:description" content="Use the Anthropic SDK with LLM Proxy for Claude and other supported models. Configure the base URL, tenant key, and Messages API version.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/resources/anthropic-claude-messages-proxy/">
     <meta name="twitter:card" content="summary">
@@ -27,9 +27,9 @@
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
     <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Anthropic Claude Messages proxy for /v2 callers","description":"Route shared messages to Anthropic's native Messages API without changing client contracts.","url":"https://llm-proxy.mprlab.com/resources/anthropic-claude-messages-proxy/","datePublished":"2026-07-06","dateModified":"2026-09-10","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/anthropic-claude-messages-proxy/","about":["LLM Proxy","Provider routing","Anthropic Claude Messages proxy"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"Anthropic Claude Messages proxy for /v2 callers","item":"https://llm-proxy.mprlab.com/resources/anthropic-claude-messages-proxy/"}]}</script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is the main job of Anthropic Claude Messages proxy?","acceptedAnswer":{"@type":"Answer","text":"LLM Proxy maps shared messages into Anthropic's native Messages API, translates system messages to the top-level system field, and sends configured output limits when needed."}},{"@type":"Question","name":"Who should read this provider routing resource?","acceptedAnswer":{"@type":"Answer","text":"Teams adding Claude behind the same tenant-secret proxy used for other providers."}},{"@type":"Question","name":"Does this page claim provider performance or pricing advantages?","acceptedAnswer":{"@type":"Answer","text":"No. The supported claim is about LLM Proxy's documented routing, configuration, management, security, usage, and deployment contracts. Provider cost, speed, rankings, and benchmark claims are not made here."}},{"@type":"Question","name":"Where should setup details come from?","acceptedAnswer":{"@type":"Answer","text":"Use the main README and implementation notes for current command, config, and endpoint details. This page summarizes the workflow without replacing LLM Proxy documentation."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Integrate once through one multi-provider LLM proxy, which covers multi-provider LLM proxy."}}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Anthropic Messages API proxy for existing Claude SDKs","description":"Use the Anthropic SDK with LLM Proxy for Claude and other supported models. Configure the base URL, tenant key, and Messages API version.","url":"https://llm-proxy.mprlab.com/resources/anthropic-claude-messages-proxy/","datePublished":"2026-07-06","dateModified":"2026-12-04","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/anthropic-claude-messages-proxy/","about":["LLM Proxy","Provider routing","Anthropic Messages API proxy"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"Anthropic Messages API proxy for existing Claude SDKs","item":"https://llm-proxy.mprlab.com/resources/anthropic-claude-messages-proxy/"}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What base URL does the Anthropic SDK use?","acceptedAnswer":{"@type":"Answer","text":"Use https://llm-proxy-api.mprlab.com. The SDK adds /v1/messages to the API origin."}},{"@type":"Question","name":"Can Anthropic Messages route to another provider?","acceptedAnswer":{"@type":"Answer","text":"Select any eligible text offering from your tenant model list. The route supports the inputs and controls declared by that offering."}},{"@type":"Question","name":"What does stream: true return?","acceptedAnswer":{"@type":"Answer","text":"The proxy returns buffered Anthropic Messages server-sent events after generation. The SDK can assemble them into the final Message."}},{"@type":"Question","name":"Can I use Claude through the LLM Proxy native API?","acceptedAnswer":{"@type":"Answer","text":"Yes. Use POST /v2 with a supported Claude model or your tenant's saved Claude default."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Authenticate an LLM Proxy client with a tenant secret, which covers LLM Proxy client authentication."}}]}</script>
     <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
   </head>
   <body class="resource-page">
@@ -59,38 +59,43 @@
           <span>/</span>
           <a href="/resources/">Resources</a>
           <span>/</span>
-          <span>Anthropic Claude Messages proxy for /v2 callers</span>
+          <span>Anthropic Messages API proxy for existing Claude SDKs</span>
         </nav>
         <article>
           <header class="resource-hero">
             <p class="eyebrow">Provider routing</p>
-            <h1>Anthropic Claude Messages proxy for /v2 callers</h1>
-            <p class="resource-deck">Route shared messages to Anthropic's native Messages API without changing client contracts.</p>
-            <p class="resource-audience">Teams adding Claude behind the same tenant-secret proxy used for other providers.</p>
-            <p class="resource-byline">Reviewed 2026-09-10 by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>.</p>
+            <h1>Anthropic Messages API proxy for existing Claude SDKs</h1>
+            <p class="resource-deck">Use the Anthropic SDK with LLM Proxy for Claude and other supported models. Configure the base URL, tenant key, and Messages API version.</p>
+            <p class="resource-audience">Developers whose application already calls Anthropic Messages and needs to route requests through LLM Proxy.</p>
+            <p class="resource-byline">Maintained by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>. Updated 2026-12-04.</p>
+            <aside class="resource-verdict" aria-label="Quick verdict">
+              <strong>Quick verdict</strong>
+              <p>Use your existing Anthropic SDK with the proxy API origin and tenant key. Set anthropic-version to 2023-06-01 and send messages with an exact model ID and max_tokens.</p>
+            </aside>
             <div class="resource-actions">
-              <a class="resource-button" href="/docs/">Open API reference</a>
+              <a class="resource-button" href="/developers/#anthropic-client">Open the Anthropic quickstart</a>
               <a class="resource-link" href="/resources/">Browse all resources</a>
             </div>
           </header>
 
           <section>
             <h2>The problem</h2>
-            <p>Anthropic Messages has native system and max_tokens requirements that differ from OpenAI-compatible chat routes.</p>
+            <p>Your application uses Anthropic message blocks, a Messages API version, and an output limit. Moving to a gateway should preserve that supported request shape.</p>
           </section>
 
           <section>
             <h2>How LLM Proxy helps</h2>
-            <p>LLM Proxy maps shared messages into Anthropic's native Messages API, translates system messages to the top-level system field, and sends configured output limits when needed.</p>
+            <p>LLM Proxy accepts POST /v1/messages with an Anthropic Messages request and returns an Anthropic Message or buffered event stream. The exact model ID selects an eligible provider and model.</p>
           </section>
 
           <section>
             <h2>How it works</h2>
+            <p><a href="https://platform.claude.com/docs/en/api/messages/create">Anthropic Messages API reference</a></p>
             <ol class="resource-steps">
-              <li>Keep the Anthropic transport and Claude offerings in providers.yml. Create an Anthropic connection and connect the tenant.</li>
-<li>Select provider=anthropic or use the claude alias.</li>
-<li>Send messages through /v2 with user and optional system messages.</li>
-<li>Let omitted max_tokens use the selected Claude model's configured output limit.</li>
+              <li>Connect a provider to your tenant and create an LLM Proxy tenant client key.</li>
+<li>Set the Anthropic SDK base URL to https://llm-proxy-api.mprlab.com. The SDK appends /v1/messages. Supply your tenant key and set anthropic-version to 2023-06-01.</li>
+<li>Call GET /v1/models with the tenant key as a bearer credential. Set LLM_PROXY_MODEL to an exact provider/model ID from that list.</li>
+<li>Call messages.create with the model, a positive max_tokens value, and the conversation in messages.</li>
             </ol>
           </section>
 
@@ -108,23 +113,23 @@
                 <tbody>
 
                         <tr>
-                          <td>Native Claude routing</td>
-                          <td>The proxy uses Anthropic Messages rather than treating Claude as a generic compatible chat endpoint.</td>
-                          <td>Provider semantics stay server-side.</td>
+                          <td>Messages content blocks</td>
+                          <td>Read text and supported tool calls from the Message content array.</td>
+                          <td>Keep an existing messages.create call.</td>
                         </tr>
 
 
                         <tr>
-                          <td>System translation</td>
-                          <td>Shared system messages become Anthropic's top-level system field.</td>
-                          <td>Clients keep the v2 messages contract.</td>
+                          <td>Offering-specific controls</td>
+                          <td>Inspect the offering before sending images, tools, or sampling controls.</td>
+                          <td>Pick a route that advertises caller tools for an existing tool loop.</td>
                         </tr>
 
 
                         <tr>
-                          <td>Output limits</td>
-                          <td>Claude model output_token_limit values are required and validated.</td>
-                          <td>Invalid max_tokens values fail before upstream calls.</td>
+                          <td>Buffered Messages events</td>
+                          <td>Clients can assemble the documented events after generation completes.</td>
+                          <td>Use the Anthropic stream helper and await finalMessage.</td>
                         </tr>
 
                 </tbody>
@@ -137,20 +142,20 @@
             <div class="resource-card-grid">
 
                     <section class="resource-card">
-                      <h3>Writing assistant</h3>
-                      <p>A tool routes a /v2 writing request to provider=anthropic.</p>
+                      <h3>Claude assistant</h3>
+                      <p>Use the Anthropic SDK with the Claude model ID from the tenant model list.</p>
                     </section>
 
 
                     <section class="resource-card">
-                      <h3>Default Claude route</h3>
-                      <p>A tenant sets Anthropic as the default provider so callers can omit provider.</p>
+                      <h3>Provider comparison</h3>
+                      <p>Select another eligible provider/model ID and keep the supported Messages request shape.</p>
                     </section>
 
 
                     <section class="resource-card">
-                      <h3>Max-token guard</h3>
-                      <p>A caller's requested max_tokens above the configured Claude limit returns 400.</p>
+                      <h3>Tool round trip</h3>
+                      <p>Run the declared tool in your application and send a tool_result with the matching identifier on a route that supports caller tools.</p>
                     </section>
 
             </div>
@@ -159,10 +164,30 @@
           <section>
             <h2>Objections and limitations</h2>
             <ul class="resource-list">
-              <li>Anthropic dictation is not supported through /dictate.</li>
-<li>Web search is not marked supported for Anthropic in the current proxy catalog.</li>
-<li>The model catalog must include output token limits for Claude models.</li>
+              <li>Send the full conversation on each request and keep max_tokens within the selected offering's limit.</li>
+<li>Use the supported API version and the fields in the LLM Proxy Messages contract.</li>
+<li>Supply a stable idempotency key for hosted text requests. The example uses an account-owned provider connection.</li>
             </ul>
+          </section>
+
+          <section>
+            <h2>Repository evidence</h2>
+            <pre class="usage-snippet"><code>import Anthropic from &quot;@anthropic-ai/sdk&quot;;
+
+const client = new Anthropic({
+  baseURL: &quot;https://llm-proxy-api.mprlab.com&quot;,
+  apiKey: process.env.LLM_PROXY_CLIENT_KEY,
+  defaultHeaders: { &quot;anthropic-version&quot;: &quot;2023-06-01&quot; },
+});
+
+const request = {
+  model: process.env.LLM_PROXY_MODEL,
+  max_tokens: 256,
+  messages: [{ role: &quot;user&quot;, content: &quot;Reply with Hello.&quot; }],
+};
+const message = await client.messages.create(request);
+console.log(message.content);</code></pre>
+            <p>Verified 2026-12-04 against <code>docs/client-protocols.md</code>.</p>
           </section>
 
           <section>
@@ -170,32 +195,32 @@
             <div class="resource-faq">
 
                     <details>
-                      <summary>What is the main job of Anthropic Claude Messages proxy?</summary>
-                      <p>LLM Proxy maps shared messages into Anthropic's native Messages API, translates system messages to the top-level system field, and sends configured output limits when needed.</p>
+                      <summary>What base URL does the Anthropic SDK use?</summary>
+                      <p>Use https://llm-proxy-api.mprlab.com. The SDK adds /v1/messages to the API origin.</p>
                     </details>
 
 
                     <details>
-                      <summary>Who should read this provider routing resource?</summary>
-                      <p>Teams adding Claude behind the same tenant-secret proxy used for other providers.</p>
+                      <summary>Can Anthropic Messages route to another provider?</summary>
+                      <p>Select any eligible text offering from your tenant model list. The route supports the inputs and controls declared by that offering.</p>
                     </details>
 
 
                     <details>
-                      <summary>Does this page claim provider performance or pricing advantages?</summary>
-                      <p>No. The supported claim is about LLM Proxy's documented routing, configuration, management, security, usage, and deployment contracts. Provider cost, speed, rankings, and benchmark claims are not made here.</p>
+                      <summary>What does stream: true return?</summary>
+                      <p>The proxy returns buffered Anthropic Messages server-sent events after generation. The SDK can assemble them into the final Message.</p>
                     </details>
 
 
                     <details>
-                      <summary>Where should setup details come from?</summary>
-                      <p>Use the main README and implementation notes for current command, config, and endpoint details. This page summarizes the workflow without replacing LLM Proxy documentation.</p>
+                      <summary>Can I use Claude through the LLM Proxy native API?</summary>
+                      <p>Yes. Use POST /v2 with a supported Claude model or your tenant's saved Claude default.</p>
                     </details>
 
 
                     <details>
                       <summary>What should I read next?</summary>
-                      <p>A closely related resource is Integrate once through one multi-provider LLM proxy, which covers multi-provider LLM proxy.</p>
+                      <p>A closely related resource is Authenticate an LLM Proxy client with a tenant secret, which covers LLM Proxy client authentication.</p>
                     </details>
 
             </div>
@@ -204,6 +229,18 @@
           <section>
             <h2>Related resources</h2>
             <div class="resource-related-grid">
+
+                    <a class="resource-related" href="/resources/llm-proxy-client-authentication/">
+                      <span>Clients</span>
+                      <strong>Authenticate an LLM Proxy client with a tenant secret</strong>
+                    </a>
+
+
+                    <a class="resource-related" href="/resources/openai-compatible-provider-gateway/">
+                      <span>Provider routing</span>
+                      <strong>OpenAI-compatible Chat Completions and Responses proxy</strong>
+                    </a>
+
 
                     <a class="resource-related" href="/resources/multi-provider-llm-proxy/">
                       <span>Provider routing</span>
@@ -216,25 +253,13 @@
                       <strong>Switch OpenAI, Claude, and Gemini behind one endpoint</strong>
                     </a>
 
-
-                    <a class="resource-related" href="/resources/per-request-provider-model-selection/">
-                      <span>API contract</span>
-                      <strong>Per-request provider and model selection</strong>
-                    </a>
-
-
-                    <a class="resource-related" href="/resources/gemini-interactions-proxy/">
-                      <span>Provider routing</span>
-                      <strong>Gemini Interactions proxy for stored 3.x model calls</strong>
-                    </a>
-
             </div>
           </section>
 
           <section class="resource-final-cta">
-            <h2>Use this pattern in LLM Proxy</h2>
-            <p>Start from the canonical API reference, then use the management surface when the workflow needs tenant or provider configuration.</p>
-            <a class="resource-button" href="/docs/">Open API reference</a>
+            <h2>Configure your Anthropic SDK</h2>
+            <p>Get the correct base URL and version header, then send a Messages request.</p>
+            <a class="resource-button" href="/developers/#anthropic-client">Open the Anthropic quickstart</a>
           </section>
         </article>
       </main>

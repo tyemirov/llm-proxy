@@ -3,11 +3,11 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>LLM Proxy SDKs and OpenAI Client Quickstarts</title>
-    <meta name="description" content="Install the Go and Python clients, build the Node.js, Swift, and Kotlin previews, or connect your existing OpenAI SDK to LLM Proxy.">
+    <title>OpenAI, Anthropic, and Native SDK Quickstarts | LLM Proxy</title>
+    <meta name="description" content="Connect your OpenAI or Anthropic SDK to LLM Proxy, choose a supported model, or set up an LLM Proxy client with opt-in retries and request recovery.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/developers/">
-    <meta property="og:title" content="LLM Proxy SDKs and OpenAI Client Quickstarts">
-    <meta property="og:description" content="Install the Go and Python clients, build the Node.js, Swift, and Kotlin previews, or connect your existing OpenAI SDK to LLM Proxy.">
+    <meta property="og:title" content="OpenAI, Anthropic, and Native SDK Quickstarts | LLM Proxy">
+    <meta property="og:description" content="Connect your OpenAI or Anthropic SDK to LLM Proxy, choose a supported model, or set up an LLM Proxy client with opt-in retries and request recovery.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/developers/">
     <meta name="twitter:card" content="summary">
@@ -52,18 +52,19 @@
     </mpr-header>
     <main id="main-content" class="develop-doc">
       <header class="develop-hero">
-        <h1>LLM Proxy SDKs and OpenAI client quickstarts</h1>
+        <h1>OpenAI, Anthropic, and LLM Proxy quickstarts</h1>
         <p>Route text and media requests through LLM Proxy with one tenant client key.</p>
         <div class="develop-paths">
           <section class="develop-path develop-path--primary" aria-labelledby="native-path">
             <h2 id="native-path">Use an LLM Proxy client</h2>
-            <p>Use the native clients for structured results, durable media, and request recovery. Choose Go, Python, Node.js, Swift, or Kotlin.</p>
+            <p>Choose Go, Python, Node.js, Swift, or Kotlin for typed operations, opt-in retries, and request recovery.</p>
             <a class="develop-action develop-action--primary" href="#clients">Choose a language</a>
           </section>
           <section class="develop-path" aria-labelledby="openai-path">
-            <h2 id="openai-path">Keep your OpenAI client</h2>
-            <p>Change the base URL and key to use Chat Completions, Responses, model listing, and audio transcription.</p>
+            <h2 id="openai-path">Keep your OpenAI or Anthropic SDK</h2>
+            <p>Set the base URL and tenant key for your SDK. Use Chat Completions, Responses, or Anthropic Messages with a supported model ID.</p>
             <a class="develop-action" href="#openai-client">Configure an OpenAI client</a>
+            <a class="develop-action" href="#anthropic-client">Configure an Anthropic client</a>
           </section>
         </div>
       </header>
@@ -75,6 +76,7 @@
             <li><a href="#client-key">Get a client key</a></li>
             <li><a href="#clients">LLM Proxy clients</a></li>
             <li><a href="#openai-client">OpenAI compatibility</a></li>
+            <li><a href="#anthropic-client">Anthropic Messages</a></li>
             <li><a href="#mobile-backend">Mobile backend</a></li>
             <li><a href="#recovery">Retries and recovery</a></li>
             <li><a href="/docs/">API reference</a></li>
@@ -92,7 +94,8 @@
             <pre class="develop-code" tabindex="0" aria-label="Verify your key and list models"><code>curl --fail-with-body \
   -H "Authorization: Bearer $LLM_PROXY_CLIENT_KEY" \
   https://llm-proxy-api.mprlab.com/v1/models</code></pre>
-            <p>Use the tenant's default route for the LLM Proxy client examples below. For an OpenAI client, select a model ID from the returned list.</p>
+            <p>Use the tenant's default route for the LLM Proxy client examples. For OpenAI and Anthropic clients, set <code>LLM_PROXY_MODEL</code> to an exact <code>provider/model</code> ID from the returned list.</p>
+            <p>The examples use an account-owned provider connection. For hosted text, send a stable <code>Idempotency-Key</code> for each request intent. <a href="/docs/#operation-getV2StructuredRequest">Hosted request identity and status</a></p>
             <a href="/resources/llm-proxy-client-authentication/">Tenant and key setup guide</a>
           </section>
 
@@ -297,6 +300,42 @@ print(result.choices[0].message.content)</code></pre>
               <li><a href="/docs/#operation-createTranscription">Audio transcription</a></li>
               <li><a href="https://github.com/tyemirov/llm-proxy/blob/master/docs/client-protocols.md#supported-fields">Supported fields</a></li>
             </ul>
+            <ul class="develop-links" aria-label="Upstream OpenAI API references">
+              <li><a href="https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create">OpenAI Chat Completions reference</a></li>
+              <li><a href="https://developers.openai.com/api/reference/resources/responses/methods/create">OpenAI Responses reference</a></li>
+            </ul>
+          </section>
+
+          <section id="anthropic-client" aria-labelledby="anthropic-heading">
+            <h2 id="anthropic-heading">Use an existing Anthropic client</h2>
+            <dl class="develop-config">
+              <div><dt>Base URL</dt><dd><code>https://llm-proxy-api.mprlab.com</code></dd></div>
+              <div><dt>API key</dt><dd>Your <a href="#client-key">LLM Proxy tenant client key</a></dd></div>
+              <div><dt>API version</dt><dd><code>anthropic-version: 2023-06-01</code></dd></div>
+              <div><dt>Model</dt><dd>An exact <code>provider/model</code> ID from the <a href="/docs/#operation-listClientModels">Tenant model list</a></dd></div>
+            </dl>
+            <p>Use <code>@anthropic-ai/sdk</code> and keep calling <code>messages.create</code> for supported requests. The SDK adds <code>/v1/messages</code> to the base URL. Include <code>max_tokens</code> and the conversation history.</p>
+            <pre class="develop-code" tabindex="0" aria-label="Anthropic JavaScript configuration"><code>import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({
+  baseURL: "https://llm-proxy-api.mprlab.com",
+  apiKey: process.env.LLM_PROXY_CLIENT_KEY,
+  defaultHeaders: { "anthropic-version": "2023-06-01" },
+});
+
+const request = {
+  model: process.env.LLM_PROXY_MODEL,
+  max_tokens: 256,
+  messages: [{ role: "user", content: "Reply with Hello." }],
+};
+const message = await client.messages.create(request);
+console.log(message.content);</code></pre>
+            <p>The selected offering determines support for images, caller tools, and controls. Streaming returns buffered Messages events after generation.</p>
+            <ul class="develop-links" aria-label="Anthropic Messages API references">
+              <li><a href="/docs/#operation-createAnthropicMessage">LLM Proxy Messages reference</a></li>
+              <li><a href="https://platform.claude.com/docs/en/api/messages/create">Anthropic Messages API reference</a></li>
+              <li><a href="https://github.com/tyemirov/llm-proxy/blob/master/docs/client-protocols.md#connect-an-anthropic-client">Supported fields and streaming</a></li>
+            </ul>
           </section>
 
           <section id="mobile-backend" aria-labelledby="mobile-heading">
@@ -315,12 +354,13 @@ print(result.choices[0].message.content)</code></pre>
 
           <section id="recovery" aria-labelledby="recovery-heading">
             <h2 id="recovery-heading">Recover an accepted request</h2>
+            <p>Go, Python, Node.js, Swift, and Kotlin support opt-in recovery for eligible structured requests and media operations. Set a recovery policy to limit the wait and the number of status checks.</p>
             <ol class="develop-steps">
               <li>Save the <code>Idempotency-Key</code> for each structured or durable submission.</li>
               <li>After an interrupted request, look up structured work by the original key. For accepted media work, read the operation by its ID.</li>
-              <li>For a pending result such as <code>202 Accepted</code>, wait for <code>Retry-After</code> when present and check status again. Follow the operation's documented retry rules for a terminal failure.</li>
+              <li>For a pending result such as <code>202 Accepted</code>, wait for <code>Retry-After</code> when present and check status again.</li>
             </ol>
-            <p>Go and Python offer opt-in structured-request recovery helpers. Use the same request identity and a bounded retry budget when configuring them.</p>
+            <p>For eligible native requests, opt into one repeat submission with the same key and request when the status response includes <code>X-LLM-Proxy-Retry-Allowed: same-intent</code>.</p>
             <ul class="develop-links" aria-label="Request recovery reference">
               <li><a href="/docs/#operation-getV2StructuredRequest">Look up a structured request</a></li>
               <li><a href="/docs/#operation-getTenantMediaOperation">Read media status</a></li>

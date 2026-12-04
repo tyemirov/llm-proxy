@@ -24,11 +24,11 @@
     </script>
     <!-- llm-proxy-payment-capture:end -->
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>LLM Proxy — Integrate once. Use the model that fits.</title>
-    <meta name="description" content="Integrate applications once through one authenticated API or official Go, Python, and CLI clients, then route across supported providers and models.">
+    <title>LLM Proxy | OpenAI and Anthropic Compatible API Gateway</title>
+    <meta name="description" content="Use OpenAI Chat Completions, OpenAI Responses, or Anthropic Messages across supported models. LLM Proxy SDKs add opt-in retries and recovery.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/">
-    <meta property="og:title" content="LLM Proxy — Integrate once. Use the model that fits.">
-    <meta property="og:description" content="One stable integration for the supported providers and models your product needs, available through HTTP, Go, Python, and the command line.">
+    <meta property="og:title" content="LLM Proxy | OpenAI and Anthropic Compatible API Gateway">
+    <meta property="og:description" content="Use OpenAI Chat Completions, OpenAI Responses, or Anthropic Messages across supported models. LLM Proxy SDKs add opt-in retries and recovery.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/">
     <meta name="twitter:card" content="summary">
@@ -47,10 +47,12 @@
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Web",
         "url": "https://llm-proxy.mprlab.com/",
-        "description": "One authenticated integration for routing applications across supported AI providers and models through HTTP, Go, Python, or the command line.",
+        "description": "Use OpenAI Chat Completions, OpenAI Responses, or Anthropic Messages across supported models. LLM Proxy SDKs add opt-in retries and recovery.",
         "featureList": [
           "Canonical v2 messages API",
-          "Official Go, Python, and command-line clients",
+          "OpenAI-compatible Chat Completions and Responses",
+          "Anthropic-compatible Messages",
+          "Opt-in retries and request recovery in LLM Proxy SDKs",
           "Multi-provider model routing",
           "Image and audio message attachments on supported models",
           "Audio dictation",
@@ -103,7 +105,7 @@
           <p class="eyebrow"><span class="signal-dot" aria-hidden="true"></span> One integration. Many supported models.</p>
           <h1 id="hero-title">Integrate once. Use the model that fits.</h1>
           <p class="hero__lede">
-            Connect through one authenticated API—or start with the official Go, Python, and command-line clients. Then route canonical messages to any supported text provider and model without adding another provider SDK, credential flow, or request contract to your product.
+            Keep using the OpenAI or Anthropic SDK you already have. Set the LLM Proxy base URL, supply a tenant client key, and choose a supported model. For typed operations, opt-in retries, and request recovery, use an LLM Proxy SDK.
           </p>
           <p class="hero__lede">Approved pilot accounts can use prepaid hosted routes. See <a href="/pricing/">Paid pilot pricing</a> and <a href="/refunds/">payment refunds and support</a>.</p>
           <div class="hero__actions" aria-label="Get started">
@@ -111,8 +113,8 @@
             <a class="button" href="#models">Explore supported models</a>
           </div>
           <ul class="hero__proof" aria-label="Key benefits">
-            <li><span aria-hidden="true">✓</span> Keep one canonical request contract as models change</li>
-            <li><span aria-hidden="true">✓</span> Start with HTTP, Go, Python, or the command line</li>
+            <li><span aria-hidden="true">✓</span> OpenAI Chat Completions and Responses</li>
+            <li><span aria-hidden="true">✓</span> Anthropic Messages</li>
             <li><span aria-hidden="true">✓</span> Keep upstream credentials out of client requests</li>
           </ul>
         </div>
@@ -135,26 +137,28 @@
           <div class="integration-copy">
             <p class="eyebrow">Integrate once</p>
             <h2 id="integrate-title">Use the API directly or start with a client.</h2>
-            <p>Official clients use canonical <code>POST /v2</code>. OpenCode and OpenAI clients use the <code>/v1</code> client protocols. Each protocol uses the same provider coordinator.</p>
+            <p>Send <a href="/docs/#operation-postV2Messages">native JSON over HTTP</a>, keep your OpenAI or Anthropic requests on the supported API, or choose an LLM Proxy SDK.</p>
             <ol class="integration-steps">
-              <li><span>1</span><div><strong>Choose an integration</strong><p>Use ordinary HTTP or an official Go, Python, or command-line client.</p></div></li>
-              <li><span>2</span><div><strong>Authenticate once</strong><p>Give the application one client key while provider credentials remain behind the proxy.</p></div></li>
-              <li><span>3</span><div><strong>Select the model</strong><p>Use centrally managed defaults or choose a supported provider and model for one request.</p></div></li>
+              <li><span>1</span><div><strong>Choose your client</strong><p>Use the base URL in the matching quickstart.</p></div></li>
+              <li><span>2</span><div><strong>Authenticate with a client key</strong><p>Create a key for your tenant and supply it to your application.</p></div></li>
+              <li><span>3</span><div><strong>Select the model</strong><p>Use an exact model ID from your tenant's list or use a tenant default with the native API.</p></div></li>
             </ol>
+            <p>LLM Proxy SDKs can recover eligible requests using their original key or operation ID. <a href="/developers/#recovery">SDK retries and recovery</a></p>
           </div>
 
           <div class="integration-options" aria-label="Integration options">
             <article>
-              <span class="integration-options__label">OpenCode and OpenAI clients</span>
-              <h3>Connect with a base URL and client key.</h3>
-              <p>Use Chat Completions or Responses with an exact provider/model identifier. Caller tools execute in your client.</p>
-              <a href="/docs/#operation-createChatCompletion">Read the client API reference <span aria-hidden="true">→</span></a>
+              <span class="integration-options__label">OpenAI-compatible API</span>
+              <h3>Keep your OpenAI SDK calls.</h3>
+              <p>Use Chat Completions or Responses from the OpenAI SDK or OpenCode. Choose a model ID from your tenant's list.</p>
+              <a href="/developers/#openai-client">Set up an OpenAI client <span aria-hidden="true">→</span></a>
+              <p><a href="/docs/#operation-createChatCompletion">Read the client API reference</a></p>
             </article>
             <article>
-              <span class="integration-options__label">HTTP API</span>
-              <h3>Any language. No client dependency.</h3>
-              <p>Send canonical JSON over HTTPS and keep provider-specific wire formats out of application code.</p>
-              <a href="/docs/#operation-postV2Messages">Read the v2 reference <span aria-hidden="true">→</span></a>
+              <span class="integration-options__label">Anthropic-compatible API</span>
+              <h3>Use Anthropic Messages.</h3>
+              <p>Call <code>messages.create</code> for Claude or another supported text model.</p>
+              <a href="/developers/#anthropic-client">Set up an Anthropic client <span aria-hidden="true">→</span></a>
             </article>
             <article>
               <span class="integration-options__label">Official Go client</span>

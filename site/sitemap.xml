@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://llm-proxy.mprlab.com/</loc>
-    <lastmod>2026-08-08</lastmod>
+    <lastmod>2026-12-04</lastmod>
   </url>
   <url>
     <loc>https://llm-proxy.mprlab.com/resources/</loc>
@@ -166,7 +166,7 @@
   </url>
   <url>
     <loc>https://llm-proxy.mprlab.com/resources/openai-compatible-provider-gateway/</loc>
-    <lastmod>2026-09-10</lastmod>
+    <lastmod>2026-12-04</lastmod>
   </url>
   <url>
     <loc>https://llm-proxy.mprlab.com/resources/gemini-interactions-proxy/</loc>
@@ -174,7 +174,7 @@
   </url>
   <url>
     <loc>https://llm-proxy.mprlab.com/resources/anthropic-claude-messages-proxy/</loc>
-    <lastmod>2026-09-10</lastmod>
+    <lastmod>2026-12-04</lastmod>
   </url>
   <url>
     <loc>https://llm-proxy.mprlab.com/resources/per-request-provider-model-selection/</loc>
