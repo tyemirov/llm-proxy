@@ -26,7 +26,11 @@ const API_DOCUMENTATION_PATH = "/docs/";
 const DEVELOPERS_PATH = "/developers/";
 const DEVELOPER_DISCOVERY_MODIFIED_DATE = "2026-12-04";
 const SDK_PARITY_MODIFIED_DATE = "2026-12-03";
-const MOBILE_PREVIEW_SOURCE = Object.freeze({
+const SWIFT_PREVIEW_SOURCE = Object.freeze({
+  label: "Get the pinned Swift source from GitHub",
+  href: "https://github.com/tyemirov/llm-proxy/tree/ae6cee49aa3752e1e6982610219737d1492bc04b",
+});
+const KOTLIN_PREVIEW_SOURCE = Object.freeze({
   label: "Get the v1.12.28 source from GitHub",
   href: "https://github.com/tyemirov/llm-proxy/tree/v1.12.28",
 });
@@ -1290,11 +1294,11 @@ text = client.post_messages(
     description: "Add the LLM Proxy Swift source preview in Xcode and send an authenticated request from an iOS 16 or later app through your application backend.",
     audience: "iOS developers integrating a Swift app with an existing app session and backend.",
     problem: "An iOS app needs to make model requests on behalf of a signed-in user. The app backend needs to identify that user and select the gateway tenant for the request.",
-    solution: "Add the LLMProxyClient package from a tagged source checkout in Xcode. The Swift client uses URLSession to call the application backend and obtains its access token from an async callback.",
+    solution: "Add the LLMProxyClient package from the pinned source revision in Xcode. The Swift client uses URLSession to call the application backend and obtains its access token from an async callback.",
     quickVerdict: "Use the Swift source preview with iOS 16 or later. The app supplies its current session token and the backend holds the tenant client key.",
-    installSource: MOBILE_PREVIEW_SOURCE,
+    installSource: SWIFT_PREVIEW_SOURCE,
     steps: [
-      "Check out the tagged LLM Proxy source. In Xcode, add the checkout root that contains Package.swift as a local package dependency.",
+      "Check out the linked LLM Proxy revision. In Xcode, add the checkout root that contains Package.swift as a local package dependency.",
       "Link the LLMProxyClient product to your iOS target. Use a Swift 6 toolchain and set the app deployment target to iOS 16 or later.",
       "Mount the Go application adapter at /api/llm/ on your backend. Authenticate the app access token and authorize the requested operation for the caller's tenant.",
       "Pass the app backend origin and an async callback for the current app access token to Client. The binding adds the /api/llm prefix.",
@@ -1310,7 +1314,7 @@ text = client.post_messages(
       ["Cancel a view's request", "Cancel the Swift task when the view closes. For accepted media work, issue a separate cancellation request when the user asks to stop it."],
     ],
     limitations: [
-      "The Swift client is a source preview installed as a local Swift package from the selected tag.",
+      "The Swift client is a source preview installed as a local Swift package from the pinned revision.",
       "Your app backend supplies session validation, operation authorization, and the tenant client key.",
     ],
     repoExample: {
@@ -1363,7 +1367,7 @@ let completion = result.response.completion`,
     problem: "An Android app needs a Gradle dependency and a way to authorize model requests using the existing app session. The app backend needs to hold the tenant key and associate each request with the caller.",
     solution: "Build the Kotlin library into a local Maven repository. The Android app imports the AAR, creates a client for its backend origin, and provides its session token through a suspending callback.",
     quickVerdict: "Build the Android source preview with JDK 17 and Android SDK 36. The app uses the local Maven artifact with Android API 26 or later.",
-    installSource: MOBILE_PREVIEW_SOURCE,
+    installSource: KOTLIN_PREVIEW_SOURCE,
     steps: [
       "Check out the tagged LLM Proxy source. With JDK 17, Android SDK 36, and Node.js 22 or later installed, run make node-dependencies from the checkout root.",
       "From sdk/android, run bash gradlew :library:publishReleasePublicationToConformanceRepository to generate the bindings and build the AAR.",
@@ -2962,7 +2966,9 @@ Final decision: Pass. All binding thresholds are met, including factual integrit
 
 ### Developer Client Guides
 
-The December 4 independent review checked the Swift and Kotlin installation steps against the v1.12.28 source, verified each guide's links and dates, and confirmed that the Xcode and Gradle workflows support distinct guides. The review added direct links to the tagged source and separated maintainer attribution from verification dates. Use the post-deployment steps above to verify indexing.
+The December 4 independent review checked the original Swift and Kotlin installation steps against the v1.12.28 source, verified each guide's links and dates, and confirmed that the Xcode and Gradle workflows support distinct guides. The review added direct links to the tagged source and separated maintainer attribution from verification dates. Use the post-deployment steps above to verify indexing.
+
+The v1.12.28 Swift package rejected the \`string_list\` control kind in both typed catalog operations. The Swift guide and developer hub now use a pinned source revision. A Swift 6.4.2 consumer decoded the \`stop_sequences\` control through \`getPublicCapabilities\` and \`listClientModels\` against a local HTTP fixture. [Swift preview source](${SWIFT_PREVIEW_SOURCE.href})
 
 | Category | Predeployment score out of 5 |
 |---|---:|
