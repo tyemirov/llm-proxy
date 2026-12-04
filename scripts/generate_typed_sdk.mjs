@@ -101,10 +101,12 @@ export function nodeModels(profile) {
     });
     const outcome = successRepresentations(operation).map(({ status, mediaType, schema }) => {
       let value = "Uint8Array";
-      if (mediaType === json) value = tsType(schema);
-      if (mediaType === stream) value = "BufferedEventStream";
-      if (mediaType.startsWith("text/") && mediaType !== stream || mediaType === "application/xml") value = "string";
       if (mediaType === "") value = "undefined";
+      else if (operationId !== "downloadTenantAsset") {
+        if (mediaType === json) value = tsType(schema);
+        else if (mediaType === stream) value = "BufferedEventStream";
+        else if (mediaType.startsWith("text/") || mediaType === "application/xml") value = "string";
+      }
       return `{ status: ${status}; mediaType: ${JSON.stringify(mediaType)}; value: ${value} }`;
     });
     lines.push(`  ${operationId}: {`,
@@ -169,7 +171,7 @@ export function goModels(profile) {
         const suffix = variant === name ? `Variant${index + 1}` : variant;
         lines.push(`// New${name}From${suffix} selects the ${variant} representation.`,
           `func New${name}From${suffix}(value ${variant}) (${name}, error) {`,
-          "  encoded, err := makeJSONUnion(value)", `  return ${name}{encoded}, err`, "}", "", 
+          "  encoded, err := makeJSONUnion(value)", `  return ${name}{encoded}, err`, "}", "",
           `// As${suffix} decodes the union as ${variant}.`,
           `func (value ${name}) As${suffix}() (${variant}, error) {`,
           `  return decodeJSONUnion[${variant}](value.JSONUnion, ${JSON.stringify(variant)})`, "}", "");

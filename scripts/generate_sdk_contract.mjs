@@ -17,7 +17,9 @@ const HTTP_METHODS = new Set(["get", "post", "put", "patch", "delete", "head", "
 /** @typedef {{required: boolean, contentTypes: string[], content: JSONObject}} Request */
 /** @typedef {{contentTypes: string[], headers: string[], content: JSONObject, eventContracts?: Record<string, string>}} Response */
 /** @typedef {{method: string, path: string, authentication: string, pathParameters: Parameter[], queryParameters: Parameter[], requestHeaders: Parameter[], request: Request | null, responses: Record<string, Response>}} Operation */
-/** @typedef {{sha256: string, application: {prefix: string, authorization: string}, operations: Record<string, Operation>, mediaVariants: string[], schemas: JSONObject}} SDKContract */
+/** @typedef {{$ref: string}} SchemaReference */
+/** @typedef {{code: string, message: string, request_id: string}} ApplicationHeadErrorHeaders */
+/** @typedef {{sha256: string, application: {prefix: string, authorization: string, error: SchemaReference, headErrorHeaders: ApplicationHeadErrorHeaders}, operations: Record<string, Operation>, mediaVariants: string[], schemas: JSONObject}} SDKContract */
 
 /** @param {unknown} value @param {string} context @returns {JSONObject} */
 function object(value, context) {
@@ -103,8 +105,8 @@ function parameters(document, pathItem, operation, credentials) {
   return { pathParameters: select("path"), queryParameters: select("query"), requestHeaders: select("header") };
 }
 
-/** @param {JSONObject} document @param {Record<string, Operation>} operations @param {string[]} mediaVariants */
-function reachableSchemas(document, operations, mediaVariants) {
+/** @param {JSONObject} document @param {Record<string, Operation>} operations @param {string[]} mediaVariants @param {SchemaReference} applicationError */
+function reachableSchemas(document, operations, mediaVariants, applicationError) {
   const definitions = object(document.components?.schemas, "components.schemas");
   /** @type {JSONObject} */
   const schemas = {};
@@ -130,6 +132,7 @@ function reachableSchemas(document, operations, mediaVariants) {
     }
   }
   collect(operations);
+  collect(applicationError);
   while (pending.length > 0) {
     const name = /** @type {string} */ (pending.pop());
     if (Object.hasOwn(schemas, name)) continue;
@@ -150,6 +153,20 @@ export function generateSDKContract(input, source) {
     || application.prefix.endsWith("/") || application.authorization !== "bearer") {
     throw new Error("sdk_application_binding_invalid");
   }
+  const applicationError = application.error?.$ref;
+  if (typeof applicationError !== "string" || !applicationError.startsWith("#/components/schemas/")) {
+    throw new Error("sdk_application_error_reference_invalid");
+  }
+  const error = { $ref: applicationError };
+  const { code, message, request_id } = object(application.headErrorHeaders, "application HEAD error headers");
+  const headers = [code, message, request_id];
+  if (headers.some((header) => typeof header !== "string" || !/^[a-z][a-z0-9-]+$/i.test(header))) {
+    throw new Error("sdk_application_head_error_headers_invalid");
+  }
+  if (new Set(headers.map((header) => header.toLowerCase())).size !== headers.length) {
+    throw new Error("sdk_application_head_error_header_duplicate");
+  }
+  const headErrorHeaders = { code, message, request_id };
   const paths = object(document.paths, "paths");
   /** @type {Record<string, Operation>} */
   const operations = {};
@@ -207,9 +224,9 @@ export function generateSDKContract(input, source) {
   if (new Set(mediaVariants).size !== mediaVariants.length) throw new Error("sdk_media_variant_duplicate");
   return {
     sha256: createHash("sha256").update(source).digest("hex"),
-    application: { prefix: application.prefix, authorization: application.authorization },
+    application: { prefix: application.prefix, authorization: application.authorization, error, headErrorHeaders },
     operations: Object.fromEntries(Object.keys(operations).sort().map((identifier) => [identifier, operations[identifier]])),
-    mediaVariants, schemas: reachableSchemas(document, operations, mediaVariants),
+    mediaVariants, schemas: reachableSchemas(document, operations, mediaVariants, error),
   };
 }
 

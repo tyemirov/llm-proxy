@@ -9,7 +9,10 @@ import { generateSDKContract } from "./generate_sdk_contract.mjs";
 function exampleDocument() {
   return {
     openapi: "3.1.0",
-    "x-llm-proxy-sdk-application": { prefix: "/api/llm", authorization: "bearer" },
+    "x-llm-proxy-sdk-application": {
+      prefix: "/api/llm", authorization: "bearer", error: { $ref: "#/components/schemas/ApplicationErrorEnvelope" },
+      headErrorHeaders: { code: "X-App-Error-Code", message: "X-App-Error-Message", request_id: "X-App-Request-ID" },
+    },
     paths: {
       "/example/{id}": {
         get: {
@@ -35,6 +38,7 @@ function exampleDocument() {
       securitySchemes: { TenantBearerKey: { type: "http", scheme: "bearer" } },
       parameters: { Authorization: { in: "header", name: "Authorization", required: true, schema: { type: "string" } } },
       schemas: {
+        ApplicationErrorEnvelope: { type: "object", properties: { error: { type: "object" } } },
         Example: { type: "object", properties: { count: { type: "integer" } } },
         MediaOperationRequest: { oneOf: [{ $ref: "#/components/schemas/Example" }] },
       },
@@ -46,7 +50,8 @@ test("generates exact paths, authentication, parameters and response metadata", 
   const document = exampleDocument();
   const profile = generateSDKContract(document, "source bytes");
   assert.match(profile.sha256, /^[0-9a-f]{64}$/);
-  assert.deepEqual(profile.application, { prefix: "/api/llm", authorization: "bearer" });
+  assert.deepEqual(profile.application, document["x-llm-proxy-sdk-application"]);
+  assert.deepEqual(profile.schemas.ApplicationErrorEnvelope, document.components.schemas.ApplicationErrorEnvelope);
   assert.equal(profile.operations.readExample.method, "GET");
   assert.equal(profile.operations.readExample.path, "/example/{id}");
   assert.equal(profile.operations.readExample.authentication, "bearer");
