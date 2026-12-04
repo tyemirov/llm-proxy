@@ -5,7 +5,8 @@ import {MANAGEMENT_AUTO_REFRESH_INTERVAL_MILLISECONDS} from '../constants.js?v=2
 function isEditing(host) {
   const focus=document.activeElement;
   return Boolean(host.querySelector('dialog[open]')) ||
-    (host.contains(focus) && (focus instanceof HTMLInputElement || focus instanceof HTMLTextAreaElement || focus instanceof HTMLSelectElement));
+    (host.contains(focus) && ((focus instanceof HTMLInputElement && focus.type !== 'checkbox') ||
+      focus instanceof HTMLTextAreaElement || focus instanceof HTMLSelectElement));
 }
 /** @param {HTMLElement} host @param {AbortSignal} signal @param {()=>Promise<void>} update */
 export function startAutomaticUpdates(host, signal, update) {
@@ -17,6 +18,7 @@ export function startAutomaticUpdates(host, signal, update) {
   };
   const timer=window.setInterval(()=>void tick(),MANAGEMENT_AUTO_REFRESH_INTERVAL_MILLISECONDS);
   window.addEventListener('focus',()=>void tick(),{signal});
+  window.addEventListener('online',()=>void tick(),{signal});
   document.addEventListener('visibilitychange',()=>void tick(),{signal});
   signal.addEventListener('abort',()=>window.clearInterval(timer),{once:true});
 }

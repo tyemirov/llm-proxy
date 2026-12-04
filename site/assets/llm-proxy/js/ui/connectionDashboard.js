@@ -143,6 +143,7 @@ export class ConnectionDashboard extends HTMLElement {
   drawFrame = 0;
   /** @type {HTMLElement|null} */ returnFocus = null;
   /** @type {Map<string, boolean>} */ storageDrafts = new Map();
+  /** @type {{id: string, message: string}|null} */ storageRefreshFailure = null;
 
   connectedCallback() {
     this.controller = new AbortController();
@@ -156,14 +157,10 @@ export class ConnectionDashboard extends HTMLElement {
       }
     }, {signal:this.controller.signal});
     this.observer.observe(this);
-    startAutomaticUpdates(this, this.controller.signal, async () => {
-      await this.updateProviderAccess();
-      const connection = this.connection;
-      if (connection?.response_storage && this.storageDrafts.has(connection.id)) await this.saveStorageChange(connection);
-    });
+    startAutomaticUpdates(this, this.controller.signal, () => this.updateDashboardData());
     void this.run(async () => { const catalog = await backend.fetchDashboardModels(this.controller.signal); this.modelFamilies = catalog.families; this.offerings = catalog.offerings; await this.reload(); await this.selectTenant(this.defaultTenantID()); });
   }
-  disconnectedCallback() { this.controller.abort(); this.observer.disconnect(); if (this.drawFrame) { cancelAnimationFrame(this.drawFrame); this.drawFrame = 0; } this.secret = ''; this.requestExample = ''; this.storageDrafts.clear(); this.revision += 1; }
+  disconnectedCallback() { this.controller.abort(); this.observer.disconnect(); if (this.drawFrame) { cancelAnimationFrame(this.drawFrame); this.drawFrame = 0; } this.secret = ''; this.requestExample = ''; this.storageDrafts.clear(); this.storageRefreshFailure = null; this.revision += 1; }
   scheduleDraw() {
     if (this.drawFrame) return;
     this.drawFrame = requestAnimationFrame(() => { this.drawFrame = 0; this.drawRoutes(); });
@@ -239,8 +236,8 @@ export class ConnectionDashboard extends HTMLElement {
     this.adaptCapabilityForConnection();
     this.emitContext();
   }
-  /** @param {() => Promise<void>} action */
-  async run(action) {
+  /** @param {() => Promise<void>} action @param {() => void} [renderChange] */
+  async run(action, renderChange) {
     if (this.busy) return;
     this.busy = true; this.failure = ''; this.message = ''; this.setBusy(); this.updateNotice();
     try { await action(); }
@@ -251,16 +248,22 @@ export class ConnectionDashboard extends HTMLElement {
     } finally {
       this.busy = false;
       if (this.isConnected) {
-        const drafts = this.failure ? ['[data-default-form]', '[data-provider-profile]'].map(selector => {
-          const form = this.querySelector(selector);
-          return {selector, values: form instanceof HTMLFormElement ? new FormData(form) : null};
-        }) : [];
-        this.render();
-        for (const {selector, values} of drafts) {
-          const renderedForm = this.querySelector(selector);
-          if (values && renderedForm instanceof HTMLFormElement) for (const [name, value] of values) {
-            const input = renderedForm.elements.namedItem(name);
-            if (typeof value === 'string' && (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement || input instanceof HTMLSelectElement)) input.value = value;
+        if (renderChange) {
+          this.setBusy();
+          renderChange();
+          this.updateNotice();
+        } else {
+          const drafts = this.failure ? ['[data-default-form]', '[data-provider-profile]'].map(selector => {
+            const form = this.querySelector(selector);
+            return {selector, values: form instanceof HTMLFormElement ? new FormData(form) : null};
+          }) : [];
+          this.render();
+          for (const {selector, values} of drafts) {
+            const renderedForm = this.querySelector(selector);
+            if (values && renderedForm instanceof HTMLFormElement) for (const [name, value] of values) {
+              const input = renderedForm.elements.namedItem(name);
+              if (typeof value === 'string' && (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement || input instanceof HTMLSelectElement)) input.value = value;
+            }
           }
         }
         if(!this.querySelector('dialog'))this.restoreDialogFocus();
@@ -410,13 +413,14 @@ export class ConnectionDashboard extends HTMLElement {
     const disabled=this.busy?'disabled':'';
     const c=this.connection;
     if(c) {
-      const storage = c.response_storage;
-      const storageDraft = this.storageDrafts.get(c.id);
       details.innerHTML=`<header class="cw-detail-header"><h3>${escapeHTML(c.name)}</h3><div class="cw-actions"><button data-action="edit-connection" ${disabled}>Edit connection</button>${this.attached?`<button data-action="detach" ${disabled}>Detach from ${escapeHTML(this.tenantName)}</button>`:''}${c.tenant_ids.length===0?`<button data-action="delete-connection" ${disabled}>Delete connection</button>`:''}${this.tenantID?`<button data-action="tenant-details" ${disabled}>Tenant details and API access</button>`:''}</div></header>
       <p class="cw-muted">${c.tenant_ids.length?'Used by '+c.tenant_ids.map(id=>escapeHTML(this.tenants.find(t=>t.id===id)?.name || id)).join(', '):'Unassigned'}</p>
       <dl class="cw-fields">${c.fields.map(f=>`<div><dt>${escapeHTML(f.label)}</dt><dd>${escapeHTML(f.secret?(f.masked_value||'Not configured'):f.value)}</dd></div>`).join('')}</dl>
-      ${storage ? `<label class="cw-inline-field"><input type="checkbox" data-store-responses ${(storageDraft ?? storage.override ?? storage.default) ? 'checked' : ''} ${disabled}>Store responses with OpenAI</label>` : ''}
-      ${storageDraft !== undefined && !this.busy ? '<p class="cw-muted">Response storage change pending.</p>' : ''}
+      ${c.response_storage ? `
+        <label class="cw-inline-field"><input type="checkbox" data-store-responses ${disabled}>Store responses with OpenAI</label>
+        <p class="cw-muted" data-storage-pending hidden>Response storage change pending.</p>
+        <p data-storage-refresh-failure role="alert" hidden></p>
+      ` : ''}
       ${this.provider?.services.length ? `<section class="cw-facts" data-provider-services><h4>Provider services</h4><ul class="cw-facts cw-inline-list">${this.provider.services.map(service=>`<li>${escapeHTML(PROVIDER_CAPABILITY_LABELS[/** @type {keyof typeof PROVIDER_CAPABILITY_LABELS} */(service.operation)])}</li>`).join('')}</ul></section>` : ''}
       ${this.provider?.resources.length ? `<section class="cw-facts" data-provider-resources><h4>Provider resources</h4><ul class="cw-facts cw-inline-list">${this.provider.resources.map(kind=>`<li>${escapeHTML(PROVIDER_RESOURCE_LABELS[/** @type {keyof typeof PROVIDER_RESOURCE_LABELS} */(kind)])}</li>`).join('')}</ul></section>` : ''}
       ${this.attached && this.modelID ? this.modelDetails() : ''}
@@ -424,6 +428,7 @@ export class ConnectionDashboard extends HTMLElement {
     } else {
       details.innerHTML=`<header class="cw-detail-header"><h3>${escapeHTML(this.tenantName)}</h3>${this.tenantID?`<div class="cw-actions"><button data-action="rename-tenant" ${disabled}>Rename tenant</button><button data-action="tenant-access" ${disabled}>API access</button><button data-action="delete-tenant" ${this.tenants.length===1?'disabled':disabled}>Delete tenant</button></div>`:''}</header><p class="cw-muted">${this.tenantID?'Connect providers to keep this tenant’s usage separate.':'Choose a tenant to manage its connections.'}</p>`;
     }
+    this.updateStorageControl();
     for (const disclosure of disclosures) {
       const prompt = details.querySelector(`details[data-prompt-scope="${disclosure.scope}"]`);
       if (prompt instanceof HTMLDetailsElement && prompt.dataset.promptContext === disclosure.context) prompt.open = disclosure.expanded;
@@ -432,15 +437,37 @@ export class ConnectionDashboard extends HTMLElement {
   billingWidgets() {
     return this.billingAccount?`<prepaid-balance billing-account-id="${escapeHTML(this.billingAccount.id)}" tenant-id="${escapeHTML(this.tenantID)}" tenant-name="${escapeHTML(this.tenantName)}"></prepaid-balance><funding-checkout billing-account-id="${escapeHTML(this.billingAccount.id)}"></funding-checkout><payment-history billing-account-id="${escapeHTML(this.billingAccount.id)}"></payment-history><usage-journal billing-account-id="${escapeHTML(this.billingAccount.id)}"></usage-journal>`:'';
   }
-  async updateProviderAccess() {
+  async updateDashboardData() {
     const tenantID=this.tenantID,revision=this.revision,accountID=this.billingAccount?.id;
+    const connection = this.connection;
+    const signal = this.controller.signal;
+    /** @type {import('../types.d.js').AccountConnection|null} */ let refreshedConnection = null;
     await updateManagementData(this,async()=>{
-      const [billing,grants,assignments,profile]=await Promise.all([
-        backend.fetchBillingAccount(this.controller.signal),backend.fetchHostedAccessGrants(this.controller.signal),
-        tenantID?backend.fetchProviderAssignments(tenantID,this.controller.signal):Promise.resolve([]),
-        tenantID?backend.fetchTenant(tenantID,this.controller.signal):Promise.resolve(null),
+      const [access, storage] = await Promise.allSettled([
+        Promise.all([
+          backend.fetchBillingAccount(signal),backend.fetchHostedAccessGrants(signal),
+          tenantID?backend.fetchProviderAssignments(tenantID,signal):Promise.resolve([]),
+          tenantID?backend.fetchTenant(tenantID,signal):Promise.resolve(null),
+        ]),
+        connection?.response_storage ? backend.fetchConnection(connection.id, signal) : null,
       ]);
-      if (revision!==this.revision || tenantID!==this.tenantID) return;
+      if (signal.aborted || revision!==this.revision || tenantID!==this.tenantID) return;
+      if (connection?.response_storage && this.connection === connection) {
+        if (storage.status === 'fulfilled' && storage.value?.response_storage) {
+          refreshedConnection = storage.value;
+          this.rememberConnection(refreshedConnection);
+          this.storageRefreshFailure = null;
+        } else {
+          const integrityError = storage.status === 'fulfilled' || profileFailureMessage(storage.reason) === COPY.appIntegrityError;
+          this.storageRefreshFailure = {
+            id: connection.id,
+            message: integrityError ? COPY.appIntegrityError : 'Unable to refresh OpenAI response storage.',
+          };
+        }
+        this.updateStorageControl();
+      }
+      if (access.status === 'rejected') throw access.reason;
+      const [billing,grants,assignments,profile] = access.value;
       this.billingAccount=billing;this.hostedGrants=grants.filter(grant=>grant.billing_account_id===billing?.id);
       this.assignments=assignments;this.profile=profile;this.accessFailure='';
     },()=>{
@@ -462,6 +489,9 @@ export class ConnectionDashboard extends HTMLElement {
         if (widgets) widgets.innerHTML=this.billingWidgets();
       }
     },error=>{if(revision===this.revision && tenantID===this.tenantID){this.hostedGrants=[];this.accessFailure=profileFailureMessage(error);}});
+    if (!signal.aborted && refreshedConnection && this.connection === refreshedConnection) {
+      await this.saveStorageChange(refreshedConnection);
+    }
   }
   renderHostedAccess() {
     const section=this.querySelector('[data-hosted-access]');if(!section)return;
@@ -601,19 +631,37 @@ export class ConnectionDashboard extends HTMLElement {
   handleStorageChange(event) {
     const input = event.target;
     const connection = this.connection;
-    if (this.busy || !(input instanceof HTMLInputElement) || !input.hasAttribute('data-store-responses') || !connection?.response_storage) return;
+    if (!(input instanceof HTMLInputElement) || input.disabled || !input.hasAttribute('data-store-responses') || !connection?.response_storage) return;
     this.storageDrafts.set(connection.id, input.checked);
-    const restoreFocus = document.activeElement === input;
-    void this.saveStorageChange(connection).then(() => {
-      const checkbox = this.querySelector('[data-store-responses]');
-      if (restoreFocus && this.connectionID === connection.id && checkbox instanceof HTMLInputElement) checkbox.focus();
-    });
+    this.updateStorageControl();
+    if (!this.busy) void this.saveStorageChange(connection);
+  }
+  updateStorageControl() {
+    const connection = this.connection;
+    if (!connection?.response_storage) return;
+    const {default: defaultStorage, override} = connection.response_storage;
+    const draft = this.storageDrafts.get(connection.id);
+    const checkbox = this.querySelector('[data-store-responses]');
+    if (checkbox instanceof HTMLInputElement) checkbox.checked = draft ?? override ?? defaultStorage;
+    const pending = this.querySelector('[data-storage-pending]');
+    if (pending instanceof HTMLElement) pending.hidden = draft === undefined;
+    const failure = this.querySelector('[data-storage-refresh-failure]');
+    if (failure instanceof HTMLElement) {
+      failure.textContent = this.storageRefreshFailure?.id === connection.id ? this.storageRefreshFailure.message : '';
+      failure.hidden = !failure.textContent;
+    }
+  }
+  /** @param {import('../types.d.js').AccountConnection} connection */
+  rememberConnection(connection) {
+    this.connections = this.connections.map(value => value.id === connection.id ? connection : value);
   }
   /** @param {import('../types.d.js').AccountConnection} connection */
   async saveStorageChange(connection) {
     const checked = this.storageDrafts.get(connection.id);
     if (checked === undefined) return;
     const signal = this.controller.signal;
+    const checkbox = this.querySelector('[data-store-responses]');
+    const restoreFocus = document.activeElement === checkbox;
     /** @param {import('../types.d.js').AccountConnection} current */
     const save = async current => {
       const storage = current.response_storage;
@@ -621,21 +669,25 @@ export class ConnectionDashboard extends HTMLElement {
       const override = checked === storage.default ? null : checked;
       return override === storage.override ? current : backend.saveConnectionStorage(current, override, signal);
     };
-    /** @param {import('../types.d.js').AccountConnection} current */
-    const remember = current => { this.connections = this.connections.map(value => value.id === current.id ? current : value); };
     await this.run(async () => {
       let updated;
       try { updated = await save(connection); }
       catch (error) {
         if (!(error instanceof backend.BackendClientError) || error.status !== 409) throw error;
         const current = await backend.fetchConnection(connection.id, signal);
-        remember(current);
+        if (signal.aborted) return;
+        this.rememberConnection(current);
         updated = await save(current);
       }
-      remember(updated);
-      this.storageDrafts.delete(connection.id);
+      if (signal.aborted) return;
+      this.rememberConnection(updated);
+      if (this.storageDrafts.get(connection.id) === checked) this.storageDrafts.delete(connection.id);
+      this.storageRefreshFailure = null;
       this.message = 'OpenAI response storage saved.';
-    });
+    }, () => this.updateStorageControl());
+    if (restoreFocus && this.connectionID === connection.id && document.activeElement === document.body && checkbox instanceof HTMLInputElement) {
+      checkbox.focus();
+    }
   }
   async saveProviderPrompt() {
     const c=this.connection;const form=this.querySelector('[data-provider-profile]');
