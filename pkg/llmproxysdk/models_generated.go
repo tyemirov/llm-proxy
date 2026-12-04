@@ -4,6 +4,19 @@ package llmproxysdk
 
 import "encoding/json"
 
+// ApplicationError is the OpenAPI ApplicationError schema.
+type ApplicationError struct {
+	Source    string `json:"source"`
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	RequestID string `json:"request_id"`
+}
+
+// ApplicationErrorEnvelope is the OpenAPI ApplicationErrorEnvelope schema.
+type ApplicationErrorEnvelope struct {
+	Error ApplicationError `json:"error"`
+}
+
 // ApplicationFinancialRequest is the OpenAPI ApplicationFinancialRequest schema.
 type ApplicationFinancialRequest struct {
 	Quote Field[struct {

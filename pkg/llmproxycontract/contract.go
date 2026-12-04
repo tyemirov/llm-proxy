@@ -1,6 +1,22 @@
 // Package llmproxycontract exposes canonical llm-proxy wire-contract literals.
 package llmproxycontract
 
+import "net/http"
+
+// RetryableStructuredFailure reports whether a recorded synchronous failure permits an SDK resubmission.
+func RetryableStructuredFailure(status int, cause string) bool {
+	switch status {
+	case http.StatusTooManyRequests:
+		return cause == ErrorCodeProviderRateLimited
+	case http.StatusServiceUnavailable:
+		return cause == ErrorCodeServiceUnavailable
+	case http.StatusGatewayTimeout:
+		return cause == ErrorCodeRequestTimeout
+	default:
+		return false
+	}
+}
+
 const (
 	// FinancialRequestsPath exposes tenant-owned hosted financial evidence.
 	FinancialRequestsPath = "/model/v1/financial-requests"
@@ -86,6 +102,9 @@ const (
 	MediaCancellationUnsupported = "unsupported"
 	// HeaderRequestID carries the proxy-owned identifier used to correlate one public request with structured logs.
 	HeaderRequestID = "X-LLM-Proxy-Request-ID"
+	// HeaderApplicationErrorCode and HeaderApplicationErrorMessage report an application adapter error on HEAD.
+	HeaderApplicationErrorCode    = "X-LLM-Proxy-Application-Error-Code"
+	HeaderApplicationErrorMessage = "X-LLM-Proxy-Application-Error-Message"
 	// HeaderIdempotencyKey binds one hosted or structured request intent to one execution.
 	HeaderIdempotencyKey = "Idempotency-Key"
 	// HeaderPrefer carries the caller's execution preference.
@@ -122,6 +141,8 @@ const (
 	ErrorCodeProviderMediaLimitExceeded = "provider_media_limit_exceeded"
 	// ErrorCodeRequestTimeout identifies expiration of the accepted proxy work budget.
 	ErrorCodeRequestTimeout = "request_timeout"
+	// ErrorCodeServiceUnavailable identifies a failure to admit structured work.
+	ErrorCodeServiceUnavailable = "service_unavailable"
 	// ErrorCodeInvalidIdempotencyKey identifies a missing or malformed idempotency key.
 	ErrorCodeInvalidIdempotencyKey = "invalid_idempotency_key"
 	// ErrorCodeHostedAuthorityDenied identifies unavailable hosted execution authority.

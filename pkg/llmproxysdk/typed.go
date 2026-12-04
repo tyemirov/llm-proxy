@@ -79,7 +79,7 @@ func decodeJSONUnion[T any](value JSONUnion, schemaName string) (T, error) {
 	return result, err
 }
 
-var unionSchemas = sync.OnceValues(func() (map[string]any, error) {
+var contractSchemas = sync.OnceValues(func() (map[string]any, error) {
 	var value struct{ Schemas map[string]any }
 	decoder := json.NewDecoder(bytes.NewReader(profileJSON))
 	decoder.UseNumber()
@@ -87,11 +87,21 @@ var unionSchemas = sync.OnceValues(func() (map[string]any, error) {
 	return value.Schemas, err
 })
 
-var compiledUnions sync.Map
+var compiledSchemas sync.Map
 
 func validateNamedSchema(name string, data []byte) error {
-	compile, _ := compiledUnions.LoadOrStore(name, sync.OnceValues(func() (*jsonschema.Schema, error) {
-		schemas, err := unionSchemas()
+	var value any
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(&value); err != nil {
+		return err
+	}
+	return validateNamedSchemaValue(name, value)
+}
+
+func validateNamedSchemaValue(name string, value any) error {
+	compile, _ := compiledSchemas.LoadOrStore(name, sync.OnceValues(func() (*jsonschema.Schema, error) {
+		schemas, err := contractSchemas()
 		if err != nil {
 			return nil, err
 		}
@@ -104,12 +114,6 @@ func validateNamedSchema(name string, data []byte) error {
 	}))
 	schema, err := compile.(func() (*jsonschema.Schema, error))()
 	if err != nil {
-		return err
-	}
-	var value any
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	if err := decoder.Decode(&value); err != nil {
 		return err
 	}
 	return schema.Validate(value)

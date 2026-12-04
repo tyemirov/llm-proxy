@@ -1,5 +1,11 @@
 package llmproxycontract
 
+import (
+	"errors"
+	"regexp"
+	"strings"
+)
+
 const (
 	// MediaCapabilityVideoLipSync identifies replacement audio on an existing video.
 	MediaCapabilityVideoLipSync = "video.lipsync"
@@ -9,7 +15,31 @@ const (
 	MediaCapabilityAvatarCreate = "avatar.create"
 	// MediaCapabilityAvatarVideoGenerate identifies an audio-driven avatar video.
 	MediaCapabilityAvatarVideoGenerate = "avatar.video.generate"
+	// VideoGenerationAssetField names the gateway asset reference in a video input object.
+	VideoGenerationAssetField = "asset_id"
+	// TenantAssetIDPattern matches canonical gateway asset identifiers.
+	TenantAssetIDPattern = `^ast_[0-9a-f]{32}$`
 )
+
+var tenantAssetIDPattern = regexp.MustCompile(TenantAssetIDPattern)
+
+// VideoGenerationAssetID extracts the optional canonical video asset reference from provider input.
+func VideoGenerationAssetID(input map[string]any) (string, error) {
+	for field := range input {
+		if field != VideoGenerationAssetField && strings.EqualFold(field, VideoGenerationAssetField) {
+			return "", errors.New("video generation asset field must use its canonical name")
+		}
+	}
+	value, found := input[VideoGenerationAssetField]
+	if !found {
+		return "", nil
+	}
+	id, valid := value.(string)
+	if !valid || !tenantAssetIDPattern.MatchString(id) {
+		return "", errors.New("invalid video generation asset ID")
+	}
+	return id, nil
+}
 
 // VideoLipSyncSource identifies tenant-owned source video and replacement audio.
 type VideoLipSyncSource struct {

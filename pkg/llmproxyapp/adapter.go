@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
@@ -82,59 +83,65 @@ func NewAdapter(config Config) (http.Handler, error) {
 func serveOperation(config Config, prefix string, operation llmproxysdk.Operation, binding llmproxysdk.Binding, w http.ResponseWriter, r *http.Request) {
 	if r.Method != binding.Method {
 		w.Header().Set("Allow", binding.Method)
-		writeFailure(w, http.StatusMethodNotAllowed, "application_operation_denied")
+		writeFailure(w, r.Method, http.StatusMethodNotAllowed, "application_operation_denied")
 		return
 	}
 	ctx := r.Context()
 	credentials := r.Header.Values("Authorization")
 	if len(credentials) != 1 {
-		writeFailure(w, http.StatusUnauthorized, "application_authentication_required")
+		writeFailure(w, r.Method, http.StatusUnauthorized, "application_authentication_required")
 		return
 	}
 	scheme, token, valid := strings.Cut(credentials[0], " ")
 	if !valid || !strings.EqualFold(scheme, "Bearer") || token == "" || strings.ContainsAny(token, " \t") {
-		writeFailure(w, http.StatusUnauthorized, "application_authentication_required")
+		writeFailure(w, r.Method, http.StatusUnauthorized, "application_authentication_required")
 		return
 	}
 	scope, err := config.Authenticate(ctx, token)
 	if err != nil || scope.Application == "" || scope.Principal == "" || scope.Tenant == "" || scope.Client == nil {
-		writeFailure(w, http.StatusUnauthorized, "application_authentication_required")
+		writeFailure(w, r.Method, http.StatusUnauthorized, "application_authentication_required")
 		return
 	}
 	scopeID := scopedKey(scope.Application, scope.Tenant, scope.Principal)
 	query, queryErr := url.ParseQuery(r.URL.RawQuery)
 	if queryErr != nil || query.Has("key") {
-		writeFailure(w, http.StatusBadRequest, "invalid_request")
+		writeFailure(w, r.Method, http.StatusBadRequest, "invalid_request")
 		return
 	}
 	input, err := readRequest(config.MaxBodyBytes, binding, w, r)
 	if err != nil {
 		var sizeError *http.MaxBytesError
 		if errors.As(err, &sizeError) {
-			writeFailure(w, http.StatusRequestEntityTooLarge, "invalid_request")
+			writeFailure(w, r.Method, http.StatusRequestEntityTooLarge, "invalid_request")
 			return
 		}
-		writeFailure(w, http.StatusBadRequest, "invalid_request")
+		writeFailure(w, r.Method, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	validateResources := hasResourceInput(operation)
+	decodedBody, err := jsonInput(input, config.MaxBodyBytes, validateResources)
+	if err != nil || (validateResources && binding.Request.ValidateJSON(decodedBody) != nil) {
+		writeFailure(w, r.Method, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	references, err := inputReferences(operation, input, decodedBody)
+	if err != nil {
+		writeFailure(w, r.Method, http.StatusBadRequest, "invalid_request")
 		return
 	}
 	if err := config.Authorize(ctx, scope, operation, input); err != nil {
-		writeFailure(w, http.StatusForbidden, "application_operation_denied")
-		return
-	}
-	decodedBody, err := jsonInput(input, config.MaxBodyBytes)
-	if err != nil {
-		writeFailure(w, http.StatusBadRequest, "invalid_request")
+		writeFailure(w, r.Method, http.StatusForbidden, "application_operation_denied")
 		return
 	}
 	var quoteMode string
-	for _, reference := range inputReferences(operation, input, decodedBody) {
+	for _, reference := range references {
 		owned, permitted, err := authorizedResource(ctx, config, scope, scopeID, reference)
 		if err != nil {
-			writeFailure(w, http.StatusServiceUnavailable, "application_binding_unavailable")
+			writeFailure(w, r.Method, http.StatusServiceUnavailable, "application_binding_unavailable")
 			return
 		}
 		if !permitted {
-			writeFailure(w, http.StatusNotFound, "application_resource_not_found")
+			writeFailure(w, r.Method, http.StatusNotFound, "application_resource_not_found")
 			return
 		}
 		if reference.Kind == "quote" {
@@ -143,7 +150,7 @@ func serveOperation(config Config, prefix string, operation llmproxysdk.Operatio
 	}
 	reservation, status := bindRequest(ctx, config.Store, scopeID, operation, binding, &input, decodedBody)
 	if status != 0 {
-		writeFailure(w, status, requestBindingError(status))
+		writeFailure(w, r.Method, status, requestBindingError(status))
 		return
 	}
 	exchange, forwarded := reconcileRequest(operation, input, reservation)
@@ -160,35 +167,35 @@ func serveOperation(config Config, prefix string, operation llmproxysdk.Operatio
 	defer stop()
 	if err != nil && !errors.As(err, &completedError) {
 		if finishError := config.Store.finish(saveContext, scopeID, reservation.binding.ID, "uncertain", nil); finishError != nil {
-			writeFailure(w, http.StatusServiceUnavailable, "application_binding_unavailable")
+			writeFailure(w, r.Method, http.StatusServiceUnavailable, "application_binding_unavailable")
 			return
 		}
-		writeFailure(w, http.StatusBadGateway, "application_request_uncertain")
+		writeFailure(w, r.Method, http.StatusBadGateway, "application_request_uncertain")
 		return
 	}
 	if exchange != operation && response.Status == http.StatusNotFound {
-		writeFailure(w, http.StatusBadGateway, "application_request_uncertain")
+		writeFailure(w, r.Method, http.StatusBadGateway, "application_request_uncertain")
 		return
 	}
 	resources, err := outputResources(saveContext, scope.Client, config.MaxBodyBytes, exchange, quoteMode, response)
 	if err != nil {
-		writeFailure(w, http.StatusBadGateway, "application_request_uncertain")
+		writeFailure(w, r.Method, http.StatusBadGateway, "application_request_uncertain")
 		return
 	}
 	if err := config.Store.finish(saveContext, scopeID, reservation.binding.ID, "responded", resources); err != nil {
-		writeFailure(w, http.StatusServiceUnavailable, "application_binding_unavailable")
+		writeFailure(w, r.Method, http.StatusServiceUnavailable, "application_binding_unavailable")
 		return
 	}
 	if response.Status == http.StatusOK {
 		switch operation {
 		case llmproxysdk.ListTenantMediaVoices:
 			if err := restrictVoiceList(saveContext, config, prefix, scope, scopeID, &response); err != nil {
-				writeFailure(w, http.StatusServiceUnavailable, "application_binding_unavailable")
+				writeFailure(w, r.Method, http.StatusServiceUnavailable, "application_binding_unavailable")
 				return
 			}
 		case llmproxysdk.GetTenantMediaVoice:
 			if response.Body, err = scopeVoicePreview(prefix, response.Body); err != nil {
-				writeFailure(w, http.StatusBadGateway, "invalid_response")
+				writeFailure(w, r.Method, http.StatusBadGateway, "invalid_response")
 				return
 			}
 		}
@@ -268,6 +275,13 @@ func bindRequest(ctx context.Context, store *Store, scope string, operation llmp
 		return reservation{}, 0
 	}
 	canonical := *input
+	if operation == llmproxysdk.PostV2Messages {
+		canonical.Headers = input.Headers.Clone()
+		canonical.Headers.Del("Accept")
+		canonical.Headers.Del(llmproxycontract.HeaderRequestTimeoutSeconds)
+		canonical.Query = maps.Clone(input.Query)
+		canonical.Query.Del("format")
+	}
 	if decodedBody != nil {
 		canonical.Body, _ = json.Marshal(decodedBody)
 		canonical.ContentType = "application/json"
@@ -302,12 +316,6 @@ func reconcileRequest(operation llmproxysdk.Operation, input llmproxysdk.Request
 	return operation, input
 }
 
-var transientStructuredStatuses = map[string]int{
-	llmproxycontract.ErrorCodeProviderRateLimited: http.StatusTooManyRequests,
-	llmproxycontract.ErrorCodeRequestTimeout:      http.StatusGatewayTimeout,
-	"service_unavailable":                         http.StatusServiceUnavailable,
-}
-
 func shouldRepeatNativeSubmission(result llmproxysdk.Response, input llmproxysdk.Request, decodedBody any) bool {
 	if result.Status == http.StatusOK {
 		return true
@@ -330,7 +338,7 @@ func shouldRepeatNativeSubmission(result llmproxysdk.Response, input llmproxysdk
 	return reported.Code == llmproxycontract.ErrorCodeStructuredRequestFailed &&
 		reported.State == "failed" && reported.ProxyRequestID != "" &&
 		result.Headers.Get(llmproxycontract.HeaderRetryAllowed) == llmproxycontract.RetrySameIntent &&
-		transientStructuredStatuses[reported.Cause] == result.Status && result.Status >= 400
+		llmproxycontract.RetryableStructuredFailure(result.Status, reported.Cause)
 }
 
 func validIdempotencyKey(binding llmproxysdk.Binding, key string) bool {
@@ -358,7 +366,7 @@ func requestBindingError(status int) string {
 
 func forwardResponse(w http.ResponseWriter, binding llmproxysdk.Binding, response llmproxysdk.Response) {
 	if response.Status < http.StatusOK || response.Status > 599 {
-		writeFailure(w, http.StatusBadGateway, "application_request_uncertain")
+		writeFailure(w, binding.Method, http.StatusBadGateway, "application_request_uncertain")
 		return
 	}
 	declared, _ := binding.ResponseFor(response.Status)
@@ -375,13 +383,24 @@ func forwardResponse(w http.ResponseWriter, binding llmproxysdk.Binding, respons
 	_, _ = w.Write(response.Body)
 }
 
-func writeFailure(w http.ResponseWriter, status int, code string) {
+func writeFailure(w http.ResponseWriter, method string, status int, code string) {
+	requestID := rand.Text()
+	message := http.StatusText(status)
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(llmproxycontract.HeaderRequestID, requestID)
+	if method == http.MethodHead {
+		w.Header().Set(llmproxycontract.HeaderApplicationErrorCode, code)
+		w.Header().Set(llmproxycontract.HeaderApplicationErrorMessage, message)
+		w.WriteHeader(status)
+		return
+	}
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": code}})
+	_ = json.NewEncoder(w).Encode(llmproxysdk.ApplicationErrorEnvelope{Error: llmproxysdk.ApplicationError{
+		Source: "application", Code: code, Message: message, RequestID: requestID,
+	}})
 }
 
-func jsonInput(input llmproxysdk.Request, limit int64) (any, error) {
+func jsonInput(input llmproxysdk.Request, limit int64, uniqueMembers bool) (any, error) {
 	mediaType, _, _ := mime.ParseMediaType(input.ContentType)
 	if mediaType != "application/json" || len(input.Body) == 0 {
 		return nil, nil
@@ -413,11 +432,62 @@ func jsonInput(input llmproxysdk.Request, limit int64) (any, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	var object any
-	if err := decoder.Decode(&object); err != nil {
+	if uniqueMembers {
+		object, err = decodeUniqueJSON(decoder, 0)
+	} else {
+		err = decoder.Decode(&object)
+	}
+	if err != nil {
 		return nil, err
 	}
 	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
 		return nil, errors.New("trailing JSON value")
 	}
 	return object, nil
+}
+
+// Decode canonical resource-bearing JSON without discarding duplicate members.
+func decodeUniqueJSON(decoder *json.Decoder, depth int) (any, error) {
+	const maximumJSONNesting = 10_000
+	if depth > maximumJSONNesting {
+		return nil, errors.New("JSON body exceeds the nesting limit")
+	}
+	token, err := decoder.Token()
+	if err != nil {
+		return nil, err
+	}
+	switch token {
+	case json.Delim('{'):
+		members := make(map[string]any)
+		for decoder.More() {
+			key, err := decoder.Token()
+			if err != nil {
+				return nil, err
+			}
+			name := key.(string)
+			if _, found := members[name]; found {
+				return nil, errors.New("duplicate JSON member")
+			}
+			value, err := decodeUniqueJSON(decoder, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			members[name] = value
+		}
+		_, err := decoder.Token()
+		return members, err
+	case json.Delim('['):
+		items := []any{}
+		for decoder.More() {
+			value, err := decodeUniqueJSON(decoder, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, value)
+		}
+		_, err := decoder.Token()
+		return items, err
+	default:
+		return token, nil
+	}
 }

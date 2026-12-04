@@ -13,7 +13,17 @@ import (
 	"github.com/tyemirov/llm-proxy/pkg/llmproxysdk"
 )
 
-func inputReferences(operation llmproxysdk.Operation, request llmproxysdk.Request, decodedBody any) []Reference {
+func hasResourceInput(operation llmproxysdk.Operation) bool {
+	switch operation {
+	case llmproxysdk.PostV2Messages, llmproxysdk.CreateChatCompletion, llmproxysdk.CreateResponse,
+		llmproxysdk.CreateTenantMediaOperation, llmproxysdk.CreateFinancialQuote, llmproxysdk.CreateQuotedExecution:
+		return true
+	default:
+		return false
+	}
+}
+
+func inputReferences(operation llmproxysdk.Operation, request llmproxysdk.Request, decodedBody any) ([]Reference, error) {
 	seen := make(map[Reference]struct{})
 	for name, value := range request.Path {
 		addReference(seen, name, value)
@@ -25,7 +35,16 @@ func inputReferences(operation llmproxysdk.Operation, request llmproxysdk.Reques
 	case llmproxysdk.CreateResponse:
 		jsonReferences(seen, body["input"])
 	case llmproxysdk.CreateTenantMediaOperation:
-		jsonReferences(seen, body)
+		if body["capability"] == llmproxycontract.MediaCapabilityVideoGenerate {
+			input, _ := body["input"].(map[string]any)
+			assetID, err := llmproxycontract.VideoGenerationAssetID(input)
+			if err != nil {
+				return nil, err
+			}
+			addReference(seen, llmproxycontract.VideoGenerationAssetField, assetID)
+		} else {
+			jsonReferences(seen, body)
+		}
 	case llmproxysdk.CreateFinancialQuote, llmproxysdk.CreateQuotedExecution:
 		intent, _ := body["intent"].(map[string]any)
 		if intent["kind"] == "media_operation" {
@@ -39,7 +58,7 @@ func inputReferences(operation llmproxysdk.Operation, request llmproxysdk.Reques
 	for reference := range seen {
 		references = append(references, reference)
 	}
-	return references
+	return references, nil
 }
 
 func jsonReferences(seen map[Reference]struct{}, value any) {

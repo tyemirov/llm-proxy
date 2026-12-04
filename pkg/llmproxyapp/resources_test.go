@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -33,13 +34,13 @@ func TestTypeSafeRequestEncodingsPreserveInspectableJSON(t *testing.T) {
 		input := llmproxysdk.Request{
 			ContentType: "application/json", Headers: http.Header{"Content-Encoding": {encoding}}, Body: encoded,
 		}
-		decoded, err := jsonInput(input, 1024)
+		decoded, err := jsonInput(input, 1024, true)
 		if err != nil {
 			t.Fatalf("decode %s: %v", encoding, err)
 		}
-		references := inputReferences(llmproxysdk.CreateTenantMediaOperation, input, decoded)
-		if len(references) != 1 || references[0] != (Reference{Kind: "asset", ID: "fixture"}) {
-			t.Fatalf("%s references=%v", encoding, references)
+		references, err := inputReferences(llmproxysdk.CreateTenantMediaOperation, input, decoded)
+		if err != nil || len(references) != 1 || references[0] != (Reference{Kind: "asset", ID: "fixture"}) {
+			t.Fatalf("%s references=%v error=%v", encoding, references, err)
 		}
 	}
 }
@@ -60,14 +61,66 @@ func TestApplicationIdempotencyUsesOperationSchemaLimits(t *testing.T) {
 	}
 }
 
-func TestTypeSafeCallerStateDoesNotNameGatewayResources(t *testing.T) {
-	request := llmproxysdk.Request{ContentType: "application/json", Body: []byte(`{"model":"jev-latest","state":{"request_id":"business-record-7","asset_id":"business-asset"},"questions":{"billing":{"type":"noul","instructions":"Is this a billing request?"}}}`)}
-	decoded, err := jsonInput(request, 1024)
+func TestResourceInputSchemasPreserveCanonicalRequests(t *testing.T) {
+	const messages = `"messages":[{"role":"user","content":"Test request"}]`
+	const structured = `"structured_output":{"schema":{"properties":{"Label":{"const":9007199254740993},"label":{"type":"string"}}}}`
+	native := `{` + messages + `,"model":"model",` + structured + `}`
+	quote := `{"processing_digest":"` + strings.Repeat("a", 64) + `","intent":{"kind":"native_v2","provider":"openai","request":` + native + `}}`
+	bindings, err := llmproxysdk.Operations()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if references := inputReferences(llmproxysdk.PostSystemOne, request, decoded); len(references) != 0 {
-		t.Fatalf("caller-owned TypeSafe state produced resource references: %v", references)
+	for operation, body := range map[llmproxysdk.Operation]string{
+		llmproxysdk.PostV2Messages:             native,
+		llmproxysdk.CreateChatCompletion:       `{"model":"openai/model",` + messages + `}`,
+		llmproxysdk.CreateResponse:             `{"model":"openai/model","input":"Test request"}`,
+		llmproxysdk.CreateTenantMediaOperation: `{"capability":"audio.dictionary.create","provider":"elevenlabs","input":{"name":"Names","rules":[{"type":"alias","string_to_replace":"MPR","alias":"Marco Polo Research"}]},"controls":{}}`,
+		llmproxysdk.CreateFinancialQuote:       quote,
+		llmproxysdk.CreateQuotedExecution:      quote,
+	} {
+		t.Run(string(operation), func(t *testing.T) {
+			request := llmproxysdk.Request{ContentType: "application/json", Body: []byte(body)}
+			decoded, err := jsonInput(request, 1024, hasResourceInput(operation))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := bindings[operation].Request.ValidateJSON(decoded); err != nil {
+				t.Fatal(err)
+			}
+			encoded, err := json.Marshal(decoded)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(body, "9007199254740993") &&
+				!bytes.Contains(encoded, []byte(`"Label":{"const":9007199254740993},"label":{"type":"string"}`)) {
+				t.Fatalf("caller schema was changed: %s", encoded)
+			}
+		})
+	}
+}
+
+func TestVideoGenerationScopesOnlyTheDeclaredGatewayAsset(t *testing.T) {
+	const assetID = "ast_00000000000000000000000000000001"
+	const mediaBody = `{"capability":"video.generate","provider":"xai","model":"model","input":{"prompt":"Test video","asset_id":"` + assetID + `","metadata":{"asset_id":"business-record"}},"controls":{"previous_operation_id":"provider-job"}}`
+	request := llmproxysdk.Request{ContentType: "application/json", Body: []byte(mediaBody)}
+	decoded, err := jsonInput(request, 1024, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	references, err := inputReferences(llmproxysdk.CreateTenantMediaOperation, request, decoded)
+	if err != nil || len(references) != 1 || references[0] != (Reference{Kind: "asset", ID: assetID}) {
+		t.Fatalf("video references=%v error=%v", references, err)
+	}
+}
+
+func TestTypeSafeCallerStateDoesNotNameGatewayResources(t *testing.T) {
+	request := llmproxysdk.Request{ContentType: "application/json", Body: []byte(`{"model":"jev-latest","state":{"request_id":"business-record-7","asset_id":"business-asset"},"questions":{"billing":{"type":"noul","instructions":"Is this a billing request?"}}}`)}
+	decoded, err := jsonInput(request, 1024, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if references, err := inputReferences(llmproxysdk.PostSystemOne, request, decoded); err != nil || len(references) != 0 {
+		t.Fatalf("caller-owned TypeSafe state produced resource references: %v error=%v", references, err)
 	}
 }
 

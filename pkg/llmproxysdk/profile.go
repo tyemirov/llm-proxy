@@ -4,9 +4,11 @@ package llmproxysdk
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -24,6 +26,20 @@ type Parameter struct {
 type BodyBinding struct {
 	Required     bool
 	ContentTypes []string
+	Content      struct {
+		JSON struct {
+			Ref string `json:"$ref"`
+		} `json:"application/json"`
+	}
+}
+
+// ValidateJSON checks a decoded request against the operation's named JSON schema.
+func (body BodyBinding) ValidateJSON(value any) error {
+	name, found := strings.CutPrefix(body.Content.JSON.Ref, "#/components/schemas/")
+	if !found || name == "" {
+		return errors.New("operation has no named JSON request schema")
+	}
+	return validateNamedSchemaValue(name, value)
 }
 
 // ResponseBinding describes a documented response.
