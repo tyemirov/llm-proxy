@@ -44,23 +44,23 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
-- [-] [B390] {F075} Validate the Anthropic Messages event sequence.
+- [x] [B390] {F075} Validate the Anthropic Messages event sequence.
   The OpenAPI response test accepted a successful stream without final usage and accepted deltas without an open content block.
   The validator checks block indices, delta types, and transitions and requires final usage before a successful stop. Focused tests accept complete and failed streams and reject malformed sequences.
 
-- [-] [B389] {F075} Include the current request ID on Anthropic method errors.
+- [x] [B389] {F075} Include the current request ID on Anthropic method errors.
   An unsupported method bypassed authentication and omitted `X-Request-ID`.
   The Messages error response supplies the header. The HTTP 405 test verifies all three request ID headers and `Allow: POST`.
 
-- [-] [B388] {F075} Preserve text blocks in Responses conversation turns.
+- [x] [B388] {F075} Preserve text blocks in Responses conversation turns.
   Multiple Anthropic text blocks in one turn became separate messages in an upstream Responses request.
   Contiguous text blocks share one role-bearing item. The HTTP tool round trip verifies user and assistant text blocks on both sides of the relevant call boundary.
 
-- [-] [B387] {F075} Replay hosted Anthropic requests with equivalent tool inputs.
+- [x] [B387] {F075} Replay hosted Anthropic requests with equivalent tool inputs.
   JSON member order or spacing in tool history changed the request digest and caused a conflict.
   Tool arguments use canonical JSON. The hosted HTTP test verifies equivalent replay with one upstream call and rejects changes to array order or precise numeric values.
 
-- [-] [B386] {I339} Link the Swift quickstarts to source that supports the current catalog.
+- [x] [B386] {I339} Link the Swift quickstarts to source that supports the current catalog.
   The linked v1.12.28 Swift source rejected the `string_list` control kind.
   The hub and guide link the verified immutable source revision. Both typed catalog operations decoded the current control in a local Swift consumer. The package compiled for iOS Simulator and both quickstart link checks passed in Chromium.
 
