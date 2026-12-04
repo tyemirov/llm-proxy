@@ -586,6 +586,91 @@ test("OpenAI connection storage saves automatically and restores inheritance", a
   await expect(checkbox).toBeChecked();
   await dashboard.getByRole("button", {name: "Default SiliconFlow", exact: true}).click();
   await expect(checkbox).toHaveCount(0);
+  await dashboard.getByRole("button", {name: "Default OpenAI", exact: true}).click();
+  await expect(dashboard.getByText("Response storage change pending.")).toBeVisible();
+  await checkbox.focus();
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(dashboard.getByText("Response storage change pending.")).toBeHidden();
+  await expect(checkbox).toBeChecked();
+  await expect(checkbox).toBeFocused();
+  expect(patches.at(-1)).toEqual({version: 7, store_responses: null});
+});
+
+test("OpenAI connection storage refreshes on return and preserves edits during reconnection", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile(false, true);
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  const id = fixtureConnectionID(profile, "openai");
+  let version = 1;
+  /** @type {boolean|null} */ let override = null;
+  /** @type {any} */ let openAI;
+  const savedConnection = () => ({...openAI, version, response_storage: {default: true, override}});
+  await installConnectionInventoryRoute(page, () => [profile], body => {
+    openAI = body.connections.find(connection => connection.id === id);
+    Object.assign(openAI, savedConnection());
+    return body;
+  });
+  const patches = [];
+  const releaseRead = Promise.withResolvers();
+  let holdRead = false;
+  let failRead = false;
+  await page.route(`${baseURL}/api/management/connections/${id}`, async route => {
+    if (route.request().method() === "GET") {
+      if (holdRead) await releaseRead.promise;
+      await route.fulfill(failRead ? {status: httpInternalServerError} : {json: savedConnection()});
+      return;
+    }
+    expect(route.request().method()).toBe("PATCH");
+    const patch = route.request().postDataJSON();
+    patches.push(patch);
+    expect(patch.version).toBe(version);
+    override = patch.store_responses;
+    version += 1;
+    await route.fulfill({json: savedConnection()});
+  });
+
+  await page.goto(`${baseURL}${applicationPath}`);
+  const dashboard = page.locator("connection-dashboard");
+  const checkbox = dashboard.getByRole("checkbox", {name: "Store responses with OpenAI"});
+  await expect(checkbox).toBeChecked();
+  const promptName = "Provider system prompt for Default";
+  await dashboard.locator("summary").filter({hasText: promptName}).click();
+  const prompt = dashboard.getByRole("textbox", {name: promptName});
+  await prompt.fill("Keep this unsaved prompt.");
+  await prompt.blur();
+
+  version = 2;
+  override = false;
+  failRead = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const storageAlert = dashboard.getByRole("alert").filter({hasText: "Unable to refresh OpenAI response storage."});
+  await expect(storageAlert).toBeVisible();
+  await expect(checkbox).toBeChecked();
+  await expect(dashboard.getByRole("region", {name: "Prepaid provider access"}).getByRole("alert")).toHaveCount(0);
+
+  failRead = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(checkbox).not.toBeChecked();
+  await expect(storageAlert).toBeHidden();
+  await expect(prompt).toHaveValue("Keep this unsaved prompt.");
+  expect(patches).toEqual([]);
+
+  version = 3;
+  holdRead = true;
+  try {
+    const read = page.waitForRequest(request => request.method() === "GET" && request.url().endsWith(`/connections/${id}`));
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await read;
+    await checkbox.check();
+    await expect(checkbox).toBeChecked();
+  } finally {
+    releaseRead.resolve();
+  }
+  await expect(dashboard.getByRole("status").filter({hasText: "OpenAI response storage saved."})).toBeVisible();
+  await expect(checkbox).toBeChecked();
+  await expect(checkbox).toBeFocused();
+  await expect(prompt).toHaveValue("Keep this unsaved prompt.");
+  expect(patches).toEqual([{version: 3, store_responses: null}]);
 });
 
 test("public landing explains the product and exposes the generated capability catalog", async ({ request }) => {

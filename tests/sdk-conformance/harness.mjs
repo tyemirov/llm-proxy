@@ -67,7 +67,8 @@ export function validateFixtures(profile, document, required = {}) {
     const response = operation.responses[String(fixture.response.status)];
     assert.ok(response, `${fixture.id}: undocumented status ${fixture.response.status}`);
     const responseContentType = mediaType(normalizedHeaders(fixture.response.headers)["content-type"]);
-    if (responseContentType) assert.ok(response.contentTypes.includes(responseContentType), `${fixture.id}: undocumented response content type`);
+    if (operation.method === "HEAD") assert.equal(fixture.response.body, undefined, `${fixture.id}: unexpected HEAD response body`);
+    else if (responseContentType) assert.ok(response.contentTypes.includes(responseContentType), `${fixture.id}: undocumented response content type`);
     for (const parameter of operation.pathParameters) {
       if (parameter.required) assert.ok(Object.hasOwn(fixture.request.path ?? {}, parameter.name), `${fixture.id}: missing path parameter ${parameter.name}`);
     }
@@ -79,7 +80,7 @@ export function validateFixtures(profile, document, required = {}) {
       if (parameter.required) assert.ok(Object.hasOwn(headers, parameter.name.toLowerCase()), `${fixture.id}: missing request header ${parameter.name}`);
     }
     if (operation.request?.required) assert.ok(fixture.request.body !== undefined, `${fixture.id}: missing request body`);
-    if (fixture.request.contentType) assert.ok(operation.request?.contentTypes.includes(fixture.request.contentType), `${fixture.id}: undocumented request content type`);
+    if (fixture.request.contentType) assert.ok(operation.request?.contentTypes.includes(mediaType(fixture.request.contentType) ?? ""), `${fixture.id}: undocumented request content type`);
     validateBody(fixture.request.body, `${fixture.id} request`);
     validateBody(fixture.response.body, `${fixture.id} response`);
   }
@@ -281,7 +282,11 @@ export async function startConformanceServer(profile, document, options = {}) {
     assert.deepEqual([...url.searchParams.entries()].sort(), Object.entries(query).sort(), `${fixture.id}: request query`);
     const expectedAuthorization = mode === "application" || operation.authentication === "bearer" ? `Bearer ${credential}` : undefined;
     assert.equal(request.headers.authorization, expectedAuthorization, `${fixture.id}: request authorization`);
-    if (fixture.request.contentType) assert.equal(mediaType(request.headers["content-type"]), fixture.request.contentType, `${fixture.id}: request content type`);
+    if (fixture.request.contentType) {
+      const actual = request.headers["content-type"];
+      const expected = fixture.request.contentType;
+      assert.equal(expected.includes(";") ? actual : mediaType(actual), expected, `${fixture.id}: request content type`);
+    }
     for (const [name, value] of Object.entries(fixture.request.headers ?? {})) assert.equal(request.headers[name.toLowerCase()], value, `${fixture.id}: request ${name}`);
     await assertRequestBody(fixture.request.body, await readBytes(request), String(request.headers["content-type"] ?? ""), fixture.id);
     if (sequence) sequence.lastCompleted = performance.now();

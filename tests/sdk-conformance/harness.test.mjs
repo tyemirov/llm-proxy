@@ -105,6 +105,28 @@ test("multipart parsing compares fields, filenames, types, and exact bytes", asy
   }
 });
 
+test("pre-encoded multipart verifies the declared boundary", async () => {
+  const fixture = fixtureDocument.cases.find((entry) => entry.id === "typesafe-gzip-multipart");
+  assert.ok(fixture?.request.body?.base64);
+  const server = await startConformanceServer(seedProfile(), { cases: [fixture] });
+  try {
+    server.beginCase(fixture.id);
+    const response = await fetch(`${server.origin}/v1/systemone`, {
+      method: "POST",
+      headers: {
+        ...fixture.request.headers,
+        Authorization: "Bearer sdk-fixture-tenant-key",
+        "Content-Type": "multipart/form-data; boundary=replaced",
+      },
+      body: Buffer.from(fixture.request.body.base64, "base64"),
+    });
+    assert.equal(response.status, 409);
+    assert.match(await response.text(), /typesafe-gzip-multipart: request content type/);
+  } finally {
+    await server.close();
+  }
+});
+
 test("binary exchanges preserve exact bytes and headers", async () => {
   const fixtures = fixtureDocument.cases.filter((fixture) => fixture.id.startsWith("asset-"));
   const server = await startConformanceServer(seedProfile(), { cases: fixtures });

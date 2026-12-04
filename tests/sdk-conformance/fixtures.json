@@ -659,7 +659,8 @@
       "response": {
         "status": 200,
         "headers": {
-          "Cache-Control": "no-store"
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json; charset=utf-8"
         }
       }
     },
@@ -1807,8 +1808,12 @@
             "capability": "video.generate",
             "provider": "heygen",
             "model": "sdk-model",
-            "input": {},
-            "controls": {}
+            "input": {
+              "prompt": "Show a slow pan.",
+              "asset_id": "ast_00000000000000000000000000000001",
+              "metadata": { "asset_id": "product-reference", "Label": "fixture" }
+            },
+            "controls": { "duration_seconds": 1 }
           }
         }
       },
@@ -3945,6 +3950,42 @@
         "contentType": "application/json",
         "body": {
           "base64": "H4sIAAAAAAACEzWMQQ6DMAwEvxLtGfoALogjz0hKVIxM0tYOUoXy9zoS3Ea7s3tiz0tkDNji0bPXKIoOokYWTi4QM6WX+xRrKKeHtTcLhhOX0FB/7zZKubBZlES/5XmJmMXpSuJ8yEXv2xG11j+4AwyFhAAAAA=="
+        },
+        "headers": {
+          "Content-Encoding": "gzip"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "X-Request-ID": "sdk-request",
+          "X-TypeSafe-Request-ID": "sdk-request",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "model": "jev-latest",
+            "answers": {
+              "billing": {
+                "type": "noul",
+                "noul": 0.98
+              }
+            },
+            "usage": {
+              "input_tokens": 3,
+              "output_tokens": 2
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "typesafe-gzip-multipart",
+      "operationId": "postSystemOne",
+      "request": {
+        "contentType": "multipart/form-data; boundary=\"llm-proxy-sdk-boundary\"",
+        "body": {
+          "base64": "H4sIAAAAAAACE3WPMU4DMRBFe0u+gzX1DvRGCCFo0ucCs1mTOHhnHM8YsYr27mhRIiq6X7z3pI9Yyoy1yfeCOn3iKJ0naot3b8KW2PA9axXNloVj+JA240RGT4FpTs/Q0qUnNfjj90tNMVCtJR9osx7PKuydd1eYZUoFIpzTFxayTRxAjSxBhNcw5lIyH8NvMgs/wAD3rRCvcAO2aUvdJJZeYIDMaq0fbiDsNNgpa6BRut2zL7Cuq3f4z2NE734Az6VnOw4BAAA="
         },
         "headers": {
           "Content-Encoding": "gzip"

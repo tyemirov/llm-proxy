@@ -57,6 +57,7 @@ export function recoveryFixtures(cases) {
   }
 
   const lost = nativeCase("accepted-response-lost", true);
+  const ambiguous = nativeCase("ambiguous-application-submission", true, { allowConfirmedRetry: true });
   const throttled = nativeCase("throttled-status", false);
   const throttledStop = nativeCase("throttle-budget-exhausted", false, { policy: { maxReads: 1, timeoutMs: 5000 } });
   const coded = nativeCase("coded-transient-status", false);
@@ -78,6 +79,9 @@ export function recoveryFixtures(cases) {
 
   return [
     { input: lost, steps: [{ ...submit(lost, success), disconnect: true }, read(lost, pending.response), read(lost, success)], expected: { outcome: "completed", status: 200, observedOperation: structured } },
+    { input: ambiguous, steps: [submit(ambiguous, jsonResponse(502, { error: {
+      source: "application", code: "application_request_uncertain", message: "Bad Gateway", request_id: "app-recovery-fixture",
+    } }, { "X-LLM-Proxy-Request-ID": "app-recovery-fixture" })), read(ambiguous, success)], expected: { outcome: "completed", status: 200, observedOperation: structured } },
     { input: throttled, steps: [read(throttled, { status: 429, headers: { "Retry-After": "1" } }), { ...read(throttled, success), minimumDelayMs: 900 }], expected: { outcome: "completed", status: 200, observedOperation: structured } },
     { input: throttledStop, steps: [read(throttledStop, { status: 429, headers: { "Retry-After": "0" } })], expected: { outcome: "uncertain", status: 429, observedOperation: structured } },
     { input: coded, steps: [read(coded, jsonResponse(500, { error: { code: "structured_request_store_error" } })), read(coded, success)], expected: { outcome: "completed", status: 200, observedOperation: structured } },
