@@ -100,6 +100,13 @@ func TestOpenAPIContractDocumentsActualAuthenticationBoundaries(t *testing.T) {
 	if tenantClientKey != (openapitest.SecurityScheme{Type: "http", Scheme: "bearer"}) {
 		t.Fatalf("TenantClientKey=%+v", tenantClientKey)
 	}
+	anthropicTenantKey, anthropicTenantKeyError := contract.SecurityScheme("AnthropicTenantKey")
+	if anthropicTenantKeyError != nil {
+		t.Fatalf("AnthropicTenantKey security scheme: %v", anthropicTenantKeyError)
+	}
+	if anthropicTenantKey != (openapitest.SecurityScheme{Type: "apiKey", In: "header", Name: "x-api-key"}) {
+		t.Fatalf("AnthropicTenantKey=%+v", anthropicTenantKey)
+	}
 
 	tauthSession, tauthSessionError := contract.SecurityScheme("TAuthSession")
 	if tauthSessionError != nil {
@@ -129,6 +136,8 @@ func TestOpenAPIContractDocumentsActualAuthenticationBoundaries(t *testing.T) {
 			expectedSecurity = [][]string{{"MCPAccessToken"}}
 		case "/.well-known/oauth-protected-resource/mcp":
 			expectedSecurity = [][]string{}
+		case anthropicClientPath:
+			expectedSecurity = [][]string{{"AnthropicTenantKey"}, {"TenantBearerKey"}}
 		case "/", "/v2", llmproxycontract.TenantIdentityPath, "/v2/requests", "/dictate":
 			expectedSecurity = [][]string{{"TenantBearerKey"}}
 		case "/v1/chat/completions", "/v1/responses", "/v1/models", "/v1/audio/transcriptions", llmproxycontract.SystemOnePath, llmproxycontract.AssetPath, "/model/v1/assets/{asset_id}", "/model/v1/assets/{asset_id}/content", llmproxycontract.MediaCapabilitiesPath, llmproxycontract.FinancialRequestsPath, llmproxycontract.FinancialRequestsPath + "/{request_id}", llmproxycontract.FinancialQuotesPath, llmproxycontract.FinancialQuotesPath + "/{quote_id}", llmproxycontract.FinancialQuotesPath + "/{quote_id}/executions", llmproxycontract.MediaOperationsPath, "/model/v1/operations/{operation_id}", "/model/v1/operations/{operation_id}/cancellation", llmproxycontract.MediaVoicesPath, "/model/v1/voices/{voice_id}", "/model/v1/voices/{voice_id}/previews/{preview}", llmproxycontract.ProviderDiagnosticsPath + "/{provider}", llmproxycontract.ProviderResourcesPath + "/{provider}/{kind}":
@@ -143,6 +152,44 @@ func TestOpenAPIContractDocumentsActualAuthenticationBoundaries(t *testing.T) {
 		if !reflect.DeepEqual(actualSecurity, expectedSecurity) {
 			t.Fatalf("%s %s security=%v want=%v", operation.Method, operation.Path, actualSecurity, expectedSecurity)
 		}
+	}
+}
+
+func TestOpenAPIContractValidatesAnthropicTerminalEvents(t *testing.T) {
+	contract, err := openapitest.Load(filepath.Join("..", "..", openapitest.CanonicalDocumentPath))
+	if err != nil {
+		t.Fatalf("load canonical OpenAPI contract: %v", err)
+	}
+	headers := http.Header{}
+	headers.Set("Content-Type", "text/event-stream")
+	headers.Set("Cache-Control", "no-store")
+	headers.Set("Vary", "X-Api-Key, Authorization")
+	headers.Set("Request-Id", "proxy-current")
+	headers.Set("X-Request-Id", "proxy-current")
+	headers.Set(llmproxycontract.HeaderRequestID, "proxy-current")
+	headers.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "60")
+	start := "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_fixture\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"provider/model\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":2,\"output_tokens\":0}}}\n\n"
+	stop := "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+	failed := "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"Fixture failure\"}}\n\n"
+	for _, scenario := range []struct {
+		name   string
+		stream string
+		valid  bool
+	}{
+		{"completed", start + "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"max_tokens\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":3}}\n\n" + stop, true},
+		{"failed after start", start + "\n\n" + failed, true},
+		{"failed before start event", failed, true},
+		{"event type mismatch", start + strings.Replace(failed, "event: error", "event: message_stop", 1), false},
+		{"event after a failure", start + failed + stop, false},
+		{"stop without a start", stop, false},
+		{"stream without a terminal event", start, false},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			err := contract.ValidateResponse(anthropicClientPath, http.MethodPost, http.StatusOK, headers, []byte(scenario.stream))
+			if scenario.valid != (err == nil) {
+				t.Fatalf("Anthropic stream validation: %v", err)
+			}
+		})
 	}
 }
 

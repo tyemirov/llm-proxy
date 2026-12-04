@@ -2110,7 +2110,7 @@ func TestProviderRoutingAnthropicDefaultMaxTokensByModel(t *testing.T) {
 					subTest.Fatalf("unmarshal body: %v", unmarshalError)
 				}
 				responseWriter.Header().Set("Content-Type", "application/json")
-				_, _ = responseWriter.Write([]byte(`{"content":[{"type":"text","text":"claude default max ok"}],"stop_reason":"stop_sequence"}`))
+				_, _ = responseWriter.Write([]byte(`{"content":[{"type":"text","text":"claude default max ok"}],"stop_reason":"end_turn"}`))
 			}))
 			defer upstreamServer.Close()
 

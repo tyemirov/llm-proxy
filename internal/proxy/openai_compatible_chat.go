@@ -15,7 +15,8 @@ import (
 )
 
 type openAICompatibleChatClient struct {
-	httpClient HTTPDoer
+	httpClient        HTTPDoer
+	outputLimitPolicy textOutputLimitPolicy
 }
 
 type chatCompletionMessage struct {
@@ -169,8 +170,8 @@ func (client *openAICompatibleChatClient) generateText(parentContext context.Con
 	if responseError := providerResponseError(statusCode, responseHeader, requestError); responseError != nil {
 		return textGenerationResult{}, responseError
 	}
-	generation, parseError := parseChatCompletionResponse(responseBytes, modelIdentifier.chatResponsePolicy)
-	if errors.Is(parseError, errProviderOutputLimitReached) && generation.chatCompletionReasoningContent != nil {
+	generation, parseError := parseChatCompletionResponse(responseBytes, modelIdentifier.chatResponsePolicy, client.outputLimitPolicy)
+	if client.outputLimitPolicy == textOutputLimitContinue && errors.Is(parseError, errProviderOutputLimitReached) && generation.chatCompletionReasoningContent != nil {
 		generation.chatCompletionContinuation = newChatCompletionContinuation(providerMessages, generation.text, generation.chatCompletionReasoningContent)
 	}
 	if parseError != nil {
@@ -188,7 +189,7 @@ func newChatCompletionContinuation(providerMessages []chatCompletionMessage, vis
 	return &chatCompletionContinuation{messages: continuationMessages}
 }
 
-func parseChatCompletionResponse(responseBytes []byte, policy chatCompletionResponsePolicy) (textGenerationResult, error) {
+func parseChatCompletionResponse(responseBytes []byte, policy chatCompletionResponsePolicy, outputLimitPolicy textOutputLimitPolicy) (textGenerationResult, error) {
 	var response chatCompletionResponse
 	if decodeError := json.Unmarshal(responseBytes, &response); decodeError != nil {
 		return textGenerationResult{}, decodeError
@@ -218,11 +219,11 @@ func parseChatCompletionResponse(responseBytes []byte, policy chatCompletionResp
 			choiceGeneration.toolCalls = calls
 			return choiceGeneration, nil
 		}
+		if finishReason == "length" && (len(choice.Message.ToolCalls) == 0 || outputLimitPolicy == textOutputLimitReturnPartial) {
+			return choiceGeneration, errProviderOutputLimitReached
+		}
 		if len(choice.Message.ToolCalls) > 0 {
 			return generation, fmt.Errorf("%w: tool calls without tool stop", ErrProviderAPI)
-		}
-		if finishReason == "length" {
-			return choiceGeneration, errProviderOutputLimitReached
 		}
 		if finishReason != finishReasonStop {
 			return generation, fmt.Errorf("%w: chat completion finish_reason=%s", ErrProviderAPI, finishReason)

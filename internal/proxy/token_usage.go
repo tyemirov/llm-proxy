@@ -5,15 +5,42 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 type textGenerationResult struct {
 	incompleteReason               *string
-	toolCalls                      []functionCall
+	toolCalls                      []functionCall // A bounded partial result includes only calls confirmed complete by the provider.
 	text                           string
+	blocks                         []completionBlock
+	stopReason                     completionStopReason
+	stopSequence                   string
 	usage                          *tokenUsage
 	chatCompletionReasoningContent *string
 	chatCompletionContinuation     *chatCompletionContinuation
+}
+
+func (generation textGenerationResult) completionStopReason() completionStopReason {
+	if generation.stopReason != "" {
+		return generation.stopReason
+	}
+	if len(generation.toolCalls) != 0 {
+		return completionStopToolUse
+	}
+	return completionStopEndTurn
+}
+
+func (generation textGenerationResult) orderedText() string {
+	if generation.blocks == nil {
+		return generation.text
+	}
+	var text strings.Builder
+	for _, block := range generation.blocks {
+		if block.ToolCall == nil {
+			text.WriteString(block.Text)
+		}
+	}
+	return text.String()
 }
 
 type tokenMeasurementEvidence uint8

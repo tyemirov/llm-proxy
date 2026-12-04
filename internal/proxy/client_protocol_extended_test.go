@@ -209,7 +209,7 @@ func TestClientProtocolsCatalogMetadata(t *testing.T) {
 		if kind == "tools" {
 			schema = testfixtures.ProviderCatalog(t).Schema()
 			for p := range schema.Providers {
-				if schema.Providers[p].ID == "anthropic" {
+				if schema.Providers[p].ID == proxy.ProviderNameGemini {
 					schema.Providers[p].Offerings[0].CallerTools = true
 				}
 			}

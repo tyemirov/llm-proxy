@@ -640,6 +640,9 @@ func (contract *Contract) validateEventStream(media map[string]any, body []byte)
 	last := ""
 	done := false
 	for _, frame := range strings.Split(strings.TrimSpace(string(body)), "\n\n") {
+		if name == "AnthropicMessageEvent" && strings.TrimSpace(frame) == "" {
+			continue
+		}
 		var event, data string
 		for _, line := range strings.Split(frame, "\n") {
 			if strings.HasPrefix(line, "event: ") {
@@ -666,7 +669,8 @@ func (contract *Contract) validateEventStream(media map[string]any, body []byte)
 		if err := contract.validateValue(schema, value, "SSE "+event); err != nil {
 			return err
 		}
-		if name == "OpenAIResponseEvent" {
+		switch name {
+		case "OpenAIResponseEvent":
 			if value["type"] != event || value["sequence_number"] != float64(sequence) {
 				return fmt.Errorf("invalid event identity or sequence")
 			}
@@ -677,6 +681,14 @@ func (contract *Contract) validateEventStream(media map[string]any, body []byte)
 				return fmt.Errorf("missing response.in_progress")
 			}
 			done = event == "response.completed"
+		case "AnthropicMessageEvent":
+			if value["type"] != event {
+				return fmt.Errorf("invalid Messages event identity")
+			}
+			if sequence == 0 && event != "message_start" && event != "error" {
+				return fmt.Errorf("missing message_start")
+			}
+			done = event == "message_stop" || event == "error"
 		}
 		last = event
 		sequence++

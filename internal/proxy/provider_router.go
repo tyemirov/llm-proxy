@@ -92,22 +92,43 @@ func (router *providerRouter) generateText(requestContext context.Context, reque
 				return completionResult{usage: accumulatedUsage}, generationError
 			}
 			text := strings.TrimSpace(accumulatedText.String())
+			result := completionResult{usage: accumulatedUsage}
+			if request.outputLimitPolicy == textOutputLimitReturnPartial {
+				text = generation.orderedText()
+				result.blocks = generation.blocks
+				result.stopReason = generation.completionStopReason()
+				result.stopSequence = generation.stopSequence
+			}
 			if err := request.tools.validateResult(generation.toolCalls); err != nil {
 				return completionResult{usage: accumulatedUsage}, err
 			}
 			if len(generation.toolCalls) > 0 {
-				return completionResult{content: completedFunctionCalls{visibleText: text, calls: generation.toolCalls}, usage: accumulatedUsage}, nil
+				result.content = completedFunctionCalls{visibleText: text, calls: generation.toolCalls}
+				return result, nil
 			}
 			if err := request.structuredOutput.validateResponse(text); err != nil {
 				return completionResult{usage: accumulatedUsage}, err
 			}
 			if request.structuredOutput != nil {
-				return completionResult{content: completedStructuredData(text), usage: accumulatedUsage}, nil
+				result.content = completedStructuredData(text)
+				return result, nil
 			}
-			return completionResult{content: completedText(text), usage: accumulatedUsage}, nil
+			result.content = completedText(text)
+			return result, nil
 		}
 		if request.structuredOutput != nil {
 			return completionResult{usage: accumulatedUsage}, fmt.Errorf("%w: structured output reached provider output limit", ErrProviderAPI)
+		}
+		if request.outputLimitPolicy == textOutputLimitReturnPartial {
+			text := generation.orderedText()
+			result := completionResult{content: completedText(text), blocks: generation.blocks, usage: accumulatedUsage, stopReason: completionStopMaxTokens}
+			if len(generation.toolCalls) != 0 {
+				if err := request.tools.validateResult(generation.toolCalls); err != nil {
+					return completionResult{usage: accumulatedUsage}, err
+				}
+				result.content = completedFunctionCalls{visibleText: text, calls: generation.toolCalls}
+			}
+			return result, nil
 		}
 		if len(request.provider.activeTransport.protocolParameters.ContinuationRules) == 0 {
 			return completionResult{usage: accumulatedUsage}, fmt.Errorf("%w: selected provider transport does not support output-limit continuation", ErrProviderAPI)
@@ -135,6 +156,7 @@ func (openAIResponsesTextRouteAdapter) generateText(requestContext context.Conte
 		request.provider.activeTransport.resourceVisibility,
 	)
 	client.storeResponses = request.openAIResponseStorage()
+	client.outputLimitPolicy = request.outputLimitPolicy
 	return client.openAIRequest(
 		requestContext,
 		"",
@@ -151,7 +173,7 @@ func (openAIResponsesTextRouteAdapter) generateText(requestContext context.Conte
 
 func (adapter synchronousResponsesTextRouteAdapter) generateText(requestContext context.Context, router *providerRouter, request chatRequestParameters, structuredLogger *zap.SugaredLogger) (textGenerationResult, error) {
 	httpClient := newProviderTransportHTTPDoer(router.openAIClient.httpClient, request.provider, request.provider.credentialFor(endpointKindText))
-	client := responsesCodec{httpClient: httpClient, variation: adapter.variation}
+	client := responsesCodec{httpClient: httpClient, variation: adapter.variation, outputLimitPolicy: request.outputLimitPolicy}
 	return client.generateText(
 		requestContext,
 		"",
@@ -169,6 +191,7 @@ func (adapter synchronousResponsesTextRouteAdapter) generateText(requestContext 
 func (openAIChatCompletionsTextRouteAdapter) generateText(requestContext context.Context, router *providerRouter, request chatRequestParameters, structuredLogger *zap.SugaredLogger) (textGenerationResult, error) {
 	httpClient := newProviderTransportHTTPDoer(router.chatClient.httpClient, request.provider, request.provider.credentialFor(endpointKindText))
 	client := newOpenAICompatibleChatClient(httpClient)
+	client.outputLimitPolicy = request.outputLimitPolicy
 	return client.generateText(
 		requestContext,
 		"",
@@ -217,6 +240,8 @@ func (anthropicMessagesTextRouteAdapter) generateText(requestContext context.Con
 		request.maxTokens,
 		request.reasoningEffort,
 		request.structuredOutput,
+		request.controls,
+		request.tools,
 		structuredLogger,
 	)
 }

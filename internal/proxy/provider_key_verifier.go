@@ -146,7 +146,7 @@ func (verifier *operationalProviderKeyVerifier) verify(parentContext context.Con
 		return responseError
 	}
 	if model.chatResponsePolicy == chatCompletionResponsePolicyQianfan {
-		_, err := parseChatCompletionResponse(responseBytes, model.chatResponsePolicy)
+		_, err := parseChatCompletionResponse(responseBytes, model.chatResponsePolicy, textOutputLimitContinue)
 		if err != nil && !errors.Is(err, errProviderOutputLimitReached) {
 			return errProviderKeyVerificationUnavailable
 		}

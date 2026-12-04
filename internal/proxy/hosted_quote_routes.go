@@ -341,7 +341,7 @@ func (runtime *applicationQuoteRuntime) executeHandler() gin.HandlerFunc {
 		setQuoteExecutionHeaders(ctx, quote)
 		if prepared.native != nil {
 			ctx.Request.Header.Set(llmproxycontract.HeaderIdempotencyKey, quote.ID)
-			submitChatRequest(ctx, runtime.coordinator, *prepared.native, identity, usageEndpointV2, runtime.store, runtime.logger, nativeCompletionEncoder)
+			submitChatRequest(ctx, runtime.coordinator, *prepared.native, identity, usageEndpointV2, runtime.store, runtime.logger, nativeChatEncoders)
 			return
 		}
 		operation, created, err := runtime.media.create(ctx.Request.Context(), identity, quotedResponseKey(quote.ID), *prepared.mediaPayload)

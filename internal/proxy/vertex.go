@@ -91,15 +91,28 @@ func buildVertexPayload(messages chatMessages, maxTokens *int, effort string, sc
 	}
 	for _, message := range messages {
 		content := vertexContent{Role: string(message.role), Parts: []vertexPart{}}
-		if message.content != "" {
-			content.Parts = append(content.Parts, vertexPart{Text: message.content})
-		}
-		for i := range message.attachments {
-			data, err := message.attachments[i].bytes()
-			if err != nil {
-				return vertexRequest{}, fmt.Errorf("read Vertex media: %w", err)
+		blocks := message.orderedBlocks
+		if blocks == nil {
+			// Native Vertex requests serialize text before attachments.
+			if message.content != "" {
+				blocks = append(blocks, chatMessageBlock{kind: chatMessageBlockText, text: message.content})
 			}
-			content.Parts = append(content.Parts, vertexPart{InlineData: &vertexInlineData{MIMEType: message.attachments[i].mimeType, Data: base64.StdEncoding.EncodeToString(data)}})
+			for index := range message.attachments {
+				blocks = append(blocks, chatMessageBlock{kind: chatMessageBlockAttachment, index: index})
+			}
+		}
+		for _, block := range blocks {
+			switch block.kind {
+			case chatMessageBlockText:
+				content.Parts = append(content.Parts, vertexPart{Text: block.text})
+			case chatMessageBlockAttachment:
+				attachment := &message.attachments[block.index]
+				data, err := attachment.bytes()
+				if err != nil {
+					return vertexRequest{}, fmt.Errorf("read Vertex media: %w", err)
+				}
+				content.Parts = append(content.Parts, vertexPart{InlineData: &vertexInlineData{MIMEType: attachment.mimeType, Data: base64.StdEncoding.EncodeToString(data)}})
+			}
 		}
 		if message.role == chatRoleSystem {
 			if payload.SystemInstruction == nil {
@@ -192,19 +205,20 @@ func parseVertexResponse(body []byte) (textGenerationResult, error) {
 		return result, fmt.Errorf("%w: Vertex response must contain one candidate", ErrProviderAPI)
 	}
 	candidate := response.Candidates[0]
-	if candidate.FinishReason == "MAX_TOKENS" {
-		return result, errProviderOutputLimitReached
-	}
-	if candidate.FinishReason != "STOP" {
+	if candidate.FinishReason != "STOP" && candidate.FinishReason != "MAX_TOKENS" {
 		return result, fmt.Errorf("%w: Vertex completion failed", ErrProviderAPI)
 	}
 	var output strings.Builder
 	for _, part := range candidate.Content.Parts {
-		if !part.Thought {
+		if !part.Thought && part.Text != "" {
 			output.WriteString(part.Text)
+			result.blocks = append(result.blocks, completionBlock{Text: part.Text})
 		}
 	}
 	result.text = output.String()
+	if candidate.FinishReason == "MAX_TOKENS" {
+		return result, errProviderOutputLimitReached
+	}
 	if strings.TrimSpace(result.text) == "" {
 		return result, fmt.Errorf("%w: empty Vertex completion", ErrProviderAPI)
 	}
