@@ -6095,6 +6095,7 @@ public enum PublicCatalogControlKind: String, Codable, Sendable, Equatable {
     case `number` = "number"
     case `boolean` = "boolean"
     case `imageSize` = "image_size"
+    case `stringList` = "string_list"
 }
 
 public struct PublicCatalogControl: Codable, Sendable, Equatable {
