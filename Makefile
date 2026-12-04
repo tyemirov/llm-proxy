@@ -440,6 +440,7 @@ test-client-contracts: frontend-dependencies
 
 generate-api-docs:
 	$(NPM) exec -- node scripts/generate_system_one_schema.mjs
+	$(NPM) exec -- node scripts/generate_anthropic_messages_schema.mjs
 	$(NPM) exec -- node scripts/generate_openapi_docs.mjs
 
 .PHONY: test-installed-gateway
