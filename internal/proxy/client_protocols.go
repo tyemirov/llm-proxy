@@ -90,12 +90,12 @@ func bearerTenantHandler(authenticator tenantAuthenticator, handler gin.HandlerF
 		telemetry := newRequestTelemetry(requestIDFromContext(c), requestLogPath(c.Request.URL))
 		c.Request = c.Request.WithContext(requestContextWithTelemetry(c.Request.Context(), telemetry))
 		start := time.Now()
-		values := c.Request.Header.Values("Authorization")
-		if len(values) != 1 || !strings.HasPrefix(values[0], "Bearer ") || strings.TrimSpace(strings.TrimPrefix(values[0], "Bearer ")) != strings.TrimPrefix(values[0], "Bearer ") {
+		credential, valid := tenantBearerCredential(c.Request)
+		if !valid {
 			writeOpenAIError(c, 401, "invalid_api_key", "A tenant bearer key is required.")
 			return
 		}
-		tenant, ok := authenticator.authenticate(c.Request.Context(), strings.TrimPrefix(values[0], "Bearer "))
+		tenant, ok := authenticator.authenticate(c.Request.Context(), credential)
 		telemetry.addPhase(requestTelemetryPhaseAuthentication, time.Since(start))
 		if !ok {
 			writeOpenAIError(c, 401, "invalid_api_key", "The tenant bearer key is invalid.")

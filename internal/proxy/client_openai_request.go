@@ -100,17 +100,18 @@ type responseInputItem struct {
 	Output    *string         `json:"output,omitempty"`
 }
 type decodedClientCompletion struct {
-	instructions string
-	model        string
-	candidates   []chatMessageCandidate
-	tools        []functionDeclaration
-	selection    *toolSelection
-	parallel     *bool
-	maxTokens    *int
-	reasoning    requestReasoningEffortInput
-	schema       json.RawMessage
-	stream       bool
-	includeUsage bool
+	instructions   string
+	model          string
+	candidates     []chatMessageCandidate
+	tools          []functionDeclaration
+	selection      *toolSelection
+	parallel       *bool
+	maxTokens      *int
+	storeResponses *bool
+	reasoning      requestReasoningEffortInput
+	schema         json.RawMessage
+	stream         bool
+	includeUsage   bool
 }
 
 func textContent(raw json.RawMessage, role string, protocol clientTextProtocol) (string, error) {
@@ -263,13 +264,11 @@ func decodeClientCompletion(protocol clientTextProtocol, body []byte) (decodedCl
 	if err := decodeStrictJSON(body, &input); err != nil {
 		return result, err
 	}
-	if input.Store != nil && *input.Store {
-		return result, fmt.Errorf("store=true unsupported")
-	}
 	if len(input.Include) > 0 || !omittedOrNull(input.PromptCacheKey) || (input.Reasoning != nil && !omittedOrNull(input.Reasoning.Summary)) || (input.Text != nil && !omittedOrNull(input.Text.Verbosity)) {
 		return result, fmt.Errorf("unsupported provider-specific controls")
 	}
 	result.model = input.Model
+	result.storeResponses = input.Store
 	result.maxTokens = input.MaxOutputTokens
 	result.parallel = input.ParallelToolCalls
 	result.stream = input.Stream
@@ -376,6 +375,10 @@ func resolveClientCompletion(input decodedClientCompletion, tenant tenant, provi
 	}
 	if request.provider.identifier.string() != provider || request.model.string() != model {
 		return request, fmt.Errorf("model aliases are unsupported")
+	}
+	request.storeResponses, err = request.model.responseStorageOverride(input.storeResponses)
+	if err != nil {
+		return request, err
 	}
 	request.messages, err = newCandidateChatMessages(input.candidates, textRequestDefaultsForProvider(provider, tenant, providers).systemPrompt, "")
 	if err != nil {

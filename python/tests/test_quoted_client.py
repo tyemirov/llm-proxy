@@ -44,7 +44,7 @@ def quote_server() -> Iterator[tuple[str, list[dict[str, Any]]]]:
 def test_quoted_creation_uses_explicit_frozen_native_intent() -> None:
     with quote_server() as (url, calls):
         client = QuotedClient(Client(ClientConfig(base_url=url, secret="tenant-key")))
-        request = ClientMessagesRequest(messages=(ClientMessage(role="user", content="Fictional document facts"),), model="exact-model", structured_output=ClientStructuredOutput(schema={"type": "object"}), idempotency_key="unused-native-header-key")
+        request = ClientMessagesRequest(messages=(ClientMessage(role="user", content="Fictional document facts"),), model="exact-model", structured_output=ClientStructuredOutput(schema={"type": "object"}), idempotency_key="unused-native-header-key", store=False)
         intent = FinancialQuoteInput.native("a" * 64, "openai", request)
         quote = client.create_financial_quote("quote-key", intent)
         assert quote.maximum_cents == "25"
@@ -54,6 +54,7 @@ def test_quoted_creation_uses_explicit_frozen_native_intent() -> None:
         assert calls[0]["headers"]["Authorization"] == "Bearer tenant-key"
         assert calls[0]["headers"]["Idempotency-Key"] == "quote-key"
         assert calls[0]["body"]["processing_digest"] == "a" * 64
+        assert calls[0]["body"]["intent"]["store"] is False
 
 from dataclasses import FrozenInstanceError
 from typing import Callable

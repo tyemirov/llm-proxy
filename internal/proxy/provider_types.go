@@ -366,6 +366,7 @@ type providerDefinition struct {
 	fields                    map[string]ProviderCatalogField
 	fieldOrder                []string
 	connectionValues          map[string]string
+	storeResponses            *bool
 	transports                map[string]providerTransportDefinition
 	verification              ProviderCatalogVerification
 	resources                 []ProviderCatalogResource

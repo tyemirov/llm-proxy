@@ -3,6 +3,9 @@ package proxy_test
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
+	"gopkg.in/yaml.v3"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,13 +17,12 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/santhosh-tekuri/jsonschema/v6"
+
 	"github.com/tyemirov/llm-proxy/internal/openapitest"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"github.com/tyemirov/utils/billing"
-	"gopkg.in/yaml.v3"
 )
 
 const openAPIPaddleEventsPath = "/api/payments/paddle/events"
@@ -91,11 +93,11 @@ func TestOpenAPIContractDocumentsActualAuthenticationBoundaries(t *testing.T) {
 		t.Fatalf("load canonical OpenAPI contract: %v", loadError)
 	}
 
-	tenantClientKey, tenantClientKeyError := contract.SecurityScheme("TenantClientKey")
+	tenantClientKey, tenantClientKeyError := contract.SecurityScheme("TenantBearerKey")
 	if tenantClientKeyError != nil {
 		t.Fatalf("TenantClientKey security scheme: %v", tenantClientKeyError)
 	}
-	if tenantClientKey != (openapitest.SecurityScheme{Type: "apiKey", In: "query", Name: "key"}) {
+	if tenantClientKey != (openapitest.SecurityScheme{Type: "http", Scheme: "bearer"}) {
 		t.Fatalf("TenantClientKey=%+v", tenantClientKey)
 	}
 
@@ -128,7 +130,7 @@ func TestOpenAPIContractDocumentsActualAuthenticationBoundaries(t *testing.T) {
 		case "/.well-known/oauth-protected-resource/mcp":
 			expectedSecurity = [][]string{}
 		case "/", "/v2", llmproxycontract.TenantIdentityPath, "/v2/requests", "/dictate":
-			expectedSecurity = [][]string{{"TenantClientKey"}}
+			expectedSecurity = [][]string{{"TenantBearerKey"}}
 		case "/v1/chat/completions", "/v1/responses", "/v1/models", "/v1/audio/transcriptions", llmproxycontract.SystemOnePath, llmproxycontract.AssetPath, "/model/v1/assets/{asset_id}", "/model/v1/assets/{asset_id}/content", llmproxycontract.MediaCapabilitiesPath, llmproxycontract.FinancialRequestsPath, llmproxycontract.FinancialRequestsPath + "/{request_id}", llmproxycontract.FinancialQuotesPath, llmproxycontract.FinancialQuotesPath + "/{quote_id}", llmproxycontract.FinancialQuotesPath + "/{quote_id}/executions", llmproxycontract.MediaOperationsPath, "/model/v1/operations/{operation_id}", "/model/v1/operations/{operation_id}/cancellation", llmproxycontract.MediaVoicesPath, "/model/v1/voices/{voice_id}", "/model/v1/voices/{voice_id}/previews/{preview}", llmproxycontract.ProviderDiagnosticsPath + "/{provider}", llmproxycontract.ProviderResourcesPath + "/{provider}/{kind}":
 			expectedSecurity = [][]string{{"TenantBearerKey"}}
 		case "/healthz", proxy.ManagementConfigUIPath, proxy.PublicCapabilitiesPath:
@@ -192,22 +194,14 @@ func TestOpenAPIContractEnforcesCanonicalWebSearchQuery(t *testing.T) {
 	}
 
 	for _, rawValue := range []string{"true", "false"} {
-		request := httptest.NewRequest(
-			http.MethodGet,
-			"/?key=contract-test-key&prompt=contract&web_search="+url.QueryEscape(rawValue),
-			nil,
-		)
+		request := testhttp.BearerRequest(http.MethodGet, "/?prompt=contract&web_search="+url.QueryEscape(rawValue), nil, "contract-test-key")
 		if validationError := contract.ValidateRequest("/", request.Method, request, nil); validationError != nil {
 			t.Fatalf("web_search=%q rejected: %v", rawValue, validationError)
 		}
 	}
 
 	for _, rawValue := range []string{"", "1", "0", "t", "f", "y", "n", "yes", "no", "TRUE", "FALSE"} {
-		request := httptest.NewRequest(
-			http.MethodGet,
-			"/?key=contract-test-key&prompt=contract&web_search="+url.QueryEscape(rawValue),
-			nil,
-		)
+		request := testhttp.BearerRequest(http.MethodGet, "/?prompt=contract&web_search="+url.QueryEscape(rawValue), nil, "contract-test-key")
 		if validationError := contract.ValidateRequest("/", request.Method, request, nil); validationError == nil {
 			t.Fatalf("web_search=%q accepted", rawValue)
 		}
@@ -271,7 +265,7 @@ func TestOpenAPIContractEnforcesV2MediaRelationships(t *testing.T) {
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			body := []byte(testCase.body)
-			request := httptest.NewRequest(http.MethodPost, "/v2?key=contract-test-key", bytes.NewReader(body))
+			request := testhttp.BearerRequest(http.MethodPost, "/v2", bytes.NewReader(body), "contract-test-key")
 			request.Header.Set("Content-Type", "application/json")
 			validationError := contract.ValidateRequest("/v2", request.Method, request, body)
 			if testCase.wantValid && validationError != nil {
@@ -625,11 +619,7 @@ func TestOpenAPIContractValidatesRepresentativeRealHTTPExchanges(t *testing.T) {
 		t.Fatalf("decode tenant secret: %v", decodeError)
 	}
 
-	identityRequest := httptest.NewRequest(
-		http.MethodGet,
-		llmproxycontract.TenantIdentityPath+"?key="+url.QueryEscape(secret.Secret),
-		nil,
-	)
+	identityRequest := testhttp.BearerRequest(http.MethodGet, llmproxycontract.TenantIdentityPath, nil, secret.Secret)
 	assertOpenAPIRequest(t, contract, llmproxycontract.TenantIdentityPath, identityRequest, nil)
 	identityResponse := httptest.NewRecorder()
 	router.ServeHTTP(identityResponse, identityRequest)
@@ -643,19 +633,11 @@ func TestOpenAPIContractValidatesRepresentativeRealHTTPExchanges(t *testing.T) {
 		body    []byte
 	}{
 		{
-			request: httptest.NewRequest(
-				http.MethodGet,
-				llmproxycontract.TenantIdentityPath+"?key="+url.QueryEscape(secret.Secret)+"&provider=openai",
-				nil,
-			),
+			request: testhttp.BearerRequest(http.MethodGet, llmproxycontract.TenantIdentityPath+"?"+"provider=openai", nil, secret.Secret),
 		},
 		{
-			request: httptest.NewRequest(
-				http.MethodGet,
-				llmproxycontract.TenantIdentityPath+"?key="+url.QueryEscape(secret.Secret),
-				strings.NewReader(`{}`),
-			),
-			body: []byte(`{}`),
+			request: testhttp.BearerRequest(http.MethodGet, llmproxycontract.TenantIdentityPath, strings.NewReader(`{}`), secret.Secret),
+			body:    []byte(`{}`),
 		},
 	}
 	for _, invalidIdentity := range invalidIdentityRequests {
@@ -671,11 +653,7 @@ func TestOpenAPIContractValidatesRepresentativeRealHTTPExchanges(t *testing.T) {
 	}
 
 	v2Body := []byte(`{"messages":[{"role":"user","content":"Validate this exchange."}],"model":"deepseek-flash","web_search":false,"max_tokens":5}`)
-	v2Request := httptest.NewRequest(
-		http.MethodPost,
-		"/v2?key="+url.QueryEscape(secret.Secret)+"&provider=deepseek&format=application/json",
-		bytes.NewReader(v2Body),
-	)
+	v2Request := testhttp.BearerRequest(http.MethodPost, "/v2?"+"provider=deepseek&format=application/json", bytes.NewReader(v2Body), secret.Secret)
 	v2Request.Header.Set("Content-Type", "application/json")
 	assertOpenAPIRequest(t, contract, "/v2", v2Request, v2Body)
 	v2Response := httptest.NewRecorder()
@@ -683,22 +661,14 @@ func TestOpenAPIContractValidatesRepresentativeRealHTTPExchanges(t *testing.T) {
 	assertOpenAPIResponse(t, contract, "/v2", http.MethodPost, v2Response)
 
 	unsupportedReasoningBody := []byte(`{"messages":[{"role":"user","content":"Validate the route error."}],"model":"deepseek-flash","reasoning_effort":"high"}`)
-	unsupportedReasoningRequest := httptest.NewRequest(
-		http.MethodPost,
-		"/v2?key="+url.QueryEscape(secret.Secret)+"&provider=deepseek",
-		bytes.NewReader(unsupportedReasoningBody),
-	)
+	unsupportedReasoningRequest := testhttp.BearerRequest(http.MethodPost, "/v2?"+"provider=deepseek", bytes.NewReader(unsupportedReasoningBody), secret.Secret)
 	unsupportedReasoningRequest.Header.Set("Content-Type", "application/json")
 	assertOpenAPIRequest(t, contract, "/v2", unsupportedReasoningRequest, unsupportedReasoningBody)
 	unsupportedReasoningResponse := httptest.NewRecorder()
 	router.ServeHTTP(unsupportedReasoningResponse, unsupportedReasoningRequest)
 	assertOpenAPIResponse(t, contract, "/v2", http.MethodPost, unsupportedReasoningResponse)
 
-	invalidTimeoutRequest := httptest.NewRequest(
-		http.MethodPost,
-		"/v2?key="+url.QueryEscape(secret.Secret)+"&provider=deepseek",
-		bytes.NewReader(v2Body),
-	)
+	invalidTimeoutRequest := testhttp.BearerRequest(http.MethodPost, "/v2?"+"provider=deepseek", bytes.NewReader(v2Body), secret.Secret)
 	invalidTimeoutRequest.Header.Set("Content-Type", "application/json")
 	invalidTimeoutRequest.Header.Set("X-LLM-Proxy-Request-Timeout-Seconds", "0")
 	invalidTimeoutResponse := httptest.NewRecorder()

@@ -88,7 +88,7 @@
             <h2>How it works</h2>
             <ol class="resource-steps">
               <li>Declare dictation transports and offerings in providers.yml.</li>
-<li>Send multipart audio to /dictate with key=&lt;tenant secret&gt;.</li>
+<li>Send multipart audio to /dictate with Authorization: Bearer &lt;tenant key&gt;.</li>
 <li>Omit provider/model for tenant defaults or select a dictation-capable provider and model.</li>
 <li>Receive JSON text output from the proxy.</li>
             </ol>

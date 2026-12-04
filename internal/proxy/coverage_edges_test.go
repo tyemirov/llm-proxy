@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/cenkalti/backoff/v4"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -17,7 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
 	"github.com/gin-gonic/gin"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"go.uber.org/zap"
@@ -109,13 +110,10 @@ func textRouterWithResponsesCatalog(t *testing.T, handler http.HandlerFunc, defa
 
 func performCoverageTextRequest(t *testing.T, router http.Handler, queryParameters url.Values, acceptHeader string) (int, string, string) {
 	t.Helper()
-	if queryParameters.Get("key") == "" {
-		queryParameters.Set("key", TestSecret)
-	}
 	if queryParameters.Get("prompt") == "" {
 		queryParameters.Set("prompt", TestPrompt)
 	}
-	request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
+	request := testhttp.BearerRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil, TestSecret)
 	if acceptHeader != "" {
 		request.Header.Set("Accept", acceptHeader)
 	}
@@ -126,13 +124,10 @@ func performCoverageTextRequest(t *testing.T, router http.Handler, queryParamete
 
 func performCoverageTextRequestWithTimeout(t *testing.T, router http.Handler, queryParameters url.Values, acceptHeader string, timeoutDuration time.Duration) (int, string, string) {
 	t.Helper()
-	if queryParameters.Get("key") == "" {
-		queryParameters.Set("key", TestSecret)
-	}
 	if queryParameters.Get("prompt") == "" {
 		queryParameters.Set("prompt", TestPrompt)
 	}
-	request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
+	request := testhttp.BearerRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil, TestSecret)
 	if acceptHeader != "" {
 		request.Header.Set("Accept", acceptHeader)
 	}
@@ -203,9 +198,11 @@ func TestCoverageFormatsAndRequestEdges(t *testing.T) {
 		})
 		queryParameters := url.Values{}
 		queryParameters.Set("format", "application/json")
-		queryParameters.Set("key", TestSecret)
+
 		queryParameters.Set("prompt", TestPrompt)
-		request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
+		request := testhttp.BearerRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil,
+
+			TestSecret)
 		responseRecorder := httptest.NewRecorder()
 		usageRouter.ServeHTTP(responseRecorder, request)
 		if responseRecorder.Code != http.StatusOK {
@@ -243,9 +240,11 @@ func TestCoverageFormatsAndRequestEdges(t *testing.T) {
 		})
 		queryParameters := url.Values{}
 		queryParameters.Set("format", "application/json")
-		queryParameters.Set("key", TestSecret)
+
 		queryParameters.Set("prompt", TestPrompt)
-		request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
+		request := testhttp.BearerRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil,
+
+			TestSecret)
 		responseRecorder := httptest.NewRecorder()
 		usageRouter.ServeHTTP(responseRecorder, request)
 		if responseRecorder.Code != http.StatusOK {
@@ -300,7 +299,7 @@ func TestCoverageFormatsAndRequestEdges(t *testing.T) {
 			`{"messages":[{"role":"assistant","content":"prefill"}]}`,
 			`{"system_prompt":"outer","messages":[{"role":"system","content":"inner"},{"role":"user","content":"hello"}]}`,
 		} {
-			request := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret, strings.NewReader(requestBody))
+			request := testhttp.BearerRequest(http.MethodPost, "/", strings.NewReader(requestBody), TestSecret)
 			request.Header.Set("Content-Type", "application/json")
 			responseRecorder := httptest.NewRecorder()
 			router.ServeHTTP(responseRecorder, request)
@@ -326,7 +325,7 @@ func TestCoverageFormatsAndRequestEdges(t *testing.T) {
 			`{"messages":[{"role":"user","content":"hello","order":-1}]}`,
 			`{"messages":[{"role":"user","content":"hello"}],"temperature":0.2}`,
 		} {
-			request := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret, strings.NewReader(requestBody))
+			request := testhttp.BearerRequest(http.MethodPost, "/v2", strings.NewReader(requestBody), TestSecret)
 			request.Header.Set("Content-Type", "application/json")
 			responseRecorder := httptest.NewRecorder()
 			router.ServeHTTP(responseRecorder, request)
@@ -342,19 +341,19 @@ func TestCoverageFormatsAndRequestEdges(t *testing.T) {
 			body string
 		}{
 			{
-				path: "/v2?key=" + TestSecret + "&model=" + "gpt-6.2-sol",
+				path: "/v2?" + "model=" + "gpt-6.2-sol",
 				body: `{"model":"` + "gpt-6-sol" + `","messages":[{"role":"user","content":"hello"}]}`,
 			},
 			{
-				path: "/v2?key=" + TestSecret,
+				path: "/v2",
 				body: `{"messages":[{"role":"user","content":"hello"}],"max_tokens":0}`,
 			},
 			{
-				path: "/v2?key=" + TestSecret + "&provider=unknown",
+				path: "/v2?" + "provider=unknown",
 				body: `{"messages":[{"role":"user","content":"hello"}]}`,
 			},
 		} {
-			request := httptest.NewRequest(http.MethodPost, testCase.path, strings.NewReader(testCase.body))
+			request := testhttp.BearerRequest(http.MethodPost, testCase.path, strings.NewReader(testCase.body), TestSecret)
 			request.Header.Set("Content-Type", "application/json")
 			responseRecorder := httptest.NewRecorder()
 			router.ServeHTTP(responseRecorder, request)
@@ -379,7 +378,7 @@ func TestCoverageFormatsAndRequestEdges(t *testing.T) {
 			MaxPromptBytes:        4,
 			Endpoints:             endpoints,
 		})
-		request := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret, strings.NewReader(`{"messages":[{"role":"user","content":"hello"}]}`))
+		request := testhttp.BearerRequest(http.MethodPost, "/v2", strings.NewReader(`{"messages":[{"role":"user","content":"hello"}]}`), TestSecret)
 		request.Header.Set("Content-Type", "application/json")
 		responseRecorder := httptest.NewRecorder()
 		smallRouter.ServeHTTP(responseRecorder, request)
@@ -394,7 +393,7 @@ func TestCoverageFormatsAndRequestEdges(t *testing.T) {
 			UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
 			RequestTimeoutSeconds: TestTimeout,
 		})
-		request := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret+"&provider="+proxy.ProviderNameGemini, strings.NewReader(`{"messages":[{"role":"user","content":"hello"}],"model":"`+proxy.ModelNameGemini36Flash+`","max_tokens":65537}`))
+		request := testhttp.BearerRequest(http.MethodPost, "/v2?"+"provider="+proxy.ProviderNameGemini, strings.NewReader(`{"messages":[{"role":"user","content":"hello"}],"model":"`+proxy.ModelNameGemini36Flash+`","max_tokens":65537}`), TestSecret)
 		request.Header.Set("Content-Type", "application/json")
 		responseRecorder := httptest.NewRecorder()
 		geminiRouter.ServeHTTP(responseRecorder, request)
@@ -404,7 +403,7 @@ func TestCoverageFormatsAndRequestEdges(t *testing.T) {
 	})
 
 	t.Run("json body accepts query model override and default system prompt", func(subTest *testing.T) {
-		request := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret+"&model="+"gpt-6.2-sol", strings.NewReader(`{"prompt":"hello json"}`))
+		request := testhttp.BearerRequest(http.MethodPost, "/?"+"model="+"gpt-6.2-sol", strings.NewReader(`{"prompt":"hello json"}`), TestSecret)
 		request.Header.Set("Content-Type", "application/json")
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)
@@ -414,7 +413,7 @@ func TestCoverageFormatsAndRequestEdges(t *testing.T) {
 	})
 
 	t.Run("json body messages accept request system prompt", func(subTest *testing.T) {
-		request := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret+"&model="+"gpt-6.2-sol", strings.NewReader(`{"system_prompt":"outer","messages":[{"role":"user","content":"hello json"}]}`))
+		request := testhttp.BearerRequest(http.MethodPost, "/?"+"model="+"gpt-6.2-sol", strings.NewReader(`{"system_prompt":"outer","messages":[{"role":"user","content":"hello json"}]}`), TestSecret)
 		request.Header.Set("Content-Type", "application/json")
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)
@@ -424,7 +423,7 @@ func TestCoverageFormatsAndRequestEdges(t *testing.T) {
 	})
 
 	t.Run("json body reports provider validation errors", func(subTest *testing.T) {
-		request := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret+"&provider=unknown", strings.NewReader(`{"prompt":"hello json"}`))
+		request := testhttp.BearerRequest(http.MethodPost, "/?"+"provider=unknown", strings.NewReader(`{"prompt":"hello json"}`), TestSecret)
 		request.Header.Set("Content-Type", "application/json")
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)
@@ -435,9 +434,9 @@ func TestCoverageFormatsAndRequestEdges(t *testing.T) {
 
 	t.Run("request context deadline adjusts enqueue timeout", func(subTest *testing.T) {
 		queryParameters := url.Values{}
-		queryParameters.Set("key", TestSecret)
+
 		queryParameters.Set("prompt", TestPrompt)
-		request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
+		request := testhttp.BearerRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil, TestSecret)
 		deadlineContext, cancel := context.WithDeadline(request.Context(), time.Now().Add(time.Second))
 		defer cancel()
 		request = request.WithContext(deadlineContext)
@@ -501,7 +500,7 @@ func TestCoverageOpenAIResponsesMaxTokensContract(t *testing.T) {
 			responseWriter.Header().Set("Content-Type", "application/json")
 			_, _ = responseWriter.Write([]byte(`{"status":"completed","output_text":"json cap"}`))
 		})
-		request := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret, strings.NewReader(`{"prompt":"hello json","max_tokens":333}`))
+		request := testhttp.BearerRequest(http.MethodPost, "/", strings.NewReader(`{"prompt":"hello json","max_tokens":333}`), TestSecret)
 		request.Header.Set("Content-Type", "application/json")
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)
@@ -538,7 +537,7 @@ func TestCoverageOpenAIResponsesMaxTokensContract(t *testing.T) {
 			upstreamCalled = true
 			responseWriter.WriteHeader(http.StatusInternalServerError)
 		})
-		request := httptest.NewRequest(http.MethodPost, "/?key="+TestSecret, strings.NewReader(`{"prompt":"hello json","max_tokens":0}`))
+		request := testhttp.BearerRequest(http.MethodPost, "/", strings.NewReader(`{"prompt":"hello json","max_tokens":0}`), TestSecret)
 		request.Header.Set("Content-Type", "application/json")
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)
@@ -770,9 +769,11 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 		}, defaults)
 		queryParameters := url.Values{}
 		queryParameters.Set("max_tokens", "222")
-		queryParameters.Set("key", TestSecret)
+
 		queryParameters.Set("prompt", TestPrompt)
-		request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
+		request := testhttp.BearerRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil,
+
+			TestSecret)
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)
 		if responseRecorder.Code != http.StatusOK || responseRecorder.Body.String() != "synthesized" {
@@ -902,9 +903,11 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 			}
 		})
 		queryParameters := url.Values{}
-		queryParameters.Set("key", TestSecret)
+
 		queryParameters.Set("prompt", TestPrompt)
-		request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
+		request := testhttp.BearerRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil,
+
+			TestSecret)
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)
 		if responseRecorder.Code != http.StatusOK || responseRecorder.Body.String() != "poll usage" {
@@ -934,9 +937,11 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 			}
 		})
 		queryParameters := url.Values{}
-		queryParameters.Set("key", TestSecret)
+
 		queryParameters.Set("prompt", TestPrompt)
-		request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
+		request := testhttp.BearerRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil,
+
+			TestSecret)
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)
 		if responseRecorder.Code != http.StatusOK || responseRecorder.Body.String() != "initial usage" {
@@ -972,9 +977,11 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 			}
 		})
 		queryParameters := url.Values{}
-		queryParameters.Set("key", TestSecret)
+
 		queryParameters.Set("prompt", TestPrompt)
-		request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
+		request := testhttp.BearerRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil,
+
+			TestSecret)
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)
 		if responseRecorder.Code != http.StatusOK || responseRecorder.Body.String() != "intermediate usage" {
@@ -1274,9 +1281,11 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 			Endpoints:             endpoints,
 		})
 		queryParameters := url.Values{}
-		queryParameters.Set("key", TestSecret)
+
 		queryParameters.Set("prompt", TestPrompt)
-		request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
+		request := testhttp.BearerRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil,
+
+			TestSecret)
 		responseRecorder := httptest.NewRecorder()
 		startedAt := time.Now()
 		router.ServeHTTP(responseRecorder, request)
@@ -1374,9 +1383,9 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 			Endpoints:             endpoints,
 		})
 		queryParameters := url.Values{}
-		queryParameters.Set("key", TestSecret)
+
 		queryParameters.Set("prompt", TestPrompt)
-		request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
+		request := testhttp.BearerRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil, TestSecret)
 		requestContext, cancelRequest := context.WithTimeout(request.Context(), 100*time.Millisecond)
 		defer cancelRequest()
 		request = request.WithContext(requestContext)
@@ -1725,7 +1734,7 @@ func TestCoverageDictationEdges(t *testing.T) {
 			RequestTimeoutSeconds: 1,
 			MaxInputAudioBytes:    1024,
 		})
-		invalidRequest := httptest.NewRequest(http.MethodPost, "/dictate?key="+TestSecret, strings.NewReader("not multipart"))
+		invalidRequest := testhttp.BearerRequest(http.MethodPost, "/dictate", strings.NewReader("not multipart"), TestSecret)
 		invalidRecorder := httptest.NewRecorder()
 		router.ServeHTTP(invalidRecorder, invalidRequest)
 		if invalidRecorder.Code != http.StatusBadRequest {
@@ -1737,7 +1746,7 @@ func TestCoverageDictationEdges(t *testing.T) {
 		if closeError := writer.Close(); closeError != nil {
 			subTest.Fatalf("close multipart writer: %v", closeError)
 		}
-		missingRequest := httptest.NewRequest(http.MethodPost, "/dictate?key="+TestSecret, body)
+		missingRequest := testhttp.BearerRequest(http.MethodPost, "/dictate", body, TestSecret)
 		missingRequest.Header.Set("Content-Type", writer.FormDataContentType())
 		missingRecorder := httptest.NewRecorder()
 		router.ServeHTTP(missingRecorder, missingRequest)
@@ -1754,8 +1763,8 @@ func TestCoverageDictationEdges(t *testing.T) {
 			MaxInputAudioBytes:    1024,
 		})
 		for _, requestURL := range []string{
-			"/dictate?key=" + TestSecret + "&provider=deepseek",
-			"/dictate?key=" + TestSecret + "&provider=unknown",
+			"/dictate?" + "provider=deepseek",
+			"/dictate?" + "provider=unknown",
 		} {
 			body := &bytes.Buffer{}
 			writer := multipart.NewWriter(body)
@@ -1765,7 +1774,7 @@ func TestCoverageDictationEdges(t *testing.T) {
 			}
 			_, _ = filePart.Write([]byte(testAudioPayload))
 			_ = writer.Close()
-			request := httptest.NewRequest(http.MethodPost, requestURL, body)
+			request := testhttp.BearerRequest(http.MethodPost, requestURL, body, TestSecret)
 			request.Header.Set("Content-Type", writer.FormDataContentType())
 			responseRecorder := httptest.NewRecorder()
 			router.ServeHTTP(responseRecorder, request)
@@ -1792,7 +1801,7 @@ func TestCoverageDictationEdges(t *testing.T) {
 					MaxInputAudioBytes:    1024,
 				},
 				missingKey: proxy.ProviderNameSiliconFlow,
-				requestURL: "/dictate?key=" + TestSecret + "&provider=siliconflow",
+				requestURL: "/dictate?" + "provider=siliconflow",
 				wantStatus: http.StatusConflict,
 			},
 			{
@@ -1803,7 +1812,7 @@ func TestCoverageDictationEdges(t *testing.T) {
 					RequestTimeoutSeconds: TestTimeout,
 					MaxInputAudioBytes:    1024,
 				},
-				requestURL: "/dictate?key=" + TestSecret + "&provider=siliconflow&model=unknown",
+				requestURL: "/dictate?" + "provider=siliconflow&model=unknown",
 				wantStatus: http.StatusBadRequest,
 			},
 			{
@@ -1815,7 +1824,7 @@ func TestCoverageDictationEdges(t *testing.T) {
 					MaxInputAudioBytes:    1024,
 				},
 				missingKey: proxy.ProviderNameOpenAI,
-				requestURL: "/dictate?key=" + TestSecret + "&provider=openai",
+				requestURL: "/dictate?" + "provider=openai",
 				wantStatus: http.StatusConflict,
 			},
 			{
@@ -1827,7 +1836,7 @@ func TestCoverageDictationEdges(t *testing.T) {
 					MaxInputAudioBytes:    1024,
 				},
 				missingKey: proxy.ProviderNameZAI,
-				requestURL: "/dictate?key=" + TestSecret + "&provider=zai",
+				requestURL: "/dictate?" + "provider=zai",
 				wantStatus: http.StatusConflict,
 			},
 			{
@@ -1838,7 +1847,7 @@ func TestCoverageDictationEdges(t *testing.T) {
 					RequestTimeoutSeconds: TestTimeout,
 					MaxInputAudioBytes:    1024,
 				},
-				requestURL: "/dictate?key=" + TestSecret + "&provider=zai&model=unknown",
+				requestURL: "/dictate?" + "provider=zai&model=unknown",
 				wantStatus: http.StatusBadRequest,
 			},
 			{
@@ -1850,7 +1859,7 @@ func TestCoverageDictationEdges(t *testing.T) {
 					MaxInputAudioBytes:    1024,
 				},
 				missingKey: proxy.ProviderNameXAI,
-				requestURL: "/dictate?key=" + TestSecret + "&provider=xai",
+				requestURL: "/dictate?" + "provider=xai",
 				wantStatus: http.StatusConflict,
 			},
 			{
@@ -1861,7 +1870,7 @@ func TestCoverageDictationEdges(t *testing.T) {
 					RequestTimeoutSeconds: TestTimeout,
 					MaxInputAudioBytes:    1024,
 				},
-				requestURL: "/dictate?key=" + TestSecret + "&provider=xai&model=unknown",
+				requestURL: "/dictate?" + "provider=xai&model=unknown",
 				wantStatus: http.StatusBadRequest,
 			},
 		}
@@ -1889,7 +1898,7 @@ func TestCoverageDictationEdges(t *testing.T) {
 				}
 				_, _ = filePart.Write([]byte(testAudioPayload))
 				_ = writer.Close()
-				request := httptest.NewRequest(http.MethodPost, testCase.requestURL, body)
+				request := testhttp.BearerRequest(http.MethodPost, testCase.requestURL, body, TestSecret)
 				request.Header.Set("Content-Type", writer.FormDataContentType())
 				responseRecorder := httptest.NewRecorder()
 				router.ServeHTTP(responseRecorder, request)
@@ -1934,7 +1943,7 @@ func TestCoverageDictationEdges(t *testing.T) {
 				}
 				_, _ = filePart.Write([]byte(testAudioPayload))
 				_ = writer.Close()
-				request := httptest.NewRequest(http.MethodPost, "/dictate?key="+TestSecret, body)
+				request := testhttp.BearerRequest(http.MethodPost, "/dictate", body, TestSecret)
 				request.Header.Set("Content-Type", writer.FormDataContentType())
 				responseRecorder := httptest.NewRecorder()
 				router.ServeHTTP(responseRecorder, request)
@@ -1971,7 +1980,7 @@ func TestCoverageDictationEdges(t *testing.T) {
 		}
 		_, _ = filePart.Write([]byte(testAudioPayload))
 		_ = writer.Close()
-		request := httptest.NewRequest(http.MethodPost, "/dictate?key="+TestSecret, body)
+		request := testhttp.BearerRequest(http.MethodPost, "/dictate", body, TestSecret)
 		request.Header.Set("Content-Type", writer.FormDataContentType())
 		responseRecorder := httptest.NewRecorder()
 		router.ServeHTTP(responseRecorder, request)

@@ -20,7 +20,7 @@ import (
 )
 
 // chatRequestPayload is the JSON contract for POST / LLM requests.
-// Client authentication stays outside this body on the key query parameter; provider credentials are loaded from tenant-managed settings.
+// Client authentication stays outside this body in the Authorization bearer header; provider credentials are loaded from tenant-managed settings.
 type chatRequestPayload struct {
 	Prompt          string                      `json:"prompt"`
 	Messages        *[]chatMessagePayload       `json:"messages"`
@@ -43,6 +43,7 @@ type chatV2RequestPayload struct {
 	MaxTokens         *int                        `json:"max_tokens"`
 	ReasoningEffort   requestReasoningEffortInput `json:"reasoning_effort"`
 	StructuredOutput  json.RawMessage             `json:"structured_output"`
+	storeResponses    *bool
 }
 
 type requestReasoningEffortInput struct {
@@ -70,6 +71,7 @@ type chatRequestParameters struct {
 	webSearchEnabled           bool
 	maxTokens                  *int
 	reasoningEffort            string
+	storeResponses             *bool
 	chatCompletionContinuation *chatCompletionContinuation
 	structuredOutput           *structuredOutputSchema
 	idempotencyKey             string
@@ -569,6 +571,12 @@ func chatRequestFromPayload(ginContext *gin.Context, payload chatRequestPayload,
 }
 
 func chatRequestFromV2Payload(ginContext *gin.Context, payload chatV2RequestPayload, defaults textRequestDefaults, validator *modelValidator, requestTenant tenant, assetStore *tenantAssetStore) (chatRequestParameters, bool) {
+	storeResponses, err := parseResponseStorage(ginContext.QueryArray(keyStore))
+	if err != nil {
+		ginContext.String(http.StatusBadRequest, err.Error())
+		return chatRequestParameters{}, false
+	}
+	payload.storeResponses = storeResponses
 	request, err := prepareV2TextRequest(ginContext.Request.Context(), payload, ginContext.Query(queryParameterProvider), ginContext.Query(queryParameterModel), ginContext.Request.Header.Values(llmproxycontract.HeaderIdempotencyKey), requestTimeoutStateFromContext(ginContext).budget, defaults, validator, requestTenant, assetStore)
 	if err == nil {
 		return request, true
@@ -678,6 +686,9 @@ func completeChatRequest(ginContext *gin.Context, chatRequest chatRequestParamet
 	markRequestOutcome(ginContext, requestOutcomeSuccess, managedUsageOutcomeSuccess)
 	formattingStartedAt = time.Now()
 	writeTokenUsageHeaders(ginContext.Writer.Header(), generation.usage)
+	if usageEndpoint == usageEndpointV2 {
+		writeNativeCompletionHeaders(ginContext.Writer.Header(), chatRequest.provider.identifier.string(), chatRequest.model.string(), requestIDFromContext(ginContext))
+	}
 	if generation.receipt != nil {
 		ginContext.Header(llmproxycontract.HeaderStructuredRequestState, structuredRequestStateSucceeded)
 	}

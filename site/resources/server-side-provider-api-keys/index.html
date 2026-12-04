@@ -89,7 +89,7 @@
             <ol class="resource-steps">
               <li>Save provider credentials in the authenticated management UI.</li>
 <li>Give clients only an llm-proxy tenant secret.</li>
-<li>Route text and dictation requests with key=&lt;tenant secret&gt;.</li>
+<li>Route text and dictation requests with Authorization: Bearer &lt;tenant key&gt;.</li>
 <li>Rotate provider keys in the backend without changing every client integration.</li>
             </ol>
           </section>

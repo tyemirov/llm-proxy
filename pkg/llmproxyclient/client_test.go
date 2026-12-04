@@ -60,7 +60,7 @@ func TestConfigMessagesPostURLShapesAuthenticatedV2JSONPostURL(testingInstance *
 		testingInstance.Fatalf("existing messages path=%q", parsedExistingMessagesURL.Path)
 	}
 	queryValues := parsedURL.Query()
-	if queryValues.Get("key") != "sekret" {
+	if queryValues.Has("key") {
 		testingInstance.Fatalf("key=%q", queryValues.Get("key"))
 	}
 	if queryValues.Get("format") != "text/plain" {
@@ -88,6 +88,9 @@ func TestClientPostMessagesSendsV2MessagesBody(testingInstance *testing.T) {
 	var capturedBody map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(responseWriter http.ResponseWriter, httpRequest *http.Request) {
 		capturedPath = httpRequest.URL.Path
+		if httpRequest.Header.Get("Authorization") != "Bearer sekret" {
+			testingInstance.Fatal("missing bearer credential")
+		}
 		capturedTimeout = httpRequest.Header.Get(llmproxycontract.HeaderRequestTimeoutSeconds)
 		bodyBytes, readError := io.ReadAll(httpRequest.Body)
 		if readError != nil {
@@ -115,6 +118,7 @@ func TestClientPostMessagesSendsV2MessagesBody(testingInstance *testing.T) {
 		}
 		responseBody := []byte("ok")
 		responseHeader := http.Header{}
+		responseHeader.Set(llmproxycontract.HeaderRequestID, "AAAAAAAAAAAAAAAAAAAAAAAAAA")
 		responseHeader.Set("Content-Type", "text/plain; charset=utf-8")
 		responseHeader.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "12")
 		if validationError := contract.ValidateResponse("/v2", http.MethodPost, http.StatusOK, responseHeader, responseBody); validationError != nil {
@@ -752,6 +756,7 @@ func TestClientSendsUnknownModelProfilePairToProxy(testingInstance *testing.T) {
 		capturedModel, _ = body["model"].(string)
 		responseBody := []byte("unknown provider/model pair")
 		responseHeader := http.Header{}
+		responseHeader.Set(llmproxycontract.HeaderRequestID, "AAAAAAAAAAAAAAAAAAAAAAAAAA")
 		responseHeader.Set("Content-Type", "text/plain; charset=utf-8")
 		responseHeader.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "360")
 		if validationError := contract.ValidateResponse("/v2", http.MethodPost, http.StatusBadRequest, responseHeader, responseBody); validationError != nil {

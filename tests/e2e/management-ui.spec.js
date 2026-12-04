@@ -38,10 +38,12 @@ const faviconPath = "/assets/llm-proxy/img/favicon.svg";
 const appIconPath = "/assets/llm-proxy/img/llm-proxy-icon.svg";
 const appleTouchIconPath = "/assets/llm-proxy/img/apple-touch-icon.png";
 const resourcesPath = "/resources/";
+const developersPath = "/developers/";
 const privacyPath = "/privacy/";
 const termsPath = "/terms/";
 const representativeResourcePath = "/resources/multi-provider-llm-proxy/";
 const clientAuthenticationResourcePath = "/resources/llm-proxy-client-authentication/";
+const nodeSDKResourcePath = "/resources/nodejs-llm-proxy-client/";
 const sitemapPath = "/sitemap.xml";
 const robotsPath = "/robots.txt";
 const apiDocumentationPath = "/docs/";
@@ -259,7 +261,7 @@ const mimeTypes = Object.freeze({
   ".xml": "application/xml",
   ".yaml": "application/yaml",
 });
-const generatedResourcePageCount = 46;
+const generatedResourcePageCount = 47;
 const landingModifiedDate = "2026-08-08";
 const seoContentModifiedDate = "2026-07-11";
 const seoCapacityModifiedDate = "2026-09-19";
@@ -525,6 +527,150 @@ test("brand icons identify connection providers and available model families", a
   await expect(senseVoice.locator('brand-icon img')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("OpenAI connection storage saves automatically and restores inheritance", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile(false, true);
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai", "siliconflow"]});
+  const id = fixtureConnectionID(profile, "openai");
+  let version = 1;
+  /** @type {boolean|null} */ let override = null;
+  /** @type {any} */ let openAI;
+  await installConnectionInventoryRoute(page, () => [profile], body => {
+    openAI = body.connections.find(connection => connection.id === id);
+    Object.assign(openAI, {version, response_storage: {default: true, override}});
+    return body;
+  });
+  const patches = [];
+  let conflicts = 0;
+  await page.route(`${baseURL}/api/management/connections/${id}`, async route => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({json: {...openAI, version, response_storage: {default: true, override}}});
+      return;
+    }
+    expect(route.request().method()).toBe("PATCH");
+    const patch = route.request().postDataJSON();
+    patches.push(patch);
+    if (conflicts > 0) {
+      conflicts -= 1;
+      version += 1;
+      await route.fulfill({status: 409, json: {error: {code: "managed_connection_conflict"}}});
+      return;
+    }
+    expect(patch.version).toBe(version);
+    override = patch.store_responses;
+    version += 1;
+    await route.fulfill({json: {...openAI, version, response_storage: {default: true, override}}});
+  });
+  await page.goto(`${baseURL}${applicationPath}`);
+  const dashboard = page.locator("connection-dashboard");
+  const checkbox = dashboard.getByRole("checkbox", {name: "Store responses with OpenAI"});
+  await expect(checkbox).toBeChecked();
+  await checkbox.uncheck();
+  await expect(dashboard.getByRole("status").filter({hasText: "OpenAI response storage saved."})).toBeVisible();
+  await page.reload();
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.check();
+  await expect(dashboard.getByRole("status").filter({hasText: "OpenAI response storage saved."})).toBeVisible();
+  expect(patches).toEqual([{version: 1, store_responses: false}, {version: 2, store_responses: null}]);
+  conflicts = 1;
+  await checkbox.uncheck();
+  await expect(dashboard.getByRole("status").filter({hasText: "OpenAI response storage saved."})).toBeVisible();
+  expect(patches.slice(2)).toEqual([{version: 3, store_responses: false}, {version: 4, store_responses: false}]);
+  await expect(checkbox).not.toBeChecked();
+  conflicts = 2;
+  await checkbox.check();
+  await expect(dashboard.getByText(/The connection changed/u)).toBeVisible();
+  await expect(dashboard.getByText("Response storage change pending.")).toBeVisible();
+  await expect(checkbox).toBeChecked();
+  await dashboard.getByRole("button", {name: "Default SiliconFlow", exact: true}).click();
+  await expect(checkbox).toHaveCount(0);
+  await dashboard.getByRole("button", {name: "Default OpenAI", exact: true}).click();
+  await expect(dashboard.getByText("Response storage change pending.")).toBeVisible();
+  await checkbox.focus();
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(dashboard.getByText("Response storage change pending.")).toBeHidden();
+  await expect(checkbox).toBeChecked();
+  await expect(checkbox).toBeFocused();
+  expect(patches.at(-1)).toEqual({version: 7, store_responses: null});
+});
+
+test("OpenAI connection storage refreshes on return and preserves edits during reconnection", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile(false, true);
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  const id = fixtureConnectionID(profile, "openai");
+  let version = 1;
+  /** @type {boolean|null} */ let override = null;
+  /** @type {any} */ let openAI;
+  const savedConnection = () => ({...openAI, version, response_storage: {default: true, override}});
+  await installConnectionInventoryRoute(page, () => [profile], body => {
+    openAI = body.connections.find(connection => connection.id === id);
+    Object.assign(openAI, savedConnection());
+    return body;
+  });
+  const patches = [];
+  const releaseRead = Promise.withResolvers();
+  let holdRead = false;
+  let failRead = false;
+  await page.route(`${baseURL}/api/management/connections/${id}`, async route => {
+    if (route.request().method() === "GET") {
+      if (holdRead) await releaseRead.promise;
+      await route.fulfill(failRead ? {status: httpInternalServerError} : {json: savedConnection()});
+      return;
+    }
+    expect(route.request().method()).toBe("PATCH");
+    const patch = route.request().postDataJSON();
+    patches.push(patch);
+    expect(patch.version).toBe(version);
+    override = patch.store_responses;
+    version += 1;
+    await route.fulfill({json: savedConnection()});
+  });
+
+  await page.goto(`${baseURL}${applicationPath}`);
+  const dashboard = page.locator("connection-dashboard");
+  const checkbox = dashboard.getByRole("checkbox", {name: "Store responses with OpenAI"});
+  await expect(checkbox).toBeChecked();
+  const promptName = "Provider system prompt for Default";
+  await dashboard.locator("summary").filter({hasText: promptName}).click();
+  const prompt = dashboard.getByRole("textbox", {name: promptName});
+  await prompt.fill("Keep this unsaved prompt.");
+  await prompt.blur();
+
+  version = 2;
+  override = false;
+  failRead = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const storageAlert = dashboard.getByRole("alert").filter({hasText: "Unable to refresh OpenAI response storage."});
+  await expect(storageAlert).toBeVisible();
+  await expect(checkbox).toBeChecked();
+  await expect(dashboard.getByRole("region", {name: "Prepaid provider access"}).getByRole("alert")).toHaveCount(0);
+
+  failRead = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(checkbox).not.toBeChecked();
+  await expect(storageAlert).toBeHidden();
+  await expect(prompt).toHaveValue("Keep this unsaved prompt.");
+  expect(patches).toEqual([]);
+
+  version = 3;
+  holdRead = true;
+  try {
+    const read = page.waitForRequest(request => request.method() === "GET" && request.url().endsWith(`/connections/${id}`));
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await read;
+    await checkbox.check();
+    await expect(checkbox).toBeChecked();
+  } finally {
+    releaseRead.resolve();
+  }
+  await expect(dashboard.getByRole("status").filter({hasText: "OpenAI response storage saved."})).toBeVisible();
+  await expect(checkbox).toBeChecked();
+  await expect(checkbox).toBeFocused();
+  await expect(prompt).toHaveValue("Keep this unsaved prompt.");
+  expect(patches).toEqual([{version: 3, store_responses: null}]);
 });
 
 test("public landing explains the product and exposes the generated capability catalog", async ({ request }) => {
@@ -1447,12 +1593,72 @@ test("visitors can disclose filters, search every characteristic, and sort throu
   ).toBe(true);
 });
 
+test("the Developers guide is readable from the homepage without a session", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    await context.route("https://**", route => route.abort());
+    const page = await context.newPage();
+    const directResponse = await page.goto(`${baseURL}${developersPath}`);
+    expect(directResponse?.status()).toBe(httpOK);
+    await page.goto(baseURL);
+    await page.getByRole("link", { name: "For developers", exact: true }).click();
+    await expect(page).toHaveURL(`${baseURL}${developersPath}`);
+    await expect(page.getByRole("heading", { name: "For developers", level: 1 })).toBeVisible();
+
+    const contents = page.getByRole("navigation", { name: "On this page" });
+    await expect(contents.getByRole("link", { name: "Get a client key" })).toHaveAttribute("href", "#client-key");
+    await page.getByRole("link", { name: "Choose a language", exact: true }).click();
+    await expect(page).toHaveURL(`${baseURL}${developersPath}#clients`);
+    const clients = page.getByRole("region", { name: "LLM Proxy clients" });
+    const examples = [
+      { id: "go", name: "Go", call: "client.PostMessages" },
+      { id: "python", name: "Python", call: "client.post_messages" },
+      { id: "nodejs", name: "Node.js and TypeScript", call: "Operation.PostV2Messages" },
+      { id: "ios", name: "iOS with Swift", call: "client.call(.postV2Messages" },
+      { id: "android", name: "Android with Kotlin", call: "Operation.POST_V2_MESSAGES" },
+    ];
+    for (const example of examples) {
+      const guide = clients.locator(`details#${example.id}`);
+      const summary = guide.locator("summary");
+      await expect(summary).toContainText(example.name);
+      await expect(guide.locator("pre").first()).toBeHidden();
+      await summary.focus();
+      await summary.press("Enter");
+      await expect(guide.locator("pre").last()).toBeVisible();
+      await expect(guide.locator("pre").last()).toContainText(example.call);
+    }
+    await expect(contents.getByRole("link", { name: "OpenAI compatibility" })).toHaveAttribute("href", "#openai-client");
+    await page.getByRole("link", { name: "Configure an OpenAI client", exact: true }).click();
+    await expect(page).toHaveURL(`${baseURL}${developersPath}#openai-client`);
+    const compatibleClient = page.getByRole("region", { name: "Use an existing OpenAI client" });
+    const javascriptExample = compatibleClient.locator("#openai-javascript pre code");
+    await expect(javascriptExample).toContainText("https://llm-proxy-api.mprlab.com/v1");
+    await expect(javascriptExample).toContainText("apiKey: process.env.LLM_PROXY_CLIENT_KEY");
+    await expect(compatibleClient.getByRole("link", { name: "Tenant model list" })).toHaveAttribute(
+      "href", `${apiDocumentationPath}#operation-listClientModels`,
+    );
+    await expect(page.getByRole("region", { name: "Connect a mobile app" })).toContainText("access token");
+    await expect(page.getByRole("region", { name: "Recover an accepted request" })).toContainText("Retry-After");
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+    await page.setViewportSize({ width: 320, height: 844 });
+    const goCode = clients.locator('#go pre[aria-label="First Go request"]');
+    await goCode.focus();
+    await goCode.press("ArrowRight");
+    await expect.poll(() => goCode.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+  } finally {
+    await context.close();
+  }
+});
+
 test("every public HTML page publishes its canonical MPR header and the identical footer", async ({ request }) => {
   const sitemapResponse = await request.get(`${baseURL}${sitemapPath}`);
   expect(sitemapResponse.status()).toBe(httpOK);
   const sitemapXML = await sitemapResponse.text();
   const publicPaths = [...sitemapXML.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => new URL(match[1]).pathname);
-  expect(publicPaths).toHaveLength(generatedResourcePageCount + 5);
+  expect(publicPaths).toHaveLength(generatedResourcePageCount + 6);
 
   let canonicalFooter = "";
   for (const publicPath of publicPaths) {
@@ -1603,7 +1809,7 @@ test("the published site uses only app, login, account, and tenant terminology",
 
 test("public route families hydrate the shared MPR shell at desktop and mobile widths", async ({ page }) => {
   await installAssetRoutes(page, { initialAuthStatus: "unauthenticated" });
-  const representativePublicPaths = ["/", apiDocumentationPath, resourcesPath, representativeResourcePath, privacyPath, termsPath,"/pricing/","/refunds/"];
+  const representativePublicPaths = ["/", developersPath, apiDocumentationPath, resourcesPath, representativeResourcePath, privacyPath, termsPath,"/pricing/","/refunds/"];
 
   for (const viewport of [
     { width: 1280, height: 800 },
@@ -1812,6 +2018,7 @@ test("SEO resource pages are crawlable from the public site", async ({ request }
   expect(hubHTML).toContain("Keep your model options open.");
   expect(hubHTML).toContain("Official Go client");
   expect(hubHTML).toContain("Official Python client");
+  expect(hubHTML).toContain("Official Node.js client");
   expect(hubHTML).toContain("Official CLI");
   expect(hubHTML).toContain("AI-assisted builders");
   expect(hubHTML).toContain("Startups and product teams");
@@ -1822,6 +2029,7 @@ test("SEO resource pages are crawlable from the public site", async ({ request }
   expect(hubHTML).toContain(`href="${apiDocumentationPath}"`);
   expect(hubHTML).toContain(`href="${representativeResourcePath}"`);
   expect(hubHTML).toContain(`href="${clientAuthenticationResourcePath}"`);
+  expect(hubHTML).toContain(`href="${nodeSDKResourcePath}"`);
   const resourceLinks = hubHTML.match(/href="\/resources\/[^"]+\/"/g) || [];
   expect(new Set(resourceLinks).size).toBe(generatedResourcePageCount);
 
@@ -1837,7 +2045,7 @@ test("SEO resource pages are crawlable from the public site", async ({ request }
   expect(pageHTML).toContain(`<a class="resource-button" href="${apiDocumentationPath}">Open API reference</a>`);
   expect(pageHTML).toContain('href="/resources/openai-claude-gemini-one-endpoint/"');
   expect(pageHTML).toContain(`"dateModified":"${landingModifiedDate}"`);
-  expect(pageHTML).toContain("https://llm-proxy-api.mprlab.com/v2?key=$LLM_PROXY_DEFAULT_TENANT_KEY&amp;provider=gemini");
+  expect(pageHTML).toContain("https://llm-proxy-api.mprlab.com/v2?provider=gemini");
   expect(pageHTML).toContain(`Reviewed ${landingModifiedDate}`);
   expect(pageHTML).toContain('href="https://github.com/tyemirov" rel="author"');
 
@@ -1884,7 +2092,7 @@ test("SEO client-authentication guide documents the credential and configuration
   expect(pageHTML).toContain(`"dateModified":"${connectionDashboardModifiedDate}"`);
   expect(pageHTML).toContain(`"datePublished":"${seoClientDocumentationPublishedDate}"`);
   expect(pageHTML).toContain("curl -X POST");
-  expect(pageHTML).toContain("/v2?key=mysecret&amp;provider=deepseek");
+  expect(pageHTML).toContain("/v2?provider=deepseek");
   expect(pageHTML).toContain("no user-level or system-level YAML lookup");
   expect(pageHTML).toContain("LLM_PROXY_BASE_URL and LLM_PROXY_DEFAULT_TENANT_KEY");
   expect(pageHTML).toContain("config.yml and providers.yml belong to the service runtime");
@@ -1901,6 +2109,7 @@ test("SEO client and security resources link to the canonical authentication gui
   const linkedResourcePaths = [
     "/resources/go-client-v2-only-llm-proxy/",
     "/resources/python-client-v2-only-llm-proxy/",
+    nodeSDKResourcePath,
     "/resources/installable-llm-proxy-cli/",
     "/resources/server-side-provider-api-keys/",
     "/resources/tenant-secret-ai-gateway/",
@@ -2009,13 +2218,15 @@ test("SEO sitemap and robots expose canonical resource URLs", async ({ request }
   expect(sitemapResponse.headers()["content-type"]).toContain(mimeTypes[".xml"]);
   const sitemapXML = await sitemapResponse.text();
   const sitemapLocations = sitemapXML.match(/<loc>/g) || [];
-  expect(sitemapLocations).toHaveLength(generatedResourcePageCount + 5);
+  expect(sitemapLocations).toHaveLength(generatedResourcePageCount + 6);
   expect(sitemapXML).toContain("<loc>https://llm-proxy.mprlab.com/</loc>");
   expect(sitemapXML).toContain("<loc>https://llm-proxy.mprlab.com/resources/</loc>");
   expect(sitemapXML).toContain(
     `<loc>https://llm-proxy.mprlab.com/resources/</loc>\n    <lastmod>${seoResourceIndexModifiedDate}</lastmod>`,
   );
   expect(sitemapXML).toContain(`<loc>https://llm-proxy.mprlab.com${apiDocumentationPath}</loc>`);
+  expect(sitemapXML).toContain(`<loc>https://llm-proxy.mprlab.com${developersPath}</loc>`);
+  expect(sitemapXML).toContain(`<loc>https://llm-proxy.mprlab.com${nodeSDKResourcePath}</loc>`);
   expect(sitemapXML).toContain(`<loc>https://llm-proxy.mprlab.com${privacyPath}</loc>`);
   expect(sitemapXML).toContain(`<loc>https://llm-proxy.mprlab.com${termsPath}</loc>`);
   expect(sitemapXML).toContain(
@@ -2025,10 +2236,11 @@ test("SEO sitemap and robots expose canonical resource URLs", async ({ request }
     "<loc>https://llm-proxy.mprlab.com/resources/multi-provider-llm-proxy/</loc>",
   );
   const sitemapModificationDates = sitemapXML.match(/<lastmod>[^<]+<\/lastmod>/g) || [];
-  expect(sitemapModificationDates).toHaveLength(generatedResourcePageCount + 5);
+  expect(sitemapModificationDates).toHaveLength(generatedResourcePageCount + 6);
   expect(new Set(sitemapModificationDates)).toEqual(
     new Set([
       "<lastmod>2026-09-03</lastmod>",
+      "<lastmod>2026-12-03</lastmod>",
       `<lastmod>${seoContentModifiedDate}</lastmod>`,
       `<lastmod>${seoCapacityModifiedDate}</lastmod>`,
       `<lastmod>${seoCurrentContentModifiedDate}</lastmod>`,
@@ -4534,7 +4746,8 @@ test("API access dialogs fit supported widths and copy one-time keys with safe e
     await dialog.getByRole("button",{name:"Copy request example"}).click();
     const example=await copiedText(page);
     expect(example).toContain("/v2?");
-    expect(decodeURIComponent(example)).toContain("<generated-secret>");
+    expect(example).toContain("-H 'Authorization: Bearer <generated-secret>'");
+    expect(example).not.toContain("key=");
     expect(example).not.toContain("llmp_copyable_secret");
     const box=await dialog.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);

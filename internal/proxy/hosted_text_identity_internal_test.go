@@ -460,13 +460,7 @@ type hostedIdentityTransport struct{ next http.RoundTripper }
 
 func (transport hostedIdentityTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	authorized := request.Clone(request.Context())
-	if strings.HasPrefix(authorized.URL.Path, "/v1/") {
-		authorized.Header.Set("Authorization", "Bearer "+hostedIdentityFixtureKey)
-	} else {
-		query := authorized.URL.Query()
-		query.Set("key", hostedIdentityFixtureKey)
-		authorized.URL.RawQuery = query.Encode()
-	}
+	authorized.Header.Set("Authorization", "Bearer "+hostedIdentityFixtureKey)
 	return transport.next.RoundTrip(authorized)
 }
 

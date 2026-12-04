@@ -1,14 +1,13 @@
 package tests_test
 
 import (
+	"gopkg.in/yaml.v3"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
-
-	"gopkg.in/yaml.v3"
 )
 
 func assertHostedCIWorkflow(testingInstance *testing.T, repositoryRoot string, document []byte) {
@@ -21,6 +20,7 @@ func assertHostedCIWorkflow(testingInstance *testing.T, repositoryRoot string, d
 	}
 	type workflowJob struct {
 		Needs           []string
+		RunsOn          string `yaml:"runs-on"`
 		If              string
 		TimeoutMinutes  int  `yaml:"timeout-minutes"`
 		ContinueOnError bool `yaml:"continue-on-error"`
@@ -32,8 +32,8 @@ func assertHostedCIWorkflow(testingInstance *testing.T, repositoryRoot string, d
 	if err := yaml.Unmarshal(document, &workflow); err != nil {
 		testingInstance.Fatalf("decode hosted CI workflow: %v", err)
 	}
-	if len(workflow.Jobs) != 4 {
-		testingInstance.Fatal("hosted CI must have independent backend, backend-checks, and frontend jobs plus the required test check")
+	if len(workflow.Jobs) != 6 {
+		testingInstance.Fatal("hosted CI must have independent server, frontend, iOS and Android jobs plus the required test check")
 	}
 	for _, name := range []string{"backend", "backend-checks", "frontend"} {
 		job, exists := workflow.Jobs[name]
@@ -58,6 +58,27 @@ func assertHostedCIWorkflow(testingInstance *testing.T, repositoryRoot string, d
 		}
 		if qualificationSteps != 1 {
 			testingInstance.Fatalf("hosted %s job must run its public Make target exactly once", name)
+		}
+	}
+	for _, native := range []struct{ job, runner, target string }{
+		{"sdk-ios", "macos-", "test-sdk-conformance-ios"},
+		{"sdk-android", "ubuntu-", "test-sdk-conformance-android"},
+	} {
+		job, exists := workflow.Jobs[native.job]
+		if !exists || !strings.HasPrefix(job.RunsOn, native.runner) || len(job.Needs) != 0 || job.If != "" || job.ContinueOnError {
+			testingInstance.Fatalf("hosted %s must run an independent native conformance job", native.job)
+		}
+		qualificationSteps := 0
+		for _, step := range job.Steps {
+			if step.If != "" || step.ContinueOnError {
+				testingInstance.Fatalf("hosted %s qualification must not skip or ignore a failed step", native.job)
+			}
+			if step.Run == "make "+native.target {
+				qualificationSteps++
+			}
+		}
+		if qualificationSteps != 1 {
+			testingInstance.Fatalf("hosted %s must run %s once", native.job, native.target)
 		}
 	}
 
@@ -107,24 +128,41 @@ func assertHostedCIWorkflow(testingInstance *testing.T, repositoryRoot string, d
 	}
 
 	aggregate, exists := workflow.Jobs["test"]
-	if !exists || strings.Join(aggregate.Needs, ",") != "backend,backend-checks,frontend" || aggregate.If != "${{ always() }}" || aggregate.ContinueOnError || aggregate.TimeoutMinutes != 1 || len(aggregate.Steps) != 1 {
+	if !exists || strings.Join(aggregate.Needs, ",") != "backend,backend-checks,frontend,sdk-ios,sdk-android" || aggregate.If != "${{ always() }}" || aggregate.ContinueOnError || aggregate.TimeoutMinutes != 1 || len(aggregate.Steps) != 1 {
 		testingInstance.Fatal("required test check must evaluate all completed job results even after failure or cancellation")
 	}
 	step := aggregate.Steps[0]
-	if step.If != "" || step.ContinueOnError || step.Env["BACKEND_RESULT"] != "${{ needs.backend.result }}" || step.Env["BACKEND_CHECKS_RESULT"] != "${{ needs.backend-checks.result }}" || step.Env["FRONTEND_RESULT"] != "${{ needs.frontend.result }}" {
+	if step.If != "" || step.ContinueOnError {
 		testingInstance.Fatal("required test check does not consume the exact qualification results")
 	}
-	for _, backend := range []string{"success", "failure", "cancelled", "skipped", ""} {
-		for _, checks := range []string{"success", "failure", "cancelled", "skipped", ""} {
-			for _, frontend := range []string{"success", "failure", "cancelled", "skipped", ""} {
-				command := exec.Command("bash", "-e", "-c", step.Run)
-				command.Env = append(os.Environ(), "BACKEND_RESULT="+backend, "BACKEND_CHECKS_RESULT="+checks, "FRONTEND_RESULT="+frontend)
-				output, commandError := command.CombinedOutput()
-				wantSuccess := backend == "success" && checks == "success" && frontend == "success"
-				if (commandError == nil) != wantSuccess {
-					testingInstance.Fatalf("required test result is wrong for backend=%q checks=%q frontend=%q: %v\n%s", backend, checks, frontend, commandError, output)
-				}
+	results := map[string]string{
+		"BACKEND_RESULT": "backend", "BACKEND_CHECKS_RESULT": "backend-checks", "FRONTEND_RESULT": "frontend",
+		"IOS_SDK_RESULT": "sdk-ios", "ANDROID_SDK_RESULT": "sdk-android",
+	}
+	for variable, job := range results {
+		if step.Env[variable] != "${{ needs."+job+".result }}" {
+			testingInstance.Fatalf("required test check omits the exact %s result", job)
+		}
+	}
+	assertAggregate := func(variable, result string, expectedSuccess bool) {
+		command := exec.Command("bash", "-e", "-c", step.Run)
+		command.Env = os.Environ()
+		for name := range results {
+			value := "success"
+			if name == variable {
+				value = result
 			}
+			command.Env = append(command.Env, name+"="+value)
+		}
+		output, commandError := command.CombinedOutput()
+		if (commandError == nil) != expectedSuccess {
+			testingInstance.Fatalf("required test result is wrong for %s=%q: %v\n%s", variable, result, commandError, output)
+		}
+	}
+	assertAggregate("", "", true)
+	for variable := range results {
+		for _, result := range []string{"failure", "cancelled", "skipped", ""} {
+			assertAggregate(variable, result, false)
 		}
 	}
 }

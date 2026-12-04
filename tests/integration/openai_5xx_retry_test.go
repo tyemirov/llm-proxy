@@ -1,6 +1,7 @@
 package integration_test
 
 import (
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -32,8 +33,8 @@ func TestOpenAIResponsesRetries(testingInstance *testing.T) {
 	testingInstance.Cleanup(openAIServer.Close)
 
 	applicationServer := newIntegrationServerWithTimeout(testingInstance, openAIServer, retryTimeoutSeconds)
-	requestURL := applicationServer.URL + "?prompt=ping&key=" + integrationServiceSecret
-	httpResponse, requestError := http.Get(requestURL)
+	requestURL := applicationServer.URL + "?prompt=ping"
+	httpResponse, requestError := testhttp.Get(http.DefaultClient, requestURL, integrationServiceSecret)
 	if requestError != nil {
 		testingInstance.Fatalf("request error: %v", requestError)
 	}

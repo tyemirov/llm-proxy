@@ -24,7 +24,11 @@ const REQUEST_DISPOSITION_MODIFIED_DATE = "2026-09-03";
 const LANDING_MODIFIED_DATE = CURRENT_PUBLIC_CONTENT_MODIFIED_DATE;
 const PRODUCT_NAME = "LLM Proxy";
 const API_DOCUMENTATION_PATH = "/docs/";
+const DEVELOPERS_PATH = "/developers/";
+const DEVELOPERS_MODIFIED_DATE = "2026-12-03";
+const SDK_PARITY_MODIFIED_DATE = "2026-12-03";
 const CLIENT_AUTHENTICATION_RESOURCE_SLUG = "llm-proxy-client-authentication";
+const NODE_SDK_RESOURCE_SLUG = "nodejs-llm-proxy-client";
 const CURRENT_CONTRACT_DOCUMENTATION_MODIFIED_DATE = CURRENT_PUBLIC_CONTENT_MODIFIED_DATE;
 const MIN_PAGE_COUNT = 40;
 const MAX_PAGE_COUNT = 50;
@@ -80,7 +84,8 @@ const pages = Object.freeze([
       source: "README.md",
       verifiedOn: CURRENT_PUBLIC_CONTENT_MODIFIED_DATE,
       code: `curl -X POST \
-  "https://llm-proxy-api.mprlab.com/v2?key=$LLM_PROXY_DEFAULT_TENANT_KEY&provider=gemini" \
+  --header "Authorization: Bearer $LLM_PROXY_DEFAULT_TENANT_KEY" \
+  "https://llm-proxy-api.mprlab.com/v2?provider=gemini" \
   -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"Summarize this"}]}'`,
     },
@@ -129,7 +134,7 @@ const pages = Object.freeze([
     steps: [
       "Save provider credentials in the authenticated management UI.",
       "Give clients only an llm-proxy tenant secret.",
-      "Route text and dictation requests with key=<tenant secret>.",
+      "Route text and dictation requests with Authorization: Bearer <tenant key>.",
       "Rotate provider keys in the backend without changing every client integration.",
     ],
     features: [
@@ -157,7 +162,7 @@ const pages = Object.freeze([
     description: "Give client apps one llm-proxy tenant secret while the service owns provider credentials and routing.",
     audience: "Teams building internal apps that need a single guarded AI service boundary.",
     problem: "When every app gets its own provider credential and routing rules, access control becomes difficult to reason about and providers become embedded in product code.",
-    solution: "LLM Proxy keeps public proxy requests authenticated by key=<tenant secret>, then applies the tenant's configured defaults and server-side provider credentials.",
+    solution: "LLM Proxy keeps public proxy requests authenticated by Authorization: Bearer <tenant key>, then applies the tenant's configured defaults and server-side provider credentials.",
     steps: [
       "Create a tenant through the authenticated management UI.",
       "Create or replace the tenant client key for the application.",
@@ -282,7 +287,7 @@ PUT /api/management/tenants/:tenant_id/defaults`,
     problem: "Chat transcript callers can end up building OpenAI, Anthropic, Gemini, and compatible-provider request bodies separately, with different message rules in each client.",
     solution: `LLM Proxy exposes ${canonicalV2Contract.path} as the canonical chat endpoint. Its artifact-defined request fields are ${canonicalV2Contract.fields.join(", ")}, and the proxy maps that shared request to the selected provider.`,
     steps: [
-      "Send POST /v2 with messages[] and the tenant key query parameter.",
+      "Send POST /v2 with messages[] and the tenant bearer header.",
       "Use system role messages for instructions rather than a body system_prompt.",
       "Provide order values only when every submitted message has a unique non-negative order.",
       "Let omitted model resolve to the tenant or selected-provider default.",
@@ -318,11 +323,11 @@ PUT /api/management/tenants/:tenant_id/defaults`,
     steps: [
       "Choose POST / for a prompt field or compatibility messages[] body.",
       "Choose POST /v2 for the canonical messages-only contract.",
-      "Keep key and provider in query parameters.",
+      "Send the tenant key in the Authorization bearer header and provider in the query.",
       "Let max_prompt_bytes enforce request size before provider routing.",
     ],
     features: [
-      ["JSON body support", "Large prompts can move out of the URL without changing authentication.", "The tenant secret remains in the key query parameter."],
+      ["JSON body support", "Large prompts can move out of the URL without changing authentication.", "The tenant key is carried in the Authorization bearer header."],
       ["Prompt size cap", "Oversized bodies fail with 413 before upstream provider calls.", "Operators can set max_prompt_bytes in config."],
       ["Conflict checks", "Conflicting query/body model values return 400.", "The proxy rejects ambiguous request shapes early."],
     ],
@@ -333,7 +338,7 @@ PUT /api/management/tenants/:tenant_id/defaults`,
     ],
     limitations: [
       "POST /v2 does not accept prompt or body system_prompt.",
-      "JSON bodies still need the tenant secret in the query string.",
+      "JSON bodies still need the tenant secret in the Authorization header.",
       "The proxy validates request size, but callers must still handle provider errors and timeouts.",
     ],
   }),
@@ -348,7 +353,7 @@ PUT /api/management/tenants/:tenant_id/defaults`,
     solution: "LLM Proxy exposes POST /dictate for multipart audio and routes dictation-capable providers behind the same tenant-secret authentication model.",
     steps: [
       "Send multipart/form-data to /dictate with audio or file as the audio part.",
-      "Authenticate with key=<tenant secret> in the query string.",
+      "Authenticate with Authorization: Bearer <tenant key> in the Authorization header.",
       "Omit provider and model for tenant defaults or select a dictation-capable provider.",
       "Receive JSON with the transcribed text.",
     ],
@@ -409,7 +414,8 @@ PUT /api/management/tenants/:tenant_id/defaults`,
       verifiedOn: PROVIDER_CATALOG_RESOURCE_MODIFIED_DATE,
       code: `for provider in openai anthropic gemini; do
   curl -X POST \
-    "https://llm-proxy-api.mprlab.com/v2?key=$LLM_PROXY_DEFAULT_TENANT_KEY&provider=$provider" \
+    --header "Authorization: Bearer $LLM_PROXY_DEFAULT_TENANT_KEY" \
+    "https://llm-proxy-api.mprlab.com/v2?provider=$provider" \
     -H "Content-Type: application/json" \
     -d '{"messages":[{"role":"user","content":"Summarize this"}]}'
 done`,
@@ -922,7 +928,7 @@ GET /api/management/usage/rejections?interval=30d`,
     solution: "LLM Proxy public endpoints reject provider-key-like fields so upstream credentials stay in only authenticated tenant management storage.",
     steps: [
       "Keep upstream provider credentials out of public proxy requests.",
-      "Authenticate clients only with key=<tenant secret>.",
+      "Authenticate clients only with Authorization: Bearer <tenant key>.",
       "Use management APIs for provider key save/update/removal.",
       "Treat rejected provider-key fields as integration bugs to remove.",
     ],
@@ -1093,16 +1099,16 @@ return database.Transaction(func(transaction *gorm.DB) error {`,
     description: "Configure a client with a tenant secret, send canonical /v2 requests, and keep management sessions and provider keys on separate boundaries.",
     audience: "Developers connecting an application, script, or command-line workflow to LLM Proxy.",
     problem: "A client integration can confuse three different credentials: the tenant secret that authorizes proxy requests, the TAuth session that authorizes management actions, and upstream provider API keys that must stay server-side.",
-    solution: "LLM Proxy authenticates public client requests with key=<tenant secret>. The bundled text clients send canonical POST /v2 messages, while the TAuth-protected management UI creates or manages client access and provider settings separately.",
+    solution: "LLM Proxy authenticates public client requests with Authorization: Bearer <tenant key>. The bundled text clients send canonical POST /v2 messages, while the TAuth-protected management UI creates or manages client access and provider settings separately.",
     steps: [
       "A signed-in management user creates or replaces the tenant client key and receives its value once.",
       "Give the client a proxy base URL and tenant secret through its application configuration; the installable CLI accepts flags or LLM_PROXY_BASE_URL and LLM_PROXY_DEFAULT_TENANT_KEY.",
-      "Send canonical POST /v2 messages with the tenant secret in the key query parameter.",
+      "Send canonical POST /v2 messages with the tenant key in the Authorization bearer header.",
       "Omit provider and model to use the authenticated tenant default, or select a configured provider when the request needs an override.",
       "Confirm replacement when the client key must change; future proxy requests with the prior, missing, or invalid key return 403.",
     ],
     features: [
-      ["One public client credential", "The client authenticates to LLM Proxy with a tenant secret instead of an upstream provider key.", "A script sends key=mysecret to /v2 while OpenAI, Gemini, or other provider credentials remain on the server."],
+      ["One public client credential", "The client authenticates to LLM Proxy with a tenant secret instead of an upstream provider key.", "A script sends Authorization: Bearer mysecret to /v2 while OpenAI, Gemini, or other provider credentials remain on the server."],
       ["Separate management authentication", "TAuth/MPR UI sessions authorize management APIs. Public proxy requests use the tenant API key.", "A signed-in user can create or replace a client key, then the application uses that key on its own proxy calls."],
       ["Explicit client configuration", "The installable CLI reads flags or environment values; it has no user-level or system-level YAML lookup.", "An application can use the optional JSON model profile only when it owns per-user provider/model selection."],
     ],
@@ -1112,7 +1118,7 @@ return database.Transaction(func(transaction *gorm.DB) error {`,
       ["Provider-default request", "A caller omits provider and model so the authenticated tenant's configured route decides the upstream provider and model."],
     ],
     limitations: [
-      "The bundled Go, Python, and CLI clients are text-message clients; dictation uses the separate multipart /dictate contract.",
+      "Backend SDKs send the tenant key. Swift and Kotlin send an application access token to the app backend.",
       "A tenant secret is still sensitive application access material and is not an upstream provider API key.",
       "The optional application-owned model profile is JSON only and cannot be combined with competing provider or model inputs.",
     ],
@@ -1122,7 +1128,8 @@ return database.Transaction(func(transaction *gorm.DB) error {`,
       code: `curl -X POST \\
   -H "Content-Type: application/json" \\
   --data '{"messages":[{"role":"user","content":"Summarize this","order":2},{"role":"system","content":"Be concise.","order":1}],"model":"deepseek-flash","max_tokens":4096}' \\
-  "http://localhost:8080/v2?key=mysecret&provider=deepseek"`,
+  --header "Authorization: Bearer mysecret" \
+  "http://localhost:8080/v2?provider=deepseek"`,
     },
     quickVerdict: "Use the tenant secret on client-to-proxy calls; use the TAuth management session only to obtain or manage access, and never substitute an upstream provider API key for either one.",
     faq: [
@@ -1132,7 +1139,7 @@ return database.Transaction(func(transaction *gorm.DB) error {`,
       },
       {
         question: "What authenticates a public text request?",
-        answer: "GET, POST, and POST /v2 requests authenticate with the tenant secret in the key query parameter. The bundled text clients add that parameter while sending the request body to canonical /v2.",
+        answer: "GET, POST, and POST /v2 requests authenticate with the tenant key in the Authorization bearer header. The bundled text clients add that header while sending the request body to canonical /v2.",
       },
       {
         question: "What authenticates management operations?",
@@ -1151,9 +1158,9 @@ return database.Transaction(func(transaction *gorm.DB) error {`,
   page({
     slug: "go-client-v2-only-llm-proxy",
     category: "Clients",
-    modifiedDate: CURRENT_CONTRACT_DOCUMENTATION_MODIFIED_DATE,
+    modifiedDate: SDK_PARITY_MODIFIED_DATE,
     primaryKeyword: "Go LLM proxy client v2",
-    title: "Go LLM Proxy client with a v2-only transport",
+    title: "Send native v2 messages with the Go LLM Proxy client",
     description: "Use the Go package to send canonical messages requests through POST /v2.",
     audience: "Go developers integrating application backends with LLM Proxy.",
     problem: "Reusable clients can expose too many legacy request shapes and force callers to choose between prompt JSON and chat messages.",
@@ -1167,7 +1174,7 @@ return database.Transaction(func(transaction *gorm.DB) error {`,
       "Set MessagesRequestInput.RequestTimeoutSeconds only when this request needs a specific proxy work budget.",
     ],
     features: [
-      ["v2-only API", "The reusable package exposes messages requests rather than multiple text shapes.", "Callers standardize on POST /v2."],
+      ["Native messages", "The reusable messages helper sends the canonical conversation shape.", "Callers send messages through POST /v2."],
       ["Provider query preservation", "Base URLs can include non-payload query parameters such as provider.", "Provider-selected requests still use the canonical body."],
       ["Omitted-model behavior", "The client omits model unless the caller specifies it.", "Server-side defaults remain authoritative."],
       ["Reasoning-effort override", "MessagesRequestInput serializes an optional nonblank ReasoningEffort value.", "The proxy, not the client, validates exact model capability."],
@@ -1180,9 +1187,8 @@ return database.Transaction(func(transaction *gorm.DB) error {`,
       ["Long review", "A caller requests a larger bounded proxy work budget without changing the HTTP client's total timeout."],
     ],
     limitations: [
-      "The Go client is for text messages, not /dictate multipart uploads.",
-      "It does not implement OpenAI background polling because the server owns that lifecycle.",
-      "Direct REST callers can still use server GET and compatibility POST endpoints outside the client package.",
+      "The native messages helper covers POST /v2. Use generated operations for multipart dictation, media, and other application operations.",
+      "The proxy owns upstream OpenAI background polling.",
     ],
     repoExample: {
       source: "README.md",
@@ -1212,15 +1218,15 @@ request, err := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequest
   page({
     slug: "python-client-v2-only-llm-proxy",
     category: "Clients",
-    modifiedDate: CURRENT_CONTRACT_DOCUMENTATION_MODIFIED_DATE,
+    modifiedDate: SDK_PARITY_MODIFIED_DATE,
     primaryKeyword: "Python LLM proxy client v2",
     title: "Python LLM Proxy client with v2 messages",
     description: "Use ClientMessagesRequest and post_messages for canonical text requests from Python.",
     audience: "Python workflow authors and service developers standardizing on the /v2 messages contract.",
     problem: "Python callers often start with raw requests and then duplicate provider-specific payload details in scripts.",
-    solution: "The Python package exposes Client, ClientConfig, ClientMessage, ClientMessagesRequest, and Client.post_messages for v2-only text transport.",
+    solution: "The Python package exposes ClientMessagesRequest and Client.post_messages for native v2 text, alongside generated application operations.",
     steps: [
-      "Install the package from the repository.",
+      "Install the selected Python wheel or source distribution.",
       "Create ClientConfig with base_url and secret.",
       "Build ClientMessagesRequest with one or more ClientMessage values.",
       "Set reasoning_effort only for a nonblank value declared by the resolved route, or omit it to retain the tenant default.",
@@ -1240,9 +1246,8 @@ request, err := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequest
       ["Reasoning route", "The client selects gpt-6.2-sol with reasoning_effort=high."],
     ],
     limitations: [
-      "The package is v2-only for text requests.",
-      "It does not send raw provider API keys.",
-      "Dictation requires direct multipart HTTP usage today.",
+      "Use typed application operations for multipart dictation, media, and recovery.",
+      "Provider API keys stay on the proxy.",
     ],
     repoExample: {
       source: "README.md",
@@ -1265,6 +1270,49 @@ text = client.post_messages(
         request_timeout_seconds=900,
     )
 )`,
+    },
+  }),
+  page({
+    slug: NODE_SDK_RESOURCE_SLUG,
+    category: "Clients",
+    publishedDate: SDK_PARITY_MODIFIED_DATE,
+    modifiedDate: SDK_PARITY_MODIFIED_DATE,
+    relatedSlugs: [CLIENT_AUTHENTICATION_RESOURCE_SLUG, "canonical-v2-chat-messages-api"],
+    primaryKeyword: "Node.js LLM Proxy client",
+    title: "LLM Proxy client for Node.js and TypeScript",
+    description: "Install the server-side ESM package and call typed LLM Proxy operations from JavaScript or TypeScript.",
+    audience: "Node.js backend developers connecting a service to LLM Proxy.",
+    problem: "A backend that builds service requests by hand must track wire types, response representations, and request recovery.",
+    solution: "The Node.js SDK uses built-in Fetch and generated TypeScript declarations for the same application operations as the other LLM Proxy SDKs.",
+    steps: [
+      "Run make node-sdk-artifacts in the selected checkout and install the tarball from node/dist in the backend.",
+      "Construct Client with the proxy origin and tenant client key from backend configuration.",
+      "Call the selected operation and handle its typed status and content type.",
+    ],
+    features: [
+      ["Typed operations", "Inputs and results follow OpenAPI.", "Use callTyped with a generated operation ID."],
+      ["Bounded recovery", "Read the original request or resource identity with a caller-owned deadline.", "Keep the last observed result when the wait ends."],
+    ],
+    examples: [
+      ["Native messages", "Send an ordered conversation through POST /v2 using the tenant default route."],
+      ["Asset retrieval", "Read asset metadata and download the binary content through the typed client."],
+    ],
+    limitations: [
+      "Use Node.js 22 or later in a backend that owns the tenant key.",
+    ],
+    repoExample: {
+      source: "node/README.md",
+      verifiedOn: SDK_PARITY_MODIFIED_DATE,
+      code: `import { Client, ClientConfig, Operation } from "llm-proxy-client";
+
+const client = new Client(new ClientConfig({
+  baseURL: configuration.baseURL,
+  secret: configuration.tenantKey,
+}));
+const result = await client.callTyped(Operation.PostV2Messages, {
+  query: { format: "text/plain" },
+  body: { json: { messages: [{ role: "user", content: "Summarize this." }] } },
+});`,
     },
   }),
   page({
@@ -1388,7 +1436,7 @@ text = client.post_messages(
     solution: "LLM Proxy resolves each dictation route through the provider catalog while preserving one /dictate endpoint.",
     steps: [
       "Declare dictation transports and offerings in providers.yml.",
-      "Send multipart audio to /dictate with key=<tenant secret>.",
+      "Send multipart audio to /dictate with Authorization: Bearer <tenant key>.",
       "Omit provider/model for tenant defaults or select a dictation-capable provider and model.",
       "Receive JSON text output from the proxy.",
     ],
@@ -1890,7 +1938,8 @@ text = client.post_messages(
       source: "README.md",
       verifiedOn: CURRENT_PUBLIC_CONTENT_MODIFIED_DATE,
       code: `curl -X POST \
-  "https://llm-proxy-api.mprlab.com/v2?key=$PRODUCT_TOOL_CLIENT_KEY" \
+  --header "Authorization: Bearer $PRODUCT_TOOL_CLIENT_KEY" \
+  "https://llm-proxy-api.mprlab.com/v2" \
   -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"Summarize this"}]}'`,
     },
@@ -2323,6 +2372,11 @@ ${renderPublicHeader()}
               <strong>Small synchronous transport</strong>
               <p>Send canonical messages from scripts and services.</p>
             </a>
+            <a class="resource-guide-card" href="/resources/${NODE_SDK_RESOURCE_SLUG}/">
+              <span>Official Node.js client</span>
+              <strong>JavaScript and TypeScript</strong>
+              <p>Install the ESM package and call typed operations.</p>
+            </a>
             <a class="resource-guide-card" href="/resources/installable-llm-proxy-cli/">
               <span>Official CLI</span>
               <strong>Prompt workflows from the shell</strong>
@@ -2537,6 +2591,7 @@ function renderSitemap() {
     { loc: `${PUBLIC_ORIGIN}/`, lastmod: LANDING_MODIFIED_DATE },
     { loc: `${PUBLIC_ORIGIN}/resources/`, lastmod: RESOURCE_INDEX_MODIFIED_DATE },
     { loc: `${PUBLIC_ORIGIN}${API_DOCUMENTATION_PATH}`, lastmod: CURRENT_CONTRACT_DOCUMENTATION_MODIFIED_DATE },
+    { loc: `${PUBLIC_ORIGIN}${DEVELOPERS_PATH}`, lastmod: DEVELOPERS_MODIFIED_DATE },
     { loc: `${PUBLIC_ORIGIN}/privacy/`, lastmod: CURRENT_PUBLIC_CONTENT_MODIFIED_DATE },
     { loc: `${PUBLIC_ORIGIN}/terms/`, lastmod: CURRENT_PUBLIC_CONTENT_MODIFIED_DATE },
     ...pages.map((resourcePage) => ({ loc: resourcePage.canonical, lastmod: resourcePage.modifiedDate })),
@@ -2621,7 +2676,7 @@ Generated: ${currentResourceModifiedDate}
 - Primary users: AI-assisted builders, startups and product teams, institutional platform and engineering teams, and internal-tool developers.
 - Secondary users: Managed end users who sign in, receive a client key, save provider keys, copy request examples, and inspect usage.
 - Primary job-to-be-done: Keep one durable application integration while provider and model choice changes behind a validated routing boundary.
-- Installation or usage model: The Go backend reads config.yml and its sibling providers.yml. The static site publishes landing and authenticated pages. Clients call GET /, POST /, POST /v2, or POST /dictate with key=<tenant secret>.
+- Installation or usage model: The Go backend reads config.yml and its sibling providers.yml. The static site publishes landing and authenticated pages. Clients call GET /, POST /, POST /v2, or POST /dictate with Authorization: Bearer <tenant key>.
 - Current maturity: Implemented repo contract with Go/Python/frontend validation and documented release/deploy workflows.
 
 ### Product Capabilities
@@ -2630,7 +2685,7 @@ Generated: ${currentResourceModifiedDate}
 |---|---|---|---|---|---|
 | Multi-provider text routing | Routes OpenAI Responses, Meta Muse Spark and other OpenAI-compatible providers, Anthropic Messages, Gemini Interactions, and Grok/xAI text. | README provider matrix, provider routing notes | High | Current | Yes |
 | Dictation endpoint | Routes multipart audio through /dictate for supported dictation providers. | README dictation section, dictation plan | High | Current | Yes |
-| Tenant-secret auth | Public proxy endpoints require key=<tenant secret>. | README REST and security sections | High | Current | Yes |
+| Tenant-secret auth | Public proxy endpoints require Authorization: Bearer <tenant key>. | README REST and security sections | High | Current | Yes |
 | Server-side provider credentials | Public requests must not send upstream provider keys; credentials stay server-side. | README security, provider routing notes | High | Current | Yes |
 | TAuth management UI | Static noindex Pages app at /app/ with authenticated profile, provider key, generated secret, settings, usage, and admin views. | README management UI section | High | Current | Yes |
 | Encrypted-at-rest managed provider keys | AES-GCM storage with base64 32-byte key and honest non-zero-knowledge wording. | README management UI section | High | Current | Yes, with caution wording |
@@ -2700,7 +2755,7 @@ ${publicationBriefRows}
 - The main page links to integration guides, audience resources, /docs/, the generated model matrix, and /resources/ through crawlable anchors; the shared MPR header owns authenticated entry to /app/.
 - The /resources/ hub leads with HTTP, Go, Python, and CLI integration paths, routes three audience needs into differentiated existing guides, and links every generated page by category.
 - Every resource page carries author attribution and links to the derived API reference, /resources/, the shared public shell, and related resources; /docs/ exposes view and download actions for the exact OpenAPI schema.
-- sitemap.xml lists /, /docs/, /resources/, /privacy/, /terms/, and all ${pages.length} resource URLs with the same trailing-slash canonical form used in internal links.
+- sitemap.xml lists /, /docs/, /developers/, /resources/, /privacy/, /terms/, and all ${pages.length} resource URLs with the same trailing-slash canonical form used in internal links.
 - robots.txt allows crawling and references the sitemap.
 
 ## Evaluation Report

@@ -59,15 +59,13 @@ func doRequest(t *testing.T, handler http.Handler) (int, string) {
 	const (
 		queryParamPrompt = "prompt"
 		queryParamModel  = "model"
-		queryParamKey    = "key"
 	)
 
 	queryParameters := url.Values{}
 	queryParameters.Set(queryParamPrompt, TestPrompt)
 	queryParameters.Set(queryParamModel, TestModel)
-	queryParameters.Set(queryParamKey, TestSecret)
-
 	req := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
+	req.Header.Set("Authorization", "Bearer "+TestSecret)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec.Code, rec.Body.String()

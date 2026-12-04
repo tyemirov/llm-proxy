@@ -2,7 +2,6 @@ package proxy
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -342,8 +341,22 @@ func TestImageGenerationPreviewReadAndParentRetentionFailures(t *testing.T) {
 	})
 	t.Run("parent removed during acceptance", func(t *testing.T) {
 		f := newMediaOperationInternalFixture(t)
-		f.adapter.validateResult.ParentOperationID = newMediaOperationIdentifier()
-		if _, _, err := f.service.create(context.Background(), f.tenant, "parent-disappeared", f.payload()); !errors.Is(err, errMediaOperationInvalid) {
+		catalog, err := NewCatalogService(internalCanonicalProviderCatalog().ModelCatalog())
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.service.catalog = catalog
+		parent := newMediaOperationIdentifier()
+		payload := mediaOperationCreatePayload{
+			Capability: llmproxycontract.MediaCapabilityImageEdit, Provider: ProviderNameOpenAI, Model: "gpt-image-2",
+			Input:    json.RawMessage(fmt.Sprintf(`{"prompt":"Follow up","previous_operation_id":%q}`, parent)),
+			Controls: json.RawMessage(`{"surface":"responses","responses_model":"gpt-6.2-sol","quality":"low","size":"auto","background":"opaque","output_format":"png","output_count":1}`),
+		}
+		f.adapter.validateResult.ParentOperationID = parent
+		f.service.adapters[mediaOperationAdapterKey(payload.Capability, payload.Provider, payload.Model)] = &deploymentMediaOperationAdapter{
+			mediaOperationInternalAdapter: f.adapter, credentialReference: "boundary-image-credential",
+		}
+		if _, _, err := f.service.create(t.Context(), f.tenant, "parent-disappeared", payload); !errors.Is(err, errMediaOperationInvalid) {
 			t.Fatalf("parent failure=%v", err)
 		}
 	})

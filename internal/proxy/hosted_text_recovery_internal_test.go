@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -181,7 +182,7 @@ func testHostedCompletionRecovery(t *testing.T, kind journalExecutionKind) {
 			}
 			t.Cleanup(stop)
 			serverURL := waitHostedRecoverySignal(t, settings.ReadyPath, stop, &output)
-			path := "/?key=" + hostedIdentityFixtureKey + "&provider=openai&model=gpt-6.2-sol"
+			path := "/?provider=openai&model=gpt-6.2-sol"
 			var body io.Reader = strings.NewReader(`{"prompt":"interrupted prompt"}`)
 			contentType := "application/json"
 			if kind == journalExecutionDictation {
@@ -197,10 +198,10 @@ func testHostedCompletionRecovery(t *testing.T, kind journalExecutionKind) {
 				if err := form.Close(); err != nil {
 					t.Fatal(err)
 				}
-				path = dictatePath + "?key=" + hostedIdentityFixtureKey + "&provider=openai&model=gpt-transcribe"
+				path = dictatePath + "?provider=openai&model=gpt-transcribe"
 				body, contentType = &audio, form.FormDataContentType()
 			}
-			request, err := http.NewRequest(http.MethodPost, serverURL+path, body)
+			request, err := testhttp.NewBearerRequest(http.MethodPost, serverURL+path, body, hostedIdentityFixtureKey)
 			if err != nil {
 				t.Fatal(err)
 			}

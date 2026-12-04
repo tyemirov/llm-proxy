@@ -5,6 +5,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
+	"gopkg.in/yaml.v3"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -22,12 +25,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
 	"go.uber.org/zap"
-	"gopkg.in/yaml.v3"
+
 	"gorm.io/gorm"
 )
 
@@ -695,7 +697,7 @@ func TestImageGenerationKeepsTextCapacityAndProvesCancellationAuthority(t *testi
 	}
 	textContext, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
-	request, err := http.NewRequestWithContext(textContext, http.MethodGet, server.URL+"/?key=image-capacity-tenant&prompt=text", nil)
+	request, err := testhttp.NewBearerRequestWithContext(textContext, http.MethodGet, server.URL+"/?prompt=text", nil, "image-capacity-tenant")
 	if err != nil {
 		t.Fatal(err)
 	}

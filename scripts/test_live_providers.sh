@@ -1013,7 +1013,8 @@ run_text_smoke() {
       --data "${request_body}" \
       -o "${response_path}" \
       -w "%{http_code}" \
-      "${LIVE_ORIGIN}/v2?provider=${provider}&format=text/plain&key=${live_tenant_key}"
+      -H "Authorization: Bearer ${live_tenant_key}" \
+      "${LIVE_ORIGIN}/v2?provider=${provider}&format=text/plain"
   )"
 
   response_text="$(tr -d '\r\n' < "${response_path}" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
@@ -1167,7 +1168,8 @@ run_image_smoke() {
       --data-binary "@${request_path}" \
       -o "${response_path}" \
       -w "%{http_code}" \
-      "${LIVE_ORIGIN}/v2?provider=${provider}&format=text/plain&key=${live_tenant_key}"
+      -H "Authorization: Bearer ${live_tenant_key}" \
+      "${LIVE_ORIGIN}/v2?provider=${provider}&format=text/plain"
   )"
 
   response_text="$(tr -d '\r\n' <"${response_path}" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"

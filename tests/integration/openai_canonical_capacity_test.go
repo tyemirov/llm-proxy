@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
+	"gopkg.in/yaml.v3"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,7 +23,6 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
-	"gopkg.in/yaml.v3"
 )
 
 // This uses the checked-in origin allocation unchanged. Only the upstream
@@ -76,7 +77,7 @@ func TestIntegrationCanonicalOpenAIUpstreamCapacityStructuredBackground(t *testi
 	results := make(chan result, 32)
 	submit := func(index int) result {
 		payload := `{"model":"gpt-6.2-sol","messages":[{"role":"user","content":"capacity"}],"structured_output":{"schema":{"type":"object","additionalProperties":false,"required":["decision"],"properties":{"decision":{"type":"string","enum":["pass"]}}}}}`
-		request, err := http.NewRequest(http.MethodPost, application.URL+"/v2?provider=openai&key="+serviceSecretValue, bytes.NewBufferString(payload))
+		request, err := testhttp.NewBearerRequest(http.MethodPost, application.URL+"/v2?provider=openai", bytes.NewBufferString(payload), serviceSecretValue)
 		if err != nil {
 			return result{err: err}
 		}

@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Added the shared application SDK profile for Go, Python, Node.js, Swift, and Kotlin.
+  Generated operation-specific inputs and results for 32 operations and 17 media variants.
+  Added bounded reconciliation and typed native completion metadata. Unified authenticated SDK calls on tenant bearer credentials.
+  Verified typed operations, recovery, and resource isolation with clean package consumers and the authenticated application adapter.
+
 - Preserved unknown, partial, complete, and historical token evidence through operational usage reports.
   Kept measured zero separate from absent usage in account and administrator summaries.
   Retained evidence through saved completions, media usage, and database restart.

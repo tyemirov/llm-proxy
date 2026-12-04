@@ -2,6 +2,7 @@ package proxy_test
 
 import (
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -35,11 +36,11 @@ func TestOpenAIGPT56RetirementPublic(t *testing.T) {
 	retired := []string{"gpt-4o-mini", "gpt-4o", "gpt-4.1", "gpt-5-mini", "gpt-5", "gpt-5.5", "gpt-5.5-pro"}
 	for _, model := range retired {
 		for _, endpoint := range []struct{ path, payload string }{
-			{"/v2?key=" + TestSecret + "&provider=openai", `{"model":"` + model + `","messages":[{"role":"user","content":"test"}]}`},
+			{"/v2?" + "provider=openai", `{"model":"` + model + `","messages":[{"role":"user","content":"test"}]}`},
 			{"/v1/chat/completions", `{"model":"openai/` + model + `","messages":[{"role":"user","content":"test"}]}`},
 			{"/v1/responses", `{"model":"openai/` + model + `","input":"test"}`},
 		} {
-			request, err := http.NewRequest(http.MethodPost, server.URL+endpoint.path, strings.NewReader(endpoint.payload))
+			request, err := testhttp.NewBearerRequest(http.MethodPost, server.URL+endpoint.path, strings.NewReader(endpoint.payload), TestSecret)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -58,7 +59,7 @@ func TestOpenAIGPT56RetirementPublic(t *testing.T) {
 	}
 
 	for _, path := range []string{proxy.PublicCapabilitiesPath, "/v1/models"} {
-		request, _ := http.NewRequest(http.MethodGet, server.URL+path, nil)
+		request, _ := testhttp.NewBearerRequest(http.MethodGet, server.URL+path, nil, TestSecret)
 		request.Header.Set("Authorization", "Bearer "+TestSecret)
 		response, err := server.Client().Do(request)
 		if err != nil {
@@ -104,7 +105,7 @@ func TestOpenAIGPT56RetirementPublic(t *testing.T) {
 			}
 		}
 	}
-	response, err := server.Client().Get(server.URL + "/?key=" + TestSecret + "&prompt=default")
+	response, err := testhttp.Get(server.Client(), server.URL+"/?"+"prompt=default", TestSecret)
 	if err != nil {
 		t.Fatal(err)
 	}

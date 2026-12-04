@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -109,7 +110,7 @@ func TestOpenAIResponsesCompleteTruncatedOutputAndRecordOneSuccessAtPublicV2Boun
 		if marshalError != nil {
 			testingInstance.Fatalf("marshal v2 request: %v", marshalError)
 		}
-		request := httptest.NewRequest(http.MethodPost, "/v2?key="+url.QueryEscape(secret), bytes.NewReader(requestBody))
+		request := testhttp.BearerRequest(http.MethodPost, "/v2", bytes.NewReader(requestBody), secret)
 		request.Header.Set("Content-Type", "application/json")
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
@@ -207,7 +208,7 @@ func TestOpenAIPolledIncompleteUsesLatestSnapshotThenCompletesAtPublicV2Boundary
 	secret := generateManagementTenantSecret(testingInstance, router, ownerCookie, tenantIdentifier)
 
 	requestBody := bytes.NewBufferString(`{"messages":[{"role":"user","content":"poll this response"}],"max_tokens":2048}`)
-	request := httptest.NewRequest(http.MethodPost, "/v2?key="+url.QueryEscape(secret), requestBody)
+	request := testhttp.BearerRequest(http.MethodPost, "/v2", requestBody, secret)
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
@@ -334,8 +335,8 @@ func TestProviderCompletionSignalsHonorTransportContinuationPolicyAtPublicV2Boun
 		if marshalError != nil {
 			testingInstance.Fatalf("marshal provider=%s request: %v", testCase.provider, marshalError)
 		}
-		requestPath := "/v2?key=" + url.QueryEscape(secret) + "&provider=" + url.QueryEscape(testCase.provider)
-		request := httptest.NewRequest(http.MethodPost, requestPath, bytes.NewReader(requestBody))
+		requestPath := "/v2?provider=" + url.QueryEscape(testCase.provider)
+		request := testhttp.BearerRequest(http.MethodPost, requestPath, bytes.NewReader(requestBody), secret)
 		request.Header.Set("Content-Type", "application/json")
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
@@ -412,11 +413,7 @@ func TestV2AssetStoreFailureAppearsOnlyInTheFailureReport(t *testing.T) {
 		t.Fatalf("truncate asset data: %v", truncateError)
 	}
 
-	request := httptest.NewRequest(
-		http.MethodPost,
-		"/v2?key="+url.QueryEscape(secret),
-		bytes.NewReader(v2AssetReferencePayload(asset.AssetID, asset.MIMEType)),
-	)
+	request := testhttp.BearerRequest(http.MethodPost, "/v2", bytes.NewReader(v2AssetReferencePayload(asset.AssetID, asset.MIMEType)), secret)
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
@@ -466,13 +463,13 @@ func TestInvalidTimeoutHeadersAppearOnlyAsAuthenticatedProxyRejections(t *testin
 		contentType string
 		endpoint    string
 	}{
-		{method: http.MethodGet, path: "/?key=" + url.QueryEscape(secret) + "&prompt=hello", endpoint: "text"},
-		{method: http.MethodPost, path: "/?key=" + url.QueryEscape(secret), body: `{"prompt":"hello"}`, contentType: "application/json", endpoint: "text"},
-		{method: http.MethodPost, path: "/v2?key=" + url.QueryEscape(secret), body: `{"messages":[{"role":"user","content":"hello"}]}`, contentType: "application/json", endpoint: "v2"},
-		{method: http.MethodPost, path: "/dictate?key=" + url.QueryEscape(secret), body: "audio", contentType: "audio/wav", endpoint: "dictation"},
+		{method: http.MethodGet, path: "/?prompt=hello", endpoint: "text"},
+		{method: http.MethodPost, path: "/", body: `{"prompt":"hello"}`, contentType: "application/json", endpoint: "text"},
+		{method: http.MethodPost, path: "/v2", body: `{"messages":[{"role":"user","content":"hello"}]}`, contentType: "application/json", endpoint: "v2"},
+		{method: http.MethodPost, path: "/dictate", body: "audio", contentType: "audio/wav", endpoint: "dictation"},
 	}
 	for _, requestCase := range requestCases {
-		request := httptest.NewRequest(requestCase.method, requestCase.path, strings.NewReader(requestCase.body))
+		request := testhttp.BearerRequest(requestCase.method, requestCase.path, strings.NewReader(requestCase.body), secret)
 		request.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "0")
 		if requestCase.contentType != "" {
 			request.Header.Set("Content-Type", requestCase.contentType)
@@ -612,11 +609,7 @@ func TestCompletionCoordinatorDeadlineRecordsAccumulatedUsageAsOneTimeout(testin
 	}
 	secret := generateManagementTenantSecret(testingInstance, router, ownerCookie, tenantIdentifier)
 
-	request := httptest.NewRequest(
-		http.MethodPost,
-		"/v2?key="+url.QueryEscape(secret)+"&provider="+proxy.ProviderNameDeepSeek,
-		bytes.NewBufferString(`{"messages":[{"role":"user","content":"complete before the deadline"}]}`),
-	)
+	request := testhttp.BearerRequest(http.MethodPost, "/v2?"+"provider="+proxy.ProviderNameDeepSeek, bytes.NewBufferString(`{"messages":[{"role":"user","content":"complete before the deadline"}]}`), secret)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, "1")
 	response := httptest.NewRecorder()
@@ -768,7 +761,7 @@ func TestManagementAccountUsageRejectionsAggregateOwnedTenantsAndBindCursorsToSc
 	otherSecret := generateManagementTenantSecret(t, router, otherOwnerCookie, otherTenantID)
 	recordInvalidRequest := func(secret string) {
 		t.Helper()
-		request := httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(secret)+"&prompt=invalid&max_tokens=0", nil)
+		request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=invalid&max_tokens=0", nil, secret)
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
 		if response.Code != http.StatusBadRequest {
@@ -911,42 +904,34 @@ func TestManagementUsageFailuresExposeSafeCanonicalRowsWithStableSnapshotPaginat
 	if decodeError := json.Unmarshal(secretResponse.Body.Bytes(), &secretPayload); decodeError != nil {
 		t.Fatalf("decode secret: %v", decodeError)
 	}
-	secretQuery := url.QueryEscape(secretPayload.Secret)
+	tenantBearer := secretPayload.Secret
 
 	requests := []struct {
 		request    *http.Request
 		wantStatus int
 	}{
 		{
-			request:    httptest.NewRequest(http.MethodGet, "/?key="+secretQuery+"&prompt=invalid&max_tokens=0", nil),
+			request:    testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=invalid&max_tokens=0", nil, tenantBearer),
 			wantStatus: http.StatusBadRequest,
 		},
 		{
-			request: httptest.NewRequest(
-				http.MethodPost,
-				"/?key="+secretQuery,
-				bytes.NewBufferString(`{"messages":[{"role":"user","content":"payload that exceeds the configured request boundary"}]}`),
-			),
+			request:    testhttp.BearerRequest(http.MethodPost, "/", bytes.NewBufferString(`{"messages":[{"role":"user","content":"payload that exceeds the configured request boundary"}]}`), tenantBearer),
 			wantStatus: http.StatusRequestEntityTooLarge,
 		},
 		{
-			request:    httptest.NewRequest(http.MethodGet, "/?key="+secretQuery+"&prompt=rate-limited", nil),
+			request:    testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=rate-limited", nil, tenantBearer),
 			wantStatus: http.StatusTooManyRequests,
 		},
 		{
-			request:    httptest.NewRequest(http.MethodGet, "/?key="+secretQuery+"&prompt=upstream-error", nil),
+			request:    testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=upstream-error", nil, tenantBearer),
 			wantStatus: http.StatusBadGateway,
 		},
 		{
-			request: httptest.NewRequest(
-				http.MethodGet,
-				"/?key="+secretQuery+"&prompt=unavailable&provider="+proxy.ProviderNameMeta+"&model="+proxy.ModelNameMuseSpark11,
-				nil,
-			),
+			request:    testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=unavailable&provider="+proxy.ProviderNameMeta+"&model="+proxy.ModelNameMuseSpark11, nil, tenantBearer),
 			wantStatus: http.StatusConflict,
 		},
 		{
-			request:    httptest.NewRequest(http.MethodGet, "/?key="+secretQuery+"&prompt=request-timeout", nil),
+			request:    testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=request-timeout", nil, tenantBearer),
 			wantStatus: http.StatusGatewayTimeout,
 		},
 	}
@@ -999,7 +984,7 @@ func TestManagementUsageFailuresExposeSafeCanonicalRowsWithStableSnapshotPaginat
 		}
 	}
 
-	newRejectionRequest := httptest.NewRequest(http.MethodGet, "/?key="+secretQuery+"&prompt=new&max_tokens=0", nil)
+	newRejectionRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=new&max_tokens=0", nil, tenantBearer)
 	newRejectionResponse := httptest.NewRecorder()
 	router.ServeHTTP(newRejectionResponse, newRejectionRequest)
 	if newRejectionResponse.Code != http.StatusBadRequest {
@@ -1055,11 +1040,7 @@ func TestManagementUsageFailuresExposeSafeCanonicalRowsWithStableSnapshotPaginat
 	}
 
 	callerContext, cancelCaller := context.WithCancel(context.Background())
-	canceledRequest := httptest.NewRequest(
-		http.MethodGet,
-		"/?key="+secretQuery+"&prompt=caller-canceled",
-		nil,
-	).WithContext(callerContext)
+	canceledRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=caller-canceled", nil, tenantBearer).WithContext(callerContext)
 	canceledResponse := httptest.NewRecorder()
 	canceledResponseDone := make(chan struct{})
 	go func() {
@@ -1093,7 +1074,7 @@ func TestManagementUsageFailuresExposeSafeCanonicalRowsWithStableSnapshotPaginat
 		t.Fatalf("canceled page=%+v", canceledPage)
 	}
 
-	successRequest := httptest.NewRequest(http.MethodGet, "/?key="+secretQuery+"&prompt=success", nil)
+	successRequest := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=success", nil, tenantBearer)
 	successResponse := httptest.NewRecorder()
 	router.ServeHTTP(successResponse, successRequest)
 	if successResponse.Code != http.StatusOK || strings.TrimSpace(successResponse.Body.String()) != "success" {

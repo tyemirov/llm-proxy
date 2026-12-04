@@ -296,6 +296,7 @@ func (registry *providerRegistry) forTenant(requestTenant tenant) *providerRegis
 		definition.hostedGrantID = requestTenant.providerSettings[identifier].hostedGrantID
 		if providerSettings, configured := requestTenant.providerSettings[identifier]; configured && definition.connectionOwnership == CatalogProviderConnectionTenant {
 			definition.upstreamScope.account = providerSettings.connectionID
+			definition.storeResponses = providerSettings.storeResponses
 			for fieldIdentifier, value := range providerSettings.connectionValues {
 				definition.connectionValues[fieldIdentifier] = value
 			}

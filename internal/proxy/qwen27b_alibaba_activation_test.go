@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -66,7 +67,7 @@ func TestQwenCurrentAlibaba27BActivation(t *testing.T) {
 	if !found {
 		t.Fatal("exact dashscope/qwen3.8-27b offering is absent from public HTTP discovery")
 	}
-	text, err := server.Client().Get(server.URL + "/?provider=dashscope&model=" + currentQwenSharedModel + "&reasoning_effort=medium&prompt=test&max_tokens=32&key=" + TestSecret)
+	text, err := testhttp.Get(server.Client(), server.URL+"/?provider=dashscope&model="+currentQwenSharedModel+"&reasoning_effort=medium&prompt=test&max_tokens=32", TestSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +146,7 @@ func qwen27BStrictCandidateHTTP(t *testing.T, catalog *proxy.ProviderCatalog) {
 			server := httptest.NewServer(router)
 			defer server.Close()
 			body := strings.Replace(dashScopeStructuredBody(t, currentQwenSharedModel, nil), `"reasoning_effort":"none"`, `"reasoning_effort":"medium"`, 1)
-			request, err := http.NewRequest(http.MethodPost, server.URL+"/v2?provider=dashscope&key="+TestSecret, strings.NewReader(body))
+			request, err := testhttp.NewBearerRequest(http.MethodPost, server.URL+"/v2?provider=dashscope", strings.NewReader(body), TestSecret)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -71,6 +71,10 @@ func prepareV2TextRequest(ctx context.Context, payload chatV2RequestPayload, que
 		return chatRequestParameters{}, verificationError
 	}
 	bindTextTelemetryRoute(ctx, providerDefinition, resolvedModel.identifier, budget)
+	storeResponses, storageError := resolvedModel.responseStorageOverride(payload.storeResponses)
+	if storageError != nil {
+		return chatRequestParameters{}, &textValidationError{message: storageError.Error()}
+	}
 	if maxTokensError := validateTextMaxTokens(providerDefinition, resolvedModel, payload.MaxTokens); maxTokensError != nil {
 		return chatRequestParameters{}, &textValidationError{message: errorInvalidMaxTokens}
 	}
@@ -130,6 +134,7 @@ func prepareV2TextRequest(ctx context.Context, payload chatV2RequestPayload, que
 		webSearchEnabled: payload.WebSearch,
 		maxTokens:        payload.MaxTokens,
 		reasoningEffort:  reasoningEffort,
+		storeResponses:   storeResponses,
 		structuredOutput: structuredOutput,
 		idempotencyKey:   idempotencyKey,
 	}, nil

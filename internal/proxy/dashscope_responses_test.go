@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -60,7 +61,7 @@ func TestDashScopeResponsesRoutes(t *testing.T) {
 	for _, model := range models {
 		t.Run(model, func(t *testing.T) {
 			body := fmt.Sprintf(`{"model":%q,"max_tokens":32,"messages":[{"role":"system","content":"Be concise"},{"role":"assistant","content":"Prior answer"},{"role":"user","content":"Next"}]}`, model)
-			response, err := http.Post(server.URL+"/v2?provider=dashscope&key="+TestSecret, "application/json", strings.NewReader(body))
+			response, err := testhttp.Post(http.DefaultClient, server.URL+"/v2?provider=dashscope", "application/json", strings.NewReader(body), TestSecret)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -114,7 +115,7 @@ func TestDashScopeResponsesRejectNoncanonicalResults(t *testing.T) {
 				t.Fatal(err)
 			}
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest("GET", "/?key="+TestSecret+"&provider=dashscope&model=qwen3.7-plus&prompt=test", nil))
+			router.ServeHTTP(response, testhttp.BearerRequest("GET", "/?"+"provider=dashscope&model=qwen3.7-plus&prompt=test", nil, TestSecret))
 			if response.Code != http.StatusBadGateway || strings.Contains(response.Body.String(), "private") || calls != 1 {
 				t.Fatalf("status=%d calls=%d body=%s", response.Code, calls, response.Body.String())
 			}
@@ -156,7 +157,7 @@ func TestDashScopeResponsesContinuation(t *testing.T) {
 		t.Fatal(err)
 	}
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest("GET", "/?key="+TestSecret+"&provider=dashscope&prompt=test", nil))
+	router.ServeHTTP(response, testhttp.BearerRequest("GET", "/?"+"provider=dashscope&prompt=test", nil, TestSecret))
 	if response.Code != 200 || response.Body.String() != "first second" || calls != 2 || response.Header().Get("X-LLM-Proxy-Total-Tokens") != "14" {
 		t.Fatalf("status=%d calls=%d body=%s headers=%v", response.Code, calls, response.Body.String(), response.Header())
 	}
@@ -174,7 +175,7 @@ func TestDashScopeResponsesHTTPErrorMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest("GET", "/?key="+TestSecret+"&provider=dashscope&prompt=test", nil))
+	router.ServeHTTP(response, testhttp.BearerRequest("GET", "/?"+"provider=dashscope&prompt=test", nil, TestSecret))
 	if response.Code != 429 || !strings.Contains(response.Body.String(), `"upstream_status":429`) || strings.Contains(response.Body.String(), "private") {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
@@ -189,7 +190,7 @@ func TestDashScopeResponsesMinimumOutputLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest("GET", "/?key="+TestSecret+"&provider=dashscope&prompt=test&max_tokens=15", nil))
+	router.ServeHTTP(response, testhttp.BearerRequest("GET", "/?"+"provider=dashscope&prompt=test&max_tokens=15", nil, TestSecret))
 	if response.Code != 400 || calls != 0 || !strings.Contains(response.Body.String(), "invalid max_tokens") {
 		t.Fatalf("status=%d calls=%d body=%s", response.Code, calls, response.Body.String())
 	}

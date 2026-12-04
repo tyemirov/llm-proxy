@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -50,7 +51,7 @@ func TestStructuredRequestAsyncOutlivesAdmission(t *testing.T) {
 	}
 	const key = "review:await-original"
 	submit := func() *httptest.ResponseRecorder {
-		request := httptest.NewRequest(http.MethodPost, "/v2?key="+TestSecret, strings.NewReader(structuredV2Body("review", false, "gpt-6-sol")))
+		request := testhttp.BearerRequest(http.MethodPost, "/v2", strings.NewReader(structuredV2Body("review", false, "gpt-6-sol")), TestSecret)
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set(llmproxycontract.HeaderPrefer, llmproxycontract.PreferenceRespondAsync)
 		request.Header.Set(llmproxycontract.HeaderIdempotencyKey, key)
@@ -59,7 +60,7 @@ func TestStructuredRequestAsyncOutlivesAdmission(t *testing.T) {
 		return response
 	}
 	read := func() *httptest.ResponseRecorder {
-		request := httptest.NewRequest(http.MethodGet, "/v2/requests?key="+TestSecret, nil)
+		request := testhttp.BearerRequest(http.MethodGet, "/v2/requests", nil, TestSecret)
 		request.Header.Set(llmproxycontract.HeaderIdempotencyKey, key)
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
@@ -131,7 +132,7 @@ func TestStructuredRequestConvergesAcrossSubmitReplayAndReconciliation(testingIn
 		testingInstance.Fatalf("replay status=%d body=%s provider_calls=%d", second.Code, second.Body.String(), providerCalls.Load())
 	}
 
-	statusRequest := httptest.NewRequest(http.MethodGet, "/v2/requests?key="+TestSecret, nil)
+	statusRequest := testhttp.BearerRequest(http.MethodGet, "/v2/requests", nil, TestSecret)
 	statusRequest.Header.Set(llmproxycontract.HeaderIdempotencyKey, "review:one")
 	status := httptest.NewRecorder()
 	router.ServeHTTP(status, statusRequest)
@@ -219,7 +220,7 @@ func TestStructuredRequestPersistsProviderSchemaFailure(testingInstance *testing
 	if first.Code != http.StatusBadGateway || providerCalls.Load() != 1 {
 		testingInstance.Fatalf("first status=%d body=%s calls=%d", first.Code, first.Body.String(), providerCalls.Load())
 	}
-	statusRequest := httptest.NewRequest(http.MethodGet, "/v2/requests?key="+TestSecret, nil)
+	statusRequest := testhttp.BearerRequest(http.MethodGet, "/v2/requests", nil, TestSecret)
 	statusRequest.Header.Set(llmproxycontract.HeaderIdempotencyKey, "review:failure")
 	status := httptest.NewRecorder()
 	router.ServeHTTP(status, statusRequest)
@@ -263,11 +264,11 @@ func performStructuredRequest(testingInstance testing.TB, router http.Handler, b
 
 func performStructuredRequestForProvider(testingInstance testing.TB, router http.Handler, body string, idempotencyKey string, provider string) *httptest.ResponseRecorder {
 	testingInstance.Helper()
-	requestPath := "/v2?key=" + TestSecret
+	requestPath := "/v2"
 	if provider != "" {
-		requestPath += "&provider=" + provider
+		requestPath += "?provider=" + provider
 	}
-	request := httptest.NewRequest(http.MethodPost, requestPath, bytes.NewBufferString(body))
+	request := testhttp.BearerRequest(http.MethodPost, requestPath, bytes.NewBufferString(body), TestSecret)
 	request.Header.Set("Content-Type", "application/json")
 	if idempotencyKey != "" {
 		request.Header.Set(llmproxycontract.HeaderIdempotencyKey, idempotencyKey)

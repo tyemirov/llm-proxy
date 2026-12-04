@@ -31,8 +31,9 @@ var responsesVariationLabels = map[responsesVariation]string{
 func (variation responsesVariation) label() string { return responsesVariationLabels[variation] }
 
 type responsesCodec struct {
-	httpClient HTTPDoer
-	variation  responsesVariation
+	httpClient     HTTPDoer
+	variation      responsesVariation
+	storeResponses bool
 }
 
 type responsesEnvelope struct {
@@ -168,7 +169,7 @@ func (client responsesCodec) encodeRequest(model textModelDefinition, messages c
 	}
 	var requestPayload any
 	if client.variation == responsesOpenAI {
-		requestPayload = buildRequestPayload(model.providerString(), model.requestProfile.string(), input, webSearch, maxTokens, reasoningEffort, true, true, schema, tools)
+		requestPayload = buildRequestPayload(model.providerString(), model.requestProfile.string(), input, webSearch, maxTokens, reasoningEffort, true, client.storeResponses, schema, tools)
 	} else {
 		payload := map[string]any{"model": model.providerString(), "input": input, "store": false}
 		if maxTokens != nil {

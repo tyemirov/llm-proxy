@@ -13,9 +13,11 @@ import (
 	"testing"
 
 	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
+	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 )
 
 func TestMessagesRequestCompletion(t *testing.T) {
+	const requestKey = "original-responses-intent"
 	for _, fixture := range []struct {
 		name, body, model    string
 		status               int
@@ -45,6 +47,9 @@ func TestMessagesRequestCompletion(t *testing.T) {
 				if r.URL.Path != "/v1/responses" || r.URL.RawQuery != "" || r.Header.Get("Authorization") != "Bearer secret" || r.Header.Get("Accept") != "application/json" {
 					t.Error("wrong representation")
 				}
+				if r.Header.Get(llmproxycontract.HeaderIdempotencyKey) != requestKey {
+					t.Error("responses request did not retain its original idempotency key")
+				}
 				if fixture.name == "truncated response" {
 					w.Header().Set("Content-Length", "1000")
 				}
@@ -61,7 +66,11 @@ func TestMessagesRequestCompletion(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			request, err := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequestInput{Model: "requested-alias", Messages: []llmproxyclient.MessageInput{{Role: "user", Content: "private prompt"}}})
+			request, err := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequestInput{
+				Model:          "requested-alias",
+				Messages:       []llmproxyclient.MessageInput{{Role: "user", Content: "private prompt"}},
+				IdempotencyKey: requestKey,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -128,7 +137,7 @@ func TestMessagesRequestCompletionRejectsUnsupportedInputs(t *testing.T) {
 func TestMessagesRequestCompletionProtocolSelection(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v2" {
-			if r.URL.Query().Get("key") != "secret" || r.URL.Query().Get("format") != "text/plain" {
+			if r.Header.Get("Authorization") != "Bearer secret" || r.URL.Query().Has("key") || r.URL.Query().Get("format") != "text/plain" || r.URL.Query().Get("store") != "false" {
 				t.Error("native contract changed")
 			}
 			io.WriteString(w, "native text")
@@ -144,14 +153,14 @@ func TestMessagesRequestCompletionProtocolSelection(t *testing.T) {
 			Reasoning struct {
 				Effort string `json:"effort"`
 			} `json:"reasoning"`
-			Store bool `json:"store"`
+			Store *bool `json:"store"`
 		}
 		decoder := json.NewDecoder(r.Body)
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&body); err != nil {
 			t.Fatal(err)
 		}
-		if body.Model != "openai/exact-model" || len(body.Input) != 1 || body.Input[0].Content != "hello" || body.Input[0].Type != "message" || body.Max != 200 || body.Reasoning.Effort != "low" || body.Store {
+		if body.Model != "openai/exact-model" || len(body.Input) != 1 || body.Input[0].Content != "hello" || body.Input[0].Type != "message" || body.Max != 200 || body.Reasoning.Effort != "low" || body.Store == nil || *body.Store {
 			t.Fatalf("request=%+v", body)
 		}
 		if r.Header.Get("X-LLM-Proxy-Request-Timeout-Seconds") != "300" {
@@ -177,7 +186,8 @@ func TestMessagesRequestCompletionProtocolSelection(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		request, err := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequestInput{Model: "exact-model", Messages: []llmproxyclient.MessageInput{{Role: "user", Content: "hello"}}, MaxTokens: &max, ReasoningEffort: &effort, RequestTimeoutSeconds: &timeout})
+		store := false
+		request, err := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequestInput{Model: "exact-model", Messages: []llmproxyclient.MessageInput{{Role: "user", Content: "hello"}}, MaxTokens: &max, ReasoningEffort: &effort, RequestTimeoutSeconds: &timeout, Store: &store})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -204,6 +214,57 @@ func TestMessagesRequestCompletionProtocolSelection(t *testing.T) {
 		if _, err := llmproxyclient.NewConfig(input); !errors.Is(err, llmproxyclient.ErrInvalidClientConfig) {
 			t.Fatalf("config error=%v", err)
 		}
+	}
+}
+
+func TestMessagesRequestNativeCompletionRetainsMeasuredMetadata(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer native-test-key" || r.URL.Query().Has("key") {
+			t.Error("native completion used the wrong credential boundary")
+		}
+		w.Header().Set("X-LLM-Proxy-Completion-State", "completed")
+		w.Header().Set("X-LLM-Proxy-Request-ID", "native-request")
+		w.Header().Set("X-LLM-Proxy-Resolved-Provider", "openai")
+		w.Header().Set("X-LLM-Proxy-Resolved-Model", "exact-native-model")
+		w.Header().Set("X-LLM-Proxy-Request-Tokens", "0")
+		w.Header().Set("X-LLM-Proxy-Response-Tokens", "4")
+		w.Header().Set("X-LLM-Proxy-Total-Tokens", "4")
+		_, _ = io.WriteString(w, "native result")
+	}))
+	t.Cleanup(server.Close)
+	request, err := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequestInput{
+		Messages: []llmproxyclient.MessageInput{{Role: "user", Content: "hello"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{BaseURL: server.URL, Secret: "native-test-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := llmproxyclient.NewClient(config, server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := client.PostMessagesCompletion(t.Context(), request)
+	metadata := result.Metadata()
+	if err != nil || result.Text() != "native result" || result.ResolvedModel() != "exact-native-model" ||
+		metadata == nil || metadata.RequestID != "native-request" || metadata.Provider != "openai" || metadata.InputTokens == nil || *metadata.InputTokens != 0 ||
+		result.Usage() == nil || result.Usage().OutputTokens() != 4 {
+		t.Fatalf("metadata=%+v, result=%+v, error=%v", metadata, result, err)
+	}
+	config, err = llmproxyclient.NewConfig(llmproxyclient.ConfigInput{
+		BaseURL: server.URL, Secret: "native-test-key", ModelProfilePath: filepath.Join(t.TempDir(), "missing.json"), ModelProfileReader: os.ReadFile,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err = llmproxyclient.NewClient(config, server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.PostMessagesCompletion(t.Context(), request); !errors.Is(err, llmproxyclient.ErrInvalidModelProfile) {
+		t.Fatalf("invalid profile error=%v", err)
 	}
 }
 

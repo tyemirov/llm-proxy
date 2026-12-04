@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -192,7 +193,7 @@ func TestOpenAIGPT6HTTPStructuredImageAndRejections(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				request, err := http.NewRequest("POST", server.URL+"/v2?key="+TestSecret+"&provider=openai", strings.NewReader(string(body)))
+				request, err := testhttp.NewBearerRequest("POST", server.URL+"/v2?"+"provider=openai", strings.NewReader(string(body)), TestSecret)
 				if err != nil {
 					t.Fatal(err)
 				}

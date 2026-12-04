@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -162,7 +163,7 @@ func TestHostedRuntimeShutdownDrainsUsageAndClosesDatabase(t *testing.T) {
 	})
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
-	response, err := server.Client().Post(server.URL+"/?key="+secret, "application/json", strings.NewReader("{"))
+	response, err := testhttp.Post(server.Client(), server.URL+"/", "application/json", strings.NewReader("{"), secret)
 	if err != nil {
 		t.Fatal(err)
 	}

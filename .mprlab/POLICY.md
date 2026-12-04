@@ -2,6 +2,21 @@
 
 This core policy controls all agent work. Product and platform requirements apply through the conditional guides in root `AGENTS.md`.
 
+**Mandatory database requirements**
+
+Every application must contain zero application-authored SQL. All database operations must use an object-relational mapper (ORM). Repository-specific database details must follow these requirements.
+
+- Use ORM models and structured APIs for reads, writes, transactions, schema initialization, and migrations. Apply the rule to application-owned jobs and maintenance scripts.
+- Select the database engine through the ORM's driver configuration. The ORM generates SQL and sends it through the configured driver.
+- Review affected application code and scripts for SQL statements and fragments, including strings passed to ORM methods.
+
+**Mandatory release versioning**
+
+Use calendar versioning (CalVer) for every application release, including mobile, desktop, web, server, and command-line applications.
+Use semantic versioning (SemVer) exclusively for independently released shared libraries that other projects consume as dependencies.
+A release that includes an application uses CalVer even when it contains library code.
+Repository-specific release policies must preserve these requirements.
+
 ## Repository Policy Sections
 
 Governor generates this core policy and the product and deployment guides from shared templates and optional `.mprlab/POLICY.REPOSITORY.md` sections.
@@ -36,6 +51,10 @@ Unknown local sections extend this core policy. The repository source requires u
 - After boundary validation, do not repeat validation in core modules.
 - Keep interfaces narrow. Prefer domain types instead of loose strings, maps, booleans, or `any` values.
 - Centralize reusable literals: paths, operation names, event names, config keys, status values, and shared messages.
+
+## Database Access
+
+See the mandatory database requirements above. Add repository-specific database details through `.mprlab/POLICY.REPOSITORY.md` under this heading.
 
 ## Test-Driven Development
 

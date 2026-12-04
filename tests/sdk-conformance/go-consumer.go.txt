@@ -1,0 +1,300 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/textproto"
+	"net/url"
+	"os"
+	"time"
+
+	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
+	"github.com/tyemirov/llm-proxy/pkg/llmproxysdk"
+)
+
+type bodyValue struct {
+	JSON      json.RawMessage `json:"json"`
+	Text      *string         `json:"text"`
+	Base64    *string         `json:"base64"`
+	Multipart []multipartPart `json:"multipart"`
+}
+
+type multipartPart struct {
+	Name        string  `json:"name"`
+	Filename    string  `json:"filename"`
+	ContentType string  `json:"contentType"`
+	Text        *string `json:"text"`
+	Base64      *string `json:"base64"`
+}
+
+type fixture struct {
+	ID          string                `json:"id"`
+	OperationID llmproxysdk.Operation `json:"operationId"`
+	Request     fixtureRequest        `json:"request"`
+	Response    struct {
+		Status int             `json:"status"`
+		Body   json.RawMessage `json:"body"`
+	} `json:"response"`
+}
+
+type fixtureRequest struct {
+	Path        map[string]string `json:"path"`
+	Query       map[string]string `json:"query"`
+	Headers     map[string]string `json:"headers"`
+	ContentType string            `json:"contentType"`
+	Body        bodyValue         `json:"body"`
+}
+
+type recoveryFixture struct {
+	ID, Identity        string
+	OperationID         llmproxysdk.Operation
+	Policy              struct{ MaxReads, TimeoutMs int }
+	Submission          *struct{ Request fixtureRequest }
+	AllowConfirmedRetry bool
+	CancelAfterMs       int
+}
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	if len(os.Args) != 2 {
+		return errors.New("usage: go-sdk-consumer <fixture-origin>")
+	}
+	origin := os.Args[1]
+	var manifest struct {
+		Mode       string            `json:"mode"`
+		Credential string            `json:"credential"`
+		Digest     string            `json:"sha256"`
+		Cases      []fixture         `json:"cases"`
+		Recovery   []recoveryFixture `json:"recovery"`
+	}
+	if _, err := control(origin, "manifest", nil, &manifest); err != nil {
+		return err
+	}
+	if manifest.Mode != "tenant" {
+		return errors.New("Go SDK consumer requires the tenant transport")
+	}
+	var contract struct {
+		Digest  string                     `json:"sha256"`
+		Schemas map[string]json.RawMessage `json:"schemas"`
+	}
+	if err := json.Unmarshal(llmproxysdk.ContractJSON(), &contract); err != nil || contract.Digest != manifest.Digest || len(contract.Schemas["MediaOperationRequest"]) == 0 {
+		return errors.New("Go package profile mismatch")
+	}
+	config, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{BaseURL: origin, Secret: manifest.Credential})
+	if err != nil {
+		return err
+	}
+	client, err := llmproxyclient.NewClient(config, http.DefaultClient)
+	if err != nil {
+		return err
+	}
+	for _, fixture := range manifest.Cases {
+		if _, err := control(origin, "case", map[string]string{"id": fixture.ID}, nil); err != nil {
+			return err
+		}
+		request, err := fixture.Request.sdkRequest()
+		if err != nil {
+			return fmt.Errorf("fixture %s: %w", fixture.ID, err)
+		}
+		response, err := llmproxysdk.CallTypedWire(context.Background(), client, fixture.OperationID, request)
+		var failure *llmproxysdk.HTTPError
+		if err != nil && !errors.As(err, &failure) {
+			return fmt.Errorf("fixture %s: %w", fixture.ID, err)
+		}
+		if response.Status != fixture.Response.Status {
+			return fmt.Errorf("fixture %s: HTTP %d, want %d: %s", fixture.ID, response.Status, fixture.Response.Status, response.Body)
+		}
+		responseHeaders := map[string]string{}
+		for name := range response.Headers {
+			responseHeaders[name] = response.Headers.Get(name)
+		}
+		result := map[string]any{
+			"id": fixture.ID, "operationId": fixture.OperationID, "status": response.Status, "headers": responseHeaders,
+		}
+		if fixture.Response.Body != nil {
+			var encoding map[string]json.RawMessage
+			if err := json.Unmarshal(fixture.Response.Body, &encoding); err != nil {
+				return err
+			}
+			switch {
+			case encoding["json"] != nil:
+				var value any
+				if err := response.DecodeJSON(&value); err != nil {
+					return fmt.Errorf("fixture %s: decode JSON: %w", fixture.ID, err)
+				}
+				result["body"] = map[string]any{"json": value}
+			case encoding["text"] != nil:
+				result["body"] = map[string]string{"text": string(response.Body)}
+			case encoding["base64"] != nil:
+				result["body"] = map[string]string{"base64": base64.StdEncoding.EncodeToString(response.Body)}
+			default:
+				return fmt.Errorf("fixture %s: unknown response encoding", fixture.ID)
+			}
+		} else if len(response.Body) != 0 {
+			return fmt.Errorf("fixture %s: unexpected response body", fixture.ID)
+		}
+		if _, err := control(origin, "result", result, nil); err != nil {
+			return fmt.Errorf("fixture %s: %w", fixture.ID, err)
+		}
+	}
+	for _, scenario := range manifest.Recovery {
+		if err := runRecovery(origin, client, scenario); err != nil {
+			return err
+		}
+	}
+	report, err := control(origin, "report", nil, nil)
+	if err != nil {
+		return err
+	}
+	_, err = os.Stdout.Write(append(report, '\n'))
+	return err
+}
+
+func (fixture fixtureRequest) sdkRequest() (llmproxysdk.Request, error) {
+	body, contentType, err := encodeBody(fixture.Body, fixture.ContentType)
+	if err != nil {
+		return llmproxysdk.Request{}, err
+	}
+	query := url.Values{}
+	for name, value := range fixture.Query {
+		query.Set(name, value)
+	}
+	headers := http.Header{}
+	for name, value := range fixture.Headers {
+		headers.Set(name, value)
+	}
+	return llmproxysdk.Request{Path: fixture.Path, Query: query, Headers: headers, ContentType: contentType, Body: body}, nil
+}
+
+func runRecovery(origin string, client llmproxyclient.Client, scenario recoveryFixture) error {
+	if _, err := control(origin, "recovery", map[string]string{"id": scenario.ID}, nil); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if scenario.CancelAfterMs > 0 {
+		timer := time.AfterFunc(time.Duration(scenario.CancelAfterMs)*time.Millisecond, cancel)
+		defer timer.Stop()
+	}
+	policy := llmproxysdk.RecoveryPolicy{MaxReads: scenario.Policy.MaxReads, Timeout: time.Duration(scenario.Policy.TimeoutMs) * time.Millisecond}
+	var observation llmproxysdk.RecoveryObservation
+	var err error
+	if scenario.Submission != nil {
+		var request llmproxysdk.Request
+		request, err = scenario.Submission.Request.sdkRequest()
+		if err != nil {
+			return err
+		}
+		observation, err = llmproxysdk.SubmitAndRecoverNative(ctx, client, request, policy, scenario.AllowConfirmedRetry)
+	} else {
+		observation, err = llmproxysdk.RecoverStatus(ctx, client, llmproxysdk.RecoveryTarget{Operation: scenario.OperationID, Identity: scenario.Identity}, policy)
+	}
+	outcome := "completed"
+	if err != nil {
+		var failure *llmproxysdk.RecoveryError
+		if !errors.As(err, &failure) {
+			return fmt.Errorf("recovery %s: %w", scenario.ID, err)
+		}
+		outcome = string(failure.Outcome)
+	}
+	result := map[string]any{"id": scenario.ID, "identity": observation.Identity, "outcome": outcome}
+	if observation.Response.Status != 0 {
+		result["status"] = observation.Response.Status
+		result["observedOperation"] = observation.Operation
+	}
+	_, err = control(origin, "recovery-result", result, nil)
+	return err
+}
+
+func control(origin, action string, value any, destination any) ([]byte, error) {
+	var input io.Reader
+	method := http.MethodGet
+	if value != nil {
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		input = bytes.NewReader(encoded)
+		method = http.MethodPost
+	}
+	request, err := http.NewRequest(method, origin+"/__sdk_conformance__/"+action, input)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, err
+	}
+	if response.StatusCode >= 300 {
+		return nil, fmt.Errorf("fixture control %s returned %d: %s", action, response.StatusCode, body)
+	}
+	if destination != nil {
+		if err := json.Unmarshal(body, destination); err != nil {
+			return nil, err
+		}
+	}
+	return body, nil
+}
+
+func encodeBody(body bodyValue, contentType string) ([]byte, string, error) {
+	if body.JSON != nil {
+		return body.JSON, contentType, nil
+	}
+	if body.Text != nil {
+		return []byte(*body.Text), contentType, nil
+	}
+	if body.Base64 != nil {
+		decoded, err := base64.StdEncoding.DecodeString(*body.Base64)
+		return decoded, contentType, err
+	}
+	if body.Multipart == nil {
+		return nil, contentType, nil
+	}
+	var buffer bytes.Buffer
+	writer := multipart.NewWriter(&buffer)
+	for _, part := range body.Multipart {
+		header := textproto.MIMEHeader{}
+		disposition := `form-data; name="` + part.Name + `"`
+		if part.Filename != "" {
+			disposition += `; filename="` + part.Filename + `"`
+		}
+		header.Set("Content-Disposition", disposition)
+		if part.ContentType != "" {
+			header.Set("Content-Type", part.ContentType)
+		}
+		output, err := writer.CreatePart(header)
+		if err != nil {
+			return nil, "", err
+		}
+		bytes, _, err := encodeBody(bodyValue{Text: part.Text, Base64: part.Base64}, part.ContentType)
+		if err != nil {
+			return nil, "", err
+		}
+		if _, err := output.Write(bytes); err != nil {
+			return nil, "", err
+		}
+	}
+	if err := writer.Close(); err != nil {
+		return nil, "", err
+	}
+	return buffer.Bytes(), writer.FormDataContentType(), nil
+}

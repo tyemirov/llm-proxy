@@ -25,16 +25,17 @@ var (
 
 // managedAccountConnectionRecord owns credentials independently of tenant assignments.
 type managedAccountConnectionRecord struct {
-	ID          string                          `gorm:"primaryKey"`
-	OwnerUserID string                          `gorm:"not null;index"`
-	Owner       managedUserRecord               `gorm:"foreignKey:OwnerUserID;references:UserID;constraint:OnDelete:CASCADE"`
-	ProviderID  string                          `gorm:"not null"`
-	Name        string                          `gorm:"not null"`
-	Version     uint64                          `gorm:"not null"`
-	Fields      []managedConnectionFieldRecord  `gorm:"foreignKey:ConnectionID;references:ID;constraint:OnDelete:CASCADE"`
-	Assignments []managedTenantConnectionRecord `gorm:"foreignKey:ConnectionID;references:ID;constraint:OnDelete:RESTRICT"`
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID             string            `gorm:"primaryKey"`
+	OwnerUserID    string            `gorm:"not null;index"`
+	Owner          managedUserRecord `gorm:"foreignKey:OwnerUserID;references:UserID;constraint:OnDelete:CASCADE"`
+	ProviderID     string            `gorm:"not null"`
+	Name           string            `gorm:"not null"`
+	Version        uint64            `gorm:"not null"`
+	StoreResponses *bool
+	Fields         []managedConnectionFieldRecord  `gorm:"foreignKey:ConnectionID;references:ID;constraint:OnDelete:CASCADE"`
+	Assignments    []managedTenantConnectionRecord `gorm:"foreignKey:ConnectionID;references:ID;constraint:OnDelete:RESTRICT"`
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type managedConnectionFieldRecord struct {
@@ -122,7 +123,8 @@ func (database *gormManagedTenantDatabase) accountConnections(ctx context.Contex
 
 func (database *gormManagedTenantDatabase) accountConnection(ctx context.Context, owner, id string) (managedAccountConnectionRecord, error) {
 	var record managedAccountConnectionRecord
-	err := database.database.WithContext(ctx).Preload("Fields").Preload("Assignments").Where("owner_user_id = ? AND id = ?", owner, id).First(&record).Error
+	identity := map[string]any{"owner_user_id": owner, "id": id}
+	err := database.database.WithContext(ctx).Preload("Fields").Preload("Assignments").Where(identity).First(&record).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return record, errManagedConnectionNotFound
 	}
@@ -146,6 +148,22 @@ func (database *gormManagedTenantDatabase) saveAccountConnection(ctx context.Con
 		}
 		return nil
 	})
+}
+
+func (database *gormManagedTenantDatabase) saveAccountConnectionStorage(ctx context.Context, record managedAccountConnectionRecord, expected uint64) error {
+	identity := managedAccountConnectionRecord{ID: record.ID, OwnerUserID: record.OwnerUserID, Version: expected}
+	result := database.database.WithContext(ctx).Model(&managedAccountConnectionRecord{}).Where(&identity).Updates(map[string]any{
+		"store_responses": record.StoreResponses,
+		"version":         record.Version,
+		"updated_at":      record.UpdatedAt,
+	})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return errManagedConnectionConflict
+	}
+	return nil
 }
 
 func (database *gormManagedTenantDatabase) deleteAccountConnection(ctx context.Context, owner, id string) error {
@@ -274,7 +292,7 @@ func (store *managedTenantStore) accountConnectionSettings(record managedAccount
 	if !exists {
 		return managedProviderSettings{}, errManagedConnectionInvalid
 	}
-	settings := managedProviderSettings{connectionID: record.ID, connectionValues: map[string]string{}, configuredFields: map[string]bool{}, textModel: definition.defaultTextModel.string()}
+	settings := managedProviderSettings{connectionID: record.ID, storeResponses: record.StoreResponses, connectionValues: map[string]string{}, configuredFields: map[string]bool{}, textModel: definition.defaultTextModel.string()}
 	for id, field := range definition.fields {
 		settings.connectionValues[id] = *field.Default
 	}
@@ -328,7 +346,10 @@ func (store *managedTenantStore) assignedProviderSettings(record managedTenantRe
 		if err := json.Unmarshal(assignment.Grant.Offerings, &offerings); err != nil {
 			return nil, fmt.Errorf("read grant scope for tenant %s provider %s: %w", record.TenantID, assignment.ProviderID, err)
 		}
-		settings[providerID(assignment.ProviderID)] = managedProviderSettings{hostedGrantID: assignment.GrantID, hostedOfferings: offerings, textModel: profile.TextModel, systemPrompt: profile.SystemPrompt}
+		settings[providerID(assignment.ProviderID)] = managedProviderSettings{
+			hostedGrantID: assignment.GrantID, hostedGrantState: assignment.Grant.State, hostedOfferings: offerings,
+			textModel: profile.TextModel, systemPrompt: profile.SystemPrompt,
+		}
 	}
 	return settings, nil
 }

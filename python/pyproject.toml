@@ -1,13 +1,15 @@
 [project]
 name = "llm-proxy-client"
 dynamic = ["version"]
-description = "Python client for llm-proxy JSON POST text requests."
+description = "Python client for the LLM Proxy application API."
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
 
 [build-system]
-requires = ["setuptools>=80.0", "setuptools-scm>=9.2"]
-build-backend = "setuptools.build_meta"
+requires = ["setuptools>=80.0", "setuptools-scm>=9.2,<10"]
+build-backend = "sdk_backend"
+backend-path = ["."]
 
 [dependency-groups]
 dev = [
@@ -19,6 +21,9 @@ dev = [
 [tool.setuptools]
 packages = ["llm_proxy_client"]
 
+[tool.setuptools.package-data]
+llm_proxy_client = ["_sdk_profile.json"]
+
 [tool.setuptools_scm]
 root = ".."
 version_scheme = "no-guess-dev"
@@ -28,7 +33,7 @@ tag_regex = '^v(?P<version>1\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))$'
 describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--match", "v1.*"]
 
 [tool.uv]
-cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
+cache-keys = [{ file = "pyproject.toml" }, { file = "sdk_backend.py" }, { file = "sdk_build.py" }, { file = "llm_proxy_client/_sdk_profile.json" }, { git = { commit = true, tags = true } }]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

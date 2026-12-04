@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"github.com/tyemirov/tauth/pkg/sessionvalidator"
 	"io"
 	"net/http"
@@ -61,9 +63,9 @@ func cerebrasHTTPServer(t *testing.T, upstream, provider string) *httptest.Serve
 func cerebrasPost(t *testing.T, server *httptest.Server, path, body, key string) (int, http.Header, []byte) {
 	t.Helper()
 	if strings.HasPrefix(path, "/v2?") {
-		path += "&key=" + TestSecret
+		path += ""
 	}
-	request, err := http.NewRequest(http.MethodPost, server.URL+path, strings.NewReader(body))
+	request, err := testhttp.NewBearerRequest(http.MethodPost, server.URL+path, strings.NewReader(body), TestSecret)
 	if err != nil {
 		t.Fatal(err)
 	}

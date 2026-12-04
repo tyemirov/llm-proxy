@@ -1,0 +1,6 @@
+include README.md
+include sdk_backend.py sdk_build.py
+include llm_proxy_client/_sdk_operations.py llm_proxy_client/models.py llm_proxy_client/_sdk_profile.json
+exclude uv.lock .coverage
+prune tests
+global-exclude *.pyc .DS_Store

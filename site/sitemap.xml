@@ -13,6 +13,10 @@
     <lastmod>2026-08-08</lastmod>
   </url>
   <url>
+    <loc>https://llm-proxy.mprlab.com/developers/</loc>
+    <lastmod>2026-12-03</lastmod>
+  </url>
+  <url>
     <loc>https://llm-proxy.mprlab.com/privacy/</loc>
     <lastmod>2026-08-08</lastmod>
   </url>
@@ -126,11 +130,15 @@
   </url>
   <url>
     <loc>https://llm-proxy.mprlab.com/resources/go-client-v2-only-llm-proxy/</loc>
-    <lastmod>2026-08-08</lastmod>
+    <lastmod>2026-12-03</lastmod>
   </url>
   <url>
     <loc>https://llm-proxy.mprlab.com/resources/python-client-v2-only-llm-proxy/</loc>
-    <lastmod>2026-08-08</lastmod>
+    <lastmod>2026-12-03</lastmod>
+  </url>
+  <url>
+    <loc>https://llm-proxy.mprlab.com/resources/nodejs-llm-proxy-client/</loc>
+    <lastmod>2026-12-03</lastmod>
   </url>
   <url>
     <loc>https://llm-proxy.mprlab.com/resources/installable-llm-proxy-cli/</loc>

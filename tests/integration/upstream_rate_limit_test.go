@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -391,9 +392,9 @@ func TestIntegrationCanceledWorkerAcquisitionsDoNotReserveRateSlots(testingInsta
 		testingInstance.Fatal("first upstream request did not start")
 	}
 
-	requestPath := "/?prompt=" + url.QueryEscape(promptValue) + "&key=" + url.QueryEscape(serviceSecretValue) + "&provider=" + proxy.ProviderNameDeepSeek
+	requestPath := "/?prompt=" + url.QueryEscape(promptValue) + "&provider=" + proxy.ProviderNameDeepSeek
 	requestContext, cancelRequest := context.WithCancel(context.Background())
-	httpRequest := httptest.NewRequest(http.MethodGet, requestPath, nil).WithContext(requestContext)
+	httpRequest := testhttp.BearerRequest(http.MethodGet, requestPath, nil, serviceSecretValue).WithContext(requestContext)
 	responseRecorder := httptest.NewRecorder()
 	canceledRequestDone := make(chan struct{})
 	go func() {
@@ -673,10 +674,10 @@ func performRateLimitTextRequest(httpClient *http.Client, applicationURL string,
 	}
 	queryValues := requestURL.Query()
 	queryValues.Set(promptQueryParameter, promptValue)
-	queryValues.Set(keyQueryParameter, serviceSecretValue)
+
 	queryValues.Set("provider", providerName)
 	requestURL.RawQuery = queryValues.Encode()
-	httpResponse, requestError := httpClient.Get(requestURL.String())
+	httpResponse, requestError := testhttp.Get(httpClient, requestURL.String(), serviceSecretValue)
 	if requestError != nil {
 		return 0, requestError
 	}
@@ -698,8 +699,8 @@ func performRateLimitDictationRequest(httpClient *http.Client, applicationURL st
 	if closeError := multipartWriter.Close(); closeError != nil {
 		return 0, closeError
 	}
-	requestURL := applicationURL + "/dictate?key=" + url.QueryEscape(serviceSecretValue) + "&provider=" + proxy.ProviderNameOpenAI
-	httpRequest, requestError := http.NewRequest(http.MethodPost, requestURL, requestBody)
+	requestURL := applicationURL + "/dictate?provider=" + proxy.ProviderNameOpenAI
+	httpRequest, requestError := testhttp.NewBearerRequest(http.MethodPost, requestURL, requestBody, serviceSecretValue)
 	if requestError != nil {
 		return 0, requestError
 	}

@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -57,7 +58,7 @@ func TestIntegrationRequestTelemetryCorrelatesOpenAIPollingAndTerminalPhases(tes
 		timeoutContractConfiguration(2, 3),
 		zap.New(observedCore).Sugar(),
 	)
-	request := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt="+telemetryUnsafePrompt, nil)
+	request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt="+telemetryUnsafePrompt, nil, serviceSecretValue)
 	response := httptest.NewRecorder()
 
 	router.ServeHTTP(response, request)
@@ -166,7 +167,7 @@ func TestIntegrationRequestTelemetryMarksOnlyRetriedVisibilityErrorPending(testi
 				timeoutContractConfiguration(5, 5),
 				zap.New(observedCore).Sugar(),
 			)
-			request := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt="+telemetryUnsafePrompt, nil)
+			request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt="+telemetryUnsafePrompt, nil, serviceSecretValue)
 			response := httptest.NewRecorder()
 
 			router.ServeHTTP(response, request)
@@ -218,7 +219,7 @@ func TestIntegrationRequestTelemetryTracksProviderNeutralContinuation(testingIns
 		configuration,
 		zap.New(observedCore).Sugar(),
 	)
-	request := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&provider="+proxy.ProviderNameMeta+"&prompt="+telemetryUnsafePrompt, nil)
+	request := testhttp.BearerRequest(http.MethodGet, "/?"+"provider="+proxy.ProviderNameMeta+"&prompt="+telemetryUnsafePrompt, nil, serviceSecretValue)
 	response := httptest.NewRecorder()
 
 	router.ServeHTTP(response, request)
@@ -305,7 +306,7 @@ func TestIntegrationRequestTelemetryClassifiesFailureCancellationAndBudgetExpiry
 		testingInstance.Run(testCase.name, func(subTest *testing.T) {
 			observedCore, observedLogs := observer.New(zapcore.InfoLevel)
 			router := timeoutContractRouter(subTest, testCase.doer, timeoutContractConfiguration(2, 3), zap.New(observedCore).Sugar())
-			request := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt="+telemetryUnsafePrompt, nil)
+			request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt="+telemetryUnsafePrompt, nil, serviceSecretValue)
 			if testCase.requestContext != nil {
 				request = request.WithContext(testCase.requestContext)
 			}
@@ -363,7 +364,7 @@ func TestIntegrationRequestTelemetryClassifiesCanceledOpenAIPoll(testingInstance
 		timeoutContractConfiguration(2, 3),
 		zap.New(observedCore).Sugar(),
 	)
-	request := httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt="+telemetryUnsafePrompt, nil).WithContext(requestContext)
+	request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt="+telemetryUnsafePrompt, nil, serviceSecretValue).WithContext(requestContext)
 	response := httptest.NewRecorder()
 
 	router.ServeHTTP(response, request)
@@ -416,7 +417,7 @@ func TestIntegrationRequestTelemetrySeparatesAdmissionAndRateLimitWait(testingIn
 		firstResult := make(chan *httptest.ResponseRecorder, 1)
 		go func() {
 			firstResponse := httptest.NewRecorder()
-			router.ServeHTTP(firstResponse, httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=first", nil))
+			router.ServeHTTP(firstResponse, testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=first", nil, serviceSecretValue))
 			firstResult <- firstResponse
 		}()
 		select {
@@ -427,7 +428,7 @@ func TestIntegrationRequestTelemetrySeparatesAdmissionAndRateLimitWait(testingIn
 		secondResult := make(chan *httptest.ResponseRecorder, 1)
 		go func() {
 			secondResponse := httptest.NewRecorder()
-			router.ServeHTTP(secondResponse, httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=second", nil))
+			router.ServeHTTP(secondResponse, testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=second", nil, serviceSecretValue))
 			secondResult <- secondResponse
 		}()
 		select {
@@ -471,9 +472,9 @@ func TestIntegrationRequestTelemetrySeparatesAdmissionAndRateLimitWait(testingIn
 				zap.New(observedCore).Sugar(),
 			)
 			firstResponse := httptest.NewRecorder()
-			router.ServeHTTP(firstResponse, httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=first", nil))
+			router.ServeHTTP(firstResponse, testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=first", nil, serviceSecretValue))
 			secondResponse := httptest.NewRecorder()
-			router.ServeHTTP(secondResponse, httptest.NewRequest(http.MethodGet, "/?key="+serviceSecretValue+"&prompt=second", nil))
+			router.ServeHTTP(secondResponse, testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=second", nil, serviceSecretValue))
 			if firstResponse.Code != http.StatusOK || secondResponse.Code != http.StatusOK {
 				subTest.Fatalf("statuses=%d,%d", firstResponse.Code, secondResponse.Code)
 			}

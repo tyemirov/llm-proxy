@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -267,7 +268,7 @@ func testRetiredTextSelectionReadback(t *testing.T, provider, model string) {
 			server := httptest.NewServer(router)
 			t.Cleanup(server.Close)
 			readback := func(want int) string {
-				request, _ := http.NewRequest(http.MethodGet, server.URL+"/v2/requests?key=old-request-secret", nil)
+				request, _ := testhttp.NewBearerRequest(http.MethodGet, server.URL+"/v2/requests", nil, "old-request-secret")
 				request.Header.Set(llmproxycontract.HeaderIdempotencyKey, key)
 				response, err := server.Client().Do(request)
 				if err != nil {

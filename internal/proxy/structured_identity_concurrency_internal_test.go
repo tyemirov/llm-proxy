@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -86,7 +87,7 @@ func TestStructuredIdentityIndependentHTTPPersistence(t *testing.T) {
 				sameStarted := make(chan struct{})
 				same := make(chan *httptest.ResponseRecorder, 1)
 				go func() {
-					request := httptest.NewRequest(http.MethodPost, "/v2?key="+tenants[0].Secret, &identitySignalingReader{Reader: strings.NewReader(identityConcurrencyBody), started: sameStarted})
+					request := testhttp.BearerRequest(http.MethodPost, "/v2", &identitySignalingReader{Reader: strings.NewReader(identityConcurrencyBody), started: sameStarted}, tenants[0].Secret)
 					request.Header.Set("Content-Type", "application/json")
 					request.Header.Set(llmproxycontract.HeaderIdempotencyKey, "identity-a")
 					response := httptest.NewRecorder()
@@ -177,11 +178,11 @@ func identityHTTPRequestAsync(router *gin.Engine, secret, key, body string) <-ch
 	return result
 }
 func identityHTTPRequest(router *gin.Engine, method, secret, key, body string) *httptest.ResponseRecorder {
-	path := "/v2?key=" + secret
+	path := "/v2"
 	if method == http.MethodGet {
-		path = "/v2/requests?key=" + secret
+		path = "/v2/requests"
 	}
-	request := httptest.NewRequest(method, path, bytes.NewBufferString(body))
+	request := testhttp.BearerRequest(method, path, bytes.NewBufferString(body), secret)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(llmproxycontract.HeaderIdempotencyKey, key)
 	response := httptest.NewRecorder()

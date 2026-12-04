@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 )
 
@@ -52,9 +53,12 @@ func TestOpenAIMalformedJSON(testingInstance *testing.T) {
 	requestURL, _ := url.Parse(applicationServer.URL)
 	queryValues := requestURL.Query()
 	queryValues.Set(promptQueryParameter, promptValue)
-	queryValues.Set(keyQueryParameter, integrationServiceSecret)
+
 	requestURL.RawQuery = queryValues.Encode()
-	httpResponse, requestError := http.Get(requestURL.String())
+	httpResponse, requestError := testhttp.Get(http.DefaultClient,
+
+		requestURL.String(), integrationServiceSecret,
+	)
 	if requestError != nil {
 		testingInstance.Fatalf(requestErrorFormat, requestError)
 	}

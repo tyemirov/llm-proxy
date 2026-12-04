@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -175,12 +176,12 @@ func TestClaudeCatalogRefreshExactMessagesAndEfforts(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, effort := range append([]string{""}, currentClaudeEfforts...) {
-				target := "/?key=" + TestSecret + "&provider=anthropic&model=" + model + "&prompt=synthetic"
+				target := "/?" + "provider=anthropic&model=" + model + "&prompt=synthetic"
 				if effort != "" {
 					target += "&reasoning_effort=" + effort
 				}
 				response := httptest.NewRecorder()
-				router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
+				router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, target, nil, TestSecret))
 				if response.Code != http.StatusOK || response.Body.String() != "OK" || response.Header().Get("X-LLM-Proxy-Total-Tokens") != "5" {
 					t.Fatalf("model=%s effort=%s status=%d body=%s", model, effort, response.Code, response.Body.String())
 				}
@@ -190,7 +191,7 @@ func TestClaudeCatalogRefreshExactMessagesAndEfforts(t *testing.T) {
 			}
 			for _, suffix := range []string{"&reasoning_effort=none", "&max_tokens=128001"} {
 				response := httptest.NewRecorder()
-				router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=anthropic&model="+model+"&prompt=synthetic"+suffix, nil))
+				router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=anthropic&model="+model+"&prompt=synthetic"+suffix, nil, TestSecret))
 				if response.Code != http.StatusBadRequest || calls.Load() != 6 {
 					t.Fatalf("invalid control=%s status=%d calls=%d", suffix, response.Code, calls.Load())
 				}
@@ -201,7 +202,7 @@ func TestClaudeCatalogRefreshExactMessagesAndEfforts(t *testing.T) {
 				t.Fatal(err)
 			}
 			response := httptest.NewRecorder()
-			disabled.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=anthropic&model="+model+"&prompt=synthetic", nil))
+			disabled.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=anthropic&model="+model+"&prompt=synthetic", nil, TestSecret))
 			if response.Code != http.StatusBadRequest || calls.Load() != 6 {
 				t.Fatalf("disabled candidate dispatched: status=%d calls=%d", response.Code, calls.Load())
 			}

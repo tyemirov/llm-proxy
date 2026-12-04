@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
+	"github.com/tyemirov/llm-proxy/pkg/llmproxysdk"
 )
 
 // CompletionResult contains a response and safe provider-dispatch measurements.
@@ -21,6 +23,7 @@ type CompletionResult struct {
 	resolvedModel string
 	usage         *TokenUsage
 	metadataError error
+	metadata      *llmproxysdk.CompletionMetadata
 }
 
 // Text returns the response body on success.
@@ -29,6 +32,9 @@ func (result CompletionResult) Text() string { return result.text }
 // ResolvedModel returns the response model field, or empty if unavailable.
 // It does not claim a provider-reported model revision.
 func (result CompletionResult) ResolvedModel() string { return result.resolvedModel }
+
+// Metadata returns the resolved provider, request identity, status, and known measurements.
+func (result CompletionResult) Metadata() *llmproxysdk.CompletionMetadata { return result.metadata }
 
 // TokenUsage is the provider-reported token count for the completion.
 type TokenUsage struct{ inputTokens, outputTokens, totalTokens int }
@@ -52,11 +58,22 @@ func (result CompletionResult) Usage() *TokenUsage {
 }
 
 // PostMessagesCompletion returns text and optional measurements using the selected protocol.
-// Native calls return text without measurements. Responses calls read standard model and usage fields.
+// Native calls read resolved route headers. Responses calls also read standard model and usage fields.
 func (client Client) PostMessagesCompletion(ctx context.Context, request MessagesRequest) (CompletionResult, error) {
 	if client.config.protocol == ProtocolNative {
-		text, err := client.PostMessages(ctx, request)
-		return CompletionResult{text: text}, err
+		address, payload, err := client.messagesPostRequest(request)
+		if err != nil {
+			return CompletionResult{}, err
+		}
+		body, headers, err := client.postMessagesPayload(ctx, address, payload, request)
+		result := CompletionResult{text: string(body), metadata: llmproxysdk.CompletionFromHeaders(headers)}
+		if result.metadata != nil {
+			result.resolvedModel = result.metadata.Model
+			if result.metadata.InputTokens != nil && result.metadata.OutputTokens != nil && result.metadata.TotalTokens != nil {
+				result.usage = &TokenUsage{int(*result.metadata.InputTokens), int(*result.metadata.OutputTokens), int(*result.metadata.TotalTokens)}
+			}
+		}
+		return result, err
 	}
 	body, err := client.responsesPayload(request)
 	if err != nil {
@@ -73,11 +90,25 @@ func (client Client) PostMessagesCompletion(ctx context.Context, request Message
 	if request.requestTimeoutSeconds != nil {
 		httpRequest.Header.Set(llmproxycontract.HeaderRequestTimeoutSeconds, strconv.Itoa(*request.requestTimeoutSeconds))
 	}
-	responseBody, err := client.readCompletionResponse(httpRequest)
+	responseBody, headers, err := client.readCompletionResponse(httpRequest)
 	if err != nil {
 		return CompletionResult{}, err
 	}
-	return decodeCompletion(responseBody)
+	result, err := decodeCompletion(responseBody)
+	if err == nil {
+		provider, model, qualified := strings.Cut(result.resolvedModel, "/")
+		if !qualified {
+			provider, model = "", result.resolvedModel
+		}
+		result.metadata = &llmproxysdk.CompletionMetadata{
+			RequestID: headers.Get(llmproxycontract.HeaderRequestID), Provider: provider, Model: model, State: llmproxycontract.CompletionCompleted,
+		}
+		if result.usage != nil {
+			input, output, total := int64(result.usage.inputTokens), int64(result.usage.outputTokens), int64(result.usage.totalTokens)
+			result.metadata.InputTokens, result.metadata.OutputTokens, result.metadata.TotalTokens = &input, &output, &total
+		}
+	}
+	return result, err
 }
 
 func (config Config) responsesPostURL() url.URL {
@@ -129,8 +160,8 @@ func (client Client) responsesPayload(request MessagesRequest) ([]byte, error) {
 		Input           []responseMessage  `json:"input"`
 		MaxOutputTokens *int               `json:"max_output_tokens,omitempty"`
 		Reasoning       *responseReasoning `json:"reasoning,omitempty"`
-		Store           bool               `json:"store"`
-	}{Model: provider + "/" + model, Input: messages, MaxOutputTokens: request.maxTokens, Store: false}
+		Store           *bool              `json:"store,omitempty"`
+	}{Model: provider + "/" + model, Input: messages, MaxOutputTokens: request.maxTokens, Store: request.store}
 	if reasoning != nil {
 		payload.Reasoning = reasoning
 	}

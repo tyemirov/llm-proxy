@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -220,7 +221,7 @@ func TestOpenAITranscriptionRetirementStartup(t *testing.T) {
 					part, _ := form.CreateFormFile("audio", "speech.wav")
 					_, _ = part.Write([]byte("fixture audio"))
 					_ = form.Close()
-					request := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/dictate?key=transcription-secret-%d", index), &body)
+					request := testhttp.BearerRequest(http.MethodPost, "/dictate", &body, fmt.Sprintf("transcription-secret-%d", index))
 					request.Header.Set("Content-Type", form.FormDataContentType())
 					response := httptest.NewRecorder()
 					router.ServeHTTP(response, request)

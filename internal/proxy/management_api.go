@@ -380,6 +380,7 @@ func (service *managementService) registerRoutes(router *gin.Engine) {
 	managementGroup.POST(managementConnectionsPath, service.saveConnectionHandler(true))
 	managementGroup.GET(managementConnectionPath, service.getConnectionHandler())
 	managementGroup.PUT(managementConnectionPath, service.saveConnectionHandler(false))
+	managementGroup.PATCH(managementConnectionPath, service.saveConnectionStorageHandler())
 	managementGroup.DELETE(managementConnectionPath, service.deleteConnectionHandler())
 	managementGroup.GET(managementAdminUsersPath, service.adminUsersHandler())
 

@@ -288,7 +288,8 @@ test("public Log In opens the authenticated app and the TAuth session survives u
 
   for (const generatedSecret of [firstGeneratedSecret, secondGeneratedSecret]) {
     const authenticatedPublicResponse = await context.request.get(
-      `${stack.llmProxyOrigin}/?key=${encodeURIComponent(generatedSecret)}`,
+      `${stack.llmProxyOrigin}/`,
+      { headers: { Authorization: `Bearer ${generatedSecret}` } },
     );
     expect(authenticatedPublicResponse.status()).toBe(httpBadRequest);
   }

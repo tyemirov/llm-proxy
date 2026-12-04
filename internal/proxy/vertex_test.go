@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"go.uber.org/zap"
 	"gopkg.in/yaml.v3"
+
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -109,7 +111,7 @@ func TestGeminiCurrentModelsVertexCancellation(t *testing.T) {
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/?key="+TestSecret+"&provider=vertex&prompt=test", nil)
+	request, err := testhttp.NewBearerRequestWithContext(ctx, http.MethodGet, server.URL+"/?provider=vertex&prompt=test", nil, TestSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +228,7 @@ func TestGeminiCurrentModelsVertexContract(t *testing.T) {
 		io.WriteString(w, vertexSuccess)
 	})
 	for range 2 {
-		response, err := http.Get(server.URL + "/?key=" + TestSecret + "&provider=gemini&prompt=test")
+		response, err := testhttp.Get(http.DefaultClient, server.URL+"/?"+"provider=gemini&prompt=test", TestSecret)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -279,7 +281,7 @@ func TestGeminiCurrentModelsVertexMediaAndSchema(t *testing.T) {
 		io.WriteString(w, `{"candidates":[{"content":{"parts":[{"text":"{\"answer\":\"OK\"}"}]},"finishReason":"STOP"}]}`)
 	})
 	payload := `{"model":"gemini-3.8-flash","reasoning_effort":"high","max_tokens":1024,"messages":[{"role":"system","content":"Be exact"},{"role":"assistant","content":"Earlier answer"},{"role":"user","content":"inspect","attachments":[{"type":"image","mime_type":"image/png","data":"aW1hZ2U="},{"type":"audio","mime_type":"audio/wav","data":"YXVkaW8="}]}],"structured_output":{"schema":{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}}}`
-	request, err := http.NewRequest(http.MethodPost, server.URL+"/v2?key="+TestSecret+"&provider=gemini", strings.NewReader(payload))
+	request, err := testhttp.NewBearerRequest(http.MethodPost, server.URL+"/v2?"+"provider=gemini", strings.NewReader(payload), TestSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +318,7 @@ func TestGeminiCurrentModelsVertexFailures(t *testing.T) {
 				w.WriteHeader(testCase.status)
 				io.WriteString(w, testCase.body)
 			})
-			response, err := http.Get(server.URL + "/?key=" + TestSecret + "&provider=gemini&prompt=test")
+			response, err := testhttp.Get(http.DefaultClient, server.URL+"/?"+"provider=gemini&prompt=test", TestSecret)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -331,7 +333,7 @@ func TestGeminiCurrentModelsVertexFailures(t *testing.T) {
 
 func TestGeminiCurrentModelsVertexShippedRoute(t *testing.T) {
 	server, _ := vertexHTTPFixture(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, vertexSuccess) })
-	response, err := http.Get(server.URL + "/?key=" + TestSecret + "&provider=vertex&prompt=test")
+	response, err := testhttp.Get(http.DefaultClient, server.URL+"/?"+"provider=vertex&prompt=test", TestSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -429,14 +431,14 @@ func TestGeminiCurrentModelsVertexGemini4(t *testing.T) {
 					otherTenantID := managementDefaultTenantTestID(t, router, other)
 					otherSecret := generateManagementTenantSecret(t, router, other, otherTenantID)
 					response := httptest.NewRecorder()
-					router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+otherSecret+"&provider="+vertexProjectProvider+"&model="+model+"&prompt=test", nil))
+					router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider="+vertexProjectProvider+"&model="+model+"&prompt=test", nil, otherSecret))
 					if response.Code != http.StatusConflict || calls.Load() != 1 {
 						t.Fatalf("tenant without its own project connection: status=%d, calls=%d", response.Code, calls.Load())
 					}
 				}
 				server := httptest.NewServer(router)
 				t.Cleanup(server.Close)
-				request, err := http.NewRequest(http.MethodGet, server.URL+"/?key="+secret+"&provider="+vertexProjectProvider+"&model="+model+"&prompt=test"+scenario.parameters, nil)
+				request, err := testhttp.NewBearerRequest(http.MethodGet, server.URL+"/?"+"provider="+vertexProjectProvider+"&model="+model+"&prompt=test"+scenario.parameters, nil, secret)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -516,7 +518,7 @@ func TestGeminiCurrentModelsVertexDictationProtocol(t *testing.T) {
 			if err = writer.Close(); err != nil {
 				t.Fatal(err)
 			}
-			response, err := http.Post(server.URL+"/dictate?key="+TestSecret+"&provider=gemini&model=gemini-3.5-transcribe", writer.FormDataContentType(), &body)
+			response, err := testhttp.Post(http.DefaultClient, server.URL+"/dictate?"+"provider=gemini&model=gemini-3.5-transcribe", writer.FormDataContentType(), &body, TestSecret)
 			if err != nil {
 				t.Fatal(err)
 			}

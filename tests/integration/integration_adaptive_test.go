@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"go.uber.org/zap"
 )
 
@@ -112,12 +113,15 @@ func TestAdaptiveRemovesUnsupportedParameters(testingInstance *testing.T) {
 			requestURL, _ := url.Parse(server.URL)
 			queryValues := requestURL.Query()
 			queryValues.Set(promptQueryParameter, promptValue)
-			queryValues.Set(keyQueryParameter, serviceSecretValue)
+
 			for key, value := range testCase.query {
 				queryValues.Set(key, value)
 			}
 			requestURL.RawQuery = queryValues.Encode()
-			httpResponse, requestError := http.Get(requestURL.String())
+			httpResponse, requestError := testhttp.Get(http.DefaultClient,
+
+				requestURL.String(), serviceSecretValue,
+			)
 			if requestError != nil {
 				subTest.Fatalf("GET failed: %v", requestError)
 			}

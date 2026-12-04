@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -157,7 +157,7 @@ func TestUpstreamAdmissionPreservesTextDuringSameAccountMediaSaturation(t *testi
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
-			request, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/?key="+url.QueryEscape(tenant.Secret)+"&prompt=text", nil)
+			request, err := testhttp.NewBearerRequestWithContext(ctx, http.MethodGet, server.URL+"/?"+"prompt=text", nil, tenant.Secret)
 			if err != nil {
 				t.Fatal(err)
 			}

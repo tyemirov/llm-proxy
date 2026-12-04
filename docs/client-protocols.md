@@ -1,5 +1,7 @@
 # Client protocols
 
+The application SDKs expose operation-specific request and result types generated from OpenAPI. Each text protocol retains its documented result representation. Native `/v2` completions also return the resolved provider, model, request ID, completion state, and known token counts in response headers. The typed `/v1/models` result supplies `llm_proxy_text_offering` for text routes eligible for the authenticated tenant. [Client guide](client-guide.md#application-sdks)
+
 LLM Proxy accepts native messages, OpenAI client protocols, and TypeSafe System One requests.
 The text protocol adapters use the same completion coordinator.
 Provider credentials remain on the server. The client executes each caller tool.
@@ -46,7 +48,7 @@ Each selected offering must support the requested controls.
 | Endpoint | Supported inputs |
 | --- | --- |
 | `POST /v1/chat/completions` | `model`, text `messages`, `max_tokens` or `max_completion_tokens`, `reasoning_effort`, function `tools`, `tool_choice`, `parallel_tool_calls`, `response_format`, `stream`, `stream_options.include_usage`, `store: false`. |
-| `POST /v1/responses` | `model`, text or item-array `input`, `instructions`, `max_output_tokens`, `reasoning.effort`, function `tools`, `tool_choice`, `parallel_tool_calls`, `text.format`, `stream`, `store: false`. |
+| `POST /v1/responses` | `model`, text or item-array `input`, `instructions`, `max_output_tokens`, `reasoning.effort`, function `tools`, `tool_choice`, `parallel_tool_calls`, `text.format`, `stream`, `store` for OpenAI Responses routes. |
 | `GET /v1/models` | Tenant bearer authentication. No query parameters or request body. |
 | `POST /v1/audio/transcriptions` | Multipart `model`, one `file`, and optional `response_format: json`. |
 
@@ -211,7 +213,9 @@ Use a service-root BaseURL without credentials, query parameters, or a fragment.
 Select the exact model in `MessagesRequestInput.Model` or the current model profile.
 The client sends `provider/model` in the standard `model` field.
 It sends ordered messages in `input`, the output budget in `max_output_tokens`, and effort in `reasoning.effort`.
-It sets `store: false` and uses the existing proxy timeout header for the work budget.
+`MessagesRequestInput.Store` overrides OpenAI response storage for one request.
+The Responses result envelope reports `store: false` for the Proxy response resource. The request field controls the upstream OpenAI resource.
+The client uses the proxy timeout header for the work budget.
 
 `PostMessages` returns text through the selected protocol.
 `PostMessagesCompletion` also returns optional model and usage data for OpenAI Responses.

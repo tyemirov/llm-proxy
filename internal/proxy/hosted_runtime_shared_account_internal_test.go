@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -101,7 +102,7 @@ func TestHostedRuntimeConcurrentTenantsConserveSharedFunds(t *testing.T) {
 				err    error
 			}
 			exchange := func(tenant int, key string) response {
-				request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, baseURL+"/?provider=openai&model=gpt-6.2-sol&key="+secrets[tenant], strings.NewReader(`{"prompt":"funded prompt"}`))
+				request, err := testhttp.NewBearerRequestWithContext(t.Context(), http.MethodPost, baseURL+"/?provider=openai&model=gpt-6.2-sol", strings.NewReader(`{"prompt":"funded prompt"}`), secrets[tenant])
 				if err != nil {
 					return response{tenant: tenant, err: err}
 				}

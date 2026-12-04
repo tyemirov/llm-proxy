@@ -347,6 +347,7 @@ func hostedDictationProviderHTTP(t *testing.T, server *httptest.Server, path, ke
 		t.Fatal(err)
 	}
 	request.Header.Set("Content-Type", form.FormDataContentType())
+	request.Header.Set("Authorization", "Bearer "+hostedIdentityFixtureKey)
 	if key != "" {
 		request.Header.Set(llmproxycontract.HeaderIdempotencyKey, key)
 	}

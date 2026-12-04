@@ -130,6 +130,10 @@ func (execution *hostedTextExecution) do(next HTTPDoer, request *http.Request, t
 	if err != nil {
 		return response, err
 	}
+	if role == hostedProviderObservation && request.Method == http.MethodGet && transport.responseCodec == CatalogProtocolOpenAIResponses && response.StatusCode == http.StatusNotFound {
+		// A missing response resource leaves the accepted generation and its usage unresolved.
+		return response, nil
+	}
 	body, readError := io.ReadAll(response.Body)
 	closeError := response.Body.Close()
 	if err := errors.Join(readError, closeError); err != nil {

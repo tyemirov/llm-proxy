@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -144,10 +145,10 @@ func TestProviderErrorContractSanitizesEveryTextTransport(t *testing.T) {
 			}
 
 			queryParameters := url.Values{}
-			queryParameters.Set("key", TestSecret)
+
 			queryParameters.Set("prompt", "hello")
 			queryParameters.Set("provider", testCase.provider)
-			request := httptest.NewRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil)
+			request := testhttp.BearerRequest(http.MethodGet, "/?"+queryParameters.Encode(), nil, TestSecret)
 			responseRecorder := httptest.NewRecorder()
 			router.ServeHTTP(responseRecorder, request)
 
@@ -181,7 +182,7 @@ func TestProviderErrorContractRepresentsProtocolFailureWithoutInventingUpstreamS
 		t.Fatalf(messageBuildRouterError, buildError)
 	}
 
-	request := httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&prompt=hello&provider=anthropic", nil)
+	request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello&provider=anthropic", nil, TestSecret)
 	responseRecorder := httptest.NewRecorder()
 	router.ServeHTTP(responseRecorder, request)
 
@@ -218,7 +219,7 @@ func TestProviderErrorContractPreservesOpenAIPollFailureMetadata(t *testing.T) {
 		t.Fatalf(messageBuildRouterError, buildError)
 	}
 
-	request := httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&prompt=hello&provider=openai", nil)
+	request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello&provider=openai", nil, TestSecret)
 	responseRecorder := httptest.NewRecorder()
 	router.ServeHTTP(responseRecorder, request)
 
@@ -258,7 +259,7 @@ func TestProviderErrorContractAppliesToDictation(t *testing.T) {
 	}
 	_, _ = audioPart.Write([]byte("audio"))
 	_ = multipartWriter.Close()
-	request := httptest.NewRequest(http.MethodPost, "/dictate?key="+TestSecret, requestBody)
+	request := testhttp.BearerRequest(http.MethodPost, "/dictate", requestBody, TestSecret)
 	request.Header.Set("Content-Type", multipartWriter.FormDataContentType())
 	responseRecorder := httptest.NewRecorder()
 	router.ServeHTTP(responseRecorder, request)
@@ -291,7 +292,7 @@ func TestProviderErrorContractLogsOnlySafeCorrelationMetadata(t *testing.T) {
 	if buildError != nil {
 		t.Fatalf(messageBuildRouterError, buildError)
 	}
-	request := httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&prompt=hello&provider=openai", nil)
+	request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello&provider=openai", nil, TestSecret)
 	responseRecorder := httptest.NewRecorder()
 	router.ServeHTTP(responseRecorder, request)
 

@@ -129,7 +129,7 @@ An ordinary request does not stream tokens, poll a job endpoint, or use a
 resume token.
 
 OpenAI Responses and Gemini 3-series Interactions use pollable upstream
-lifecycles. The proxy sends stored background requests and holds the client
+lifecycles. The proxy sends background requests and holds the client
 connection. It polls a nonblank resource id through `status=queued` and
 `status=in_progress`. The shared `pollable_resource` lifecycle makes the first
 resource read immediately. The selected transport declares the retry statuses,
@@ -140,6 +140,18 @@ upstream worker during each wait. The request context bounds each wait.
 For customer-owned credentials, provider resource ids remain in the active request lifecycle.
 For hosted work, the journal keeps private provider resource identifiers for recovery.
 The proxy does not expose these provider identifiers.
+
+OpenAI Responses request storage inherits from the connection and defaults to
+`true`. The connection checkbox saves automatically. Clearing it sets `false`.
+Checking it restores inheritance. `POST /v2?store=false` or a Responses
+request with `"store": false` overrides the connection for that request.
+The same value applies to any synthesis continuation. OpenAI can keep
+temporary response state for background polling. Its project data controls
+govern abuse-monitoring retention. Proxy request recovery and result retention
+use their existing lifecycles. [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data)
+
+If OpenAI exhausts the visibility retries for a missing response resource,
+hosted recovery retains the original attempt and reconciles its unknown usage.
 
 Every current text route uses one provider-neutral completion coordinator.
 An omitted `max_tokens` delegates sizing to the selected offering. If the catalog
@@ -211,6 +223,10 @@ Durable status responses set `Cache-Control: no-store`.
 An empty `429` with `Retry-After` means ingress throttled the status read.
 The original request state remains unconfirmed. Repeat the status read with
 the original `Idempotency-Key` after the indicated cooldown.
+
+The SDK recovery policy bounds elapsed time and the number of status reads across the original submission and reconciliation. Status reads honor `Retry-After`. A local deadline or cancellation returns the original key or resource ID and the last complete response. Request media cancellation with the explicit cancellation operation.
+
+A synchronous customer-owned request can return `X-LLM-Proxy-Retry-Allowed: same-intent` on its status read after a recorded `429 provider_rate_limited`, `503 service_unavailable`, or `504 request_timeout`. A caller can opt into one additional submission with the same key, validated intent, and execution preference. A terminal provider output failure returns `502 structured_request_failed` with `error.cause` set to `provider_error` and omits the retry header. An absent or uncertain record preserves its identity for later reconciliation. Hosted and asynchronous records retain their attempt after a terminal failure.
 
 An identical `POST /v2` submission reuses a succeeded or active record.
 For customer-owned credentials, a failed synchronous record permits an explicit new attempt with the same request intent.

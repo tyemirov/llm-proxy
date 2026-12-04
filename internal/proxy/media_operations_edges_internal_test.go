@@ -169,6 +169,12 @@ func (fixture mediaOperationInternalFixture) payload() mediaOperationCreatePaylo
 	return mediaOperationCreatePayload{Capability: llmproxycontract.MediaCapabilityVideoGenerate, Provider: ProviderNameXAI, Model: "grok-imagine-video-1.5", Input: json.RawMessage(`{"prompt":"internal"}`), Controls: json.RawMessage(`{}`)}
 }
 
+func (fixture mediaOperationInternalFixture) payloadWithAsset(assetID string) mediaOperationCreatePayload {
+	payload := fixture.payload()
+	payload.Input = json.RawMessage(fmt.Sprintf(`{"prompt":"internal","asset_id":%q}`, assetID))
+	return payload
+}
+
 func (fixture mediaOperationInternalFixture) record(state string, providerState string) mediaOperationRecord {
 	fixtureRecord := mediaOperationRecord{
 		OperationID: newMediaOperationIdentifier(), TenantID: fixture.tenant.identifier.string(), IdempotencyKeyDigest: mediaSHA256Hex([]byte(newMediaOperationIdentifier())), IntentDigest: mediaSHA256Hex([]byte("intent")),
@@ -334,7 +340,7 @@ func TestMediaOperationCreationPersistenceFailures(testingInstance *testing.T) {
 		}
 		fixture.adapter.validateResult.InputAssetIDs = []string{asset.AssetID}
 		failNthMediaGORMOperation(testingInstance, fixture.database, "create", "media_operation_asset_reference_records", 1)
-		if _, _, createError := fixture.service.create(context.Background(), fixture.tenant, "reference", fixture.payload()); !errors.Is(createError, errMediaOperationStore) {
+		if _, _, createError := fixture.service.create(context.Background(), fixture.tenant, "reference", fixture.payloadWithAsset(asset.AssetID)); !errors.Is(createError, errMediaOperationStore) {
 			testingInstance.Fatal(createError)
 		}
 	})
@@ -851,8 +857,11 @@ func TestMediaOperationCreationEnforcesCapacityAssetsAndCredentialVersion(testin
 		testingInstance.Fatal(createError)
 	}
 	fixture.service.globalCapacity = 2
-	fixture.adapter.validateResult.InputAssetIDs = []string{"ast_00000000000000000000000000000000"}
-	if _, _, createError := fixture.service.create(context.Background(), fixture.tenant, "missing-asset", fixture.payload()); !errors.Is(createError, errMediaOperationInvalid) {
+	const missingAsset = "ast_00000000000000000000000000000000"
+	payload := fixture.payloadWithAsset(missingAsset)
+	fixture.adapter.validateResult.Input = payload.Input
+	fixture.adapter.validateResult.InputAssetIDs = []string{missingAsset}
+	if _, _, createError := fixture.service.create(context.Background(), fixture.tenant, "missing-asset", payload); !errors.Is(createError, errMediaOperationInvalid) {
 		testingInstance.Fatal(createError)
 	}
 	fixture.adapter.validateResult.InputAssetIDs = nil
@@ -861,6 +870,28 @@ func TestMediaOperationCreationEnforcesCapacityAssetsAndCredentialVersion(testin
 	}
 	if _, _, createError := fixture.service.create(context.Background(), fixture.tenant, "credential", fixture.payload()); !errors.Is(createError, errMediaOperationUnavailable) {
 		testingInstance.Fatal(createError)
+	}
+}
+
+func TestMediaOperationVideoRequiresMatchingResourceDeclarations(t *testing.T) {
+	const assetID = "ast_00000000000000000000000000000001"
+	fixture := newMediaOperationInternalFixture(t)
+	invalid := fixture.payload()
+	invalid.Input = json.RawMessage(`{"prompt":"internal","asset_id":17}`)
+	if _, _, err := fixture.service.create(t.Context(), fixture.tenant, "invalid-declaration", invalid); !errors.Is(err, errMediaOperationInvalid) {
+		t.Fatalf("invalid declaration returned %v", err)
+	}
+
+	fixture.adapter.validateResult = MediaOperationValidatedRequest{
+		Input:         fixture.payloadWithAsset(assetID).Input,
+		InputAssetIDs: []string{assetID},
+	}
+	if _, _, err := fixture.service.create(t.Context(), fixture.tenant, "mismatched-declaration", fixture.payload()); !errors.Is(err, errMediaOperationInvalid) {
+		t.Fatalf("mismatched declaration returned %v", err)
+	}
+	fixture.adapter.validateResult = MediaOperationValidatedRequest{ParentOperationID: "mop_00000000000000000000000000000001"}
+	if _, _, err := fixture.service.create(t.Context(), fixture.tenant, "undeclared-parent", fixture.payload()); !errors.Is(err, errMediaOperationInvalid) {
+		t.Fatalf("undeclared parent returned %v", err)
 	}
 }
 
@@ -1469,7 +1500,7 @@ func TestMediaOperationActiveInputsSurviveUploadExpiry(t *testing.T) {
 			clock = input.ExpiresAt.Add(-time.Second)
 			fixture.adapter.validateResult.InputAssetIDs = []string{input.AssetID}
 			server := mediaOperationHTTPServer(t, fixture)
-			operation := createMediaOperationHTTP(t, server, fixture.payload(), "retention")
+			operation := createMediaOperationHTTP(t, server, fixture.payloadWithAsset(input.AssetID), "retention")
 			clock = input.ExpiresAt.Add(time.Second)
 			var expirationCallback func()
 			switch cleanup {

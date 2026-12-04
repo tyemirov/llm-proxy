@@ -2,6 +2,7 @@ package proxy_test
 
 import (
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -97,7 +98,7 @@ func TestProviderCatalogPendingMiniMaxFlashPrivateReasoning(t *testing.T) {
 		t.Fatal(err)
 	}
 	response := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodGet, "/?provider=minimax&key="+TestSecret+"&model="+model+"&reasoning_effort=high&max_tokens=64&prompt=test", nil)
+	request := testhttp.BearerRequest(http.MethodGet, "/?provider=minimax&"+"model="+model+"&reasoning_effort=high&max_tokens=64&prompt=test", nil, TestSecret)
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || response.Body.String() != "visible answer" || response.Header().Get("X-LLM-Proxy-Total-Tokens") != "8" {
 		t.Fatalf("MiniMax status=%d body=%q", response.Code, response.Body.String())

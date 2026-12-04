@@ -206,11 +206,11 @@ test('account connection dashboard links Social Threader explicitly and preserve
  const example=await dialog.locator('pre').textContent();
  const route=example.match(/curl '([^']+)'/)[1];
  const payload=JSON.parse(example.match(/-d '([^']+)'/)[1]);
- expect(new URL(route).searchParams.get('key')).toBe('<generated-secret>');
+ expect(new URL(route).searchParams.has('key')).toBe(false);
+ expect(example).toContain("-H 'Authorization: Bearer <generated-secret>'");
  expect(example).not.toContain(secret);
  expect(payload).not.toHaveProperty('key');
- const requestURL=new URL(route);requestURL.searchParams.set('key',secret);
- const routed=await context.request.post(requestURL.href,{data:payload});
+ const routed=await context.request.post(route,{headers:{Authorization:`Bearer ${secret}`},data:payload});
  expect(routed.status()).toBe(200);
  await expect(dialog.getByRole('button',{name:'Copy request example'})).toBeVisible();
  await dialog.getByRole('button',{name:'Close dialog',exact:true}).click();

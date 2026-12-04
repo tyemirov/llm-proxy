@@ -408,7 +408,7 @@ func TestHostedQuoteSavedExecutionReadsNeverStartWork(t *testing.T) {
 
 func TestHostedQuoteImageInputAndReadBoundaries(t *testing.T) {
 	fixture, original, worker := newQuotedImageFixture(t)
-	for _, scenario := range []string{"invalid request", "invalid input", "invalid controls", "invalid operation"} {
+	for _, scenario := range []string{"invalid request", "invalid input", "invalid controls", "invalid operation", "response storage"} {
 		t.Run(scenario, func(t *testing.T) {
 			serialized, _ := json.Marshal(original)
 			var input map[string]any
@@ -423,6 +423,8 @@ func TestHostedQuoteImageInputAndReadBoundaries(t *testing.T) {
 				request["controls"] = []any{}
 			case "invalid operation":
 				request["input"] = map[string]any{}
+			case "response storage":
+				input["intent"].(map[string]any)["store"] = false
 			}
 			fixture.exchange(t, "POST", "", "invalid-image", input, 400)
 		})

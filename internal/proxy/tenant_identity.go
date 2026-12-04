@@ -24,7 +24,6 @@ func tenantIdentityHandler() gin.HandlerFunc {
 
 func validTenantIdentityRequest(request *http.Request) bool {
 	query := request.URL.Query()
-	keyValues, hasKey := query[queryParameterKey]
 	requestHasNoBody := request.Body == nil || request.Body == http.NoBody
-	return len(query) == 1 && hasKey && len(keyValues) == 1 && requestHasNoBody
+	return len(query) == 0 && requestHasNoBody
 }

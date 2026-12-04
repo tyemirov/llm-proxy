@@ -2,84 +2,38 @@ package llmproxyclient
 
 import (
 	"errors"
-	"math"
-	"net/http"
-	"strconv"
-	"strings"
 	"time"
+
+	"github.com/tyemirov/llm-proxy/internal/clientretry"
 )
-
-const headerRetryAfter = "Retry-After"
-
-// retryAfterAdvice retains parsed timing only, without the untrusted header text.
-type retryAfterAdvice struct {
-	delay    time.Duration
-	deadline time.Time
-}
-
-func parseRetryAfter(value string) retryAfterAdvice {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return retryAfterAdvice{}
-	}
-	decimal := true
-	for _, char := range value {
-		if char < '0' || char > '9' {
-			decimal = false
-			break
-		}
-	}
-	if decimal {
-		seconds, err := strconv.ParseUint(value, 10, 64)
-		if err != nil || seconds > math.MaxInt64/uint64(time.Second) {
-			return retryAfterAdvice{delay: time.Duration(math.MaxInt64)}
-		}
-		return retryAfterAdvice{delay: time.Duration(seconds) * time.Second}
-	}
-	deadline, err := http.ParseTime(value)
-	if err != nil {
-		return retryAfterAdvice{}
-	}
-	return retryAfterAdvice{deadline: deadline}
-}
-
-func (advice retryAfterAdvice) at(now time.Time) time.Time {
-	if advice.delay > 0 {
-		return now.Add(advice.delay)
-	}
-	if advice.deadline.After(now) {
-		return advice.deadline
-	}
-	return time.Time{}
-}
 
 // RetryAfter returns the response's future Retry-After deadline, or zero when
 // the header is absent, malformed, zero, or an HTTP date at or before now.
 // Delta seconds are relative to now and saturate at the largest time.Duration.
 func (failure *HTTPFailure) RetryAfter(now time.Time) time.Time {
-	return failure.retryAfter.at(now)
+	return failure.retryAfter.At(now)
 }
 
 // RetryAfter returns the snapshot's future Retry-After deadline, or zero when
 // the header is absent, malformed, zero, or an HTTP date at or before now.
 // Delta seconds are relative to now and saturate at the largest time.Duration.
 func (result StructuredRequestResult) RetryAfter(now time.Time) time.Time {
-	return result.retryAfter.at(now)
+	return result.retryAfter.At(now)
 }
 
 type responseRetryError struct {
 	error
-	advice retryAfterAdvice
+	advice clientretry.Advice
 }
 
 func (failure *responseRetryError) Unwrap() error { return failure.error }
 
 func (failure *responseRetryError) RetryAfter(now time.Time) time.Time {
-	return failure.advice.at(now)
+	return failure.advice.At(now)
 }
 
-func withResponseRetryAfter(err error, advice retryAfterAdvice) error {
-	if advice == (retryAfterAdvice{}) {
+func withResponseRetryAfter(err error, advice clientretry.Advice) error {
+	if advice == (clientretry.Advice{}) {
 		return err
 	}
 	return &responseRetryError{error: err, advice: advice}

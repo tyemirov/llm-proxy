@@ -29,8 +29,6 @@ const (
 	mockResponsesURL = "https://mock.local/v1/responses"
 	// promptQueryParameter is the name of the prompt query string parameter.
 	promptQueryParameter = "prompt"
-	// keyQueryParameter is the name of the service secret query string parameter.
-	keyQueryParameter = "key"
 	// promptValue is the prompt used for test requests.
 	promptValue = "ping"
 	// integrationServiceSecret is the service secret for OpenAI stub server tests.

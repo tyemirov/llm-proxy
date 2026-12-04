@@ -23,6 +23,7 @@ type financialQuoteIntent struct {
 	Kind     string          `json:"kind"`
 	Provider string          `json:"provider"`
 	Request  json.RawMessage `json:"request"`
+	Store    *bool           `json:"store,omitempty"`
 }
 type financialQuoteInput struct {
 	ProcessingDigest string               `json:"processing_digest"`
@@ -109,6 +110,7 @@ func (runtime *applicationQuoteRuntime) prepare(ctx *gin.Context, identity tenan
 		if err := decodeStrictJSON(input.Intent.Request, &payload); err != nil || payload.Model == "" || payload.StructuredOutput == nil {
 			return prepared, errQuoteInvalid
 		}
+		payload.storeResponses = input.Intent.Store
 		request, err := prepareV2TextRequest(ctx.Request.Context(), payload, input.Intent.Provider, "", []string{key}, requestTimeoutStateFromContext(ctx).budget, textRequestDefaultsForProvider(input.Intent.Provider, identity, runtime.providers), newModelValidator(runtime.providers.forTenant(identity)), identity, runtime.assets)
 		if err != nil {
 			return prepared, fmt.Errorf("%w: prepare native quote: %w", errQuoteInvalid, err)
@@ -123,6 +125,9 @@ func (runtime *applicationQuoteRuntime) prepare(ctx *gin.Context, identity tenan
 			return runtime.text.authorize(tx, record, hostedCompletionIntent{provider: request.provider, model: request.model.identifier, operation: ModelOperationText, kind: journalExecutionText, canonical: prepared.canonical, endpoint: endpointKindText, webSearch: request.webSearchEnabled})
 		}
 	case "media_operation":
+		if input.Intent.Store != nil {
+			return prepared, errQuoteInvalid
+		}
 		if runtime.media == nil || runtime.media.hostedAdmission == nil {
 			return prepared, errQuoteUnavailable
 		}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -71,7 +72,7 @@ func TestGeminiCurrentModelsSynchronousFailure(t *testing.T) {
 				t.Fatal(err)
 			}
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=gemini&model=gemini-3.5-flash-lite&prompt=test", nil))
+			router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=gemini&model=gemini-3.5-flash-lite&prompt=test", nil, TestSecret))
 			if response.Code != http.StatusBadGateway || strings.Contains(response.Body.String(), "private partial answer") || !reflect.DeepEqual(methods, []string{http.MethodPost}) {
 				t.Fatalf("status=%d methods=%v body=%s", response.Code, methods, response.Body)
 			}
@@ -184,12 +185,12 @@ func testGeminiModelsHTTP(t *testing.T, catalog *proxy.ProviderCatalog, models [
 			for _, effort := range append([]string{""}, currentGeminiEfforts(model)...) {
 				expectedEffort = effort
 				observed = nil
-				path := "/?key=" + TestSecret + "&provider=gemini&model=" + model + "&prompt=test&max_tokens=65536"
+				path := "/?" + "provider=gemini&model=" + model + "&prompt=test&max_tokens=65536"
 				if effort != "" {
 					path += "&reasoning_effort=" + effort
 				}
 				response := httptest.NewRecorder()
-				router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+				router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, path, nil, TestSecret))
 				if response.Code != http.StatusOK || response.Body.String() != "qualified result" || !reflect.DeepEqual(observed, expectedMethods) {
 					t.Fatalf("effort=%s status=%d body=%s lifecycle=%v", effort, response.Code, response.Body.String(), observed)
 				}
@@ -201,7 +202,7 @@ func testGeminiModelsHTTP(t *testing.T, catalog *proxy.ProviderCatalog, models [
 			for _, invalid := range invalidValues {
 				observed = nil
 				response := httptest.NewRecorder()
-				router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=gemini&model="+model+"&prompt=test&"+invalid, nil))
+				router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=gemini&model="+model+"&prompt=test&"+invalid, nil, TestSecret))
 				if response.Code != http.StatusBadRequest || len(observed) != 0 {
 					t.Fatalf("invalid=%s status=%d lifecycle=%v", invalid, response.Code, observed)
 				}
@@ -263,7 +264,7 @@ func testGeminiModelsMediaAndStructuredOutput(t *testing.T, catalog *proxy.Provi
 				t.Fatalf("Gemini media status=%d calls=%d body=%s", response.Code, calls, response.Body.String())
 			}
 			body, _ = json.Marshal(map[string]any{"model": model, "messages": []any{map[string]string{"role": "assistant", "content": "prefill"}}})
-			request := httptest.NewRequest(http.MethodPost, "/v2?provider=gemini&key="+TestSecret, bytes.NewReader(body))
+			request := testhttp.BearerRequest(http.MethodPost, "/v2?provider=gemini", bytes.NewReader(body), TestSecret)
 			request.Header.Set("Content-Type", "application/json")
 			response = httptest.NewRecorder()
 			router.ServeHTTP(response, request)
@@ -465,7 +466,7 @@ func TestGeminiCurrentModelsMediaRequestBound(t *testing.T) {
 					t.Fatalf("asset status=%d error=%v size=%d", assetResponse.StatusCode, err, asset.SizeBytes)
 				}
 				body, _ := json.Marshal(map[string]any{"model": model, "messages": []any{map[string]any{"role": "user", "content": "inspect", "attachments": []any{map[string]string{"type": mediaType, "mime_type": mime, "asset_id": asset.AssetID}}}}})
-				response, err := http.Post(server.URL+"/v2?provider=gemini&key="+TestSecret+"&format=text/plain", "application/json", bytes.NewReader(body))
+				response, err := testhttp.Post(http.DefaultClient, server.URL+"/v2?provider=gemini&"+"format=text/plain", "application/json", bytes.NewReader(body), TestSecret)
 				if err != nil {
 					t.Fatal(err)
 				}

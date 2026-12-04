@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -72,19 +73,19 @@ func TestBaiduTextRoutes(t *testing.T) {
 			server := httptest.NewServer(router)
 			defer server.Close()
 			for _, route := range []string{"GET", "POST", "v2"} {
-				requestURL := server.URL + "/?key=" + TestSecret + "&provider=baidu"
+				requestURL := server.URL + "/?" + "provider=baidu"
 				var request *http.Request
 				if route == "GET" {
-					request, err = http.NewRequest("GET", requestURL+fmt.Sprintf("&model=%s&prompt=test&max_tokens=%d", model, baiduOutputLimits[index]), nil)
+					request, err = testhttp.NewBearerRequest("GET", requestURL+fmt.Sprintf("&model=%s&prompt=test&max_tokens=%d", model, baiduOutputLimits[index]), nil, TestSecret)
 				} else {
 					payload := map[string]any{"model": model, "max_tokens": baiduOutputLimits[index], "prompt": "test"}
 					if route == "v2" {
-						requestURL = server.URL + "/v2?key=" + TestSecret + "&provider=baidu"
+						requestURL = server.URL + "/v2?" + "provider=baidu"
 						delete(payload, "prompt")
 						payload["messages"] = []any{map[string]string{"role": "user", "content": "test"}}
 					}
 					body, _ := json.Marshal(payload)
-					request, err = http.NewRequest("POST", requestURL, strings.NewReader(string(body)))
+					request, err = testhttp.NewBearerRequest("POST", requestURL, strings.NewReader(string(body)), TestSecret)
 					if err == nil {
 						request.Header.Set("Content-Type", "application/json")
 					}
@@ -103,7 +104,7 @@ func TestBaiduTextRoutes(t *testing.T) {
 				}
 			}
 			for _, route := range []string{"GET", "POST", "v2"} {
-				path := "/?key=" + TestSecret + "&provider=baidu&model=" + model + "&prompt=test&reasoning_effort=high"
+				path := "/?" + "provider=baidu&model=" + model + "&prompt=test&reasoning_effort=high"
 				method := "GET"
 				body := ""
 				if route != "GET" {
@@ -111,10 +112,10 @@ func TestBaiduTextRoutes(t *testing.T) {
 					body = fmt.Sprintf(`{"model":%q,"prompt":"test","reasoning_effort":"high"}`, model)
 				}
 				if route == "v2" {
-					path = "/v2?key=" + TestSecret + "&provider=baidu"
+					path = "/v2?" + "provider=baidu"
 					body = fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"test"}],"reasoning_effort":"high"}`, model)
 				}
-				request := httptest.NewRequest(method, path, strings.NewReader(body))
+				request := testhttp.BearerRequest(method, path, strings.NewReader(body), TestSecret)
 				request.Header.Set("Content-Type", "application/json")
 				response := httptest.NewRecorder()
 				router.ServeHTTP(response, request)
@@ -123,7 +124,7 @@ func TestBaiduTextRoutes(t *testing.T) {
 				}
 			}
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest("GET", fmt.Sprintf("/?key=%s&provider=baidu&model=%s&prompt=test&max_tokens=%d", TestSecret, model, baiduOutputLimits[index]+1), nil))
+			router.ServeHTTP(response, testhttp.BearerRequest("GET", fmt.Sprintf("/?provider=baidu&model=%s&prompt=test&max_tokens=%d", model, baiduOutputLimits[index]+1), nil, TestSecret))
 			if response.Code != 400 || calls != 6 {
 				t.Fatalf("output limit status=%d calls=%d", response.Code, calls)
 			}
@@ -133,7 +134,7 @@ func TestBaiduTextRoutes(t *testing.T) {
 					mime = "audio/wav"
 				}
 				body := mediaV2RequestBody(t, model, "test", []map[string]any{messageMediaPayload(kind, mime, []byte("input"))})
-				request := httptest.NewRequest("POST", "/v2?key="+TestSecret+"&provider=baidu", strings.NewReader(body))
+				request := testhttp.BearerRequest("POST", "/v2?"+"provider=baidu", strings.NewReader(body), TestSecret)
 				request.Header.Set("Content-Type", "application/json")
 				response := httptest.NewRecorder()
 				router.ServeHTTP(response, request)
@@ -187,7 +188,7 @@ func TestBaiduResponsePolicy(t *testing.T) {
 				t.Fatal(err)
 			}
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest("GET", "/?key="+TestSecret+"&provider=baidu&prompt=test", nil))
+			router.ServeHTTP(response, testhttp.BearerRequest("GET", "/?"+"provider=baidu&prompt=test", nil, TestSecret))
 			if response.Code != scenario.status || calls != 1 {
 				t.Fatalf("status=%d calls=%d body=%s", response.Code, calls, response.Body)
 			}
@@ -221,7 +222,7 @@ func TestBaiduProviderErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest("GET", "/?key="+TestSecret+"&provider=baidu&prompt=test", nil))
+			router.ServeHTTP(response, testhttp.BearerRequest("GET", "/?"+"provider=baidu&prompt=test", nil, TestSecret))
 			if response.Code != scenario.expected || strings.Contains(response.Body.String(), "private") {
 				t.Fatalf("status=%d body=%s", response.Code, response.Body)
 			}

@@ -6,7 +6,7 @@
     <title>LLM Proxy HTTP API | LLM Proxy</title>
     <meta name="description" content="Human-readable API reference derived from the canonical LLM Proxy OpenAPI contract.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/docs/">
-    <meta name="openapi-source-sha256" content="d8c3f5ce62974741d1e0a95c41021c2390b10d29cbf5a34c3dbcfe50cb7d048c">
+    <meta name="openapi-source-sha256" content="985285a2bc672f0dcc175dcfbfc0fc09934d2373e23c69ec21ca95f662284f59">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -22,7 +22,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="d8c3f5ce62974741d1e0a95c41021c2390b10d29cbf5a34c3dbcfe50cb7d048c">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="985285a2bc672f0dcc175dcfbfc0fc09934d2373e23c69ec21ca95f662284f59">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -50,7 +50,7 @@
         <div class="api-contract-meta" aria-label="Contract provenance">
           <span>OpenAPI 3.1.0</span>
           <span>API server https://llm-proxy-api.mprlab.com</span>
-          <span>Source SHA-256 <code>d8c3f5ce62974741d1e0a95c41021c2390b10d29cbf5a34c3dbcfe50cb7d048c</code></span>
+          <span>Source SHA-256 <code>985285a2bc672f0dcc175dcfbfc0fc09934d2373e23c69ec21ca95f662284f59</code></span>
         </div>
         <div class="resource-actions" aria-label="OpenAPI schema actions">
           <a class="resource-button" href="#openapi-yaml">View YAML</a>
@@ -95,6 +95,15 @@ info:
 servers:
   - url: https://llm-proxy-api.mprlab.com
     description: Production API origin
+x-llm-proxy-sdk-application:
+  prefix: /api/llm
+  authorization: bearer
+  error:
+    $ref: &#39;#/components/schemas/ApplicationErrorEnvelope&#39;
+  headErrorHeaders:
+    code: X-LLM-Proxy-Application-Error-Code
+    message: X-LLM-Proxy-Application-Error-Message
+    request_id: X-LLM-Proxy-Request-ID
 x-llm-proxy-protocol-methods:
   - OPTIONS
 tags:
@@ -112,6 +121,7 @@ paths:
   /api/payments/paddle/events:
     post:
       operationId: receivePaddlePaymentEvent
+      x-llm-proxy-sdk-audience: runtime
       summary: Retain a verified Paddle event
       description: &gt;-
         Verifies the signature against raw bytes before JSON parsing. The configured
@@ -168,6 +178,7 @@ paths:
   /.well-known/oauth-protected-resource/mcp:
     get:
       operationId: getMCPResourceMetadata
+      x-llm-proxy-sdk-audience: mcp
       summary: Read OAuth metadata for the MCP resource.
       description: The public ingress groups this read with MCP connection discovery.
       security: []
@@ -204,6 +215,7 @@ paths:
   /mcp:
     post:
       operationId: postMCPRequest
+      x-llm-proxy-sdk-audience: mcp
       summary: Use an owned tenant through MCP.
       description: &gt;-
         Stateless Streamable HTTP supports 2026-07-28, 2025-11-25, 2025-06-18, and 2025-03-26 with JSON responses.
@@ -285,6 +297,7 @@ paths:
   /healthz:
     get:
       operationId: getHealth
+      x-llm-proxy-sdk-audience: runtime
       summary: Read local datastore readiness without authentication or provider work.
       security: []
       responses:
@@ -323,6 +336,7 @@ paths:
   /v1/chat/completions:
     post:
       operationId: createChatCompletion
+      x-llm-proxy-sdk-audience: application
       tags:
         - Client protocols
       description: &gt;-
@@ -523,6 +537,7 @@ paths:
   /v1/responses:
     post:
       operationId: createResponse
+      x-llm-proxy-sdk-audience: application
       tags:
         - Client protocols
       description: &gt;-
@@ -722,6 +737,7 @@ paths:
   /v1/audio/transcriptions:
     post:
       operationId: createTranscription
+      x-llm-proxy-sdk-audience: application
       tags:
         - Client protocols
       description: &gt;-
@@ -919,6 +935,7 @@ paths:
         restrict this endpoint. Without a timeout header, execution follows caller cancellation
         and has no default work deadline.
       operationId: postSystemOne
+      x-llm-proxy-sdk-audience: application
       parameters:
         - name: X-LLM-Proxy-Request-Timeout-Seconds
           in: header
@@ -1316,6 +1333,7 @@ paths:
   /v1/models:
     get:
       operationId: listClientModels
+      x-llm-proxy-sdk-audience: application
       tags:
         - Client protocols
       description: &gt;-
@@ -1376,14 +1394,14 @@ paths:
   /:
     get:
       operationId: getText
+      x-llm-proxy-sdk-audience: runtime
       summary: Generate text from a query prompt
       tags:
         - Proxy
       security:
-        - TenantClientKey: []
+        - TenantBearerKey: []
       x-llm-proxy-allow-undeclared-query: true
       parameters:
-        - $ref: &#39;#/components/parameters/TenantClientKey&#39;
         - $ref: &#39;#/components/parameters/Prompt&#39;
         - $ref: &#39;#/components/parameters/Provider&#39;
         - $ref: &#39;#/components/parameters/Model&#39;
@@ -1422,14 +1440,14 @@ paths:
           $ref: &#39;#/components/responses/ProxyTimeout&#39;
     post:
       operationId: postText
+      x-llm-proxy-sdk-audience: runtime
       summary: Generate text from a prompt or messages JSON body
       tags:
         - Proxy
       security:
-        - TenantClientKey: []
+        - TenantBearerKey: []
       x-llm-proxy-allow-undeclared-query: true
       parameters:
-        - $ref: &#39;#/components/parameters/TenantClientKey&#39;
         - $ref: &#39;#/components/parameters/Provider&#39;
         - $ref: &#39;#/components/parameters/Model&#39;
         - $ref: &#39;#/components/parameters/ResponseFormat&#39;
@@ -1468,6 +1486,7 @@ paths:
   /v2:
     post:
       operationId: postV2Messages
+      x-llm-proxy-sdk-audience: application
       summary: Generate text from canonical messages
       description: &gt;-
         The current messages-only operation. `messages` is required. User
@@ -1492,15 +1511,19 @@ paths:
       tags:
         - Proxy
       security:
-        - TenantClientKey: []
+        - TenantBearerKey: []
       x-llm-proxy-allow-undeclared-query: true
       parameters:
-        - $ref: &#39;#/components/parameters/TenantClientKey&#39;
         - $ref: &#39;#/components/parameters/Provider&#39;
         - $ref: &#39;#/components/parameters/ResponseFormat&#39;
         - $ref: &#39;#/components/parameters/Accept&#39;
         - $ref: &#39;#/components/parameters/RequestTimeout&#39;
         - $ref: &#39;#/components/parameters/OptionalIdempotencyKey&#39;
+        - name: store
+          in: query
+          description: Override OpenAI Responses application-state storage for this request. Omission inherits the connection setting and provider default. Other routes accept false and use their own storage policy.
+          schema:
+            type: boolean
         - name: Prefer
           in: header
           description: Start asynchronous execution for a customer-owned structured request. Omit the work timeout when using this preference.
@@ -1543,6 +1566,7 @@ paths:
   /v2/identity:
     get:
       operationId: getTenantIdentity
+      x-llm-proxy-sdk-audience: application
       summary: Read the authenticated tenant identity
       description: &gt;-
         Returns the server-resolved tenant identifier for the supplied tenant
@@ -1551,9 +1575,8 @@ paths:
       tags:
         - Proxy
       security:
-        - TenantClientKey: []
-      parameters:
-        - $ref: &#39;#/components/parameters/TenantClientKey&#39;
+        - TenantBearerKey: []
+      parameters: []
       responses:
         &#39;200&#39;:
           $ref: &#39;#/components/responses/TenantIdentitySuccess&#39;
@@ -1566,6 +1589,7 @@ paths:
   /v2/requests:
     get:
       operationId: getV2StructuredRequest
+      x-llm-proxy-sdk-audience: application
       summary: Reconcile a durable text request
       description: &gt;-
         Returns the terminal JSON result, a safe in-progress receipt, or a safe
@@ -1575,10 +1599,9 @@ paths:
       tags:
         - Proxy
       security:
-        - TenantClientKey: []
+        - TenantBearerKey: []
       x-llm-proxy-allow-undeclared-query: true
       parameters:
-        - $ref: &#39;#/components/parameters/TenantClientKey&#39;
         - $ref: &#39;#/components/parameters/IdempotencyKey&#39;
       responses:
         &#39;200&#39;:
@@ -1608,6 +1631,7 @@ paths:
   /model/v1/capabilities:
     get:
       operationId: getTenantMediaCapabilities
+      x-llm-proxy-sdk-audience: application
       summary: Read tenant-available durable media routes
       tags:
         - Proxy
@@ -1625,6 +1649,7 @@ paths:
   /model/v1/operations:
     post:
       operationId: createTenantMediaOperation
+      x-llm-proxy-sdk-audience: application
       summary: Accept one durable tenant media operation
       tags:
         - Proxy
@@ -1664,6 +1689,7 @@ paths:
   /model/v1/operations/{operation_id}:
     get:
       operationId: getTenantMediaOperation
+      x-llm-proxy-sdk-audience: application
       summary: Read one durable tenant media operation
       tags:
         - Proxy
@@ -1683,6 +1709,7 @@ paths:
   /model/v1/operations/{operation_id}/cancellation:
     put:
       operationId: cancelTenantMediaOperation
+      x-llm-proxy-sdk-audience: application
       summary: Request cancellation of one durable tenant media operation
       tags:
         - Proxy
@@ -1702,6 +1729,7 @@ paths:
   /model/v1/provider-diagnostics/{provider}:
     get:
       operationId: getProviderDiagnostics
+      x-llm-proxy-sdk-audience: application
       summary: Read retained tenant operation counts for a provider
       description: &gt;-
         Counts include only retained media operations owned by the authenticated tenant for the selected provider.
@@ -1736,6 +1764,7 @@ paths:
           $ref: &#39;#/components/responses/ProviderDiagnosticsFailure&#39;
     head:
       operationId: getProviderDiagnosticsHeaders
+      x-llm-proxy-sdk-audience: application
       summary: Read diagnostic response headers without a response body
       tags: [Proxy]
       security:
@@ -1759,6 +1788,7 @@ paths:
   /model/v1/voices:
     get:
       operationId: listTenantMediaVoices
+      x-llm-proxy-sdk-audience: application
       summary: Discover and list tenant-owned provider voices
       description: &gt;-
         Hosted access requires an active speech grant and qualified platform credentials.
@@ -1835,6 +1865,7 @@ paths:
   /model/v1/voices/{voice_id}:
     get:
       operationId: getTenantMediaVoice
+      x-llm-proxy-sdk-audience: application
       summary: Read one tenant-owned voice
       tags:
         - Proxy
@@ -1854,6 +1885,7 @@ paths:
   /model/v1/voices/{voice_id}/previews/{preview}:
     get:
       operationId: getTenantMediaVoicePreview
+      x-llm-proxy-sdk-audience: application
       summary: Read one account-bound voice preview
       tags: [Proxy]
       security:
@@ -1886,6 +1918,7 @@ paths:
   /model/v1/provider-resources/{provider}/{kind}:
     get:
       operationId: getTenantProviderResource
+      x-llm-proxy-sdk-audience: application
       summary: Read assigned provider account metadata or quota
       description: Account observations do not add executable model routes. The YAML catalog controls available routes.
       tags: [Proxy]
@@ -1922,6 +1955,7 @@ paths:
   /model/v1/assets:
     post:
       operationId: uploadTenantAsset
+      x-llm-proxy-sdk-audience: application
       summary: Upload exact tenant media bytes
       description: &gt;-
         Stores one media asset for the configured retention
@@ -1952,6 +1986,7 @@ paths:
   /model/v1/assets/{asset_id}:
     get:
       operationId: getTenantAsset
+      x-llm-proxy-sdk-audience: application
       summary: Read one tenant asset metadata record
       tags:
         - Proxy
@@ -1972,6 +2007,7 @@ paths:
           $ref: &#39;#/components/responses/AssetFailure&#39;
     delete:
       operationId: deleteTenantAsset
+      x-llm-proxy-sdk-audience: application
       summary: Delete one tenant asset
       tags:
         - Proxy
@@ -1993,6 +2029,7 @@ paths:
   /model/v1/assets/{asset_id}/content:
     get:
       operationId: downloadTenantAsset
+      x-llm-proxy-sdk-audience: application
       summary: Download exact tenant asset bytes
       tags:
         - Proxy
@@ -2065,6 +2102,7 @@ paths:
   /dictate:
     post:
       operationId: postDictation
+      x-llm-proxy-sdk-audience: application
       summary: Transcribe an audio upload
       description: &gt;-
         Hosted dictation requires Idempotency-Key. Identical audio and format replay the accepted request across both transcription interfaces.
@@ -2072,10 +2110,9 @@ paths:
       tags:
         - Proxy
       security:
-        - TenantClientKey: []
+        - TenantBearerKey: []
       x-llm-proxy-allow-undeclared-query: true
       parameters:
-        - $ref: &#39;#/components/parameters/TenantClientKey&#39;
         - $ref: &#39;#/components/parameters/Provider&#39;
         - $ref: &#39;#/components/parameters/Model&#39;
         - $ref: &#39;#/components/parameters/RequestTimeout&#39;
@@ -2112,6 +2149,7 @@ paths:
   /config-ui.yaml:
     get:
       operationId: getBrowserConfiguration
+      x-llm-proxy-sdk-audience: runtime
       summary: Read the browser runtime configuration
       tags:
         - Configuration
@@ -2140,6 +2178,7 @@ paths:
   /api/public/capabilities:
     get:
       operationId: getPublicCapabilities
+      x-llm-proxy-sdk-audience: application
       summary: Read the public normalized model capability catalog
       description: Returns the deterministic, secret-free projection of model publishers, families, exact models, provider offerings, and public proxy request limits.
       tags:
@@ -2168,6 +2207,7 @@ paths:
   /api/management/account:
     get:
       operationId: getManagementAccount
+      x-llm-proxy-sdk-audience: management
       summary: Read the authenticated user and owned tenant summaries
       tags:
         - Management
@@ -2185,6 +2225,7 @@ paths:
   /api/management/usage:
     get:
       operationId: getManagementAccountUsage
+      x-llm-proxy-sdk-audience: management
       summary: Read interval-scoped usage across every owned tenant
       tags:
         - Management
@@ -2205,6 +2246,7 @@ paths:
   /api/management/usage/failures:
     get:
       operationId: getManagementAccountUsageFailures
+      x-llm-proxy-sdk-audience: management
       summary: Read safe failure details across every owned tenant and interval
       description: Returns a newest-first snapshot page of failed managed proxy events across every tenant owned by the authenticated user. Each row identifies its tenant by opaque ID and current name while exposing only bounded diagnostic metadata and canonical outcome codes. Rows never include prompts, responses, provider bodies, free-form errors, credentials, or another user&#39;s ownership data.
       tags:
@@ -2228,6 +2270,7 @@ paths:
   /api/management/usage/rejections:
     get:
       operationId: getManagementAccountUsageRejections
+      x-llm-proxy-sdk-audience: management
       summary: Read safe rejected-request details across every owned tenant and interval
       description: Returns a newest-first snapshot page of rejected managed proxy requests across every tenant owned by the authenticated user. Rejected requests did not reach provider dispatch and are excluded from execution totals, failure totals, charts, dimensions, status breakdowns, and success rate. Each row exposes only bounded diagnostic metadata and its canonical rejection outcome.
       tags:
@@ -2251,6 +2294,7 @@ paths:
   /api/management/tenants:
     post:
       operationId: createManagementTenant
+      x-llm-proxy-sdk-audience: management
       summary: Create an owned tenant
       tags:
         - Management
@@ -2279,6 +2323,7 @@ paths:
   /api/management/admin/users:
     get:
       operationId: getManagementAdminUsers
+      x-llm-proxy-sdk-audience: management
       summary: Read the administrative user and tenant usage summary
       tags:
         - Management
@@ -2298,6 +2343,7 @@ paths:
   /api/management/tenants/{tenant_id}:
     get:
       operationId: getManagementTenant
+      x-llm-proxy-sdk-audience: management
       summary: Read an owned tenant profile
       tags:
         - Management
@@ -2317,6 +2363,7 @@ paths:
           $ref: &#39;#/components/responses/ManagementInternalError&#39;
     put:
       operationId: renameManagementTenant
+      x-llm-proxy-sdk-audience: management
       summary: Rename an owned tenant
       tags:
         - Management
@@ -2347,6 +2394,7 @@ paths:
           $ref: &#39;#/components/responses/ManagementInternalError&#39;
     delete:
       operationId: deleteManagementTenant
+      x-llm-proxy-sdk-audience: management
       summary: Delete an owned non-final tenant
       description: Tenants with hosted grant history cannot be deleted. The service returns 409 with managed_tenant_hosted_history.
       tags:
@@ -2375,6 +2423,7 @@ paths:
   /api/management/tenants/{tenant_id}/usage:
     get:
       operationId: getManagementTenantUsage
+      x-llm-proxy-sdk-audience: management
       summary: Read interval-scoped usage for an owned tenant
       tags:
         - Management
@@ -2398,6 +2447,7 @@ paths:
   /api/management/tenants/{tenant_id}/usage/failures:
     get:
       operationId: getManagementTenantUsageFailures
+      x-llm-proxy-sdk-audience: management
       summary: Read safe failure details for an owned tenant and interval
       description: Returns a newest-first snapshot page of failed managed proxy events. Rows expose only bounded diagnostic metadata and canonical outcome codes; they never include prompts, responses, provider bodies, free-form errors, credentials, or ownership identifiers. Historical rows use status-derived normalized outcome codes rather than reconstructed error messages.
       tags:
@@ -2424,6 +2474,7 @@ paths:
   /api/management/tenants/{tenant_id}/usage/rejections:
     get:
       operationId: getManagementTenantUsageRejections
+      x-llm-proxy-sdk-audience: management
       summary: Read safe rejected-request details for an owned tenant and interval
       description: Returns a newest-first snapshot page of rejected managed proxy requests. These requests did not reach provider dispatch and are excluded from execution and failure metrics. Rows expose only bounded diagnostic metadata and canonical rejection outcomes.
       tags:
@@ -2450,6 +2501,7 @@ paths:
   /api/management/billing-accounts:
     get:
       operationId: listBillingAccounts
+      x-llm-proxy-sdk-audience: management
       summary: Read the authenticated owner&#39;s billing account
       tags: [Management]
       security:
@@ -2478,6 +2530,7 @@ paths:
           $ref: &#39;#/components/responses/HostedResourceError&#39;
     post:
       operationId: createBillingAccount
+      x-llm-proxy-sdk-audience: management
       summary: Create one USD billing account for the authenticated owner
       tags: [Management]
       security:
@@ -2526,6 +2579,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}:
     get:
       operationId: getBillingAccount
+      x-llm-proxy-sdk-audience: management
       summary: Read an owned billing account
       tags: [Management]
       security:
@@ -2555,6 +2609,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/funding-offers:
     get:
       operationId: listFundingOffers
+      x-llm-proxy-sdk-audience: management
       summary: List server funding offers
       description: Returns 503 while funding checkout is disabled.
       tags: [Management]
@@ -2585,6 +2640,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/funding-orders:
     get:
       operationId: listFundingOrders
+      x-llm-proxy-sdk-audience: management
       summary: List owned funding orders
       tags: [Management]
       security:
@@ -2618,6 +2674,7 @@ paths:
           $ref: &#39;#/components/responses/FundingError&#39;
     post:
       operationId: createFundingOrder
+      x-llm-proxy-sdk-audience: management
       summary: Create an owned funding order
       tags: [Management]
       security:
@@ -2675,6 +2732,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/funding-orders/{order_id}:
     get:
       operationId: getFundingOrder
+      x-llm-proxy-sdk-audience: management
       summary: Read an owned funding order
       tags: [Management]
       security:
@@ -2708,6 +2766,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/funding-orders/{order_id}/checkout:
     get:
       operationId: getPaymentCheckout
+      x-llm-proxy-sdk-audience: management
       summary: Read the checkout for an owned funding order
       tags: [Management]
       security:
@@ -2741,6 +2800,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/funding-orders/{order_id}/receipt:
     get:
       operationId: getPaymentReceipt
+      x-llm-proxy-sdk-audience: management
       summary: Read the receipt for an owned funding order
       tags: [Management]
       security:
@@ -2774,6 +2834,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/payment-portal-sessions:
     post:
       operationId: createPaymentPortalSession
+      x-llm-proxy-sdk-audience: management
       summary: Create a temporary Paddle customer portal session
       tags: [Management]
       security:
@@ -2816,6 +2877,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/requests/{request_id}/charge-summary:
     get:
       operationId: getRequestChargeSummary
+      x-llm-proxy-sdk-audience: management
       summary: Read the charge totals for an owned request
       description: Totals include all attempts and customer credits from one database snapshot. Pending or unresolved customer totals are null.
       tags: [Management]
@@ -2846,6 +2908,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/reservations/{request_id}:
     get:
       operationId: getFundsReservation
+      x-llm-proxy-sdk-audience: management
       summary: Read a reservation and its exact authorization
       description: Requires the account owner or an operator. The revision and exact maximum support an audited financial decision.
       tags: [Management]
@@ -2878,6 +2941,7 @@ paths:
       - $ref: &#39;#/components/parameters/JournalRequestID&#39;
     get:
       operationId: getFundsResolution
+      x-llm-proxy-sdk-audience: management
       summary: Read an audited financial resolution
       description: The account owner or an operator can read this receipt. Private operator identity and evidence references remain in the audit record.
       tags: [Management]
@@ -2903,6 +2967,7 @@ paths:
           $ref: &#39;#/components/responses/HostedResourceError&#39;
     put:
       operationId: createFundsResolution
+      x-llm-proxy-sdk-audience: management
       summary: Record an operator decision for an uncertain hold
       description: Requires an operator session and the current reservation revision. Authorization, known pricing, and prior credits bound the final net charge. An identical repeat has one financial effect.
       tags: [Management]
@@ -2957,6 +3022,7 @@ paths:
         schema: {type: string, pattern: &#39;^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$&#39;}
     get:
       operationId: getFundsCredit
+      x-llm-proxy-sdk-audience: management
       summary: Read an audited request credit
       description: The account owner or an operator can read this receipt. Private operator identity and evidence references remain in the audit record.
       tags: [Management]
@@ -2982,6 +3048,7 @@ paths:
           $ref: &#39;#/components/responses/HostedResourceError&#39;
     put:
       operationId: createFundsCredit
+      x-llm-proxy-sdk-audience: management
       summary: Record an operator credit for a settled request
       description: Requires an operator session. Total credits cannot exceed the settled request charge. An identical repeat has one financial effect.
       tags: [Management]
@@ -3034,6 +3101,7 @@ paths:
         schema: {type: string, minLength: 1}
     get:
       operationId: getTenantFundsLimit
+      x-llm-proxy-sdk-audience: management
       summary: Read the cumulative spending limit of an owned tenant
       tags: [Management]
       security:
@@ -3058,6 +3126,7 @@ paths:
           $ref: &#39;#/components/responses/HostedResourceError&#39;
     put:
       operationId: setTenantFundsLimit
+      x-llm-proxy-sdk-audience: management
       summary: Set the cumulative spending limit of an owned tenant
       description: The revision prevents concurrent replacement. A repeated identical last change returns the current resource. Existing reservations remain authorized.
       tags: [Management]
@@ -3102,6 +3171,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/balance:
     get:
       operationId: getFundsBalance
+      x-llm-proxy-sdk-audience: management
       summary: Read the funds of an owned billing account
       tags: [Management]
       security:
@@ -3129,6 +3199,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/reservations:
     get:
       operationId: listFundsReservations
+      x-llm-proxy-sdk-audience: management
       summary: Read reservations of an owned billing account
       tags: [Management]
       security:
@@ -3160,6 +3231,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/ledger-entries:
     get:
       operationId: listFundsEntries
+      x-llm-proxy-sdk-audience: management
       summary: Read Ledger entries of an owned billing account
       tags: [Management]
       security:
@@ -3191,6 +3263,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/charges:
     get:
       operationId: listCharges
+      x-llm-proxy-sdk-audience: management
       summary: Read charges for an owned billing account
       tags: [Management]
       security:
@@ -3222,6 +3295,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/charges/{charge_id}:
     get:
       operationId: getCharge
+      x-llm-proxy-sdk-audience: management
       summary: Read one charge from an owned billing account
       tags: [Management]
       security:
@@ -3253,6 +3327,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/price-snapshots/{price_snapshot_id}:
     get:
       operationId: getPriceSnapshot
+      x-llm-proxy-sdk-audience: management
       summary: Read the prices retained for an accepted request
       tags: [Management]
       security:
@@ -3284,6 +3359,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/requests:
     get:
       operationId: listJournalRequests
+      x-llm-proxy-sdk-audience: management
       summary: Read the usage journal for an owned billing account
       description: Results use ascending request identifiers. Each response contains at most 100 requests. Credentials and request content are omitted.
       tags: [Management]
@@ -3328,6 +3404,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/requests/{request_id}:
     get:
       operationId: getJournalRequest
+      x-llm-proxy-sdk-audience: management
       summary: Read one request from an owned usage journal
       tags: [Management]
       security:
@@ -3359,6 +3436,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/requests/{request_id}/attempts:
     get:
       operationId: listJournalAttempts
+      x-llm-proxy-sdk-audience: management
       summary: Read attempts for an owned journal request
       description: Results use ascending opaque identifiers. Each response contains at most 100 records. Private provider identifiers and source content are omitted.
       tags: [Management]
@@ -3405,6 +3483,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/requests/{request_id}/observations:
     get:
       operationId: listJournalObservations
+      x-llm-proxy-sdk-audience: management
       summary: Read usage observations for an owned journal request
       description: Results use ascending opaque identifiers. Each response contains at most 100 records. Private provider identifiers and source content are omitted.
       tags: [Management]
@@ -3451,6 +3530,7 @@ paths:
   /api/management/billing-accounts/{billing_account_id}/requests/{request_id}/reconciliation-cases:
     get:
       operationId: listJournalReconciliationCases
+      x-llm-proxy-sdk-audience: management
       summary: Read reconciliation cases for an owned journal request
       description: Results use ascending opaque identifiers. Each response contains at most 100 records. Private provider identifiers and source content are omitted.
       tags: [Management]
@@ -3497,6 +3577,7 @@ paths:
   /api/management/platform-connections:
     get:
       operationId: listPlatformConnections
+      x-llm-proxy-sdk-audience: management
       summary: Read platform connection metadata as an operator
       tags: [Management]
       security:
@@ -3543,6 +3624,7 @@ paths:
           $ref: &#39;#/components/responses/HostedResourceError&#39;
     post:
       operationId: createPlatformConnection
+      x-llm-proxy-sdk-audience: management
       summary: Verify and create a platform connection as an operator
       tags: [Management]
       security:
@@ -3593,6 +3675,7 @@ paths:
   /api/management/platform-connections/{platform_connection_id}:
     get:
       operationId: getPlatformConnection
+      x-llm-proxy-sdk-audience: management
       summary: Read platform connection metadata as an operator
       tags: [Management]
       security:
@@ -3612,6 +3695,7 @@ paths:
           $ref: &#39;#/components/responses/HostedResourceError&#39;
     put:
       operationId: rotatePlatformConnection
+      x-llm-proxy-sdk-audience: management
       summary: Replace platform credentials while retaining accepted versions
       tags: [Management]
       security:
@@ -3654,6 +3738,7 @@ paths:
   /api/management/hosted-access-grants:
     get:
       operationId: listHostedAccessGrants
+      x-llm-proxy-sdk-audience: management
       summary: Read hosted access grants for the authenticated account
       description: Operators can read all grants. Results use ascending ID order and an exclusive cursor.
       tags: [Management]
@@ -3693,6 +3778,7 @@ paths:
           $ref: &#39;#/components/responses/HostedResourceError&#39;
     post:
       operationId: createHostedAccessGrant
+      x-llm-proxy-sdk-audience: management
       summary: Create a hosted access grant as an operator
       description: &gt;-
         Creation binds one tenant to its billing account and explicit provider offerings.
@@ -3741,6 +3827,7 @@ paths:
   /api/management/hosted-access-grants/{grant_id}:
     get:
       operationId: getHostedAccessGrant
+      x-llm-proxy-sdk-audience: management
       summary: Read one hosted access grant
       tags: [Management]
       security:
@@ -3758,6 +3845,7 @@ paths:
           $ref: &#39;#/components/responses/HostedResourceError&#39;
     patch:
       operationId: changeHostedAccessGrant
+      x-llm-proxy-sdk-audience: management
       summary: Change grant state with a revision precondition
       description: &gt;-
         Only operators can change grants. Each change records its actor and reason in the same transaction.
@@ -3807,6 +3895,7 @@ paths:
   /api/management/hosted-access-grants/{grant_id}/revisions:
     get:
       operationId: listHostedAccessGrantRevisions
+      x-llm-proxy-sdk-audience: management
       summary: Read the grant audit as an operator
       description: Revisions use ascending order. Each cursor identifies the last revision on the previous page.
       tags: [Management]
@@ -3852,6 +3941,7 @@ paths:
   /api/management/connections:
     get:
       operationId: listManagementConnections
+      x-llm-proxy-sdk-audience: management
       summary: List account connections and provider definitions
       description: Connections use ascending ID order. Continue with next_cursor. An empty next_cursor indicates the last page.
       tags:
@@ -3925,6 +4015,7 @@ paths:
                 $ref: &#39;#/components/schemas/ConnectionError&#39;
     post:
       operationId: createManagementConnection
+      x-llm-proxy-sdk-audience: management
       summary: Verify credentials and create an account connection
       tags:
         - Management
@@ -4007,6 +4098,7 @@ paths:
   /api/management/connections/{connection_id}:
     get:
       operationId: getManagementConnection
+      x-llm-proxy-sdk-audience: management
       summary: Read a connection with masked credentials
       tags:
         - Management
@@ -4072,6 +4164,7 @@ paths:
                 $ref: &#39;#/components/schemas/ConnectionError&#39;
     put:
       operationId: replaceManagementConnection
+      x-llm-proxy-sdk-audience: management
       summary: Update a connection at its expected version
       tags:
         - Management
@@ -4152,8 +4245,63 @@ paths:
           $ref: &#39;#/components/responses/ProviderKeyVerificationUnavailable&#39;
         &#39;504&#39;:
           $ref: &#39;#/components/responses/ProviderKeyVerificationTimedOut&#39;
+    patch:
+      operationId: updateManagementConnectionStorage
+      x-llm-proxy-sdk-audience: management
+      summary: Update OpenAI response storage at the expected connection version
+      tags:
+        - Management
+      security:
+        - TAuthSession: []
+      x-llm-proxy-required-request-content-type: application/json
+      parameters:
+        - name: connection_id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - $ref: &#39;#/components/parameters/OptionalOrigin&#39;
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, store_responses]
+              properties:
+                version: {type: integer, minimum: 1}
+                store_responses:
+                  type: [boolean, &#39;null&#39;]
+                  description: Use null to inherit the provider default.
+      responses:
+        &#39;200&#39;:
+          description: The connection setting was updated.
+          headers:
+            Cache-Control:
+              $ref: &#39;#/components/headers/NoStore&#39;
+          content:
+            application/json:
+              schema:
+                $ref: &#39;#/components/schemas/AccountConnection&#39;
+        &#39;400&#39;:
+          $ref: &#39;#/components/responses/ConnectionFailure&#39;
+        &#39;401&#39;:
+          $ref: &#39;#/components/responses/ManagementUnauthorized&#39;
+        &#39;403&#39;:
+          $ref: &#39;#/components/responses/ManagementForbidden&#39;
+        &#39;404&#39;:
+          $ref: &#39;#/components/responses/ConnectionFailure&#39;
+        &#39;409&#39;:
+          $ref: &#39;#/components/responses/ConnectionFailure&#39;
+        &#39;415&#39;:
+          $ref: &#39;#/components/responses/ManagementUnsupportedMediaType&#39;
+        &#39;500&#39;:
+          $ref: &#39;#/components/responses/ConnectionFailure&#39;
     delete:
       operationId: deleteManagementConnection
+      x-llm-proxy-sdk-audience: management
       summary: Delete an unassigned connection
       tags:
         - Management
@@ -4219,6 +4367,7 @@ paths:
   /api/management/tenants/{tenant_id}/connections:
     get:
       operationId: listManagementProviderAssignments
+      x-llm-proxy-sdk-audience: management
       summary: Read the tenant&#39;s explicit provider assignments
       description: The list contains one assignment per selected provider, in provider ID order. It contains no platform credentials.
       tags: [Management]
@@ -4260,6 +4409,7 @@ paths:
   /api/management/tenants/{tenant_id}/connections/{provider}:
     put:
       operationId: assignManagementConnection
+      x-llm-proxy-sdk-audience: management
       summary: Select an account connection or hosted access grant for one provider
       description: &gt;-
         The resource must belong to the tenant&#39;s account. A hosted grant must also name this tenant and provider.
@@ -4333,6 +4483,7 @@ paths:
                 $ref: &#39;#/components/schemas/ConnectionError&#39;
     delete:
       operationId: detachManagementConnection
+      x-llm-proxy-sdk-audience: management
       summary: Detach the selected provider resource and optionally clear dependent defaults
       tags:
         - Management
@@ -4402,6 +4553,7 @@ paths:
   /api/management/tenants/{tenant_id}/provider-profiles/{provider}:
     put:
       operationId: updateManagementProviderProfile
+      x-llm-proxy-sdk-audience: management
       summary: Save the tenant provider model and system prompt
       tags:
         - Management
@@ -4473,6 +4625,7 @@ paths:
   /api/management/tenants/{tenant_id}/defaults:
     put:
       operationId: putManagementTenantDefaults
+      x-llm-proxy-sdk-audience: management
       summary: Replace the tenant routing defaults
       description: Every nonempty provider/model pair must use a provider for which this tenant has a saved API key. The text pair is empty only when no provider key exists. An empty dictation pair is a valid unset selection. A catalog capability change preserves it.
       tags:
@@ -4503,6 +4656,7 @@ paths:
   /api/management/tenants/{tenant_id}/secrets:
     post:
       operationId: postManagementTenantSecret
+      x-llm-proxy-sdk-audience: management
       summary: Generate and replace the tenant client secret
       tags:
         - Management
@@ -4530,6 +4684,7 @@ paths:
   /model/v1/financial-requests:
     get:
       operationId: getApplicationFinancialRequestByIdempotency
+      x-llm-proxy-sdk-audience: application
       summary: Read hosted financial evidence for one application intent.
       security:
         - TenantBearerKey: []
@@ -4554,6 +4709,7 @@ paths:
   /model/v1/financial-requests/{request_id}:
     get:
       operationId: getApplicationFinancialRequest
+      x-llm-proxy-sdk-audience: application
       summary: Read retained hosted evidence by journal request identity.
       security:
         - TenantBearerKey: []
@@ -4578,6 +4734,7 @@ paths:
   /model/v1/financial-quotes:
     post:
       operationId: createFinancialQuote
+      x-llm-proxy-sdk-audience: application
       summary: Reserve an exact hosted quote without execution.
       security:
       - TenantBearerKey: []
@@ -4679,6 +4836,7 @@ paths:
               $ref: &#39;#/components/schemas/FinancialQuoteInput&#39;
     get:
       operationId: getFinancialQuoteByKey
+      x-llm-proxy-sdk-audience: application
       summary: Recover the original quote by deterministic key.
       security:
       - TenantBearerKey: []
@@ -4757,6 +4915,7 @@ paths:
   /model/v1/financial-quotes/{quote_id}:
     get:
       operationId: getFinancialQuote
+      x-llm-proxy-sdk-audience: application
       summary: Read retained quote state without recovery or provider work.
       security:
       - TenantBearerKey: []
@@ -4840,6 +4999,7 @@ paths:
           pattern: ^quote-[a-f0-9]{32}$
     patch:
       operationId: releaseFinancialQuote
+      x-llm-proxy-sdk-audience: application
       summary: Release one unconsumed quote with its retained revision.
       security:
       - TenantBearerKey: []
@@ -4934,6 +5094,7 @@ paths:
   /model/v1/financial-quotes/{quote_id}/executions:
     post:
       operationId: createQuotedExecution
+      x-llm-proxy-sdk-audience: application
       summary: Consume the same reservation for an exact typed intent.
       security:
       - TenantBearerKey: []
@@ -5048,6 +5209,7 @@ paths:
               $ref: &#39;#/components/schemas/FinancialQuoteInput&#39;
     get:
       operationId: getQuotedExecution
+      x-llm-proxy-sdk-audience: application
       summary: Read the original result without original inputs or provider work.
       security:
       - TenantBearerKey: []
@@ -5151,25 +5313,13 @@ components:
       type: http
       scheme: bearer
       bearerFormat: tenant-client-key
-    TenantClientKey:
-      type: apiKey
-      in: query
-      name: key
-      description: The tenant client secret generated by the management API.
+      description: Supply one Authorization bearer header. The obsolete key query parameter is rejected, including when a bearer header is present.
     TAuthSession:
       type: apiKey
       in: cookie
       name: app_session_llm_proxy
       description: The exact deployment-configured TAuth session cookie. The production cookie name is configured through management.session_cookie_name.
   parameters:
-    TenantClientKey:
-      name: key
-      in: query
-      required: true
-      description: Tenant client secret.
-      schema:
-        type: string
-        minLength: 1
     Prompt:
       name: prompt
       in: query
@@ -5613,6 +5763,14 @@ components:
     V2Success:
       description: Final text, caller-schema JSON, or caller function calls. Structured output includes durable request state. Function calls use NativeToolResult.
       headers:
+        X-LLM-Proxy-Request-ID:
+          $ref: &#39;#/components/headers/ProxyRequestID&#39;
+        X-LLM-Proxy-Resolved-Provider:
+          $ref: &#39;#/components/headers/ResolvedTextProvider&#39;
+        X-LLM-Proxy-Resolved-Model:
+          $ref: &#39;#/components/headers/ResolvedTextModel&#39;
+        X-LLM-Proxy-Completion-State:
+          $ref: &#39;#/components/headers/CompletionState&#39;
         Preference-Applied:
           $ref: &#39;#/components/headers/AsyncPreferenceApplied&#39;
         X-LLM-Proxy-Request-Timeout-Seconds:
@@ -5973,6 +6131,14 @@ components:
         A saved hosted completion contains text, optional tool_calls, and optional usage.
         An account-owned structured request returns the exact JSON that passed its caller schema.
       headers:
+        X-LLM-Proxy-Request-ID:
+          $ref: &#39;#/components/headers/ProxyRequestID&#39;
+        X-LLM-Proxy-Resolved-Provider:
+          $ref: &#39;#/components/headers/ResolvedTextProvider&#39;
+        X-LLM-Proxy-Resolved-Model:
+          $ref: &#39;#/components/headers/ResolvedTextModel&#39;
+        X-LLM-Proxy-Completion-State:
+          $ref: &#39;#/components/headers/CompletionState&#39;
         Cache-Control:
           $ref: &#39;#/components/headers/NoStore&#39;
         X-LLM-Proxy-Structured-Request-State:
@@ -6021,6 +6187,8 @@ components:
     StructuredRequestFailed:
       description: The durable request reached a safe terminal provider failure.
       headers:
+        X-LLM-Proxy-Retry-Allowed:
+          $ref: &#39;#/components/headers/RetryAllowed&#39;
         Cache-Control:
           $ref: &#39;#/components/headers/NoStore&#39;
         X-LLM-Proxy-Structured-Request-State:
@@ -6039,6 +6207,8 @@ components:
       x-llm-proxy-empty-response-required-header: Retry-After
       x-llm-proxy-empty-response-absent-header: X-LLM-Proxy-Structured-Request-State
       headers:
+        X-LLM-Proxy-Retry-Allowed:
+          $ref: &#39;#/components/headers/RetryAllowed&#39;
         Retry-After:
           description: Present on the empty ingress response. Specifies when to read status again.
           schema:
@@ -6298,6 +6468,15 @@ components:
         text/plain:
           schema:
             type: string
+    ConnectionFailure:
+      description: The connection operation failed.
+      headers:
+        Cache-Control:
+          $ref: &#39;#/components/headers/NoStore&#39;
+      content:
+        application/json:
+          schema:
+            $ref: &#39;#/components/schemas/ConnectionError&#39;
     ManagementUnauthorized:
       description: The TAuth session is absent or invalid.
     ManagementForbidden:
@@ -6374,6 +6553,27 @@ components:
       schema:
         type: string
         minLength: 1
+    ResolvedTextProvider:
+      description: The provider that the proxy resolved for the completed request.
+      schema:
+        type: string
+        minLength: 1
+    ResolvedTextModel:
+      description: The exact model that the proxy resolved for the completed request.
+      schema:
+        type: string
+        minLength: 1
+    CompletionState:
+      description: A completed provider result that passed the proxy&#39;s output validation.
+      schema:
+        const: completed
+    RetryAllowed:
+      description: &gt;-
+        A recorded synchronous customer-owned request can be resubmitted with
+        the same intent after provider_rate_limited (429), service_unavailable
+        (503), or request_timeout (504).
+      schema:
+        const: same-intent
     OptionalTokenCount:
       description: Provider-reported token count when available.
       schema:
@@ -6407,6 +6607,46 @@ components:
           - failed
           - uncertain
   schemas:
+    ApplicationErrorEnvelope:
+      description: &gt;-
+        An error generated by the application SDK adapter. The adapter returns
+        JSON for requests other than HEAD. For HEAD it returns the code,
+        message, and request ID in the application error headers. Gateway
+        errors retain their operation-specific representations.
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          $ref: &#39;#/components/schemas/ApplicationError&#39;
+    ApplicationError:
+      type: object
+      additionalProperties: false
+      required: [source, code, message, request_id]
+      properties:
+        source:
+          type: string
+          enum: [application]
+        code:
+          type: string
+          enum:
+            - application_authentication_required
+            - application_binding_unavailable
+            - application_operation_denied
+            - application_request_conflict
+            - application_request_not_found
+            - application_request_uncertain
+            - application_resource_not_found
+            - invalid_idempotency_key
+            - invalid_request
+            - invalid_response
+        message:
+          type: string
+          minLength: 1
+        request_id:
+          description: The application adapter&#39;s identifier for this failure. Also returned in X-LLM-Proxy-Request-ID.
+          type: string
+          minLength: 1
     TypeSafeAnswer:
       oneOf:
         - $ref: &#39;#/components/schemas/TypeSafeNoulAnswer&#39;
@@ -7131,6 +7371,9 @@ components:
               provider:
                 type: string
                 pattern: ^[a-z][a-z0-9_-]*$
+              store:
+                type: boolean
+                description: Match the store query parameter of the native request on OpenAI Responses routes.
               request:
                 allOf:
                 - $ref: &#39;#/components/schemas/V2Request&#39;
@@ -7357,6 +7600,14 @@ components:
         updated_at:
           type: string
           format: date-time
+        response_storage:
+          type: object
+          additionalProperties: false
+          description: Storage policy for connections with OpenAI Responses routes.
+          required: [default, override]
+          properties:
+            default: {type: boolean}
+            override: {type: [boolean, &#39;null&#39;]}
     AccountConnections:
       type: object
       additionalProperties: false
@@ -7649,6 +7900,9 @@ components:
           minimum: 0
         owned_by:
           type: string
+        llm_proxy_text_offering:
+          $ref: &#39;#/components/schemas/PublicProviderOffering&#39;
+          description: Executable text route authorized for the authenticated tenant, including exact model identity, limits, supported controls, and reasoning values. Omitted for records without text eligibility.
     OpenAIModels:
       type: object
       additionalProperties: false
@@ -8075,7 +8329,8 @@ components:
         stream:
           type: boolean
         store:
-          const: false
+          type: boolean
+          description: Override application-state storage on an OpenAI Responses route. Other routes accept false for the compatible request format.
         include:
           type: array
           maxItems: 0
@@ -8265,6 +8520,7 @@ components:
           type: &#39;null&#39;
         store:
           const: false
+          description: Describes the Proxy response resource. The input store field controls the upstream OpenAI resource.
         tools:
           type: array
           items:
@@ -10579,6 +10835,13 @@ components:
           properties:
             capability:
               const: video.generate
+            input:
+              type: object
+              description: Provider-specific input. Use the exact top-level asset_id field to reference one gateway asset.
+              patternProperties:
+                &#39;^asset_id$&#39;:
+                  type: string
+                  pattern: &#39;^ast_[0-9a-f]{32}$&#39;
     DictatorTranscriptionOperationRequest:
       allOf:
         - $ref: &#39;#/components/schemas/MediaOperationRequestBase&#39;
@@ -13081,6 +13344,7 @@ components:
           type: &#39;null&#39;
         store:
           const: false
+          description: Describes the Proxy response resource. The input store field controls the upstream OpenAI resource.
         tools:
           type: array
           items:
@@ -13436,6 +13700,7 @@ components:
 <a href="#operation-createManagementConnection"><span class="api-method api-method-post">POST</span><code>/api/management/connections</code><span>Verify credentials and create an account connection</span></a>
 <a href="#operation-deleteManagementConnection"><span class="api-method api-method-delete">DELETE</span><code>/api/management/connections/{connection_id}</code><span>Delete an unassigned connection</span></a>
 <a href="#operation-getManagementConnection"><span class="api-method api-method-get">GET</span><code>/api/management/connections/{connection_id}</code><span>Read a connection with masked credentials</span></a>
+<a href="#operation-updateManagementConnectionStorage"><span class="api-method api-method-patch">PATCH</span><code>/api/management/connections/{connection_id}</code><span>Update OpenAI response storage at the expected connection version</span></a>
 <a href="#operation-replaceManagementConnection"><span class="api-method api-method-put">PUT</span><code>/api/management/connections/{connection_id}</code><span>Update a connection at its expected version</span></a>
 <a href="#operation-listHostedAccessGrants"><span class="api-method api-method-get">GET</span><code>/api/management/hosted-access-grants</code><span>Read hosted access grants for the authenticated account</span></a>
 <a href="#operation-createHostedAccessGrant"><span class="api-method api-method-post">POST</span><code>/api/management/hosted-access-grants</code><span>Create a hosted access grant as an operator</span></a>
@@ -13507,15 +13772,14 @@ components:
           <span class="api-operation-id">getText</span>
         </header>
         <h2>Generate text from a query prompt</h2>
-        <p class="api-security"><strong>Authentication:</strong> TenantClientKey (query key)</p>
+        <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
         <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap">
             <table>
               <thead><tr><th>Name</th><th>Location</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
               <tbody>
-                <tr><td><code>key</code></td><td>query</td><td>Yes</td><td>string</td><td>Tenant client secret.</td></tr>
-<tr><td><code>prompt</code></td><td>query</td><td>Yes</td><td>string</td><td>User prompt.</td></tr>
+                <tr><td><code>prompt</code></td><td>query</td><td>Yes</td><td>string</td><td>User prompt.</td></tr>
 <tr><td><code>provider</code></td><td>query</td><td>No</td><td>string</td><td>Canonical provider identifier from the public capability catalog, such as zai. Retired zhipu and glm values are invalid. Omission uses the tenant default.</td></tr>
 <tr><td><code>model</code></td><td>query</td><td>No</td><td>string</td><td>Model identifier. Omission uses the resolved provider default.</td></tr>
 <tr><td><code>web_search</code></td><td>query</td><td>No</td><td>boolean</td><td>Exact boolean query parameter. Use true or false; omission disables web search. Any other supplied spelling is invalid and returns HTTP 400.</td></tr>
@@ -13561,15 +13825,14 @@ components:
           <span class="api-operation-id">postText</span>
         </header>
         <h2>Generate text from a prompt or messages JSON body</h2>
-        <p class="api-security"><strong>Authentication:</strong> TenantClientKey (query key)</p>
+        <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
         <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap">
             <table>
               <thead><tr><th>Name</th><th>Location</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
               <tbody>
-                <tr><td><code>key</code></td><td>query</td><td>Yes</td><td>string</td><td>Tenant client secret.</td></tr>
-<tr><td><code>provider</code></td><td>query</td><td>No</td><td>string</td><td>Canonical provider identifier from the public capability catalog, such as zai. Retired zhipu and glm values are invalid. Omission uses the tenant default.</td></tr>
+                <tr><td><code>provider</code></td><td>query</td><td>No</td><td>string</td><td>Canonical provider identifier from the public capability catalog, such as zai. Retired zhipu and glm values are invalid. Omission uses the tenant default.</td></tr>
 <tr><td><code>model</code></td><td>query</td><td>No</td><td>string</td><td>Model identifier. Omission uses the resolved provider default.</td></tr>
 <tr><td><code>format</code></td><td>query</td><td>No</td><td>string</td><td>Preferred response media type. Unknown values select text/plain.</td></tr>
 <tr><td><code>Accept</code></td><td>header</td><td>No</td><td>string</td><td>Response media preference used when format is omitted.</td></tr>
@@ -14988,6 +15251,58 @@ components:
           </div>
         </div>
       </section>
+<section class="api-operation" id="operation-updateManagementConnectionStorage">
+        <header class="api-operation-heading">
+          <span class="api-method api-method-patch">PATCH</span>
+          <code>/api/management/connections/{connection_id}</code>
+          <span class="api-operation-id">updateManagementConnectionStorage</span>
+        </header>
+        <h2>Update OpenAI response storage at the expected connection version</h2>
+        <p class="api-security"><strong>Authentication:</strong> TAuthSession (cookie app_session_llm_proxy)</p>
+        <p class="api-security"><strong>Required Content-Type:</strong> <code>application/json</code></p>
+        <div class="api-contract-block">
+          <h3>Parameters</h3>
+          <div class="resource-table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>Location</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>connection_id</code></td><td>path</td><td>Yes</td><td>string</td><td></td></tr>
+<tr><td><code>Origin</code></td><td>header</td><td>No</td><td>string</td><td>When supplied, must exactly match the configured public origin for mutations. Matching origins receive credentialed CORS headers.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="api-contract-block">
+          <h3>Request fields</h3>
+          <div class="resource-table-wrap">
+            <table>
+              <thead><tr><th>Field</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>version</code></td><td>Yes</td><td>integer</td><td></td></tr>
+<tr><td><code>store_responses</code></td><td>Yes</td><td>boolean,null</td><td>Use null to inherit the provider default.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="api-contract-block">
+          <h3>Responses</h3>
+          <div class="resource-table-wrap">
+            <table>
+              <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>The connection setting was updated.</td></tr>
+<tr><td><code>400</code></td><td>application/json</td><td>Cache-Control</td><td>The connection operation failed.</td></tr>
+<tr><td><code>401</code></td><td>none</td><td>none</td><td>The TAuth session is absent or invalid.</td></tr>
+<tr><td><code>403</code></td><td>none</td><td>none</td><td>The user lacks the required role or the supplied Origin is not allowed.</td></tr>
+<tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>The connection operation failed.</td></tr>
+<tr><td><code>409</code></td><td>application/json</td><td>Cache-Control</td><td>The connection operation failed.</td></tr>
+<tr><td><code>415</code></td><td>none</td><td>none</td><td>A management mutation did not supply application/json.</td></tr>
+<tr><td><code>500</code></td><td>application/json</td><td>Cache-Control</td><td>The connection operation failed.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 <section class="api-operation" id="operation-replaceManagementConnection">
         <header class="api-operation-heading">
           <span class="api-method api-method-put">PUT</span>
@@ -16258,15 +16573,14 @@ components:
         </header>
         <h2>Transcribe an audio upload</h2>
         <p>Hosted dictation requires Idempotency-Key. Identical audio and format replay the accepted request across both transcription interfaces. The usage journal retains provider measurements and the request identity after result expiry.</p>
-        <p class="api-security"><strong>Authentication:</strong> TenantClientKey (query key)</p>
+        <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
         <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap">
             <table>
               <thead><tr><th>Name</th><th>Location</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
               <tbody>
-                <tr><td><code>key</code></td><td>query</td><td>Yes</td><td>string</td><td>Tenant client secret.</td></tr>
-<tr><td><code>provider</code></td><td>query</td><td>No</td><td>string</td><td>Canonical provider identifier from the public capability catalog, such as zai. Retired zhipu and glm values are invalid. Omission uses the tenant default.</td></tr>
+                <tr><td><code>provider</code></td><td>query</td><td>No</td><td>string</td><td>Canonical provider identifier from the public capability catalog, such as zai. Retired zhipu and glm values are invalid. Omission uses the tenant default.</td></tr>
 <tr><td><code>model</code></td><td>query</td><td>No</td><td>string</td><td>Model identifier. Omission uses the resolved provider default.</td></tr>
 <tr><td><code>X-LLM-Proxy-Request-Timeout-Seconds</code></td><td>header</td><td>No</td><td>integer</td><td>A positive whole-second request budget no greater than the server maximum. Omission selects the configured default.</td></tr>
 <tr><td><code>Idempotency-Key</code></td><td>header</td><td>No</td><td>string</td><td>Required for hosted text and dictation. The key identifies one tenant request across native and client protocols. An identical request returns its saved result or active receipt. Changed intent returns 409. Expired hosted results return 410. A hosted replay never starts another execution.</td></tr>
@@ -17449,7 +17763,7 @@ components:
 <tr><td><code>tool_choice</code></td><td>No</td><td>object</td><td></td></tr>
 <tr><td><code>parallel_tool_calls</code></td><td>No</td><td>boolean</td><td></td></tr>
 <tr><td><code>stream</code></td><td>No</td><td>boolean</td><td></td></tr>
-<tr><td><code>store</code></td><td>No</td><td>object</td><td></td></tr>
+<tr><td><code>store</code></td><td>No</td><td>boolean</td><td>Override application-state storage on an OpenAI Responses route. Other routes accept false for the compatible request format.</td></tr>
 <tr><td><code>include</code></td><td>No</td><td>array&lt;object&gt;</td><td></td></tr>
 <tr><td><code>prompt_cache_key</code></td><td>No</td><td>null</td><td></td></tr>
 <tr><td><code>text</code></td><td>No</td><td>object</td><td></td></tr>
@@ -17553,19 +17867,19 @@ components:
         </header>
         <h2>Generate text from canonical messages</h2>
         <p>The current messages-only operation. `messages` is required. User messages may include ordered inline or tenant-asset-backed image and audio attachments. `model`, `web_search`, `max_tokens`, `reasoning_effort`, and `structured_output` are optional. A structured request requires one Idempotency-Key and a supported provider protocol. The proxy compiles the schema and validates the selected provider subset before dispatch. It saves its provider result for reconciliation through `GET /v2/requests`. Omitting `reasoning_effort` selects the tenant or route default. A supplied value must be non-blank and supported by the resolved route. The selected provider offering owns media admission and transport limits. Unsupported media or route capabilities return HTTP 400 before an upstream call. Each Gemini Interactions route returns HTTP 400 when any message has the assistant role. The service rejects an encoded request body above 8 MiB before JSON decoding. A smaller catalog-derived body limit applies when configured. Current Moonshot Kimi image routes preserve attachment order and exact bytes through Chat Completions Data URL blocks. Customer-owned structured requests may request asynchronous execution without an overall work deadline. Read GET /v2/requests with the original idempotency key for the result.</p>
-        <p class="api-security"><strong>Authentication:</strong> TenantClientKey (query key)</p>
+        <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
         <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap">
             <table>
               <thead><tr><th>Name</th><th>Location</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
               <tbody>
-                <tr><td><code>key</code></td><td>query</td><td>Yes</td><td>string</td><td>Tenant client secret.</td></tr>
-<tr><td><code>provider</code></td><td>query</td><td>No</td><td>string</td><td>Canonical provider identifier from the public capability catalog, such as zai. Retired zhipu and glm values are invalid. Omission uses the tenant default.</td></tr>
+                <tr><td><code>provider</code></td><td>query</td><td>No</td><td>string</td><td>Canonical provider identifier from the public capability catalog, such as zai. Retired zhipu and glm values are invalid. Omission uses the tenant default.</td></tr>
 <tr><td><code>format</code></td><td>query</td><td>No</td><td>string</td><td>Preferred response media type. Unknown values select text/plain.</td></tr>
 <tr><td><code>Accept</code></td><td>header</td><td>No</td><td>string</td><td>Response media preference used when format is omitted.</td></tr>
 <tr><td><code>X-LLM-Proxy-Request-Timeout-Seconds</code></td><td>header</td><td>No</td><td>integer</td><td>A positive whole-second request budget no greater than the server maximum. Omission selects the configured default.</td></tr>
 <tr><td><code>Idempotency-Key</code></td><td>header</td><td>No</td><td>string</td><td>Required for hosted text and structured output. A hosted key identifies one tenant request across native and client protocols. An identical request returns its saved result or active receipt. Changed intent or execution preference returns 409. Expired hosted or asynchronous results return 410. A hosted replay never starts another execution. For account-owned credentials, the key requires structured_output. A known failed synchronous request with account-owned credentials permits an explicit new attempt. Replaying an asynchronous submission returns its retained state without another attempt.</td></tr>
+<tr><td><code>store</code></td><td>query</td><td>No</td><td>boolean</td><td>Override OpenAI Responses application-state storage for this request. Omission inherits the connection setting and provider default. Other routes accept false and use their own storage policy.</td></tr>
 <tr><td><code>Prefer</code></td><td>header</td><td>No</td><td>string</td><td>Start asynchronous execution for a customer-owned structured request. Omit the work timeout when using this preference.</td></tr>
               </tbody>
             </table>
@@ -17596,7 +17910,7 @@ components:
             <table>
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
-                <tr><td><code>200</code></td><td>text/plain, application/json, application/xml, text/csv</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Request-Tokens, X-LLM-Proxy-Response-Tokens, X-LLM-Proxy-Total-Tokens, X-LLM-Proxy-Structured-Request-State</td><td>Final text, caller-schema JSON, or caller function calls. Structured output includes durable request state. Function calls use NativeToolResult.</td></tr>
+                <tr><td><code>200</code></td><td>text/plain, application/json, application/xml, text/csv</td><td>X-LLM-Proxy-Request-ID, X-LLM-Proxy-Resolved-Provider, X-LLM-Proxy-Resolved-Model, X-LLM-Proxy-Completion-State, Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Request-Tokens, X-LLM-Proxy-Response-Tokens, X-LLM-Proxy-Total-Tokens, X-LLM-Proxy-Structured-Request-State</td><td>Final text, caller-schema JSON, or caller function calls. Structured output includes durable request state. Function calls use NativeToolResult.</td></tr>
 <tr><td><code>202</code></td><td>application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Structured-Request-State</td><td>The durable request is active. Reconcile the same key again.</td></tr>
 <tr><td><code>400</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The canonical message input or referenced asset is invalid.</td></tr>
 <tr><td><code>402</code></td><td>application/json</td><td>none</td><td>The available funds cannot cover the accepted maximum cost.</td></tr>
@@ -17624,18 +17938,8 @@ components:
         </header>
         <h2>Read the authenticated tenant identity</h2>
         <p>Returns the server-resolved tenant identifier for the supplied tenant client key. This operation never dispatches provider work. A successful response sets Cache-Control to no-store.</p>
-        <p class="api-security"><strong>Authentication:</strong> TenantClientKey (query key)</p>
-        <div class="api-contract-block">
-          <h3>Parameters</h3>
-          <div class="resource-table-wrap">
-            <table>
-              <thead><tr><th>Name</th><th>Location</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
-              <tbody>
-                <tr><td><code>key</code></td><td>query</td><td>Yes</td><td>string</td><td>Tenant client secret.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+        <div class="api-contract-block"><h3>Parameters</h3><p>None.</p></div>
         <div class="api-contract-block"><h3>Request body</h3><p>None.</p></div>
         <div class="api-contract-block">
           <h3>Responses</h3>
@@ -17660,15 +17964,14 @@ components:
         </header>
         <h2>Reconcile a durable text request</h2>
         <p>Returns the terminal JSON result, a safe in-progress receipt, or a safe terminal failure for the authenticated tenant and exact Idempotency-Key. This operation never dispatches provider work. Durable status responses set Cache-Control to no-store.</p>
-        <p class="api-security"><strong>Authentication:</strong> TenantClientKey (query key)</p>
+        <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
         <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap">
             <table>
               <thead><tr><th>Name</th><th>Location</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
               <tbody>
-                <tr><td><code>key</code></td><td>query</td><td>Yes</td><td>string</td><td>Tenant client secret.</td></tr>
-<tr><td><code>Idempotency-Key</code></td><td>header</td><td>Yes</td><td>string</td><td>Exact key of the durable structured-output request to reconcile.</td></tr>
+                <tr><td><code>Idempotency-Key</code></td><td>header</td><td>Yes</td><td>string</td><td>Exact key of the durable structured-output request to reconcile.</td></tr>
               </tbody>
             </table>
           </div>
@@ -17680,18 +17983,18 @@ components:
             <table>
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
-                <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>A saved hosted completion contains text, optional tool_calls, and optional usage. An account-owned structured request returns the exact JSON that passed its caller schema.</td></tr>
+                <tr><td><code>200</code></td><td>application/json</td><td>X-LLM-Proxy-Request-ID, X-LLM-Proxy-Resolved-Provider, X-LLM-Proxy-Resolved-Model, X-LLM-Proxy-Completion-State, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>A saved hosted completion contains text, optional tool_calls, and optional usage. An account-owned structured request returns the exact JSON that passed its caller schema.</td></tr>
 <tr><td><code>202</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request has not reached a terminal state. Reconcile the same key again.</td></tr>
 <tr><td><code>400</code></td><td>application/json</td><td>Cache-Control</td><td>The Idempotency-Key is missing or invalid.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>No durable request exists for the authenticated tenant and key.</td></tr>
 <tr><td><code>409</code></td><td>application/json</td><td>Cache-Control</td><td>The key names a different request intent, or provider dispatch completed with an outcome that cannot be proven.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>Cache-Control</td><td>The saved hosted or asynchronous result expired. The retained request identity prevents another execution.</td></tr>
-<tr><td><code>413</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
-<tr><td><code>429</code></td><td>application/json</td><td>Retry-After, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>An empty response with Retry-After means ingress throttled the status read. The original request state remains unconfirmed. Repeat GET /v2/requests with the original Idempotency-Key after the cooldown. A JSON response with error.code structured_request_failed and error.state failed reports a terminal provider failure for that key.</td></tr>
+<tr><td><code>413</code></td><td>application/json</td><td>X-LLM-Proxy-Retry-Allowed, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
+<tr><td><code>429</code></td><td>application/json</td><td>X-LLM-Proxy-Retry-Allowed, Retry-After, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>An empty response with Retry-After means ingress throttled the status read. The original request state remains unconfirmed. Repeat GET /v2/requests with the original Idempotency-Key after the cooldown. A JSON response with error.code structured_request_failed and error.state failed reports a terminal provider failure for that key.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>Cache-Control</td><td>The durable request record cannot be read or updated.</td></tr>
-<tr><td><code>502</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
-<tr><td><code>503</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
-<tr><td><code>504</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
+<tr><td><code>502</code></td><td>application/json</td><td>X-LLM-Proxy-Retry-Allowed, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
+<tr><td><code>503</code></td><td>application/json</td><td>X-LLM-Proxy-Retry-Allowed, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
+<tr><td><code>504</code></td><td>application/json</td><td>X-LLM-Proxy-Retry-Allowed, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
               </tbody>
             </table>
           </div>

@@ -2,6 +2,7 @@ package proxy_test
 
 import (
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -210,11 +211,7 @@ func TestManagementTenantConfigurationSecretAndUsageIsolation(t *testing.T) {
 		{secret: secondSecret, tenantID: secondTenantID},
 	} {
 		identityResponse := httptest.NewRecorder()
-		identityRequest := httptest.NewRequest(
-			http.MethodGet,
-			llmproxycontract.TenantIdentityPath+"?key="+url.QueryEscape(identityCase.secret),
-			nil,
-		)
+		identityRequest := testhttp.BearerRequest(http.MethodGet, llmproxycontract.TenantIdentityPath, nil, identityCase.secret)
 		router.ServeHTTP(identityResponse, identityRequest)
 		if identityResponse.Code != http.StatusOK || identityResponse.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("tenant identity status=%d cache_control=%q body=%q", identityResponse.Code, identityResponse.Header().Get("Cache-Control"), identityResponse.Body.String())
@@ -225,16 +222,8 @@ func TestManagementTenantConfigurationSecretAndUsageIsolation(t *testing.T) {
 		}
 	}
 	invalidIdentityRequests := []*http.Request{
-		httptest.NewRequest(
-			http.MethodGet,
-			llmproxycontract.TenantIdentityPath+"?key="+url.QueryEscape(firstSecret)+"&provider=openai",
-			nil,
-		),
-		httptest.NewRequest(
-			http.MethodGet,
-			llmproxycontract.TenantIdentityPath+"?key="+url.QueryEscape(firstSecret),
-			strings.NewReader(`{}`),
-		),
+		testhttp.BearerRequest(http.MethodGet, llmproxycontract.TenantIdentityPath+"?"+"provider=openai", nil, firstSecret),
+		testhttp.BearerRequest(http.MethodGet, llmproxycontract.TenantIdentityPath, strings.NewReader(`{}`), firstSecret),
 	}
 	for _, invalidIdentityRequest := range invalidIdentityRequests {
 		identityResponse := httptest.NewRecorder()
@@ -247,9 +236,9 @@ func TestManagementTenantConfigurationSecretAndUsageIsolation(t *testing.T) {
 		t.Fatalf("identity requests reached upstream: %+v", upstreamCalls)
 	}
 	for _, secret := range []string{firstSecret, secondSecret} {
-		values := url.Values{"key": {secret}, "prompt": {"hello"}}
+		values := url.Values{"prompt": {"hello"}}
 		response := httptest.NewRecorder()
-		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?"+values.Encode(), nil))
+		router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+values.Encode(), nil, secret))
 		if response.Code != http.StatusOK {
 			t.Fatalf("public proxy status=%d body=%q", response.Code, response.Body.String())
 		}
@@ -308,17 +297,17 @@ func TestManagementTenantConfigurationSecretAndUsageIsolation(t *testing.T) {
 		t.Fatalf("replacement first secret=%q original=%q", replacementFirstSecret, firstSecret)
 	}
 	firstProxyResponse := httptest.NewRecorder()
-	router.ServeHTTP(firstProxyResponse, httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(firstSecret)+"&prompt=replaced", nil))
+	router.ServeHTTP(firstProxyResponse, testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=replaced", nil, firstSecret))
 	if firstProxyResponse.Code != http.StatusForbidden {
 		t.Fatalf("replaced first secret status=%d", firstProxyResponse.Code)
 	}
 	replacementFirstProxyResponse := httptest.NewRecorder()
-	router.ServeHTTP(replacementFirstProxyResponse, httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(replacementFirstSecret)+"&prompt=replacement-active", nil))
+	router.ServeHTTP(replacementFirstProxyResponse, testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=replacement-active", nil, replacementFirstSecret))
 	if replacementFirstProxyResponse.Code != http.StatusOK {
 		t.Fatalf("replacement first secret status=%d body=%q", replacementFirstProxyResponse.Code, replacementFirstProxyResponse.Body.String())
 	}
 	secondProxyResponse := httptest.NewRecorder()
-	router.ServeHTTP(secondProxyResponse, httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(secondSecret)+"&prompt=still-active", nil))
+	router.ServeHTTP(secondProxyResponse, testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=still-active", nil, secondSecret))
 	if secondProxyResponse.Code != http.StatusOK {
 		t.Fatalf("second secret after first replacement status=%d body=%q", secondProxyResponse.Code, secondProxyResponse.Body.String())
 	}
@@ -330,7 +319,7 @@ func TestManagementTenantConfigurationSecretAndUsageIsolation(t *testing.T) {
 		t.Fatalf("delete first tenant status=%d body=%q", deleteFirstResponse.Code, deleteFirstResponse.Body.String())
 	}
 	secondAfterDeleteResponse := httptest.NewRecorder()
-	router.ServeHTTP(secondAfterDeleteResponse, httptest.NewRequest(http.MethodGet, "/?key="+url.QueryEscape(secondSecret)+"&prompt=after-delete", nil))
+	router.ServeHTTP(secondAfterDeleteResponse, testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=after-delete", nil, secondSecret))
 	if secondAfterDeleteResponse.Code != http.StatusOK {
 		t.Fatalf("second secret after first delete status=%d body=%q", secondAfterDeleteResponse.Code, secondAfterDeleteResponse.Body.String())
 	}

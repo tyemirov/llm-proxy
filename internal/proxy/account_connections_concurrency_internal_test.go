@@ -1,13 +1,44 @@
 package proxy
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
+
+func TestAccountConnectionStorageRejectsStaleWrite(t *testing.T) {
+	now := time.Now().UTC()
+	database := newCanonicalGORMFixture(t, now)
+	connection := managedAccountConnectionRecord{
+		ID: "connection-00000000000000000000000000000001", OwnerUserID: "owner", ProviderID: ProviderNameOpenAI,
+		Name: "OpenAI", Version: 1, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := database.database.Create(&connection).Error; err != nil {
+		t.Fatal(err)
+	}
+	discard := false
+	current := connection
+	current.Version++
+	current.StoreResponses = &discard
+	if err := database.saveAccountConnectionStorage(t.Context(), current, connection.Version); err != nil {
+		t.Fatal(err)
+	}
+	retain := true
+	stale := current
+	stale.StoreResponses = &retain
+	if err := database.saveAccountConnectionStorage(t.Context(), stale, connection.Version); !errors.Is(err, errManagedConnectionConflict) {
+		t.Fatalf("stale storage update returned %v", err)
+	}
+	persisted, err := database.accountConnection(t.Context(), connection.OwnerUserID, connection.ID)
+	if err != nil || persisted.Version != current.Version || persisted.StoreResponses == nil || *persisted.StoreResponses {
+		t.Fatalf("storage update after conflict: version=%d store=%v err=%v", persisted.Version, persisted.StoreResponses, err)
+	}
+}
 
 // A detach committed between two database reads must not leave a saved route
 // that uses the detached connection. A single locked read can save first.

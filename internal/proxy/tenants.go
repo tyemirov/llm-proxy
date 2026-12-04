@@ -72,7 +72,9 @@ func normalizedTenantDefaults(rawDefaults TenantDefaults) tenantDefaults {
 
 type managedProviderSettings struct {
 	connectionID     string
+	storeResponses   *bool
 	hostedGrantID    string
+	hostedGrantState hostedGrantState
 	hostedOfferings  []hostedGrantOffering
 	connectionValues map[string]string
 	configuredFields map[string]bool

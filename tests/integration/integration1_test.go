@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -84,11 +85,11 @@ func TestProxyResponseDelivery(testingInstance *testing.T) {
 			openAIServer := newOpenAIServer(subTest, testCase.body, captureTarget)
 			subTest.Cleanup(openAIServer.Close)
 			applicationServer := newIntegrationServer(subTest, openAIServer)
-			requestURL := applicationServer.URL + "?prompt=ping&key=" + integrationServiceSecret
+			requestURL := applicationServer.URL + "?prompt=ping"
 			if testCase.webSearch {
 				requestURL += "&web_search=true"
 			}
-			httpResponse, requestError := http.Get(requestURL)
+			httpResponse, requestError := testhttp.Get(http.DefaultClient, requestURL, integrationServiceSecret)
 			if requestError != nil {
 				subTest.Fatalf(requestErrorFormat, requestError)
 			}
@@ -135,13 +136,16 @@ func TestProxyGPT5SavedReasoningEffortFollowsTheResolvedRoute(testingInstance *t
 			requestURL, _ := url.Parse(applicationServer.URL)
 			queryValues := requestURL.Query()
 			queryValues.Set(promptQueryParameter, promptValue)
-			queryValues.Set(keyQueryParameter, integrationServiceSecret)
+
 			queryValues.Set(adaptiveModelQueryParameter, "gpt-6.2-sol")
 			if webSearchEnabled {
 				queryValues.Set(webSearchQueryParameter, "true")
 			}
 			requestURL.RawQuery = queryValues.Encode()
-			httpResponse, requestError := http.Get(requestURL.String())
+			httpResponse, requestError := testhttp.Get(http.DefaultClient,
+
+				requestURL.String(), integrationServiceSecret,
+			)
 			if requestError != nil {
 				subTest.Fatalf(requestErrorFormat, requestError)
 			}
@@ -192,7 +196,7 @@ func TestProxyGPT5MiniSavedReasoningEffortFollowsTheResolvedRoute(testingInstanc
 		ReasoningEffort:       reasoningEffortHighValue,
 	})
 
-	httpResponse, requestError := http.Get(applicationServer.URL + "?prompt=" + url.QueryEscape(promptValue) + "&key=" + integrationServiceSecret)
+	httpResponse, requestError := testhttp.Get(http.DefaultClient, applicationServer.URL+"?prompt="+url.QueryEscape(promptValue), integrationServiceSecret)
 	if requestError != nil {
 		testingInstance.Fatalf(requestErrorFormat, requestError)
 	}
@@ -233,7 +237,7 @@ func TestProxyGPT56SavedReasoningEffortFollowsTheResolvedRoute(testingInstance *
 		ReasoningEffort:       "max",
 	})
 
-	httpResponse, requestError := http.Get(applicationServer.URL + "?prompt=" + url.QueryEscape(promptValue) + "&key=" + integrationServiceSecret)
+	httpResponse, requestError := testhttp.Get(http.DefaultClient, applicationServer.URL+"?prompt="+url.QueryEscape(promptValue), integrationServiceSecret)
 	if requestError != nil {
 		testingInstance.Fatalf(requestErrorFormat, requestError)
 	}
@@ -289,10 +293,13 @@ func TestProxyTenantReasoningEffortDoesNotLeakToUnsupportedResolvedRoute(testing
 	requestURL, _ := url.Parse(applicationServer.URL)
 	queryValues := requestURL.Query()
 	queryValues.Set(promptQueryParameter, promptValue)
-	queryValues.Set(keyQueryParameter, integrationServiceSecret)
+
 	queryValues.Set(adaptiveModelQueryParameter, requestedModel)
 	requestURL.RawQuery = queryValues.Encode()
-	httpResponse, requestError := http.Get(requestURL.String())
+	httpResponse, requestError := testhttp.Get(http.DefaultClient,
+
+		requestURL.String(), integrationServiceSecret,
+	)
 	if requestError != nil {
 		testingInstance.Fatalf(requestErrorFormat, requestError)
 	}

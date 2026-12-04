@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -80,7 +81,7 @@ func TestDashScopeResponsesStructuredOutputConverges(t *testing.T) {
 	if replay.Code != http.StatusOK || !jsonBodiesEqual(first.Body.Bytes(), replay.Body.Bytes()) || calls.Load() != 1 {
 		t.Fatalf("replay status=%d body=%s calls=%d", replay.Code, replay.Body.String(), calls.Load())
 	}
-	reconcile := httptest.NewRequest(http.MethodGet, "/v2/requests?key="+TestSecret, nil)
+	reconcile := testhttp.BearerRequest(http.MethodGet, "/v2/requests", nil, TestSecret)
 	reconcile.Header.Set(llmproxycontract.HeaderIdempotencyKey, "flash:success")
 	result := httptest.NewRecorder()
 	router.ServeHTTP(result, reconcile)
@@ -124,7 +125,7 @@ func TestDashScopeResponsesStructuredOutputRejectsInvalidResults(t *testing.T) {
 			if response.Code != http.StatusBadGateway || calls.Load() != 1 || strings.Contains(response.Body.String(), "private-invalid") {
 				t.Fatalf("status=%d body=%s calls=%d", response.Code, response.Body.String(), calls.Load())
 			}
-			statusRequest := httptest.NewRequest(http.MethodGet, "/v2/requests?key="+TestSecret, nil)
+			statusRequest := testhttp.BearerRequest(http.MethodGet, "/v2/requests", nil, TestSecret)
 			statusRequest.Header.Set(llmproxycontract.HeaderIdempotencyKey, identity)
 			status := httptest.NewRecorder()
 			router.ServeHTTP(status, statusRequest)

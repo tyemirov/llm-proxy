@@ -1,6 +1,7 @@
 package integration_test
 
 import (
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/url"
@@ -8,12 +9,12 @@ import (
 )
 
 const (
-	// missingKeyErrorBody is the expected response when the key query parameter is absent.
+	// missingKeyErrorBody is the expected response when the tenant bearer header is absent.
 	missingKeyErrorBody = "unknown client key"
-	// testCaseWithoutKeyName identifies the scenario lacking the key query parameter.
-	testCaseWithoutKeyName = "without_key_query_parameter"
-	// testCaseWithKeyName identifies the scenario including the key query parameter.
-	testCaseWithKeyName = "with_key_query_parameter"
+	// testCaseWithoutKeyName identifies the scenario lacking the tenant bearer header.
+	testCaseWithoutKeyName = "without_bearer_header"
+	// testCaseWithKeyName identifies the scenario including the tenant bearer header.
+	testCaseWithKeyName = "with_bearer_header"
 )
 
 // missingKeyTestCase defines the inputs and expectations for key parameter handling scenarios.
@@ -24,7 +25,7 @@ type missingKeyTestCase struct {
 	expectedBody   string
 }
 
-// TestClientKeyHandling verifies responses for requests with and without the key query parameter.
+// TestClientKeyHandling verifies responses for requests with and without the tenant bearer header.
 func TestClientKeyHandling(testingInstance *testing.T) {
 	testCases := []missingKeyTestCase{
 		{
@@ -48,11 +49,12 @@ func TestClientKeyHandling(testingInstance *testing.T) {
 			requestURL, _ := url.Parse(applicationServer.URL)
 			queryValues := requestURL.Query()
 			queryValues.Set(promptQueryParameter, promptValue)
+			credential := ""
 			if testCase.includeKey {
-				queryValues.Set(keyQueryParameter, integrationServiceSecret)
+				credential = integrationServiceSecret
 			}
 			requestURL.RawQuery = queryValues.Encode()
-			httpResponse, requestError := http.Get(requestURL.String())
+			httpResponse, requestError := testhttp.Get(http.DefaultClient, requestURL.String(), credential)
 			if requestError != nil {
 				subTest.Fatalf(requestErrorFormat, requestError)
 			}

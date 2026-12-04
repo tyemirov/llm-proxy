@@ -265,6 +265,7 @@ type managedTenantDatabase interface {
 	connectionCreation(context.Context, string, string) (managedConnectionCreationRecord, error)
 	createAccountConnection(context.Context, managedAccountConnectionRecord, managedConnectionCreationRecord) (managedConnectionCreationRecord, error)
 	saveAccountConnection(context.Context, managedAccountConnectionRecord, uint64) error
+	saveAccountConnectionStorage(context.Context, managedAccountConnectionRecord, uint64) error
 	deleteAccountConnection(context.Context, string, string) error
 	assignAccountConnection(context.Context, string, string, string, string, string, time.Time) error
 	assignHostedGrant(context.Context, string, string, string, string, string, time.Time) error
@@ -753,6 +754,11 @@ func initializeManagedConnectionSchema(database *gorm.DB, providerKeyCipher mana
 			}
 		}
 		if currentSchema {
+			if !transaction.Migrator().HasColumn(&managedAccountConnectionRecord{}, "StoreResponses") {
+				if err := transaction.Migrator().AddColumn(&managedAccountConnectionRecord{}, "StoreResponses"); err != nil {
+					return fmt.Errorf("%w: add connection response storage: %w", errManagedTenantSchemaMigration, err)
+				}
+			}
 			for _, plan := range cutoverPlans {
 				if err := applyManagedTextCutover(transaction, plan); err != nil {
 					return err

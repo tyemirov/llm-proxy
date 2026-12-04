@@ -1,6 +1,22 @@
 // Package llmproxycontract exposes canonical llm-proxy wire-contract literals.
 package llmproxycontract
 
+import "net/http"
+
+// RetryableStructuredFailure reports whether a recorded synchronous failure permits an SDK resubmission.
+func RetryableStructuredFailure(status int, cause string) bool {
+	switch status {
+	case http.StatusTooManyRequests:
+		return cause == ErrorCodeProviderRateLimited
+	case http.StatusServiceUnavailable:
+		return cause == ErrorCodeServiceUnavailable
+	case http.StatusGatewayTimeout:
+		return cause == ErrorCodeRequestTimeout
+	default:
+		return false
+	}
+}
+
 const (
 	// FinancialRequestsPath exposes tenant-owned hosted financial evidence.
 	FinancialRequestsPath = "/model/v1/financial-requests"
@@ -86,6 +102,9 @@ const (
 	MediaCancellationUnsupported = "unsupported"
 	// HeaderRequestID carries the proxy-owned identifier used to correlate one public request with structured logs.
 	HeaderRequestID = "X-LLM-Proxy-Request-ID"
+	// HeaderApplicationErrorCode and HeaderApplicationErrorMessage report an application adapter error on HEAD.
+	HeaderApplicationErrorCode    = "X-LLM-Proxy-Application-Error-Code"
+	HeaderApplicationErrorMessage = "X-LLM-Proxy-Application-Error-Message"
 	// HeaderIdempotencyKey binds one hosted or structured request intent to one execution.
 	HeaderIdempotencyKey = "Idempotency-Key"
 	// HeaderPrefer carries the caller's execution preference.
@@ -96,6 +115,16 @@ const (
 	PreferenceRespondAsync = "respond-async"
 	// HeaderStructuredRequestState reports the durable state of a structured request.
 	HeaderStructuredRequestState = "X-LLM-Proxy-Structured-Request-State"
+	// HeaderRetryAllowed reports a recorded synchronous request eligible for an explicit same-intent retry.
+	HeaderRetryAllowed = "X-LLM-Proxy-Retry-Allowed"
+	// RetrySameIntent identifies an explicit retry with exactly the same key and validated intent.
+	RetrySameIntent = "same-intent"
+	// HeaderResolvedProvider and HeaderResolvedModel identify the route the proxy selected.
+	HeaderResolvedProvider = "X-LLM-Proxy-Resolved-Provider"
+	HeaderResolvedModel    = "X-LLM-Proxy-Resolved-Model"
+	// HeaderCompletionState reports the completed disposition of a successful native result.
+	HeaderCompletionState = "X-LLM-Proxy-Completion-State"
+	CompletionCompleted   = "completed"
 	// StructuredRequestPath reads retained hosted or structured text requests.
 	StructuredRequestPath = "/v2/requests"
 	// TenantIdentityPath is the authenticated tenant identity endpoint.
@@ -112,6 +141,8 @@ const (
 	ErrorCodeProviderMediaLimitExceeded = "provider_media_limit_exceeded"
 	// ErrorCodeRequestTimeout identifies expiration of the accepted proxy work budget.
 	ErrorCodeRequestTimeout = "request_timeout"
+	// ErrorCodeServiceUnavailable identifies a failure to admit structured work.
+	ErrorCodeServiceUnavailable = "service_unavailable"
 	// ErrorCodeInvalidIdempotencyKey identifies a missing or malformed idempotency key.
 	ErrorCodeInvalidIdempotencyKey = "invalid_idempotency_key"
 	// ErrorCodeHostedAuthorityDenied identifies unavailable hosted execution authority.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -638,11 +639,7 @@ func performGeminiInteractionsRequest(testingInstance testing.TB, router http.Ha
 
 func performGeminiInteractionsRequestForModel(testingInstance testing.TB, router http.Handler, requestContext context.Context, model string) *httptest.ResponseRecorder {
 	testingInstance.Helper()
-	request := httptest.NewRequest(
-		http.MethodGet,
-		"/?key="+TestSecret+"&prompt=hello&provider="+proxy.ProviderNameGemini+"&model="+model+"&format=application/json",
-		nil,
-	).WithContext(requestContext)
+	request := testhttp.BearerRequest(http.MethodGet, "/?"+"prompt=hello&provider="+proxy.ProviderNameGemini+"&model="+model+"&format=application/json", nil, TestSecret).WithContext(requestContext)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	return response

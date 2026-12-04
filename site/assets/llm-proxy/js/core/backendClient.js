@@ -480,6 +480,9 @@ function assertAccountConnection(connection) {
       !Array.isArray(connection.tenant_ids) || !connection.tenant_ids.every(id => typeof id === 'string' && id.length > 0) ||
       new Set(connection.tenant_ids).size !== connection.tenant_ids.length ||
       !Array.isArray(connection.fields) || !connection.fields.length) throw new Error(APP_INTEGRITY_ERROR);
+  const storage = connection.response_storage;
+  if (storage !== undefined && (!storage || typeof storage.default !== 'boolean' ||
+      (storage.override !== null && typeof storage.override !== 'boolean'))) throw new Error(APP_INTEGRITY_ERROR);
   const fieldIDs = new Set();
   for (const field of connection.fields) {
     assertProviderField(field);
@@ -488,11 +491,30 @@ function assertAccountConnection(connection) {
   }
 }
 
+/** @param {string} id @param {AbortSignal} [signal] @returns {Promise<import('../types.d.js').AccountConnection>} */
+export async function fetchConnection(id, signal) {
+  const connection = await requestJSON(`${MANAGEMENT_BASE_PATH}/connections/${encodeURIComponent(id)}`, {method:'GET', signal});
+  assertAccountConnection(connection);
+  if (connection.id !== id) throw new Error(APP_INTEGRITY_ERROR);
+  return connection;
+}
+
 /** @param {string} id @param {{name:string, provider:string, fields:Record<string,string>, version:number}} body @param {AbortSignal} [signal] @param {string} [idempotencyKey] @returns {Promise<import('../types.d.js').AccountConnection>} */
 export async function saveConnection(id, body, signal, idempotencyKey) {
   const connection = await requestJSON(`${MANAGEMENT_BASE_PATH}/connections${id ? '/' + encodeURIComponent(id) : ''}`, {method:id ? 'PUT':'POST', body, signal, idempotencyKey});
   assertAccountConnection(connection);
   if ((id && connection.id !== id) || connection.provider !== body.provider || connection.version !== body.version + 1) throw new Error(APP_INTEGRITY_ERROR);
+  return connection;
+}
+
+/** @param {import('../types.d.js').AccountConnection} current @param {boolean|null} override @param {AbortSignal} [signal] @returns {Promise<import('../types.d.js').AccountConnection>} */
+export async function saveConnectionStorage(current, override, signal) {
+  const connection = await requestJSON(`${MANAGEMENT_BASE_PATH}/connections/${encodeURIComponent(current.id)}`, {
+    method:'PATCH', body:{version:current.version, store_responses:override}, signal,
+  });
+  assertAccountConnection(connection);
+  if (connection.id !== current.id || connection.provider !== current.provider || connection.version !== current.version + 1 ||
+      connection.response_storage?.override !== override) throw new Error(APP_INTEGRITY_ERROR);
   return connection;
 }
 

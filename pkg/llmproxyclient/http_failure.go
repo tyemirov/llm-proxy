@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/tyemirov/llm-proxy/internal/clientretry"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 )
 
@@ -14,7 +15,7 @@ import (
 type HTTPFailure struct {
 	statusCode     int
 	proxyErrorCode string
-	retryAfter     retryAfterAdvice
+	retryAfter     clientretry.Advice
 }
 
 // Error reports the sanitized completed-response failure.
@@ -50,7 +51,7 @@ func newHTTPFailure(statusCode int, responseBody []byte, header http.Header) *HT
 	return &HTTPFailure{
 		statusCode:     statusCode,
 		proxyErrorCode: recognizedProxyErrorCode(responseBody),
-		retryAfter:     parseRetryAfter(header.Get(headerRetryAfter)),
+		retryAfter:     clientretry.Parse(header.Get(clientretry.Header)),
 	}
 }
 

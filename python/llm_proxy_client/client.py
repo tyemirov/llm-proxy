@@ -16,7 +16,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from types import MappingProxyType
-from typing import Any, Mapping, Protocol, Sequence, cast
+from typing import TYPE_CHECKING, Any, Mapping, Protocol, Sequence, cast
+
+from .completion import CompletionResult, completion_from_headers
+
+if TYPE_CHECKING:
+    from ._sdk_operations import Operation
+    from .application_sdk import SDKRequest, SDKResponse, SDKTransport
 
 JSONValue = None | bool | int | float | str | list["JSONValue"] | dict[str, "JSONValue"]
 SYSTEM_ONE_ENDPOINT_PATH = "/v1/systemone"
@@ -339,7 +345,7 @@ class ClientConfig:
             ) from error
         return _decode_model_profile(model_profile_path, model_profile_document)
 
-    def _messages_post_url_for_provider(self, provider: str) -> str:
+    def _messages_post_url_for_provider(self, provider: str, store: bool | None = None) -> str:
         """Return the authenticated v2 JSON POST URL for one validated provider override."""
 
         parsed_url = urllib.parse.urlparse(self.base_url.strip())
@@ -350,17 +356,20 @@ class ClientConfig:
         stripped_query_keys.update({KEY_QUERY_KEY, FORMAT_QUERY_KEY})
         if provider.strip():
             stripped_query_keys.add(PROVIDER_QUERY_KEY)
+        if store is not None:
+            stripped_query_keys.add("store")
         preserved_items = [
             (query_key, query_value) for query_key, query_value in query_items if query_key not in stripped_query_keys
         ]
         preserved_items.extend(
             [
-                (KEY_QUERY_KEY, self.secret.strip()),
                 (FORMAT_QUERY_KEY, FORMAT_QUERY_VALUE_TEXT_PLAIN),
             ]
         )
         if provider.strip():
             preserved_items.append((PROVIDER_QUERY_KEY, provider.strip()))
+        if store is not None:
+            preserved_items.append(("store", "true" if store else "false"))
         return urllib.parse.urlunparse(
             (
                 parsed_url.scheme,
@@ -699,6 +708,7 @@ class ClientMessagesRequest:
     tool_choice: ClientToolChoice | None = None
     parallel_tool_calls: bool | None = None
     respond_async: bool = False
+    store: bool | None = None
 
     def __post_init__(self) -> None:
         if len(self.messages) == 0:
@@ -717,6 +727,8 @@ class ClientMessagesRequest:
             raise LLMProxyClientError("llm_proxy_client_invalid_request: web_search must be a boolean")
         if not isinstance(self.respond_async, bool):
             raise LLMProxyClientError("llm_proxy_client_invalid_request: respond_async must be a boolean")
+        if self.store is not None and not isinstance(self.store, bool):
+            raise LLMProxyClientError("llm_proxy_client_invalid_request: store must be a boolean")
         if self.max_tokens is not None and self.max_tokens <= 0:
             raise LLMProxyClientError("llm_proxy_client_invalid_request: max_tokens must be positive")
         if self.reasoning_effort is not None and not self.reasoning_effort.strip():
@@ -1140,6 +1152,39 @@ class Client:
 
     config: ClientConfig
     opener: ResponseOpener | None = None
+    sdk_transport: SDKTransport | None = field(default=None, repr=False, compare=False)
+
+    def call(self, operation: Operation, request: SDKRequest) -> SDKResponse:
+        """Execute one schema-bound application operation with exact wire bytes."""
+        from .application_sdk import call
+        return call(self, operation, request)
+
+    def get_public_capabilities(self) -> SDKResponse:
+        """Read the public capability catalog through the shared operation binding."""
+        from ._sdk_operations import Operation
+        from .application_sdk import SDKRequest
+        return self.call(Operation.GET_PUBLIC_CAPABILITIES, SDKRequest())
+
+    def get_asset(self, asset_id: str) -> ClientAsset:
+        """Read the metadata of a tenant-owned asset."""
+        from ._sdk_operations import Operation
+        from .application_sdk import SDKRequest, asset
+        return asset(self.call(Operation.GET_TENANT_ASSET, SDKRequest(path={"asset_id": asset_id})))
+
+    def download_asset(self, asset: ClientAsset) -> bytes:
+        """Read exact authenticated bytes and verify the advertised byte count."""
+        from ._sdk_operations import Operation
+        from .application_sdk import SDKRequest
+        response = self.call(Operation.DOWNLOAD_TENANT_ASSET, SDKRequest(path={"asset_id": asset.asset_id}))
+        if len(response.body) != asset.size_bytes:
+            raise LLMProxyTransportError("sdk_asset_download_size_mismatch")
+        return response.body
+
+    def delete_asset(self, asset_id: str) -> None:
+        """Delete one unreferenced tenant asset."""
+        from ._sdk_operations import Operation
+        from .application_sdk import SDKRequest
+        self.call(Operation.DELETE_TENANT_ASSET, SDKRequest(path={"asset_id": asset_id}))
 
     def post_system_one(
         self,
@@ -1176,6 +1221,20 @@ class Client:
     def post_messages(self, request: ClientMessagesRequest) -> str:
         """Submit v2 messages and raise LLMProxyRequestPendingError for accepted work."""
 
+        payload, address = self._message_exchange(request)
+        if self.config.structured_request_retries and request.structured_output is not None and not request.respond_async:
+            return self._post_structured_with_recovery(payload, address, request)
+        return self._post_json(payload, address, request).body
+
+    def post_messages_completion(self, request: ClientMessagesRequest) -> CompletionResult:
+        """Submit once and retain authoritative route and measurement metadata."""
+
+        payload, address = self._message_exchange(request)
+        response = self._post_json(payload, address, request)
+        return CompletionResult(response.body, completion_from_headers(response.headers))
+
+    def _message_exchange(self, request: ClientMessagesRequest) -> tuple[dict[str, Any], str]:
+
         if self.config.model_profile_path.strip():
             if request.model.strip():
                 raise LLMProxyModelProfileError(
@@ -1184,13 +1243,12 @@ class Client:
                 )
             model_profile = self.config._current_model_profile()
             payload = request._body_with_model(model_profile.model)
-            address = self.config._messages_post_url_for_provider(model_profile.provider)
+            provider = model_profile.provider
         else:
             payload = request.body()
-            address = self.config.messages_post_url()
-        if self.config.structured_request_retries and request.structured_output is not None and not request.respond_async:
-            return self._post_structured_with_recovery(payload, address, request)
-        return self._post_json(payload, address, request)
+            provider = self.config.provider
+        address = self.config._messages_post_url_for_provider(provider, request.store)
+        return payload, address
 
     def get_text_request(self, idempotency_key: str) -> ClientTextRequestResult:
         """Read a hosted or structured text request without provider dispatch."""
@@ -1212,7 +1270,7 @@ class Client:
         query.pop(PROVIDER_QUERY_KEY, None)
         query.pop(FORMAT_QUERY_KEY, None)
         address = urllib.parse.urlunsplit((source.scheme, source.netloc, source.path.rstrip("/") + "/requests", urllib.parse.urlencode(query, doseq=True), ""))
-        request = urllib.request.Request(address, headers={ACCEPT_HEADER: "application/json", IDEMPOTENCY_KEY_HEADER: idempotency_key}, method="GET")
+        request = urllib.request.Request(address, headers={ACCEPT_HEADER: "application/json", IDEMPOTENCY_KEY_HEADER: idempotency_key, "Authorization": f"Bearer {self.config.secret.strip()}"}, method="GET")
         response = _open_response(self.opener or default_response_opener, request, "operation=text_request", timeout)
         try:
             if response.status_code == 202:
@@ -1224,8 +1282,9 @@ class Client:
             raise LLMProxyTransportError(str(error), response.headers) from error
 
     def _post_structured_with_recovery(self, payload: dict[str, Any], address: str, request: ClientMessagesRequest) -> str:
+        deadline = time.monotonic() + (request.request_timeout_seconds or STRUCTURED_RECONCILIATION_SECONDS)
         try:
-            return self._post_json(payload, address, request)
+            return self._post_json(payload, address, request).body
         except LLMProxyRequestPendingError as pending:
             last_outcome: LLMProxyHTTPError | LLMProxyTransportError | LLMProxyRequestPendingError = pending
             delay = _structured_retry_delay(1, pending.snapshot.headers)
@@ -1235,7 +1294,6 @@ class Client:
             last_outcome = error
             delay = _retry_after_seconds(error.headers)
 
-        deadline = time.monotonic() + (request.request_timeout_seconds or STRUCTURED_RECONCILIATION_SECONDS)
         retries_used = 0
         pending_polls = 0
         retried_request_ids: set[str] = set()
@@ -1267,7 +1325,7 @@ class Client:
                     if deadline - time.monotonic() <= 0:
                         raise
                     try:
-                        return self._post_json(payload, address, request)
+                        return self._post_json(payload, address, request).body
                     except LLMProxyRequestPendingError as pending:
                         last_outcome = pending
                         delay = _structured_retry_delay(1, pending.snapshot.headers)
@@ -1276,7 +1334,6 @@ class Client:
                             raise
                         last_outcome = submission_error
                         delay = _retry_after_seconds(submission_error.headers)
-                    deadline = time.monotonic() + (request.request_timeout_seconds or STRUCTURED_RECONCILIATION_SECONDS)
                 elif _retryable_text_read(error):
                     retries_used += 1
                     delay = _structured_retry_delay(retries_used, error.headers)
@@ -1553,13 +1610,14 @@ class Client:
         request_payload: dict[str, Any],
         request_url: str,
         request: ClientMessagesRequest,
-    ) -> str:
-        """Send a JSON POST request payload and return the response text."""
+    ) -> ClientHTTPResponse:
+        """Send a JSON POST request and retain the documented response headers."""
 
         request_body = json.dumps(request_payload, ensure_ascii=False).encode("utf-8")
         request_headers = {
             ACCEPT_HEADER: FORMAT_QUERY_VALUE_TEXT_PLAIN,
             CONTENT_TYPE_HEADER: JSON_CONTENT_TYPE,
+            "Authorization": f"Bearer {self.config.secret.strip()}",
         }
         if request.request_timeout_seconds is not None:
             request_headers[REQUEST_TIMEOUT_HEADER] = str(request.request_timeout_seconds)
@@ -1586,7 +1644,7 @@ class Client:
                 ClientTextRequestResult(state="succeeded", output=response.body)
             except LLMProxyTransportError as error:
                 raise LLMProxyTransportError(str(error), response.headers) from error
-        return response.body
+        return response
 
 
 def _decode_media_operation(response: dict[str, Any]) -> ClientMediaOperation:
@@ -1918,10 +1976,26 @@ def first_query_value(query_values: dict[str, list[str]], key: str, default: str
     return value
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Keep each authenticated request on its configured URL."""
+
+    def http_error_302(
+        self, req: urllib.request.Request, fp: Any, code: int, msg: str, headers: Any,
+    ) -> None:
+        # Let urllib's default HTTP error handler preserve the response before any Location parsing.
+        return None
+
+    http_error_301 = http_error_302
+    http_error_303 = http_error_302
+    http_error_307 = http_error_302
+    http_error_308 = http_error_302
+
+
 def default_response_opener(request: urllib.request.Request, *, timeout: float | None = None) -> ClientHTTPResponse:
     """Execute a prepared request and retain its HTTP status and headers."""
 
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    opener = urllib.request.build_opener(_NoRedirect())
+    with opener.open(request, timeout=timeout) as response:
         headers = dict(response.headers.items())
         try:
             response_body = cast(bytes, response.read())
@@ -1966,15 +2040,20 @@ def _decode_text_request_pending(body: str, headers: Mapping[str, str] | None = 
 def _retryable_text_read(error: LLMProxyHTTPError | LLMProxyTransportError) -> bool:
     if isinstance(error, LLMProxyTransportError):
         return True
-    if error.proxy_error_code in STRUCTURED_FINAL_ERROR_CODES:
+    return _retryable_read_status(error.status_code, error.proxy_error_code, structured=True)
+
+
+def _retryable_read_status(status: int, code: str | None, *, structured: bool) -> bool:
+    if code in STRUCTURED_FINAL_ERROR_CODES:
         return False
-    return error.status_code in {408, 429} or 500 <= error.status_code < 600 or (
-        error.status_code == 404 and error.proxy_error_code == "structured_request_not_found"
+    return status in {408, 429} or 500 <= status < 600 or (
+        structured and status == 404 and code == "structured_request_not_found"
     )
 
 
 def _transient_structured_failure(error: LLMProxyHTTPError | LLMProxyTransportError) -> str:
-    if not isinstance(error, LLMProxyHTTPError) or error.proxy_error_code != "structured_request_failed":
+    if (not isinstance(error, LLMProxyHTTPError) or error.proxy_error_code != "structured_request_failed"
+            or error.headers.get("x-llm-proxy-retry-allowed") != "same-intent"):
         return ""
     failure = json.loads(error.body)["error"]
     cause = failure.get("cause")

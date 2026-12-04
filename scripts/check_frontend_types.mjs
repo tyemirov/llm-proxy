@@ -23,7 +23,9 @@ await mkdir(mirrorParent, { recursive: true });
 const mirrorRoot = await mkdtemp(join(mirrorParent, "llm-proxy-types-"));
 let typecheckStatus = 1;
 try {
-  await copyTypecheckSource("jsconfig.json");
+  for (const sourcePath of ["jsconfig.json", "sdk/swift/generate-models.mjs", "sdk/android/generate-models.mjs"]) {
+    await copyTypecheckSource(sourcePath);
+  }
   for (const sourceRoot of sourceRoots) {
     for (const sourcePath of await javascriptFiles(sourceRoot)) {
       await copyTypecheckSource(sourcePath);

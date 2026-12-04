@@ -65,7 +65,7 @@ func TestManagementCapabilityDefaultsRejectMediaOnlyDictation(t *testing.T) {
 			request.Header.Set("Authorization", "Bearer "+secret)
 			if scenario.field == "audio" {
 				query := request.URL.Query()
-				query.Set("key", secret)
+
 				request.URL.RawQuery = query.Encode()
 			}
 			request.Header.Set("Content-Type", form.FormDataContentType())

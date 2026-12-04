@@ -21,6 +21,16 @@ site/config-ui.yaml
 site/llm-proxy-config.json
 
 # Build output
+/.build/
+/node/index.d.ts
+/node/models.d.ts
+/node/operations.d.ts
+/node/operations.js
+/node/recovery.d.ts
+/node/sdk-profile.json
+/node/typed.d.ts
+/python/llm_proxy_client/_sdk_operations.py
+/python/llm_proxy_client/models.py
 bin/
 dist/
 node_modules/

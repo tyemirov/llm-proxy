@@ -41,13 +41,16 @@ func TestGeminiCurrentModelsVertexAPIKeyConnection(t *testing.T) {
 	tenant := managementDefaultTenantTestID(t, router, owner)
 	server := httptest.NewServer(router)
 	defer server.Close()
-	send := func(method, path, body string, cookie *http.Cookie) (int, string) {
+	send := func(method, path, body string, cookie *http.Cookie, credential ...string) (int, string) {
 		t.Helper()
 		request, err := http.NewRequest(method, server.URL+path, strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}
 		request.Header.Set("Content-Type", "application/json")
+		if len(credential) == 1 {
+			request.Header.Set("Authorization", "Bearer "+credential[0])
+		}
 		if method == http.MethodPost && path == "/api/management/connections" {
 			request.Header.Set("Idempotency-Key", rand.Text())
 		}
@@ -118,7 +121,7 @@ func TestGeminiCurrentModelsVertexAPIKeyConnection(t *testing.T) {
 	otherSecret := generateManagementTenantSecret(t, router, other, otherTenant)
 	generate := func(secret string, cookie *http.Cookie, want int) {
 		t.Helper()
-		status, body := send(http.MethodPost, "/v2?provider=vertex&key="+secret, `{"model":"gemini-3.8-flash","messages":[{"role":"user","content":"test"}]}`, cookie)
+		status, body := send(http.MethodPost, "/v2?provider=vertex", `{"model":"gemini-3.8-flash","messages":[{"role":"user","content":"test"}]}`, cookie, secret)
 		if status != want {
 			t.Fatalf("Vertex generation status=%d want=%d body=%s", status, want, body)
 		}

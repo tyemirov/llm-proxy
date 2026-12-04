@@ -50,6 +50,37 @@ func createPredecessorAccountConnectionFixtureSchema(t *testing.T, database *gor
 	}
 }
 
+func TestAccountConnectionResponseStorageMigration(t *testing.T) {
+	now := time.Now().UTC()
+	database := newCanonicalGORMFixture(t, now)
+	record := managedAccountConnectionRecord{
+		ID: "connection-00000000000000000000000000000001", OwnerUserID: "owner", ProviderID: ProviderNameOpenAI,
+		Name: "Existing OpenAI", Version: 1, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := database.database.Create(&record).Error; err != nil {
+		t.Fatal(err)
+	}
+	const column = "StoreResponses"
+	if err := database.database.Migrator().DropColumn(&managedAccountConnectionRecord{}, column); err != nil {
+		t.Fatal(err)
+	}
+	if err := initializeManagedTenantSchema(database.database, internalManagedProviderKeyCipher(), internalManagementProviderRegistry()); err != nil {
+		t.Fatal(err)
+	}
+	if !database.database.Migrator().HasColumn(&managedAccountConnectionRecord{}, column) {
+		t.Fatal("connection storage column missing after upgrade")
+	}
+	var connections []managedAccountConnectionRecord
+	if err := database.database.Find(&connections).Error; err != nil || len(connections) == 0 {
+		t.Fatalf("existing connections missing after upgrade: %v", err)
+	}
+	for _, connection := range connections {
+		if connection.StoreResponses != nil {
+			t.Fatal("existing connection did not inherit storage")
+		}
+	}
+}
+
 func TestAccountConnectionMigration(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "migration.db")), &gorm.Config{})
 	if err != nil {

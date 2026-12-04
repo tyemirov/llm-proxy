@@ -2,6 +2,7 @@ package proxy_test
 
 import (
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -42,7 +43,7 @@ func TestDashScopeMediaImageCount(t *testing.T) {
 				attachments[index] = messageMediaPayload("image", "image/png", []byte("x"))
 			}
 			for _, count := range []int{250, 251} {
-				response, err := http.Post(server.URL+"/v2?provider=dashscope&key="+TestSecret, "application/json", strings.NewReader(mediaV2RequestBody(t, model, "inspect", attachments[:count])))
+				response, err := testhttp.Post(http.DefaultClient, server.URL+"/v2?provider=dashscope", "application/json", strings.NewReader(mediaV2RequestBody(t, model, "inspect", attachments[:count])), TestSecret)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -91,7 +92,7 @@ func TestDashScopeMediaDataURIBoundary(t *testing.T) {
 				mime, data string
 				status     int
 			}{{"image/png", "abcdef", 200}, {"image/jpeg", "abcdef", 413}, {"image/png", "abcdefg", 413}} {
-				response, err := http.Post(server.URL+"/v2?provider=dashscope&key="+TestSecret, "application/json", strings.NewReader(mediaV2RequestBody(t, model, "inspect", []map[string]any{messageMediaPayload("image", scenario.mime, []byte(scenario.data))})))
+				response, err := testhttp.Post(http.DefaultClient, server.URL+"/v2?provider=dashscope", "application/json", strings.NewReader(mediaV2RequestBody(t, model, "inspect", []map[string]any{messageMediaPayload("image", scenario.mime, []byte(scenario.data))})), TestSecret)
 				if err != nil {
 					t.Fatal(err)
 				}

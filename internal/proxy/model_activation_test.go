@@ -2,6 +2,7 @@ package proxy_test
 
 import (
 	"encoding/json"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -265,7 +266,7 @@ func TestModelActivationExcludesDisabledRoutesFromHTTP(t *testing.T) {
 		}
 	}
 	calls.Store(0)
-	response, err := server.Client().Get(server.URL + "/?key=" + TestSecret + "&provider=openai&model=" + activationDisabledTextModel + "&prompt=test")
+	response, err := testhttp.Get(server.Client(), server.URL+"/?"+"provider=openai&model="+activationDisabledTextModel+"&prompt=test", TestSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +274,7 @@ func TestModelActivationExcludesDisabledRoutesFromHTTP(t *testing.T) {
 	if response.StatusCode != http.StatusBadRequest || calls.Load() != 0 {
 		t.Fatalf("disabled route status=%d upstream calls=%d", response.StatusCode, calls.Load())
 	}
-	response, err = server.Client().Get(server.URL + "/?key=" + TestSecret + "&provider=openai&model=gpt-6.2-sol&prompt=test")
+	response, err = testhttp.Get(server.Client(), server.URL+"/?"+"provider=openai&model=gpt-6.2-sol&prompt=test", TestSecret)
 	if err != nil {
 		t.Fatal(err)
 	}

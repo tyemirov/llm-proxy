@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
+import sys
 import tarfile
 from uuid import uuid4
 
@@ -13,13 +15,13 @@ import pytest
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-UV = os.environ.get("UV", "uv")
+UV = shutil.which(os.environ.get("UV", "uv")) or os.environ.get("UV", "uv")
 
 
-def run(directory: Path, *arguments: str, input_text: str | None = None) -> str:
+def run(directory: Path, *arguments: str, input_text: str | None = None, environment: dict[str, str] | None = None) -> str:
     result = subprocess.run(
         arguments, cwd=directory, input=input_text, text=True, capture_output=True,
-        check=False,
+        check=False, env=environment,
     )
     assert result.returncode == 0, f"{arguments}:\n{result.stdout}\n{result.stderr}"
     return result.stdout.strip()
@@ -29,7 +31,7 @@ def run(directory: Path, *arguments: str, input_text: str | None = None) -> str:
 def package_repository(tmp_path: Path) -> Path:
     root = tmp_path / f"repository-{uuid4().hex}"
     root.mkdir()
-    for name in run(REPOSITORY_ROOT, "git", "ls-files", "python").splitlines():
+    for name in run(REPOSITORY_ROOT, "git", "ls-files", "--cached", "--others", "--exclude-standard", "python").splitlines():
         destination = root / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes((REPOSITORY_ROOT / name).read_bytes())
@@ -43,16 +45,22 @@ def package_repository(tmp_path: Path) -> Path:
     return root
 
 
-def assert_installed_version(directory: Path, requirement: str, expected: str) -> None:
+def assert_installed_version(directory: Path, requirement: str, expected: str, *, offline: bool = False) -> None:
+    environment = {key: value for key, value in os.environ.items() if key not in {"PYTHONPATH", "PYTHONHOME"}}
+    offline_arguments = ["--offline", "--python", sys.executable] if offline else []
+    if offline:
+        environment["PATH"] = ""
     output = run(
-        directory, UV, "run", "--no-project", "--with", requirement,
+        directory, UV, "run", "--no-project", *offline_arguments, "--with", requirement,
         "python", "-c",
-        "from importlib.metadata import version; "
+        "import shutil; from importlib.metadata import version; "
         "from llm_proxy_client import Client, ClientConfig, ClientMessage, "
         "ClientMessagesRequest, LLMProxyModelProfileError; "
         "assert Client and ClientConfig and ClientMessage and "
         "ClientMessagesRequest and LLMProxyModelProfileError; "
-        "print(version('llm-proxy-client'))",
+        + ("assert shutil.which('git') is None and shutil.which('gh') is None; " if offline else "")
+        + "print(version('llm-proxy-client'))",
+        environment=environment,
     )
     assert output == expected
 
@@ -80,14 +88,14 @@ def test_selected_release_package(
     artifacts = tmp_path / "artifacts"
     run(package_repository, UV, "build", "--project", "python", "--out-dir", str(artifacts))
     wheel, = artifacts.glob("*.whl")
-    assert_installed_version(tmp_path, str(wheel), selected_version)
+    assert_installed_version(tmp_path, str(wheel), selected_version, offline=True)
     source_distribution, = artifacts.glob("*.tar.gz")
     # Rebuild outside the repository to prove the sdist carries its own version.
     extracted = tmp_path / "extracted"
     with tarfile.open(source_distribution) as archive:
         archive.extractall(extracted, filter="data")
     source_root, = extracted.iterdir()
-    assert_installed_version(tmp_path, str(source_root), selected_version)
+    assert_installed_version(tmp_path, str(source_root), selected_version, offline=True)
 
 
 def test_development_package(package_repository: Path, tmp_path: Path) -> None:

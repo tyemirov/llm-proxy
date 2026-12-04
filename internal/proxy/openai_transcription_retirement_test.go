@@ -3,10 +3,12 @@ package proxy_test
 import (
 	"bytes"
 	"encoding/json"
+
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -58,7 +60,7 @@ func requestOpenAITranscription(t *testing.T, origin, endpoint, model string, au
 			t.Fatal(err)
 		}
 	} else if model != "" {
-		endpoint += "&model=" + model
+		endpoint += "?model=" + url.QueryEscape(model)
 	}
 	part, err := form.CreateFormFile(field, "speech.wav")
 	if err != nil {
@@ -109,7 +111,7 @@ func TestOpenAITranscriptionRetirementHTTP(t *testing.T) {
 	}
 	server := httptest.NewServer(router)
 	defer server.Close()
-	for _, endpoint := range []string{"/dictate?key=" + TestSecret, "/v1/audio/transcriptions"} {
+	for _, endpoint := range []string{"/dictate", "/v1/audio/transcriptions"} {
 		status, body := requestOpenAITranscription(t, server.URL, endpoint, openAITranscriptionReplacement, metaTranscriptionWAV(16000, 1))
 		if status != 200 || decodeTextResponse(t, body) != "A complete transcript." {
 			t.Fatalf("status=%d body=%s", status, body)
@@ -122,7 +124,7 @@ func TestOpenAITranscriptionRetirementHTTP(t *testing.T) {
 			}
 		}
 	}
-	status, body := requestOpenAITranscription(t, server.URL, "/dictate?key="+TestSecret, "", metaTranscriptionWAV(16000, 1))
+	status, body := requestOpenAITranscription(t, server.URL, "/dictate", "", metaTranscriptionWAV(16000, 1))
 	if status != 200 || decodeTextResponse(t, body) != "A complete transcript." {
 		t.Fatalf("default status=%d body=%s", status, body)
 	}
@@ -149,7 +151,7 @@ func TestOpenAITranscriptionRetirementLive(t *testing.T) {
 	}
 	server := httptest.NewServer(router)
 	defer server.Close()
-	for _, endpoint := range []string{"/dictate?key=" + TestSecret, "/v1/audio/transcriptions"} {
+	for _, endpoint := range []string{"/dictate", "/v1/audio/transcriptions"} {
 		status, body := requestOpenAITranscription(t, server.URL, endpoint, openAITranscriptionReplacement, audio)
 		if status != 200 {
 			t.Fatalf("live transcription status=%d", status)

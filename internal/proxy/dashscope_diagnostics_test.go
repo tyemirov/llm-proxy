@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -38,7 +39,7 @@ func TestDashScopeResponsesIncompleteDiagnostics(t *testing.T) {
 				t.Fatal(err)
 			}
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=dashscope&prompt=test", nil))
+			router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=dashscope&prompt=test", nil, TestSecret))
 			if response.Code != http.StatusBadGateway || calls != 1 {
 				t.Fatalf("incomplete reason=%q status=%d provider calls=%d", reason, response.Code, calls)
 			}
@@ -93,7 +94,7 @@ func TestDashScopeResponsesReasoningDiagnostics(t *testing.T) {
 				t.Fatal(err)
 			}
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+TestSecret+"&provider=dashscope&prompt=test", nil))
+			router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=dashscope&prompt=test", nil, TestSecret))
 			if response.Code != fixture.status {
 				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 			}
@@ -234,12 +235,12 @@ func TestDashScopeResponsesDiagnosticPersistence(t *testing.T) {
 			secret := generateManagementTenantSecret(t, router, cookie, tenantID)
 			response := httptest.NewRecorder()
 			if strings.HasPrefix(fixture.name, "structured") {
-				request := httptest.NewRequest(http.MethodPost, "/v2?key="+secret+"&provider=dashscope", strings.NewReader(dashScopeStructuredBody(t, dashScopeFlashStructuredModel, nil)))
+				request := testhttp.BearerRequest(http.MethodPost, "/v2?"+"provider=dashscope", strings.NewReader(dashScopeStructuredBody(t, dashScopeFlashStructuredModel, nil)), secret)
 				request.Header.Set("Content-Type", "application/json")
 				request.Header.Set("Idempotency-Key", "diagnostics:incomplete")
 				router.ServeHTTP(response, request)
 			} else {
-				router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?key="+secret+"&provider=dashscope&prompt=test", nil))
+				router.ServeHTTP(response, testhttp.BearerRequest(http.MethodGet, "/?"+"provider=dashscope&prompt=test", nil, secret))
 			}
 			expectedStatus := 200
 			if fixture.status == "incomplete" && len(fixture.counts) == 1 {

@@ -52,8 +52,8 @@ func TestHostedAuthorityDisabledAcrossPublicInterfaces(t *testing.T) {
 				path, body string
 				status     int
 			}{
-				{"/?key=" + secret + "&provider=openai&model=gpt-6-astra", `{"prompt":"Hosted request"}`, http.StatusForbidden},
-				{"/v2?key=" + secret + "&provider=openai&model=gpt-6-astra", `{"messages":[{"role":"user","content":"Hosted request"}]}`, http.StatusForbidden},
+				{"/?provider=openai&model=gpt-6-astra", `{"prompt":"Hosted request"}`, http.StatusForbidden},
+				{"/v2?provider=openai&model=gpt-6-astra", `{"messages":[{"role":"user","content":"Hosted request"}]}`, http.StatusForbidden},
 				{"/v1/chat/completions", `{"model":"openai/gpt-6-astra","messages":[{"role":"user","content":"Hosted request"}]}`, http.StatusForbidden},
 				{"/v1/responses", `{"model":"openai/gpt-6-astra","input":"Hosted request"}`, http.StatusForbidden},
 				{llmproxycontract.MediaOperationsPath, `{"capability":"image.generate","provider":"openai","model":"gpt-image-2","input":{"prompt":"Hosted image"},"controls":{}}`, http.StatusUnprocessableEntity},
@@ -63,9 +63,7 @@ func TestHostedAuthorityDisabledAcrossPublicInterfaces(t *testing.T) {
 					t.Fatal(err)
 				}
 				request.Header.Set("Content-Type", "application/json")
-				if strings.HasPrefix(scenario.path, "/v1/") || scenario.path == llmproxycontract.MediaOperationsPath {
-					request.Header.Set("Authorization", "Bearer "+secret)
-				}
+				request.Header.Set("Authorization", "Bearer "+secret)
 				request.Header.Set("Idempotency-Key", "authority-"+state)
 				response, err := server.Client().Do(request)
 				if err != nil {
@@ -83,7 +81,7 @@ func TestHostedAuthorityDisabledAcrossPublicInterfaces(t *testing.T) {
 			for _, protocol := range []string{"native", "client"} {
 				var body bytes.Buffer
 				writer := multipart.NewWriter(&body)
-				field, path := "audio", "/dictate?key="+secret+"&provider=openai&model=gpt-transcribe"
+				field, path := "audio", "/dictate?provider=openai&model=gpt-transcribe"
 				status := http.StatusForbidden
 				if protocol == "client" {
 					field, path = "file", "/v1/audio/transcriptions"
@@ -107,9 +105,7 @@ func TestHostedAuthorityDisabledAcrossPublicInterfaces(t *testing.T) {
 				}
 				request.Header.Set("Content-Type", writer.FormDataContentType())
 				request.Header.Set(llmproxycontract.HeaderIdempotencyKey, "dictation-authority-"+state)
-				if protocol == "client" {
-					request.Header.Set("Authorization", "Bearer "+secret)
-				}
+				request.Header.Set("Authorization", "Bearer "+secret)
 				response, err := server.Client().Do(request)
 				if err != nil {
 					t.Fatal(err)

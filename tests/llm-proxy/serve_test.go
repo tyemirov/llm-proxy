@@ -2,6 +2,7 @@ package llm_proxy_test
 
 import (
 	"context"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -94,7 +95,7 @@ func TestEndpoint_Empty200TreatedAsError(testingInstance *testing.T) {
 	server := httptest.NewServer(router)
 	testingInstance.Cleanup(server.Close)
 
-	request, _ := http.NewRequest("GET", server.URL+"/?prompt=test&key=sekret", nil)
+	request, _ := testhttp.NewBearerRequest("GET", server.URL+"/?prompt=test", nil, "sekret")
 	response, requestError := http.DefaultClient.Do(request)
 	if requestError != nil {
 		testingInstance.Fatalf("request failed: %v", requestError)
@@ -122,7 +123,7 @@ func TestEndpoint_RespectsAcceptHeaderCSV(testingInstance *testing.T) {
 	server := httptest.NewServer(router)
 	testingInstance.Cleanup(server.Close)
 
-	request, _ := http.NewRequest("GET", server.URL+"/?prompt=anything&key=sekret", nil)
+	request, _ := testhttp.NewBearerRequest("GET", server.URL+"/?prompt=anything", nil, "sekret")
 	request.Header.Set("Accept", "text/csv")
 	response, requestError := http.DefaultClient.Do(request)
 	if requestError != nil {
@@ -197,7 +198,7 @@ func TestEndpoint_ReturnsServiceUnavailableWhenQueueFull(testingInstance *testin
 	server := httptest.NewServer(router)
 	testingInstance.Cleanup(server.Close)
 
-	firstRequest, _ := http.NewRequest("GET", server.URL+"/?prompt=first&key=sekret", nil)
+	firstRequest, _ := testhttp.NewBearerRequest("GET", server.URL+"/?prompt=first", nil, "sekret")
 	go func() {
 		firstResponse, requestError := http.DefaultClient.Do(firstRequest)
 		if requestError == nil {
@@ -215,7 +216,7 @@ func TestEndpoint_ReturnsServiceUnavailableWhenQueueFull(testingInstance *testin
 		go func() {
 			requestContext, cancelRequest := context.WithTimeout(context.Background(), 250*time.Millisecond)
 			defer cancelRequest()
-			request, _ := http.NewRequestWithContext(requestContext, "GET", server.URL+"/?prompt=queued&key=sekret", nil)
+			request, _ := testhttp.NewBearerRequestWithContext(requestContext, "GET", server.URL+"/?prompt=queued", nil, "sekret")
 			response, requestError := http.DefaultClient.Do(request)
 			if requestError != nil {
 				statuses <- 0
@@ -299,7 +300,7 @@ func TestEndpoint_ReturnsGatewayTimeoutWhenWaitingForUpstreamWorker(testingInsta
 	server := httptest.NewServer(router)
 	testingInstance.Cleanup(server.Close)
 
-	firstRequest, _ := http.NewRequest("GET", server.URL+"/?prompt=first&key=sekret", nil)
+	firstRequest, _ := testhttp.NewBearerRequest("GET", server.URL+"/?prompt=first", nil, "sekret")
 	go func() {
 		firstResponse, requestError := http.DefaultClient.Do(firstRequest)
 		if requestError == nil {
@@ -312,7 +313,7 @@ func TestEndpoint_ReturnsGatewayTimeoutWhenWaitingForUpstreamWorker(testingInsta
 		testingInstance.Fatal("upstream request did not start")
 	}
 
-	waitingRequest, _ := http.NewRequest("GET", server.URL+"/?prompt=waiting&key=sekret", nil)
+	waitingRequest, _ := testhttp.NewBearerRequest("GET", server.URL+"/?prompt=waiting", nil, "sekret")
 	waitingResponse, waitingRequestError := http.DefaultClient.Do(waitingRequest)
 	if waitingRequestError != nil {
 		testingInstance.Fatalf("request failed: %v", waitingRequestError)

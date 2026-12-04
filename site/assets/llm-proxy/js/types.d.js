@@ -435,6 +435,7 @@ export {};
  * @property {string[]} tenant_ids
  * @property {string} created_at
  * @property {string} updated_at
+ * @property {{default:boolean, override:boolean|null}} [response_storage]
  */
 
 /**

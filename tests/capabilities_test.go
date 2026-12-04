@@ -3,6 +3,7 @@ package tests_test
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -100,7 +101,7 @@ func TestIntegration_OmitsDisallowedParameters(testingInstance *testing.T) {
 			applicationServer := httptest.NewServer(router)
 			defer applicationServer.Close()
 
-			httpResponse, requestError := http.Get(applicationServer.URL + "/?prompt=hello&key=" + serviceSecret + "&model=" + currentTestCase.modelIdentifier + currentTestCase.additionalQuery)
+			httpResponse, requestError := testhttp.Get(http.DefaultClient, applicationServer.URL+"/?prompt=hello&"+"model="+currentTestCase.modelIdentifier+currentTestCase.additionalQuery, serviceSecret)
 			if requestError != nil {
 				subTestInstance.Fatalf("request failed: %v", requestError)
 			}

@@ -1,7 +1,6 @@
 package proxy_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -335,12 +334,26 @@ func TestMediaOperationRejectsInvalidIntentWithoutDispatchAndCancelsQueuedWork(t
 func TestMediaOperationAssetsRequireCanonicalBearerAuthentication(testingInstance *testing.T) {
 	adapter := &controlledMediaOperationAdapter{executeStarted: make(chan struct{}, 1), releaseExecute: make(chan struct{})}
 	router := buildMediaOperationRouter(testingInstance, "asset-bearer-secret", adapter)
-	queryRequest := httptest.NewRequest(http.MethodPost, llmproxycontract.AssetPath+"?key=asset-bearer-secret", bytes.NewReader([]byte("asset")))
-	queryRequest.Header.Set("Content-Type", "image/png")
-	queryResponse := httptest.NewRecorder()
-	router.ServeHTTP(queryResponse, queryRequest)
-	if queryResponse.Code != http.StatusForbidden {
-		testingInstance.Fatalf("query authentication status=%d", queryResponse.Code)
+	for _, scenario := range []struct {
+		name, query, authorization string
+		status                     int
+	}{
+		{name: "valid", authorization: "Bearer asset-bearer-secret", status: http.StatusOK},
+		{name: "missing", status: http.StatusForbidden},
+		{name: "invalid", authorization: "Bearer invalid", status: http.StatusForbidden},
+		{name: "query only", query: "?key=asset-bearer-secret", status: http.StatusForbidden},
+		{name: "query and bearer", query: "?key=asset-bearer-secret", authorization: "Bearer asset-bearer-secret", status: http.StatusForbidden},
+		{name: "empty query and bearer", query: "?key=", authorization: "Bearer asset-bearer-secret", status: http.StatusForbidden},
+	} {
+		testingInstance.Run(scenario.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, llmproxycontract.MediaCapabilitiesPath+scenario.query, nil)
+			request.Header.Set("Authorization", scenario.authorization)
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			if response.Code != scenario.status {
+				t.Fatalf("status=%d want=%d body=%s", response.Code, scenario.status, response.Body.String())
+			}
+		})
 	}
 }
 
