@@ -41,19 +41,52 @@ type chatMessage struct {
 	role              chatRole
 	content           string
 	attachments       []messageMedia
+	orderedBlocks     []chatMessageBlock
 	order             *int
 	visibleInResponse bool
 }
 
 type chatMessages []chatMessage
 
+type chatMessageBlockKind string
+
+const (
+	chatMessageBlockText       chatMessageBlockKind = "text"
+	chatMessageBlockAttachment chatMessageBlockKind = "attachment"
+	chatMessageBlockToolCall   chatMessageBlockKind = "tool_call"
+)
+
+type chatMessageBlock struct {
+	kind  chatMessageBlockKind
+	text  string
+	index int
+}
+
+func (message chatMessage) orderedContent() []chatMessageBlock {
+	if message.orderedBlocks != nil {
+		return message.orderedBlocks
+	}
+	blocks := make([]chatMessageBlock, 0, len(message.attachments)+len(message.toolCalls)+1)
+	for index := range message.attachments {
+		blocks = append(blocks, chatMessageBlock{kind: chatMessageBlockAttachment, index: index})
+	}
+	if message.content != "" {
+		blocks = append(blocks, chatMessageBlock{kind: chatMessageBlockText, text: message.content})
+	}
+	for index := range message.toolCalls {
+		blocks = append(blocks, chatMessageBlock{kind: chatMessageBlockToolCall, index: index})
+	}
+	return blocks
+}
+
 type chatMessageCandidate struct {
-	toolCalls   []functionCall
-	toolCallID  string
-	role        string
-	content     string
-	attachments []messageMedia
-	order       *int
+	toolCalls     []functionCall
+	toolCallID    string
+	role          string
+	content       string
+	attachments   []messageMedia
+	orderedBlocks []chatMessageBlock
+	order         *int
 }
 
 func validateMessagesForResolvedTextRoute(model textModelDefinition, messages chatMessages) error {
@@ -168,7 +201,8 @@ func newCandidateChatMessages(candidates []chatMessageCandidate, defaultSystemPr
 		if roleError != nil {
 			return nil, fmt.Errorf("%w: messages[%d].role", roleError, messageIndex)
 		}
-		if utils.IsBlank(candidate.content) && len(candidate.toolCalls) == 0 && role != chatRoleTool {
+		hasOrderedMedia := candidate.orderedBlocks != nil && len(candidate.attachments) > 0
+		if utils.IsBlank(candidate.content) && len(candidate.toolCalls) == 0 && !hasOrderedMedia && role != chatRoleTool {
 			return nil, fmt.Errorf("%w: messages[%d].content is empty", ErrInvalidChatMessages, messageIndex)
 		}
 		if len(candidate.attachments) > 0 && role != chatRoleUser {
@@ -186,6 +220,7 @@ func newCandidateChatMessages(candidates []chatMessageCandidate, defaultSystemPr
 			role:              role,
 			content:           candidate.content,
 			attachments:       candidate.attachments,
+			orderedBlocks:     candidate.orderedBlocks,
 			order:             copyChatMessageOrder(candidate.order),
 			visibleInResponse: true,
 		})
@@ -283,7 +318,7 @@ func (messages chatMessages) openAIResponsesTextInput() string {
 }
 
 func (messages chatMessages) openAIResponsesInput(imageDetail string, preserveRoles bool) (any, error) {
-	if messages.mediaCount() == 0 && !preserveRoles && !messages.hasToolHistory() {
+	if !preserveRoles && messages.mediaCount() == 0 && !messages.hasToolHistory() {
 		return messages.openAIResponsesTextInput(), nil
 	}
 	providerMessages := make([]map[string]any, 0, len(messages))
@@ -291,6 +326,10 @@ func (messages chatMessages) openAIResponsesInput(imageDetail string, preserveRo
 		message := &messages[messageIndex]
 		if message.role == chatRoleTool {
 			providerMessages = append(providerMessages, map[string]any{"type": "function_call_output", "call_id": message.toolCallID, "output": message.content})
+			continue
+		}
+		if message.orderedBlocks != nil && len(message.attachments) == 0 {
+			providerMessages = append(providerMessages, message.openAIOrderedTextItems()...)
 			continue
 		}
 		if len(message.toolCalls) > 0 {
@@ -306,24 +345,53 @@ func (messages chatMessages) openAIResponsesInput(imageDetail string, preserveRo
 			continue
 		}
 		content := make([]map[string]any, 0, len(message.attachments)+1)
-		for attachmentIndex := range message.attachments {
-			attachment := &message.attachments[attachmentIndex]
-			data, dataError := attachment.bytes()
-			if dataError != nil {
-				return nil, dataError
+		for _, block := range message.orderedContent() {
+			if block.kind == chatMessageBlockText {
+				content = append(content, map[string]any{"type": "input_text", "text": block.text})
+				continue
+			}
+			imageURL, err := message.attachments[block.index].inlineURL()
+			if err != nil {
+				return nil, err
 			}
 			content = append(content, map[string]any{
 				"type":      "input_image",
-				"image_url": "data:" + attachment.mimeType + ";base64," + base64.StdEncoding.EncodeToString(data),
+				"image_url": imageURL,
 			})
 			if imageDetail != "" {
 				content[len(content)-1]["detail"] = imageDetail
 			}
 		}
-		content = append(content, map[string]any{"type": "input_text", "text": message.content})
 		providerMessages = append(providerMessages, map[string]any{"role": string(message.role), "content": content})
 	}
 	return providerMessages, nil
+}
+
+func (message *chatMessage) openAIOrderedTextItems() []map[string]any {
+	items := make([]map[string]any, 0, len(message.orderedBlocks))
+	var parts []map[string]any
+	flushText := func() {
+		if len(parts) == 0 {
+			return
+		}
+		var content any = parts
+		if len(parts) == 1 {
+			content = parts[0]["text"]
+		}
+		items = append(items, map[string]any{"role": string(message.role), "content": content})
+		parts = nil
+	}
+	for _, block := range message.orderedBlocks {
+		if block.kind == chatMessageBlockText {
+			parts = append(parts, map[string]any{"type": "input_text", "text": block.text})
+			continue
+		}
+		flushText()
+		call := message.toolCalls[block.index]
+		items = append(items, map[string]any{"type": "function_call", "call_id": call.ID, "name": call.Name, "arguments": call.Arguments})
+	}
+	flushText()
+	return items
 }
 
 func (messages chatMessages) chatCompletionMessages() ([]chatCompletionMessage, error) {
@@ -335,23 +403,33 @@ func (messages chatMessages) chatCompletionMessages() ([]chatCompletionMessage, 
 			continue
 		}
 		content := make([]map[string]any, 0, len(message.attachments)+1)
-		for attachmentIndex := range message.attachments {
-			attachment := &message.attachments[attachmentIndex]
-			data, dataError := attachment.bytes()
-			if dataError != nil {
-				return nil, dataError
+		for _, block := range message.orderedContent() {
+			if block.kind == chatMessageBlockText {
+				content = append(content, map[string]any{"type": "text", "text": block.text})
+				continue
+			}
+			imageURL, err := message.attachments[block.index].inlineURL()
+			if err != nil {
+				return nil, err
 			}
 			content = append(content, map[string]any{
 				"type": "image_url",
 				"image_url": map[string]string{
-					"url": "data:" + attachment.mimeType + ";base64," + base64.StdEncoding.EncodeToString(data),
+					"url": imageURL,
 				},
 			})
 		}
-		content = append(content, map[string]any{"type": "text", "text": message.content})
 		providerMessages = append(providerMessages, chatCompletionMessage{Role: string(message.role), Content: content})
 	}
 	return providerMessages, nil
+}
+
+func (media *messageMedia) inlineURL() (string, error) {
+	data, err := media.bytes()
+	if err != nil {
+		return "", err
+	}
+	return "data:" + media.mimeType + ";base64," + base64.StdEncoding.EncodeToString(data), nil
 }
 
 func (messages chatMessages) requestDisplayText() string {

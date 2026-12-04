@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
@@ -86,6 +88,13 @@ type hostedStoredCompletion struct {
 	Text      string         `json:"text"`
 	ToolCalls []functionCall `json:"tool_calls,omitempty"`
 	Usage     *tokenUsage    `json:"usage,omitempty"`
+	hostedCompletionDetails
+}
+
+type hostedCompletionDetails struct {
+	Blocks       []completionBlock    `json:"blocks,omitempty"`
+	StopReason   completionStopReason `json:"stop_reason,omitempty"`
+	StopSequence string               `json:"stop_sequence,omitempty"`
 }
 
 func decodeHostedStoredCompletion(encoded []byte) (hostedStoredCompletion, error) {
@@ -93,6 +102,7 @@ func decodeHostedStoredCompletion(encoded []byte) (hostedStoredCompletion, error
 		Text      *string        `json:"text"`
 		ToolCalls []functionCall `json:"tool_calls,omitempty"`
 		Usage     *tokenUsage    `json:"usage,omitempty"`
+		hostedCompletionDetails
 	}
 	if err := decodeStrictJSON(encoded, &input); err != nil {
 		return hostedStoredCompletion{}, err
@@ -105,7 +115,40 @@ func decodeHostedStoredCompletion(encoded []byte) (hostedStoredCompletion, error
 			return hostedStoredCompletion{}, err
 		}
 	}
-	return hostedStoredCompletion{Text: *input.Text, ToolCalls: input.ToolCalls, Usage: input.Usage}, nil
+	if err := input.hostedCompletionDetails.validate(*input.Text, input.ToolCalls); err != nil {
+		return hostedStoredCompletion{}, err
+	}
+	return hostedStoredCompletion{Text: *input.Text, ToolCalls: input.ToolCalls, Usage: input.Usage, hostedCompletionDetails: input.hostedCompletionDetails}, nil
+}
+
+func (details hostedCompletionDetails) validate(text string, calls []functionCall) error {
+	switch details.StopReason {
+	case "", completionStopEndTurn, completionStopMaxTokens, completionStopSequence, completionStopToolUse:
+	default:
+		return errors.New("invalid stored completion stop reason")
+	}
+	if (details.StopReason == completionStopSequence) != (details.StopSequence != "") {
+		return errors.New("invalid stored completion stop sequence")
+	}
+	if len(details.Blocks) == 0 {
+		return nil
+	}
+	var blockText strings.Builder
+	var blockCalls []functionCall
+	for _, block := range details.Blocks {
+		if block.ToolCall == nil {
+			blockText.WriteString(block.Text)
+			continue
+		}
+		if block.Text != "" {
+			return errors.New("invalid stored completion block")
+		}
+		blockCalls = append(blockCalls, *block.ToolCall)
+	}
+	if blockText.String() != text || !slices.Equal(blockCalls, calls) {
+		return errors.New("stored completion blocks do not match content")
+	}
+	return validateFunctionCalls(blockCalls)
 }
 
 func (service *hostedTextRequests) execute(ctx context.Context, router *providerRouter, request chatRequestParameters, identity hostedTextIdentity, logger *zap.SugaredLogger) (completionResult, error) {
@@ -209,7 +252,10 @@ func (service *hostedTextRequests) executeCompletion(ctx context.Context, reques
 	}
 	completion.receipt = &completionReceipt{executionID: accepted.ExecutionID, createdAt: accepted.CreatedAt}
 	// Completion fields contain only strings and integer usage counts.
-	result, _ := json.Marshal(hostedStoredCompletion{Text: completion.content.text(), ToolCalls: completion.content.toolCalls(), Usage: completion.usage})
+	result, _ := json.Marshal(hostedStoredCompletion{
+		Text: completion.content.text(), ToolCalls: completion.content.toolCalls(), Usage: completion.usage,
+		hostedCompletionDetails: hostedCompletionDetails{Blocks: completion.blocks, StopReason: completion.stopReason, StopSequence: completion.stopSequence},
+	})
 	if err := service.publishResponse(ctx, accepted, func(managedJournalRequestRecord) error {
 		return service.responses.succeed(identity.tenant, identity.key, accepted.IntentDigest, string(result))
 	}); err != nil {
@@ -251,7 +297,10 @@ func (service *hostedTextRequests) replay(accepted managedJournalRequestRecord, 
 	if len(stored.ToolCalls) > 0 {
 		content = completedFunctionCalls{visibleText: stored.Text, calls: stored.ToolCalls}
 	}
-	return completionResult{content: content, usage: stored.Usage, receipt: &completionReceipt{executionID: accepted.ExecutionID, createdAt: accepted.CreatedAt}}, nil
+	return completionResult{
+		content: content, usage: stored.Usage, receipt: &completionReceipt{executionID: accepted.ExecutionID, createdAt: accepted.CreatedAt},
+		blocks: stored.Blocks, stopReason: stored.StopReason, stopSequence: stored.StopSequence,
+	}, nil
 }
 
 func hostedRequestStatusRecord(request managedJournalRequestRecord, state string) structuredRequestRecord {
@@ -278,12 +327,18 @@ func hostedTextIntent(request chatRequestParameters) []byte {
 		Digest string           `json:"sha256"`
 		Size   int64            `json:"size"`
 	}
+	type contentBlock struct {
+		Kind  chatMessageBlockKind `json:"kind"`
+		Text  string               `json:"text,omitempty"`
+		Index int                  `json:"index,omitempty"`
+	}
 	type message struct {
 		Role        chatRole       `json:"role"`
 		Content     string         `json:"content"`
 		ToolCalls   []functionCall `json:"tool_calls,omitempty"`
 		ToolCallID  string         `json:"tool_call_id,omitempty"`
 		Attachments []attachment   `json:"attachments,omitempty"`
+		Blocks      []contentBlock `json:"blocks,omitempty"`
 	}
 	type toolContract struct {
 		Declarations []functionDeclaration `json:"declarations"`
@@ -291,18 +346,23 @@ func hostedTextIntent(request chatRequestParameters) []byte {
 		Parallel     *bool                 `json:"parallel"`
 	}
 	intent := struct {
-		Messages  []message       `json:"messages"`
-		WebSearch bool            `json:"web_search"`
-		MaxTokens *int            `json:"max_tokens"`
-		Reasoning string          `json:"reasoning_effort"`
-		Schema    json.RawMessage `json:"schema,omitempty"`
-		Tools     *toolContract   `json:"tools,omitempty"`
-		Store     *bool           `json:"store,omitempty"`
-	}{WebSearch: request.webSearchEnabled, MaxTokens: request.maxTokens, Reasoning: request.reasoningEffort, Store: request.storeResponses}
+		Messages          []message               `json:"messages"`
+		WebSearch         bool                    `json:"web_search"`
+		MaxTokens         *int                    `json:"max_tokens"`
+		OutputLimitPolicy textOutputLimitPolicy   `json:"output_limit_policy,omitempty"`
+		Reasoning         string                  `json:"reasoning_effort"`
+		Schema            json.RawMessage         `json:"schema,omitempty"`
+		Tools             *toolContract           `json:"tools,omitempty"`
+		Store             *bool                   `json:"store,omitempty"`
+		Controls          *textGenerationControls `json:"controls,omitempty"`
+	}{WebSearch: request.webSearchEnabled, MaxTokens: request.maxTokens, OutputLimitPolicy: request.outputLimitPolicy, Reasoning: request.reasoningEffort, Store: request.storeResponses, Controls: request.controls}
 	for _, value := range request.messages {
 		item := message{Role: value.role, Content: value.content, ToolCalls: value.toolCalls, ToolCallID: value.toolCallID}
 		for _, media := range value.attachments {
 			item.Attachments = append(item.Attachments, attachment{media.mediaType, media.mimeType, media.contentSHA256, media.sizeBytes})
+		}
+		for _, block := range value.orderedBlocks {
+			item.Blocks = append(item.Blocks, contentBlock{Kind: block.kind, Text: block.text, Index: block.index})
 		}
 		intent.Messages = append(intent.Messages, item)
 	}

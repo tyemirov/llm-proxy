@@ -4,13 +4,13 @@ LLM Proxy is an HTTP service that centralizes AI provider access for application
 It keeps provider credentials on the server and gives each tenant its own client key, model defaults, prompts, and usage view.
 It supports text generation, structured JSON output, transcription, and durable media operations through declared provider routes.
 
-[Explore models](https://llm-proxy.mprlab.com/) · [API reference](https://llm-proxy.mprlab.com/docs/) · [Local setup](docs/local-setup.md) · [License](LICENSE)
+[Explore models](https://llm-proxy.mprlab.com/) · [Developer quickstarts](https://llm-proxy.mprlab.com/developers/) · [API reference](https://llm-proxy.mprlab.com/docs/) · [Local setup](docs/local-setup.md) · [License](LICENSE)
 
 ## Why use it
 
 - **Change models centrally.** Applications that omit provider and model selection use the tenant default. A saved default change takes effect without application redeployment.
 - **Keep provider credentials in one service.** An account can assign one named provider connection to several tenants. Each tenant retains separate defaults and usage.
-- **Use existing client interfaces.** The application SDK contract supports Go, Python, Node.js, Swift, and Kotlin. The service also supports the prompt CLI, selected OpenAI-compatible clients, and MCP clients.
+- **Use existing client interfaces.** The application SDK contract supports Go, Python, Node.js, Swift, and Kotlin. The service also supports the prompt CLI, Anthropic Messages clients, selected OpenAI-compatible clients, and MCP clients.
 - **Track accepted media work.** Durable operations retain status and output assets after a client disconnect. Idempotency keys bind repeated submissions to the accepted operation.
 
 The service fits applications that need several providers, centrally managed model choices, or durable image, audio, and video work.
@@ -55,14 +55,15 @@ See the [client guide](docs/client-guide.md) for provider selection, media input
 | --- | --- | --- |
 | Native `/v2` | Tenant bearer key | Messages, tenant defaults, declared image and audio inputs, provider web search, caller tools, and structured output. |
 | OpenAI `/v1` | Tenant bearer key | Supported Chat Completions, Responses, model discovery, and transcription clients. Select an exact `provider/model`. |
+| Anthropic `/v1/messages` | Tenant bearer key or tenant key in `x-api-key` | Messages and event streams through eligible text routes. Set `anthropic-version` to `2023-06-01` and select an exact `provider/model`. |
 | TypeSafe `/v1/systemone` | Tenant bearer key | The TypeSafe System One API for Jev decisions. Keep TypeSafe model names and client request syntax. |
 | Media `/model/v1` | Tenant bearer key | Asset uploads, capability discovery, durable operations, cancellation requests, and result downloads. |
 | MCP `/mcp` | TAuth OAuth token | Account tenant discovery, route discovery, text generation, and media operation tools. Each operation selects an explicit tenant. |
 | Management `/api/management` | TAuth session | Accounts, tenants, connections, defaults, keys, and usage. |
 
-The [client protocol guide](docs/client-protocols.md) defines the accepted OpenAI API subset.
-Its event streams contain buffered results after completion, rather than incremental provider tokens.
-The `/v1` text endpoints accept text message parts. Native `/v2` provides declared image and audio inputs and provider web search.
+The [client protocol guide](docs/client-protocols.md) defines the accepted Anthropic and OpenAI API subsets.
+Their event streams contain buffered results after completion.
+Anthropic Messages supports declared image inputs. Native `/v2` provides declared image and audio inputs and provider web search.
 Caller tools require an eligible offering, and the client executes those tools.
 
 The application SDKs share one [operation profile](docs/client-guide.md#application-sdks) across Go, Python, Node.js, iOS, and Android.

@@ -613,7 +613,7 @@ func validateProviderCatalogSchema(schema ProviderCatalogSchema) error {
 			if offering.CallerTools {
 				transport := transports[offering.Transport]
 				requestCodec := transport.Components.RequestCodec.ID
-				supported := requestCodec == CatalogProtocolXAIResponses || requestCodec == CatalogProtocolOpenAIChatCompletions || (requestCodec == CatalogProtocolOpenAIResponses && (offering.RequestProfile == string(requestProfileOpenAIResponsesReasoningTools) || offering.RequestProfile == string(requestProfileOpenAIResponsesTemperatureTools)))
+				supported := requestCodec == CatalogProtocolXAIResponses || requestCodec == CatalogProtocolOpenAIChatCompletions || requestCodec == CatalogProtocolAnthropicMessages || (requestCodec == CatalogProtocolOpenAIResponses && (offering.RequestProfile == string(requestProfileOpenAIResponsesReasoningTools) || offering.RequestProfile == string(requestProfileOpenAIResponsesTemperatureTools)))
 				if !supported {
 					return fmt.Errorf("%w: field=%s.caller_tools", ErrInvalidModelCatalog, offeringField)
 				}

@@ -529,6 +529,9 @@ func validateTextOffering(offering ProviderOffering, fieldPrefix string) error {
 	if capabilities.wireContract == textWireContractAnthropicMessages && offering.OutputTokenLimit <= 0 {
 		return fmt.Errorf("%w: field=%s.output_token_limit provider=%s", ErrInvalidModelCatalog, fieldPrefix, offering.Provider)
 	}
+	if controlError := validateTextControlDeclarations(offering, capabilities.wireContract, fieldPrefix); controlError != nil {
+		return controlError
+	}
 	if profileError := validateOfferingRequestProfile(offering); profileError != nil {
 		return fmt.Errorf("%w: field=%s.request_profile", profileError, fieldPrefix)
 	}

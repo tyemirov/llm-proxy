@@ -103,7 +103,7 @@ func writeStructuredRequestRecord(ginContext *gin.Context, record structuredRequ
 
 func writeStructuredRequestError(ginContext *gin.Context, statusCode int, code string, state string, cause string, proxyRequestID string) {
 	if _, clientProtocol := ginContext.Get(contextKeyClientErrorEncoder); clientProtocol {
-		writeOpenAIError(ginContext, statusCode, code, "The durable request could not complete. Reconcile the same idempotency key.")
+		writeClientError(ginContext, statusCode, code, "The durable request could not complete. Reconcile the same idempotency key.")
 		return
 	}
 	ginContext.JSON(statusCode, structuredRequestErrorEnvelope{Error: structuredRequestError{

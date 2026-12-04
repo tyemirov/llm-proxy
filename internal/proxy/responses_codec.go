@@ -31,9 +31,10 @@ var responsesVariationLabels = map[responsesVariation]string{
 func (variation responsesVariation) label() string { return responsesVariationLabels[variation] }
 
 type responsesCodec struct {
-	httpClient     HTTPDoer
-	variation      responsesVariation
-	storeResponses bool
+	httpClient        HTTPDoer
+	variation         responsesVariation
+	storeResponses    bool
+	outputLimitPolicy textOutputLimitPolicy
 }
 
 type responsesEnvelope struct {
@@ -51,6 +52,7 @@ type responsesToolCallItem struct {
 	CallID    string `json:"call_id"`
 	Name      string `json:"name"`
 	Arguments string `json:"arguments"`
+	Status    string `json:"status"`
 }
 
 func (item responsesToolCallItem) functionCall() functionCall {
@@ -108,6 +110,8 @@ func (client responsesCodec) parse(body []byte) (textGenerationResult, error) {
 	if len(response.Error) > 0 && string(response.Error) != "null" {
 		return fail("contains an error")
 	}
+	preserveBlocks := client.outputLimitPolicy == textOutputLimitReturnPartial
+	truncated := preserveBlocks && response.Status == statusIncomplete && response.IncompleteDetails.Reason == providerIncompleteOutputLimitReason
 	var text strings.Builder
 	for _, item := range response.Output {
 		switch item.Type {
@@ -116,7 +120,17 @@ func (client responsesCodec) parse(body []byte) (textGenerationResult, error) {
 			if client.variation == responsesDashScope {
 				return fail("contains unsupported output")
 			}
-			generation.toolCalls = append(generation.toolCalls, item.functionCall())
+			if truncated && item.Status != statusCompleted {
+				continue
+			}
+			if preserveBlocks && response.Status == statusCompleted && item.Status != "" && item.Status != statusCompleted {
+				return fail("contains an unfinished function call")
+			}
+			call := item.functionCall()
+			generation.toolCalls = append(generation.toolCalls, call)
+			if preserveBlocks {
+				generation.blocks = append(generation.blocks, completionBlock{ToolCall: &call})
+			}
 		case "message":
 			if item.Role != "assistant" {
 				return fail("contains a non-assistant message")
@@ -126,6 +140,9 @@ func (client responsesCodec) parse(body []byte) (textGenerationResult, error) {
 					return fail("contains unsupported message content")
 				}
 				text.WriteString(content.Text)
+				if preserveBlocks {
+					generation.blocks = append(generation.blocks, completionBlock{Text: content.Text})
+				}
 			}
 		default:
 			return fail("contains unsupported output")
@@ -142,7 +159,7 @@ func (client responsesCodec) parse(body []byte) (textGenerationResult, error) {
 		}
 		return generation, nil
 	case "incomplete":
-		if response.IncompleteDetails.Reason == providerIncompleteOutputLimitReason && len(generation.toolCalls) == 0 {
+		if truncated || (response.IncompleteDetails.Reason == providerIncompleteOutputLimitReason && len(generation.toolCalls) == 0) {
 			return generation, errProviderOutputLimitReached
 		}
 		return fail("is incomplete")
@@ -163,7 +180,7 @@ func (client responsesCodec) encodeRequest(model textModelDefinition, messages c
 	if client.variation == responsesDashScope {
 		imageDetail = ""
 	}
-	input, err := messages.openAIResponsesInput(imageDetail, client.variation != responsesOpenAI || tools != nil)
+	input, err := messages.openAIResponsesInput(imageDetail, client.variation != responsesOpenAI || tools != nil || client.outputLimitPolicy == textOutputLimitReturnPartial)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +221,6 @@ func (client responsesCodec) decodeOpenAI(responseBytes []byte) (openAIResponseS
 		identifier:            utils.GetString(decodedObject, jsonFieldID),
 		status:                utils.GetString(decodedObject, jsonFieldStatus),
 		incompleteReason:      incompleteReason,
-		text:                  extractTextFromAny(responseBytes),
 		usage:                 usage,
 		hasFinalMessage:       hasFinalMessage(responseBytes),
 		hasTopLevelOutputText: !utils.IsBlank(utils.GetString(decodedObject, jsonFieldOutputText)),
@@ -215,15 +231,54 @@ func (client responsesCodec) decodeOpenAI(responseBytes []byte) (openAIResponseS
 	if usageError != nil {
 		return responseSnapshot, usageError
 	}
+	preserveBlocks := client.outputLimitPolicy == textOutputLimitReturnPartial
+	if !preserveBlocks {
+		responseSnapshot.text = extractTextFromAny(responseBytes)
+	}
+	truncated := preserveBlocks && responseSnapshot.status == statusIncomplete && incompleteReason == providerIncompleteOutputLimitReason
 	var toolEnvelope struct {
-		Output []responsesToolCallItem `json:"output"`
+		Output []struct {
+			responsesToolCallItem
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"output"`
 	}
 	if err := json.Unmarshal(responseBytes, &toolEnvelope); err != nil {
 		return responseSnapshot, err
 	}
+	var visibleText strings.Builder
 	for _, item := range toolEnvelope.Output {
-		if item.Type == "function_call" {
-			responseSnapshot.toolCalls = append(responseSnapshot.toolCalls, item.functionCall())
+		switch {
+		case item.Type == "function_call":
+			if truncated && item.Status != statusCompleted {
+				continue
+			}
+			if preserveBlocks && responseSnapshot.status == statusCompleted && item.Status != "" && item.Status != statusCompleted {
+				return responseSnapshot, fmt.Errorf("%w: Responses result contains an unfinished function call", ErrProviderAPI)
+			}
+			call := item.functionCall()
+			responseSnapshot.toolCalls = append(responseSnapshot.toolCalls, call)
+			if preserveBlocks {
+				responseSnapshot.blocks = append(responseSnapshot.blocks, completionBlock{ToolCall: &call})
+			}
+		case preserveBlocks && item.Type == responseTypeMessage && item.Role == responseRoleAssistant && len(item.Content) != 0:
+			var parts []contentPart
+			if err := json.Unmarshal(item.Content, &parts); err != nil {
+				return responseSnapshot, fmt.Errorf("decode assistant response content: %w", err)
+			}
+			for _, part := range parts {
+				if part.Type == outputPartType || part.Type == textPartType {
+					visibleText.WriteString(part.Text)
+					responseSnapshot.blocks = append(responseSnapshot.blocks, completionBlock{Text: part.Text})
+				}
+			}
+		}
+	}
+	if preserveBlocks {
+		responseSnapshot.text = visibleText.String()
+		if responseSnapshot.text == "" && responseSnapshot.hasTopLevelOutputText {
+			responseSnapshot.text = utils.GetString(decodedObject, jsonFieldOutputText)
+			responseSnapshot.blocks = append([]completionBlock{{Text: responseSnapshot.text}}, responseSnapshot.blocks...)
 		}
 	}
 	// Pending snapshots can contain function arguments that are still being generated.

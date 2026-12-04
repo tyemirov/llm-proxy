@@ -39,7 +39,7 @@ func TestProviderRequestCodecsRejectMalformedEndpointsBeforeDispatch(t *testing.
 			return err
 		}},
 		{"Anthropic", func() error {
-			_, err := newAnthropicMessagesClient(doer).generateText(context.Background(), "key", malformed, model, messages, nil, "", nil, logger)
+			_, err := newAnthropicMessagesClient(doer).generateText(context.Background(), "key", malformed, model, messages, nil, "", nil, nil, nil, logger)
 			return err
 		}},
 		{"Chat Completions", func() error {
@@ -112,7 +112,7 @@ func TestProviderImageSerializationAndLimitFailureContracts(t *testing.T) {
 	if _, requestError := (responsesCodec{variation: responsesDashScope, httpClient: openAIClient.httpClient}).generateText(context.Background(), "key", "https://provider.test", model, closedMessages, nil, "", nil, nil, logger); !errors.Is(requestError, errAssetStore) {
 		t.Fatalf("DashScope serialization error=%v", requestError)
 	}
-	if _, requestError := anthropicClient.generateText(context.Background(), "key", "https://provider.test", model, closedMessages, nil, "", nil, logger); !errors.Is(requestError, errAssetStore) {
+	if _, requestError := anthropicClient.generateText(context.Background(), "key", "https://provider.test", model, closedMessages, nil, "", nil, nil, nil, logger); !errors.Is(requestError, errAssetStore) {
 		t.Fatalf("Anthropic serialization error=%v", requestError)
 	}
 	if _, requestError := chatClient.generateText(context.Background(), "key", "https://provider.test", model, closedMessages, nil, chatCompletionTokenLimitMaxTokens, "", nil, nil, nil, logger); !errors.Is(requestError, errAssetStore) {
@@ -136,7 +136,7 @@ func TestProviderImageSerializationAndLimitFailureContracts(t *testing.T) {
 	if _, requestError := (responsesCodec{variation: responsesDashScope, httpClient: openAIClient.httpClient}).generateText(context.Background(), "key", "https://provider.test", model, closedMessages, nil, "", nil, nil, logger); !errors.Is(requestError, ErrProviderMediaLimit) {
 		t.Fatalf("DashScope pre-serialization media limit error=%v", requestError)
 	}
-	if _, requestError := anthropicClient.generateText(context.Background(), "key", "https://provider.test", model, closedMessages, nil, "", nil, logger); !errors.Is(requestError, ErrProviderMediaLimit) {
+	if _, requestError := anthropicClient.generateText(context.Background(), "key", "https://provider.test", model, closedMessages, nil, "", nil, nil, nil, logger); !errors.Is(requestError, ErrProviderMediaLimit) {
 		t.Fatalf("Anthropic pre-serialization media limit error=%v", requestError)
 	}
 
@@ -165,7 +165,7 @@ func TestProviderImageSerializationAndLimitFailureContracts(t *testing.T) {
 	if _, requestError := (responsesCodec{variation: responsesDashScope, httpClient: openAIClient.httpClient}).generateText(context.Background(), "key", "https://provider.test", model, inlineMessages, nil, "", nil, nil, logger); !errors.Is(requestError, ErrProviderMediaLimit) {
 		t.Fatalf("DashScope media limit error=%v", requestError)
 	}
-	if _, requestError := anthropicClient.generateText(context.Background(), "key", "https://provider.test", model, inlineMessages, nil, "", nil, logger); !errors.Is(requestError, ErrProviderMediaLimit) {
+	if _, requestError := anthropicClient.generateText(context.Background(), "key", "https://provider.test", model, inlineMessages, nil, "", nil, nil, nil, logger); !errors.Is(requestError, ErrProviderMediaLimit) {
 		t.Fatalf("Anthropic media limit error=%v", requestError)
 	}
 	if _, requestError := chatClient.generateText(context.Background(), "key", "https://provider.test", model, inlineMessages, nil, chatCompletionTokenLimitMaxTokens, "", nil, nil, nil, logger); !errors.Is(requestError, ErrProviderMediaLimit) {

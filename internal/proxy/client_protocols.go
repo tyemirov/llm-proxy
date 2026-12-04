@@ -82,23 +82,30 @@ func writeOpenAIError(c *gin.Context, status int, code, message string) {
 	}
 	c.JSON(status, gin.H{"error": gin.H{"message": message, "type": kind, "param": nil, "code": code, "request_id": requestIDFromContext(c)}})
 }
+
+type clientCredentialReader func(*http.Request) (string, bool)
+
 func bearerTenantHandler(authenticator tenantAuthenticator, handler gin.HandlerFunc) gin.HandlerFunc {
+	return clientTenantHandler(authenticator, tenantBearerCredential, writeOpenAIError, "tenant bearer key", handler)
+}
+
+func clientTenantHandler(authenticator tenantAuthenticator, readCredential clientCredentialReader, encodeError clientErrorEncoder, keyDescription string, handler gin.HandlerFunc) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Set(contextKeyClientErrorEncoder, clientErrorEncoder(writeOpenAIError))
+		c.Set(contextKeyClientErrorEncoder, encodeError)
 		c.Header("X-Request-ID", requestIDFromContext(c))
 		c.Header("Cache-Control", "no-store")
 		telemetry := newRequestTelemetry(requestIDFromContext(c), requestLogPath(c.Request.URL))
 		c.Request = c.Request.WithContext(requestContextWithTelemetry(c.Request.Context(), telemetry))
 		start := time.Now()
-		credential, valid := tenantBearerCredential(c.Request)
+		credential, valid := readCredential(c.Request)
 		if !valid {
-			writeOpenAIError(c, 401, "invalid_api_key", "A tenant bearer key is required.")
+			encodeError(c, http.StatusUnauthorized, "invalid_api_key", "A "+keyDescription+" is required.")
 			return
 		}
 		tenant, ok := authenticator.authenticate(c.Request.Context(), credential)
 		telemetry.addPhase(requestTelemetryPhaseAuthentication, time.Since(start))
 		if !ok {
-			writeOpenAIError(c, 401, "invalid_api_key", "The tenant bearer key is invalid.")
+			encodeError(c, http.StatusUnauthorized, "invalid_api_key", "The "+keyDescription+" is invalid.")
 			return
 		}
 		c.Set(contextKeyTenant, tenant)
@@ -107,6 +114,13 @@ func bearerTenantHandler(authenticator tenantAuthenticator, handler gin.HandlerF
 }
 
 type completionEncoder func(*gin.Context, chatRequestParameters, completionResult)
+
+type chatResponseEncoders struct {
+	completion completionEncoder
+	replay     func(*gin.Context, structuredRequestRecord, time.Time)
+}
+
+var nativeChatEncoders = chatResponseEncoders{completion: nativeCompletionEncoder, replay: writeStructuredRequestRecord}
 
 func nativeCompletionEncoder(c *gin.Context, request chatRequestParameters, result completionResult) {
 	if _, structured := result.content.(completedStructuredData); structured {
@@ -177,6 +191,11 @@ func registerClientMethodErrors(router *gin.Engine) {
 			c.Header("Vary", "Authorization")
 			c.Header("Allow", http.MethodPost)
 			writeSystemOneError(c, http.StatusMethodNotAllowed, "method_not_allowed", "Unsupported HTTP method.")
+			return
+		}
+		if c.Request.URL.Path == anthropicClientMessagesPath {
+			c.Header("Allow", http.MethodPost)
+			writeAnthropicClientError(c, http.StatusMethodNotAllowed, "method_not_allowed", "Unsupported HTTP method.")
 			return
 		}
 		if method, found := methods[c.Request.URL.Path]; found {

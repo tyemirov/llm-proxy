@@ -14,7 +14,7 @@ import {
 
 const CONTRACT_PATH = "docs/openapi.yaml";
 const OUTPUT_PATH = "site/docs/index.html";
-const PUBLIC_ORIGIN = "https://llm-proxy.mprlab.com";
+const PUBLIC_URL = "https://llm-proxy.mprlab.com/docs/";
 const API_ORIGIN = "https://llm-proxy-api.mprlab.com";
 const SOURCE_URL = "https://github.com/tyemirov/llm-proxy/blob/master/docs/openapi.yaml";
 const PUBLIC_SCHEMA_PATH = "/openapi.yaml";
@@ -86,6 +86,8 @@ function validateDocument(document) {
  */
 function renderDocument(document, sourceDigest, contractSource) {
   const info = objectValue(document.info, "info");
+  const title = `${escapeHTML(String(info.title))} | LLM Proxy`;
+  const description = "Human-readable API reference derived from the canonical LLM Proxy OpenAPI contract.";
   const operations = documentOperations(document);
   const operationMarkup = operations.map((operation) => renderOperation(document, operation)).join("\n");
   const renderedDocument = `<!doctype html>
@@ -93,9 +95,14 @@ function renderDocument(document, sourceDigest, contractSource) {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>${escapeHTML(String(info.title))} | LLM Proxy</title>
-    <meta name="description" content="Human-readable API reference derived from the canonical LLM Proxy OpenAPI contract.">
-    <link rel="canonical" href="${PUBLIC_ORIGIN}/docs/">
+    <title>${title}</title>
+    <meta name="description" content="${description}">
+    <link rel="canonical" href="${PUBLIC_URL}">
+    <meta property="og:title" content="${title}">
+    <meta property="og:description" content="${description}">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="${PUBLIC_URL}">
+    <meta name="twitter:card" content="summary">
     <meta name="openapi-source-sha256" content="${sourceDigest}">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
 ${renderPublicShellHeadAssets()}
@@ -120,6 +127,7 @@ ${renderPublicHeader()}
           <a class="resource-button" href="${PUBLIC_SCHEMA_PATH}" download="${DOWNLOAD_FILENAME}">Download YAML</a>
           <a class="resource-link" href="${SOURCE_URL}">View committed source</a>
         </div>
+        <p>See the <a href="/developers/">SDK and OpenAI client quickstarts</a> for installation and your first request.</p>
       </section>
       <section id="openapi-yaml" aria-labelledby="openapi-yaml-title">
         <h2 id="openapi-yaml-title">OpenAPI YAML</h2>
@@ -143,7 +151,7 @@ ${renderPublicFooter()}
   </body>
 </html>
 `;
-  assertPublicDocumentShell(renderedDocument, `${PUBLIC_ORIGIN}/docs/`);
+  assertPublicDocumentShell(renderedDocument, PUBLIC_URL);
   return renderedDocument;
 }
 

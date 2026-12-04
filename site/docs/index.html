@@ -6,7 +6,12 @@
     <title>LLM Proxy HTTP API | LLM Proxy</title>
     <meta name="description" content="Human-readable API reference derived from the canonical LLM Proxy OpenAPI contract.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/docs/">
-    <meta name="openapi-source-sha256" content="985285a2bc672f0dcc175dcfbfc0fc09934d2373e23c69ec21ca95f662284f59">
+    <meta property="og:title" content="LLM Proxy HTTP API | LLM Proxy">
+    <meta property="og:description" content="Human-readable API reference derived from the canonical LLM Proxy OpenAPI contract.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://llm-proxy.mprlab.com/docs/">
+    <meta name="twitter:card" content="summary">
+    <meta name="openapi-source-sha256" content="0168be2e17c4c5d877c629643065bc290fe5daf8f9c78a89eeb6af94a84a0f39">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -22,7 +27,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="985285a2bc672f0dcc175dcfbfc0fc09934d2373e23c69ec21ca95f662284f59">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="0168be2e17c4c5d877c629643065bc290fe5daf8f9c78a89eeb6af94a84a0f39">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -50,13 +55,14 @@
         <div class="api-contract-meta" aria-label="Contract provenance">
           <span>OpenAPI 3.1.0</span>
           <span>API server https://llm-proxy-api.mprlab.com</span>
-          <span>Source SHA-256 <code>985285a2bc672f0dcc175dcfbfc0fc09934d2373e23c69ec21ca95f662284f59</code></span>
+          <span>Source SHA-256 <code>0168be2e17c4c5d877c629643065bc290fe5daf8f9c78a89eeb6af94a84a0f39</code></span>
         </div>
         <div class="resource-actions" aria-label="OpenAPI schema actions">
           <a class="resource-button" href="#openapi-yaml">View YAML</a>
           <a class="resource-button" href="/openapi.yaml" download="llm-proxy-openapi.yaml">Download YAML</a>
           <a class="resource-link" href="https://github.com/tyemirov/llm-proxy/blob/master/docs/openapi.yaml">View committed source</a>
         </div>
+        <p>See the <a href="/developers/">SDK and OpenAI client quickstarts</a> for installation and your first request.</p>
       </section>
       <section id="openapi-yaml" aria-labelledby="openapi-yaml-title">
         <h2 id="openapi-yaml-title">OpenAPI YAML</h2>
@@ -108,7 +114,7 @@ x-llm-proxy-protocol-methods:
   - OPTIONS
 tags:
   - name: Client protocols
-    description: Tenant bearer interfaces for OpenAI clients and OpenCode.
+    description: Tenant-key interfaces for Anthropic, OpenAI, and OpenCode clients.
   - name: Proxy
     description: Tenant-key-authenticated text and dictation operations.
   - name: Configuration
@@ -734,6 +740,126 @@ paths:
             application/json:
               schema:
                 $ref: &#39;#/components/schemas/OpenAIError&#39;
+  /v1/messages:
+    post:
+      operationId: createAnthropicMessage
+      x-llm-proxy-sdk-audience: runtime
+      tags:
+        - Client protocols
+      summary: Create an Anthropic Message
+      description: &gt;-
+        Use an Anthropic SDK with the proxy API origin and a tenant client key.
+        Send the key in one Authorization bearer header or one x-api-key header. Requests with both headers are rejected.
+        Select an exact provider/model from GET /v1/models using tenant bearer authentication.
+        The selected offering determines the available input blocks, tools, and controls.
+        The proxy returns Anthropic JSON or buffered server-sent events after generation.
+        The route rejects beta headers, query parameters, and unsupported input fields.
+      security:
+        - AnthropicTenantKey: []
+        - TenantBearerKey: []
+      parameters:
+        - name: anthropic-version
+          in: header
+          required: true
+          description: Send the supported version once. Set this header explicitly when configuring the SDK.
+          schema:
+            const: &#39;2023-06-01&#39;
+        - $ref: &#39;#/components/parameters/RequestTimeout&#39;
+        - name: Idempotency-Key
+          in: header
+          description: &gt;-
+            Required for hosted text. Use one stable key per tenant and request intent.
+            Requests using an account-owned provider connection reject this header.
+            Changing the response representation keeps the same execution identity.
+            An active duplicate returns 409 and its execution identity. A completed duplicate returns
+            the original message ID. Use GET /v2/requests to reconcile the execution.
+          schema:
+            type: string
+            pattern: &#39;^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$&#39;
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: &#39;#/components/schemas/AnthropicMessagesRequest&#39;
+      responses:
+        &#39;200&#39;:
+          description: The completed Message or its event sequence.
+          headers:
+            request-id:
+              $ref: &#39;#/components/headers/AnthropicRequestID&#39;
+            X-Request-ID:
+              $ref: &#39;#/components/headers/AnthropicRequestID&#39;
+            X-LLM-Proxy-Request-ID:
+              $ref: &#39;#/components/headers/AnthropicRequestID&#39;
+            Cache-Control:
+              $ref: &#39;#/components/headers/NoStore&#39;
+            Vary:
+              $ref: &#39;#/components/headers/AnthropicCredentialVary&#39;
+            X-LLM-Proxy-Request-Timeout-Seconds:
+              $ref: &#39;#/components/headers/ResolvedRequestTimeout&#39;
+            X-LLM-Proxy-Resolved-Provider:
+              $ref: &#39;#/components/headers/ResolvedTextProvider&#39;
+            X-LLM-Proxy-Resolved-Model:
+              $ref: &#39;#/components/headers/ResolvedTextModel&#39;
+            X-LLM-Proxy-Completion-State:
+              $ref: &#39;#/components/headers/CompletionState&#39;
+            X-LLM-Proxy-Request-Tokens:
+              $ref: &#39;#/components/headers/OptionalTokenCount&#39;
+            X-LLM-Proxy-Response-Tokens:
+              $ref: &#39;#/components/headers/OptionalTokenCount&#39;
+            X-LLM-Proxy-Total-Tokens:
+              $ref: &#39;#/components/headers/OptionalTokenCount&#39;
+            X-LLM-Proxy-Structured-Request-State:
+              $ref: &#39;#/components/headers/OptionalStructuredRequestState&#39;
+          content:
+            application/json:
+              schema:
+                $ref: &#39;#/components/schemas/AnthropicMessage&#39;
+            text/event-stream:
+              schema:
+                type: string
+              x-event-contract: AnthropicMessageEvent
+              x-event-sequence:
+                - message_start
+                - content_block_start
+                - content_block_delta
+                - content_block_stop
+                - message_delta
+                - message_stop
+              description: &gt;-
+                Each content block has its own start, delta, and stop sequence.
+                An error event terminates a failed stream.
+        &#39;400&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
+        &#39;401&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
+        &#39;402&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
+        &#39;403&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
+        &#39;404&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
+        &#39;405&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
+        &#39;409&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
+        &#39;410&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
+        &#39;413&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
+        &#39;415&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
+        &#39;429&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
+        &#39;500&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
+        &#39;502&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
+        &#39;503&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
+        &#39;504&#39;:
+          $ref: &#39;#/components/responses/AnthropicMessagesFailure&#39;
   /v1/audio/transcriptions:
     post:
       operationId: createTranscription
@@ -5299,6 +5425,11 @@ paths:
       - *id007
 components:
   securitySchemes:
+    AnthropicTenantKey:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: Send one LLM Proxy tenant client key in this header or Authorization. Provider credentials stay in the provider connection.
     PaddleSignature:
       type: apiKey
       in: header
@@ -5687,6 +5818,39 @@ components:
           schema:
             $ref: &#39;#/components/schemas/EmptyObject&#39;
   responses:
+    AnthropicMessagesFailure:
+      description: &gt;-
+        Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures
+        include the retained execution state and identifier when available.
+      headers:
+        request-id:
+          $ref: &#39;#/components/headers/AnthropicRequestID&#39;
+        X-Request-ID:
+          $ref: &#39;#/components/headers/AnthropicRequestID&#39;
+        X-LLM-Proxy-Request-ID:
+          description: Original execution identifier for a hosted replay failure. Otherwise, the current proxy request identifier.
+          schema:
+            type: string
+            minLength: 1
+          x-required: true
+        X-LLM-Proxy-Structured-Request-State:
+          $ref: &#39;#/components/headers/OptionalStructuredRequestState&#39;
+        X-LLM-Proxy-Request-Timeout-Seconds:
+          $ref: &#39;#/components/headers/OptionalResolvedRequestTimeout&#39;
+        Cache-Control:
+          $ref: &#39;#/components/headers/NoStore&#39;
+        Vary:
+          $ref: &#39;#/components/headers/AnthropicCredentialVary&#39;
+        Allow:
+          description: Present on unsupported methods.
+          schema:
+            const: POST
+        Retry-After:
+          $ref: &#39;#/components/headers/SafeRetryAfter&#39;
+      content:
+        application/json:
+          schema:
+            $ref: &#39;#/components/schemas/AnthropicMessagesError&#39;
     MCPIngressRateLimited:
       description: The request&#39;s MCP ingress quota is exhausted. The response has no body.
       headers:
@@ -6526,6 +6690,17 @@ components:
           schema:
             type: string
   headers:
+    AnthropicCredentialVary:
+      description: The response varies by either accepted tenant credential header.
+      schema:
+        const: X-Api-Key, Authorization
+      x-required: true
+    AnthropicRequestID:
+      description: Identifier for the current HTTP request. Matches request_id in an Anthropic error body.
+      schema:
+        type: string
+        minLength: 1
+      x-required: true
     AsyncPreferenceApplied:
       description: Present when the submission uses asynchronous execution.
       schema:
@@ -7850,6 +8025,432 @@ components:
         name:
           type: string
           pattern: ^[A-Za-z0-9_-]{1,64}$
+    AnthropicMessagesRequest:
+      type: object
+      additionalProperties: false
+      required: [model, max_tokens, messages]
+      properties:
+        model:
+          type: string
+          pattern: &#39;^[^/\s]+/\S+$&#39;
+        max_tokens:
+          type: integer
+          minimum: 1
+        messages:
+          type: array
+          minItems: 1
+          items:
+            oneOf:
+              - $ref: &#39;#/components/schemas/AnthropicUserMessage&#39;
+              - $ref: &#39;#/components/schemas/AnthropicAssistantMessage&#39;
+        system:
+          oneOf:
+            - type: string
+              minLength: 1
+            - type: array
+              minItems: 1
+              items:
+                $ref: &#39;#/components/schemas/AnthropicInputTextBlock&#39;
+        stream:
+          type: boolean
+          default: false
+        tools:
+          type: array
+          items:
+            $ref: &#39;#/components/schemas/AnthropicCallerTool&#39;
+        tool_choice:
+          $ref: &#39;#/components/schemas/AnthropicToolChoice&#39;
+        temperature:
+          type: number
+          minimum: 0
+          maximum: 1
+        top_p:
+          type: number
+          minimum: 0
+          maximum: 1
+        top_k:
+          type: integer
+          minimum: 0
+        stop_sequences:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            minLength: 1
+        output_config:
+          $ref: &#39;#/components/schemas/AnthropicOutputConfig&#39;
+      not:
+        required: [temperature, top_p]
+    AnthropicUserMessage:
+      type: object
+      additionalProperties: false
+      required: [role, content]
+      properties:
+        role:
+          const: user
+        content:
+          description: Caller tool results precede user text and images when they share a message.
+          oneOf:
+            - type: string
+              minLength: 1
+            - type: array
+              minItems: 1
+              items:
+                oneOf:
+                  - $ref: &#39;#/components/schemas/AnthropicInputTextBlock&#39;
+                  - $ref: &#39;#/components/schemas/AnthropicImageBlock&#39;
+                  - $ref: &#39;#/components/schemas/AnthropicToolResult&#39;
+    AnthropicAssistantMessage:
+      type: object
+      additionalProperties: false
+      required: [role, content]
+      properties:
+        role:
+          const: assistant
+        content:
+          oneOf:
+            - type: string
+              minLength: 1
+            - type: array
+              minItems: 1
+              items:
+                oneOf:
+                  - $ref: &#39;#/components/schemas/AnthropicInputTextBlock&#39;
+                  - $ref: &#39;#/components/schemas/AnthropicToolUse&#39;
+    AnthropicTextBlock:
+      type: object
+      additionalProperties: false
+      required: [type, text]
+      properties:
+        type:
+          const: text
+        text:
+          type: string
+    AnthropicInputTextBlock:
+      allOf:
+        - $ref: &#39;#/components/schemas/AnthropicTextBlock&#39;
+        - properties:
+            text:
+              minLength: 1
+    AnthropicImageBlock:
+      type: object
+      additionalProperties: false
+      required: [type, source]
+      properties:
+        type:
+          const: image
+        source:
+          type: object
+          additionalProperties: false
+          required: [type, media_type, data]
+          properties:
+            type:
+              const: base64
+            media_type:
+              enum: [image/jpeg, image/png, image/webp]
+            data:
+              type: string
+              minLength: 1
+              contentEncoding: base64
+    AnthropicToolUse:
+      type: object
+      additionalProperties: false
+      required: [type, id, name, input]
+      properties:
+        type:
+          const: tool_use
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          pattern: &#39;^[A-Za-z0-9_-]{1,64}$&#39;
+        input:
+          type: object
+    AnthropicToolResult:
+      type: object
+      additionalProperties: false
+      required: [type, tool_use_id]
+      properties:
+        type:
+          const: tool_result
+        tool_use_id:
+          type: string
+          minLength: 1
+        content:
+          oneOf:
+            - type: string
+            - type: array
+              minItems: 1
+              items:
+                $ref: &#39;#/components/schemas/AnthropicInputTextBlock&#39;
+    AnthropicCallerTool:
+      type: object
+      additionalProperties: false
+      required: [name, input_schema]
+      properties:
+        type:
+          const: custom
+        name:
+          type: string
+          pattern: &#39;^[A-Za-z0-9_-]{1,64}$&#39;
+        input_schema:
+          type: object
+        description:
+          type: string
+        strict:
+          type: boolean
+    AnthropicToolChoice:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          enum: [auto, none, any, tool]
+        name:
+          type: string
+          pattern: &#39;^[A-Za-z0-9_-]{1,64}$&#39;
+        disable_parallel_tool_use:
+          type: boolean
+      allOf:
+        - if:
+            properties:
+              type:
+                const: tool
+          then:
+            required: [name]
+          else:
+            not:
+              required: [name]
+        - if:
+            properties:
+              type:
+                const: none
+          then:
+            not:
+              required: [disable_parallel_tool_use]
+    AnthropicOutputConfig:
+      type: object
+      additionalProperties: false
+      properties:
+        effort:
+          enum: [low, medium, high, xhigh, max]
+        format:
+          type: object
+          additionalProperties: false
+          required: [type, schema]
+          properties:
+            type:
+              const: json_schema
+            schema:
+              type: object
+    AnthropicMessageBlock:
+      oneOf:
+        - $ref: &#39;#/components/schemas/AnthropicTextBlock&#39;
+        - $ref: &#39;#/components/schemas/AnthropicToolUse&#39;
+    AnthropicStopReason:
+      enum: [end_turn, max_tokens, stop_sequence, tool_use]
+    AnthropicMessageFields:
+      type: object
+      additionalProperties: false
+      required: [type, id, role, model, content, stop_reason, stop_sequence, usage]
+      properties:
+        type:
+          const: message
+        id:
+          type: string
+          pattern: &#39;^msg_.+$&#39;
+        role:
+          const: assistant
+        model:
+          type: string
+          pattern: &#39;^[^/\s]+/\S+$&#39;
+        content:
+          type: array
+          items:
+            $ref: &#39;#/components/schemas/AnthropicMessageBlock&#39;
+        stop_reason:
+          oneOf:
+            - $ref: &#39;#/components/schemas/AnthropicStopReason&#39;
+            - type: &#39;null&#39;
+        stop_sequence:
+          type: [string, &#39;null&#39;]
+        usage:
+          $ref: &#39;#/components/schemas/AnthropicMessageUsage&#39;
+    AnthropicMessageUsage:
+      type: object
+      additionalProperties: false
+      required: [input_tokens, output_tokens]
+      properties:
+        input_tokens:
+          $ref: &#39;#/components/schemas/AnthropicTokenCount&#39;
+        output_tokens:
+          $ref: &#39;#/components/schemas/AnthropicTokenCount&#39;
+    AnthropicTokenCount:
+      description: Zero represents an unknown or partial count on the Messages wire. A matching token header identifies a complete measurement.
+      type: integer
+      minimum: 0
+    AnthropicMessage:
+      allOf:
+        - $ref: &#39;#/components/schemas/AnthropicMessageFields&#39;
+        - properties:
+            stop_reason:
+              $ref: &#39;#/components/schemas/AnthropicStopReason&#39;
+          if:
+            properties:
+              stop_reason:
+                const: stop_sequence
+          then:
+            properties:
+              stop_sequence:
+                type: string
+                minLength: 1
+          else:
+            properties:
+              stop_sequence:
+                type: &#39;null&#39;
+    AnthropicMessageEvent:
+      oneOf:
+        - $ref: &#39;#/components/schemas/AnthropicMessageStartEvent&#39;
+        - $ref: &#39;#/components/schemas/AnthropicBlockStartEvent&#39;
+        - $ref: &#39;#/components/schemas/AnthropicBlockDeltaEvent&#39;
+        - $ref: &#39;#/components/schemas/AnthropicBlockStopEvent&#39;
+        - $ref: &#39;#/components/schemas/AnthropicMessageDeltaEvent&#39;
+        - $ref: &#39;#/components/schemas/AnthropicMessageStopEvent&#39;
+        - $ref: &#39;#/components/schemas/AnthropicStreamErrorEvent&#39;
+    AnthropicMessageStartEvent:
+      type: object
+      additionalProperties: false
+      required: [type, message]
+      properties:
+        type:
+          const: message_start
+        message:
+          allOf:
+            - $ref: &#39;#/components/schemas/AnthropicMessageFields&#39;
+            - properties:
+                content:
+                  maxItems: 0
+                stop_reason:
+                  type: &#39;null&#39;
+                stop_sequence:
+                  type: &#39;null&#39;
+    AnthropicBlockStartEvent:
+      type: object
+      additionalProperties: false
+      required: [type, index, content_block]
+      properties:
+        type:
+          const: content_block_start
+        index:
+          type: integer
+          minimum: 0
+        content_block:
+          $ref: &#39;#/components/schemas/AnthropicMessageBlock&#39;
+    AnthropicBlockDeltaEvent:
+      type: object
+      additionalProperties: false
+      required: [type, index, delta]
+      properties:
+        type:
+          const: content_block_delta
+        index:
+          type: integer
+          minimum: 0
+        delta:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [type, text]
+              properties:
+                type:
+                  const: text_delta
+                text:
+                  type: string
+            - type: object
+              additionalProperties: false
+              required: [type, partial_json]
+              properties:
+                type:
+                  const: input_json_delta
+                partial_json:
+                  type: string
+    AnthropicBlockStopEvent:
+      type: object
+      additionalProperties: false
+      required: [type, index]
+      properties:
+        type:
+          const: content_block_stop
+        index:
+          type: integer
+          minimum: 0
+    AnthropicMessageDeltaEvent:
+      type: object
+      additionalProperties: false
+      required: [type, delta, usage]
+      properties:
+        type:
+          const: message_delta
+        delta:
+          type: object
+          additionalProperties: false
+          required: [stop_reason, stop_sequence]
+          properties:
+            stop_reason:
+              $ref: &#39;#/components/schemas/AnthropicStopReason&#39;
+            stop_sequence:
+              type: [string, &#39;null&#39;]
+        usage:
+          type: object
+          additionalProperties: false
+          required: [output_tokens]
+          properties:
+            output_tokens:
+              $ref: &#39;#/components/schemas/AnthropicTokenCount&#39;
+    AnthropicMessageStopEvent:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          const: message_stop
+    AnthropicStreamErrorEvent:
+      type: object
+      additionalProperties: false
+      required: [type, error]
+      properties:
+        type:
+          const: error
+        error:
+          $ref: &#39;#/components/schemas/AnthropicErrorDetails&#39;
+        request_id:
+          type: string
+          minLength: 1
+    AnthropicMessagesError:
+      allOf:
+        - $ref: &#39;#/components/schemas/AnthropicStreamErrorEvent&#39;
+        - required: [request_id]
+    AnthropicErrorDetails:
+      type: object
+      additionalProperties: false
+      required: [type, message]
+      properties:
+        type:
+          enum:
+            - invalid_request_error
+            - authentication_error
+            - billing_error
+            - permission_error
+            - not_found_error
+            - request_too_large
+            - rate_limit_error
+            - timeout_error
+            - overloaded_error
+            - api_error
+        message:
+          type: string
+          minLength: 1
     OpenAIError:
       type: object
       additionalProperties: false
@@ -9105,6 +9706,7 @@ components:
             - number
             - boolean
             - image_size
+            - string_list
         values:
           type: array
           uniqueItems: true
@@ -9154,6 +9756,14 @@ components:
               maximum:
                 type: integer
                 minimum: 0
+        - if:
+            properties:
+              kind:
+                const: string_list
+          then:
+            properties:
+              values:
+                maxItems: 0
         - if:
             properties:
               kind:
@@ -13757,6 +14367,7 @@ components:
 <a href="#operation-getTenantMediaVoicePreview"><span class="api-method api-method-get">GET</span><code>/model/v1/voices/{voice_id}/previews/{preview}</code><span>Read one account-bound voice preview</span></a>
 <a href="#operation-createTranscription"><span class="api-method api-method-post">POST</span><code>/v1/audio/transcriptions</code><span>createTranscription</span></a>
 <a href="#operation-createChatCompletion"><span class="api-method api-method-post">POST</span><code>/v1/chat/completions</code><span>createChatCompletion</span></a>
+<a href="#operation-createAnthropicMessage"><span class="api-method api-method-post">POST</span><code>/v1/messages</code><span>Create an Anthropic Message</span></a>
 <a href="#operation-listClientModels"><span class="api-method api-method-get">GET</span><code>/v1/models</code><span>listClientModels</span></a>
 <a href="#operation-createResponse"><span class="api-method api-method-post">POST</span><code>/v1/responses</code><span>createResponse</span></a>
 <a href="#operation-postSystemOne"><span class="api-method api-method-post">POST</span><code>/v1/systemone</code><span>System One</span></a>
@@ -17696,6 +18307,77 @@ components:
 <tr><td><code>502</code></td><td>application/json</td><td>X-LLM-Proxy-Request-ID, X-Request-ID, Cache-Control, X-LLM-Proxy-Request-Timeout-Seconds</td><td>Request failure.</td></tr>
 <tr><td><code>503</code></td><td>application/json</td><td>X-LLM-Proxy-Request-ID, X-Request-ID, Cache-Control, X-LLM-Proxy-Request-Timeout-Seconds</td><td>Request failure.</td></tr>
 <tr><td><code>504</code></td><td>application/json</td><td>X-LLM-Proxy-Request-ID, X-Request-ID, Cache-Control, X-LLM-Proxy-Request-Timeout-Seconds</td><td>Request failure.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+<section class="api-operation" id="operation-createAnthropicMessage">
+        <header class="api-operation-heading">
+          <span class="api-method api-method-post">POST</span>
+          <code>/v1/messages</code>
+          <span class="api-operation-id">createAnthropicMessage</span>
+        </header>
+        <h2>Create an Anthropic Message</h2>
+        <p>Use an Anthropic SDK with the proxy API origin and a tenant client key. Send the key in one Authorization bearer header or one x-api-key header. Requests with both headers are rejected. Select an exact provider/model from GET /v1/models using tenant bearer authentication. The selected offering determines the available input blocks, tools, and controls. The proxy returns Anthropic JSON or buffered server-sent events after generation. The route rejects beta headers, query parameters, and unsupported input fields.</p>
+        <p class="api-security"><strong>Authentication:</strong> AnthropicTenantKey (header x-api-key), TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+        <div class="api-contract-block">
+          <h3>Parameters</h3>
+          <div class="resource-table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>Location</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>anthropic-version</code></td><td>header</td><td>Yes</td><td>object</td><td>Send the supported version once. Set this header explicitly when configuring the SDK.</td></tr>
+<tr><td><code>X-LLM-Proxy-Request-Timeout-Seconds</code></td><td>header</td><td>No</td><td>integer</td><td>A positive whole-second request budget no greater than the server maximum. Omission selects the configured default.</td></tr>
+<tr><td><code>Idempotency-Key</code></td><td>header</td><td>No</td><td>string</td><td>Required for hosted text. Use one stable key per tenant and request intent. Requests using an account-owned provider connection reject this header. Changing the response representation keeps the same execution identity. An active duplicate returns 409 and its execution identity. A completed duplicate returns the original message ID. Use GET /v2/requests to reconcile the execution.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="api-contract-block">
+          <h3>Request fields</h3>
+          <div class="resource-table-wrap">
+            <table>
+              <thead><tr><th>Field</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>model</code></td><td>Yes</td><td>string</td><td></td></tr>
+<tr><td><code>max_tokens</code></td><td>Yes</td><td>integer</td><td></td></tr>
+<tr><td><code>messages</code></td><td>Yes</td><td>array&lt;object&gt;</td><td></td></tr>
+<tr><td><code>system</code></td><td>No</td><td>object</td><td></td></tr>
+<tr><td><code>stream</code></td><td>No</td><td>boolean</td><td></td></tr>
+<tr><td><code>tools</code></td><td>No</td><td>array&lt;AnthropicCallerTool&gt;</td><td></td></tr>
+<tr><td><code>tool_choice</code></td><td>No</td><td>object</td><td></td></tr>
+<tr><td><code>temperature</code></td><td>No</td><td>number</td><td></td></tr>
+<tr><td><code>top_p</code></td><td>No</td><td>number</td><td></td></tr>
+<tr><td><code>top_k</code></td><td>No</td><td>integer</td><td></td></tr>
+<tr><td><code>stop_sequences</code></td><td>No</td><td>array&lt;string&gt;</td><td></td></tr>
+<tr><td><code>output_config</code></td><td>No</td><td>object</td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="api-contract-block">
+          <h3>Responses</h3>
+          <div class="resource-table-wrap">
+            <table>
+              <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>200</code></td><td>application/json, text/event-stream</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, Cache-Control, Vary, X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Resolved-Provider, X-LLM-Proxy-Resolved-Model, X-LLM-Proxy-Completion-State, X-LLM-Proxy-Request-Tokens, X-LLM-Proxy-Response-Tokens, X-LLM-Proxy-Total-Tokens, X-LLM-Proxy-Structured-Request-State</td><td>The completed Message or its event sequence.</td></tr>
+<tr><td><code>400</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>401</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>402</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>403</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>404</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>405</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>409</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>410</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>413</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>415</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>429</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>500</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>502</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>503</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>504</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
               </tbody>
             </table>
           </div>

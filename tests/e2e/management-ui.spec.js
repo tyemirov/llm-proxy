@@ -43,7 +43,18 @@ const privacyPath = "/privacy/";
 const termsPath = "/terms/";
 const representativeResourcePath = "/resources/multi-provider-llm-proxy/";
 const clientAuthenticationResourcePath = "/resources/llm-proxy-client-authentication/";
+const goSDKResourcePath = "/resources/go-client-v2-only-llm-proxy/";
+const pythonSDKResourcePath = "/resources/python-client-v2-only-llm-proxy/";
 const nodeSDKResourcePath = "/resources/nodejs-llm-proxy-client/";
+const swiftSDKResourcePath = "/resources/ios-swift-llm-proxy-client/";
+const kotlinSDKResourcePath = "/resources/android-kotlin-llm-proxy-client/";
+const clientGuidePaths = Object.freeze([
+  [goSDKResourcePath, "go-install"],
+  [pythonSDKResourcePath, "python-install"],
+  [nodeSDKResourcePath, "nodejs-install"],
+  [swiftSDKResourcePath, "mobile-backend"],
+  [kotlinSDKResourcePath, "mobile-backend"],
+]);
 const sitemapPath = "/sitemap.xml";
 const robotsPath = "/robots.txt";
 const apiDocumentationPath = "/docs/";
@@ -90,6 +101,9 @@ const applicationForbiddenTAuthFragments = Object.freeze([
   "localStorage",
 ]);
 const repositoryURL = "https://github.com/tyemirov/llm-proxy";
+const taggedSDKSourceURL = `${repositoryURL}/tree/v1.12.28`;
+const swiftSDKSourceURL = `${repositoryURL}/tree/ae6cee49aa3752e1e6982610219737d1492bc04b`;
+const swiftSDKSourceLabel = "Get the pinned Swift source from GitHub";
 const mprUICSSURL = "https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css";
 const mprUIConfigURL = "https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui-config.js";
 const mprUIBundleURL = "https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.js";
@@ -261,13 +275,13 @@ const mimeTypes = Object.freeze({
   ".xml": "application/xml",
   ".yaml": "application/yaml",
 });
-const generatedResourcePageCount = 47;
+const generatedResourcePageCount = 49;
 const landingModifiedDate = "2026-08-08";
+const developerDiscoveryModifiedDate = "2026-12-04";
 const seoContentModifiedDate = "2026-07-11";
 const seoCapacityModifiedDate = "2026-09-19";
 const seoCurrentContentModifiedDate = "2026-09-10";
 const connectionDashboardModifiedDate = "2026-09-10";
-const seoResourceIndexModifiedDate = "2026-09-10";
 const seoUsageContentModifiedDate = "2026-09-10";
 const seoProviderCatalogModifiedDate = "2026-08-22";
 const seoClientDocumentationPublishedDate = landingModifiedDate;
@@ -1603,7 +1617,8 @@ test("the Developers guide is readable from the homepage without a session", asy
     await page.goto(baseURL);
     await page.getByRole("link", { name: "For developers", exact: true }).click();
     await expect(page).toHaveURL(`${baseURL}${developersPath}`);
-    await expect(page.getByRole("heading", { name: "For developers", level: 1 })).toBeVisible();
+    await expect(page).toHaveTitle("LLM Proxy SDKs and OpenAI Client Quickstarts");
+    await expect(page.getByRole("heading", { name: "LLM Proxy SDKs and OpenAI client quickstarts", level: 1 })).toBeVisible();
 
     const contents = page.getByRole("navigation", { name: "On this page" });
     await expect(contents.getByRole("link", { name: "Get a client key" })).toHaveAttribute("href", "#client-key");
@@ -1627,6 +1642,12 @@ test("the Developers guide is readable from the homepage without a session", asy
       await expect(guide.locator("pre").last()).toBeVisible();
       await expect(guide.locator("pre").last()).toContainText(example.call);
     }
+    await expect(clients.locator("#ios").getByRole("link", { name: swiftSDKSourceLabel })).toHaveAttribute(
+      "href", swiftSDKSourceURL,
+    );
+    await expect(clients.getByRole("link", { name: "v1.12.28 source tree" })).toHaveAttribute(
+      "href", taggedSDKSourceURL,
+    );
     await expect(contents.getByRole("link", { name: "OpenAI compatibility" })).toHaveAttribute("href", "#openai-client");
     await page.getByRole("link", { name: "Configure an OpenAI client", exact: true }).click();
     await expect(page).toHaveURL(`${baseURL}${developersPath}#openai-client`);
@@ -1648,6 +1669,46 @@ test("the Developers guide is readable from the homepage without a session", asy
     await goCode.focus();
     await goCode.press("ArrowRight");
     await expect.poll(() => goCode.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("SDK guides connect public documentation to the matching quickstarts without JavaScript", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 844 } });
+  try {
+    await context.route("https://**", route => route.abort());
+    const page = await context.newPage();
+    for (const entryPoint of [resourcesPath, apiDocumentationPath]) {
+      await page.goto(`${baseURL}${entryPoint}`);
+      await page.locator(`main a[href="${developersPath}"]`).click();
+      await expect(page).toHaveURL(`${baseURL}${developersPath}`);
+    }
+    for (const [path] of clientGuidePaths) {
+      await expect(page.locator(`main a[href="${path}"]`)).toHaveCount(1);
+    }
+    for (const [path, section] of clientGuidePaths) {
+      const response = await page.goto(`${baseURL}${path}`);
+      expect(response?.status(), path).toBe(httpOK);
+      const canonical = `https://llm-proxy.mprlab.com${path}`;
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", canonical);
+      await expect(page.locator('meta[property="og:url"]')).toHaveAttribute("content", canonical);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), path).toBe(true);
+      if (path === swiftSDKResourcePath) {
+        await expect(page.getByRole("link", { name: swiftSDKSourceLabel })).toHaveAttribute("href", swiftSDKSourceURL);
+      } else if (path === kotlinSDKResourcePath) {
+        await expect(page.getByRole("link", { name: "Get the v1.12.28 source from GitHub" })).toHaveAttribute(
+          "href", taggedSDKSourceURL,
+        );
+      }
+      const quickstart = `${developersPath}#${section}`;
+      const getStarted = page.locator(".resource-hero .resource-button");
+      await expect(getStarted).toHaveAttribute("href", quickstart);
+      await expect(page.locator(".resource-final-cta .resource-button")).toHaveAttribute("href", quickstart);
+      await getStarted.click();
+      await expect(page).toHaveURL(`${baseURL}${quickstart}`);
+      await expect(page.locator(`#${section}`)).toBeVisible();
+    }
   } finally {
     await context.close();
   }
@@ -2018,7 +2079,9 @@ test("SEO resource pages are crawlable from the public site", async ({ request }
   expect(hubHTML).toContain("Keep your model options open.");
   expect(hubHTML).toContain("Official Go client");
   expect(hubHTML).toContain("Official Python client");
-  expect(hubHTML).toContain("Official Node.js client");
+  expect(hubHTML).toContain("Node.js source preview");
+  expect(hubHTML).toContain("Swift source preview");
+  expect(hubHTML).toContain("Kotlin source preview");
   expect(hubHTML).toContain("Official CLI");
   expect(hubHTML).toContain("AI-assisted builders");
   expect(hubHTML).toContain("Startups and product teams");
@@ -2107,9 +2170,7 @@ test("SEO client-authentication guide documents the credential and configuration
 
 test("SEO client and security resources link to the canonical authentication guide", async ({ request }) => {
   const linkedResourcePaths = [
-    "/resources/go-client-v2-only-llm-proxy/",
-    "/resources/python-client-v2-only-llm-proxy/",
-    nodeSDKResourcePath,
+    ...clientGuidePaths.map(([path]) => path),
     "/resources/installable-llm-proxy-cli/",
     "/resources/server-side-provider-api-keys/",
     "/resources/tenant-secret-ai-gateway/",
@@ -2220,18 +2281,14 @@ test("SEO sitemap and robots expose canonical resource URLs", async ({ request }
   const sitemapLocations = sitemapXML.match(/<loc>/g) || [];
   expect(sitemapLocations).toHaveLength(generatedResourcePageCount + 6);
   expect(sitemapXML).toContain("<loc>https://llm-proxy.mprlab.com/</loc>");
-  expect(sitemapXML).toContain("<loc>https://llm-proxy.mprlab.com/resources/</loc>");
-  expect(sitemapXML).toContain(
-    `<loc>https://llm-proxy.mprlab.com/resources/</loc>\n    <lastmod>${seoResourceIndexModifiedDate}</lastmod>`,
-  );
-  expect(sitemapXML).toContain(`<loc>https://llm-proxy.mprlab.com${apiDocumentationPath}</loc>`);
-  expect(sitemapXML).toContain(`<loc>https://llm-proxy.mprlab.com${developersPath}</loc>`);
-  expect(sitemapXML).toContain(`<loc>https://llm-proxy.mprlab.com${nodeSDKResourcePath}</loc>`);
+  const updatedPaths = [resourcesPath, apiDocumentationPath, developersPath, ...clientGuidePaths.map(([path]) => path)];
+  for (const path of updatedPaths) {
+    expect(sitemapXML).toContain(
+      `<loc>https://llm-proxy.mprlab.com${path}</loc>\n    <lastmod>${developerDiscoveryModifiedDate}</lastmod>`,
+    );
+  }
   expect(sitemapXML).toContain(`<loc>https://llm-proxy.mprlab.com${privacyPath}</loc>`);
   expect(sitemapXML).toContain(`<loc>https://llm-proxy.mprlab.com${termsPath}</loc>`);
-  expect(sitemapXML).toContain(
-    `<loc>https://llm-proxy.mprlab.com${apiDocumentationPath}</loc>\n    <lastmod>${landingModifiedDate}</lastmod>`,
-  );
   expect(sitemapXML).toContain(
     "<loc>https://llm-proxy.mprlab.com/resources/multi-provider-llm-proxy/</loc>",
   );
@@ -2240,11 +2297,10 @@ test("SEO sitemap and robots expose canonical resource URLs", async ({ request }
   expect(new Set(sitemapModificationDates)).toEqual(
     new Set([
       "<lastmod>2026-09-03</lastmod>",
-      "<lastmod>2026-12-03</lastmod>",
+      `<lastmod>${developerDiscoveryModifiedDate}</lastmod>`,
       `<lastmod>${seoContentModifiedDate}</lastmod>`,
       `<lastmod>${seoCapacityModifiedDate}</lastmod>`,
       `<lastmod>${seoCurrentContentModifiedDate}</lastmod>`,
-      `<lastmod>${seoResourceIndexModifiedDate}</lastmod>`,
       `<lastmod>${seoUsageContentModifiedDate}</lastmod>`,
       `<lastmod>${seoSecretRotationModifiedDate}</lastmod>`,
       `<lastmod>${seoProviderCatalogModifiedDate}</lastmod>`,

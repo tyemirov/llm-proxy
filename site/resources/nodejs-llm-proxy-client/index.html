@@ -4,10 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>LLM Proxy client for Node.js and TypeScript</title>
-    <meta name="description" content="Install the server-side ESM package and call typed LLM Proxy operations from JavaScript or TypeScript.">
+    <meta name="description" content="Build the LLM Proxy Node.js source preview, install the ESM tarball, and call typed operations from a JavaScript or TypeScript backend.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/resources/nodejs-llm-proxy-client/">
     <meta property="og:title" content="LLM Proxy client for Node.js and TypeScript">
-    <meta property="og:description" content="Install the server-side ESM package and call typed LLM Proxy operations from JavaScript or TypeScript.">
+    <meta property="og:description" content="Build the LLM Proxy Node.js source preview, install the ESM tarball, and call typed operations from a JavaScript or TypeScript backend.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/resources/nodejs-llm-proxy-client/">
     <meta name="twitter:card" content="summary">
@@ -27,7 +27,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
     <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"LLM Proxy client for Node.js and TypeScript","description":"Install the server-side ESM package and call typed LLM Proxy operations from JavaScript or TypeScript.","url":"https://llm-proxy.mprlab.com/resources/nodejs-llm-proxy-client/","datePublished":"2026-12-03","dateModified":"2026-12-03","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/nodejs-llm-proxy-client/","about":["LLM Proxy","Clients","Node.js LLM Proxy client"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"LLM Proxy client for Node.js and TypeScript","description":"Build the LLM Proxy Node.js source preview, install the ESM tarball, and call typed operations from a JavaScript or TypeScript backend.","url":"https://llm-proxy.mprlab.com/resources/nodejs-llm-proxy-client/","datePublished":"2026-12-03","dateModified":"2026-12-04","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/nodejs-llm-proxy-client/","about":["LLM Proxy","Clients","Node.js LLM Proxy client"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"LLM Proxy client for Node.js and TypeScript","item":"https://llm-proxy.mprlab.com/resources/nodejs-llm-proxy-client/"}]}</script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is the main job of Node.js LLM Proxy client?","acceptedAnswer":{"@type":"Answer","text":"The Node.js SDK uses built-in Fetch and generated TypeScript declarations for the same application operations as the other LLM Proxy SDKs."}},{"@type":"Question","name":"Who should read this clients resource?","acceptedAnswer":{"@type":"Answer","text":"Node.js backend developers connecting a service to LLM Proxy."}},{"@type":"Question","name":"Does this page claim provider performance or pricing advantages?","acceptedAnswer":{"@type":"Answer","text":"No. The supported claim is about LLM Proxy's documented routing, configuration, management, security, usage, and deployment contracts. Provider cost, speed, rankings, and benchmark claims are not made here."}},{"@type":"Question","name":"Where should setup details come from?","acceptedAnswer":{"@type":"Answer","text":"Use the main README and implementation notes for current command, config, and endpoint details. This page summarizes the workflow without replacing LLM Proxy documentation."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Authenticate an LLM Proxy client with a tenant secret, which covers LLM Proxy client authentication."}}]}</script>
     <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
@@ -65,11 +65,11 @@
           <header class="resource-hero">
             <p class="eyebrow">Clients</p>
             <h1>LLM Proxy client for Node.js and TypeScript</h1>
-            <p class="resource-deck">Install the server-side ESM package and call typed LLM Proxy operations from JavaScript or TypeScript.</p>
+            <p class="resource-deck">Build the LLM Proxy Node.js source preview, install the ESM tarball, and call typed operations from a JavaScript or TypeScript backend.</p>
             <p class="resource-audience">Node.js backend developers connecting a service to LLM Proxy.</p>
-            <p class="resource-byline">Reviewed 2026-12-03 by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>.</p>
+            <p class="resource-byline">Maintained by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>. Updated 2026-12-04.</p>
             <div class="resource-actions">
-              <a class="resource-button" href="/docs/">Open API reference</a>
+              <a class="resource-button" href="/developers/#nodejs-install">Build and try the Node.js client</a>
               <a class="resource-link" href="/resources/">Browse all resources</a>
             </div>
           </header>
@@ -87,7 +87,7 @@
           <section>
             <h2>How it works</h2>
             <ol class="resource-steps">
-              <li>Run make node-sdk-artifacts in the selected checkout and install the tarball from node/dist in the backend.</li>
+              <li>Use the tagged source and run make node-sdk-artifacts. Install the resulting ESM tarball from node/dist in the backend.</li>
 <li>Construct Client with the proxy origin and tenant client key from backend configuration.</li>
 <li>Call the selected operation and handle its typed status and content type.</li>
             </ol>
@@ -161,7 +161,7 @@ const result = await client.callTyped(Operation.PostV2Messages, {
   query: { format: &quot;text/plain&quot; },
   body: { json: { messages: [{ role: &quot;user&quot;, content: &quot;Summarize this.&quot; }] } },
 });</code></pre>
-            <p>Verified 2026-12-03 by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a> against <code>node/README.md</code>.</p>
+            <p>Verified 2026-12-03 against <code>node/README.md</code>.</p>
           </section>
 
           <section>
@@ -231,9 +231,9 @@ const result = await client.callTyped(Operation.PostV2Messages, {
           </section>
 
           <section class="resource-final-cta">
-            <h2>Use this pattern in LLM Proxy</h2>
-            <p>Start from the canonical API reference, then use the management surface when the workflow needs tenant or provider configuration.</p>
-            <a class="resource-button" href="/docs/">Open API reference</a>
+            <h2>Send your first Node.js request</h2>
+            <p>Build the source-preview tarball, install it in a Node.js backend, and run a native messages request.</p>
+            <a class="resource-button" href="/developers/#nodejs-install">Build and try the Node.js client</a>
           </section>
         </article>
       </main>

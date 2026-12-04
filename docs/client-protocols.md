@@ -2,7 +2,7 @@
 
 The application SDKs expose operation-specific request and result types generated from OpenAPI. Each text protocol retains its documented result representation. Native `/v2` completions also return the resolved provider, model, request ID, completion state, and known token counts in response headers. The typed `/v1/models` result supplies `llm_proxy_text_offering` for text routes eligible for the authenticated tenant. [Client guide](client-guide.md#application-sdks)
 
-LLM Proxy accepts native messages, OpenAI client protocols, and TypeSafe System One requests.
+LLM Proxy accepts native messages, Anthropic Messages, OpenAI client protocols, and TypeSafe System One requests.
 The text protocol adapters use the same completion coordinator.
 Provider credentials remain on the server. The client executes each caller tool.
 
@@ -36,7 +36,7 @@ const result = await client.chat.completions.create({
 console.log(result.choices[0].message.content);
 ```
 
-Each `/v1` endpoint requires `Authorization: Bearer <tenant-client-key>`.
+The OpenAI endpoints require `Authorization: Bearer <tenant-client-key>`.
 The OpenAI handlers reject query parameters and credentials in request bodies.
 The bearer key selects a tenant. It never becomes a provider credential.
 
@@ -49,6 +49,7 @@ Each selected offering must support the requested controls.
 | --- | --- |
 | `POST /v1/chat/completions` | `model`, text `messages`, `max_tokens` or `max_completion_tokens`, `reasoning_effort`, function `tools`, `tool_choice`, `parallel_tool_calls`, `response_format`, `stream`, `stream_options.include_usage`, `store: false`. |
 | `POST /v1/responses` | `model`, text or item-array `input`, `instructions`, `max_output_tokens`, `reasoning.effort`, function `tools`, `tool_choice`, `parallel_tool_calls`, `text.format`, `stream`, `store` for OpenAI Responses routes. |
+| `POST /v1/messages` | `model`, `max_tokens`, `messages`, `system`, `stream`, and offering-specific controls. [Anthropic Messages](#connect-an-anthropic-client) |
 | `GET /v1/models` | Tenant bearer authentication. No query parameters or request body. |
 | `POST /v1/audio/transcriptions` | Multipart `model`, one `file`, and optional `response_format: json`. |
 
@@ -63,17 +64,80 @@ The client supplies complete history on each turn.
 An empty `include` array selects no extra output fields.
 Null `prompt_cache_key`, `reasoning.summary`, and `text.verbosity` values select no control.
 
-Both text endpoints support named function selection, `auto`, `none`, and `required`.
+Both OpenAI text endpoints support named function selection, `auto`, `none`, and `required`.
 An offering must declare `caller_tools` in the public capability catalog.
-The committed catalog enables caller tools on the declared OpenAI function-capable offerings.
-Other offerings reject caller tools before dispatch.
-The provider protocol adapter supports explicit Chat Completions tool capabilities in a selected catalog.
 
 JSON Schema output requires `response_format.type: json_schema` or `text.format.type: json_schema`.
 The selected provider must support the canonical structured request schema.
 Caller tools and structured output cannot be combined in one request.
 The OpenAI text endpoints reject sampling controls, provider web tools, images, and audio message parts.
 Use `/v2` for canonical media inputs and supported provider web search.
+
+## Connect an Anthropic client
+
+Use the official `@anthropic-ai/sdk` package with the proxy API origin as `baseURL`.
+Set `apiKey` to the tenant client key. The `@anthropic-ai/sdk` package at version `1.17.0` sends it in `Authorization: Bearer`.
+Set `anthropic-version` to `2023-06-01` explicitly in the SDK's default headers.
+Use `GET /v1/models` with tenant bearer authentication to discover an exact `provider/model` and its `llm_proxy_text_offering`.
+
+```javascript
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({
+  baseURL: process.env.LLM_PROXY_BASE_URL,
+  apiKey: process.env.LLM_PROXY_CLIENT_KEY,
+  defaultHeaders: { "anthropic-version": "2023-06-01" },
+});
+const request = {
+  model: "openai/gpt-6.2-sol",
+  max_tokens: 256,
+  messages: [{ role: "user", content: "Summarize this idea in one sentence." }],
+};
+const message = await client.messages.create(request);
+console.log(message.content);
+```
+
+An HTTP client can send the tenant key in `x-api-key`.
+
+```sh
+curl --fail-with-body \
+  --header "x-api-key: $LLM_PROXY_CLIENT_KEY" \
+  --header 'anthropic-version: 2023-06-01' \
+  --header 'Content-Type: application/json' \
+  --data '{"model":"openai/gpt-6.2-sol","max_tokens":256,"messages":[{"role":"user","content":"Summarize this idea in one sentence."}]}' \
+  "$LLM_PROXY_BASE_URL/v1/messages"
+```
+
+Use `POST /v1/messages` to create a Message. A request includes `model`, positive `max_tokens`, and a nonempty `messages` array. Supply the conversation history on each request. Send exactly one credential header, either `Authorization: Bearer` or `x-api-key`, and one `anthropic-version` header. The route rejects mixed credentials, beta headers, query parameters, and undeclared fields. The API contract limits the supported content and controls to the following set. [Anthropic API versions](https://platform.claude.com/docs/en/api/versioning)
+
+| Messages input | Offering capability |
+| --- | --- |
+| `messages` with `user` and `assistant` roles and string or array text content | Text. Gemini Interactions rejects assistant history. |
+| Top-level `system` string or text-block array | Text routes that accept system instructions. |
+| `image` blocks in user messages with `source.type: base64` | Image input. Check `image_mime_types` and `media_limits` on the offering. |
+| Custom `tools`, `tool_choice`, assistant `tool_use`, and user `tool_result` | `caller_tools`. Use a choice declared by the offering. Anthropic `any` maps to catalog `required`, and a named `tool` maps to `function`. |
+| `output_config.format` with `type: json_schema` and `schema` | `structured_output`. Submit caller tools and structured output in separate requests. |
+| `output_config.effort` | An entry in `reasoning_efforts`. Messages accepts `low`, `medium`, `high`, `xhigh`, or `max`. |
+| `temperature`, `top_p`, `top_k`, and `stop_sequences` | Individual entries in `controls`. Use either `temperature` or `top_p` in one request. The offering supplies numeric bounds. |
+
+When a Message returns `tool_use`, run the declared function in your application. Copy its `id` to the corresponding `tool_result.tool_use_id` in the next request. Place `tool_result` blocks before text or images in that user message. The result content can be a string or a text-block array. Set `disable_parallel_tool_use` on `auto`, `any`, or `tool` when you need at most one tool call.
+
+### Anthropic result, streaming, and recovery
+
+The result has a proxy-owned `msg_` ID, exact `provider/model`, content blocks, stop reason, and input and output usage. Reaching the output limit returns `max_tokens` and preserves visible text and tool calls that the provider marked complete. Truncated structured output returns a provider error. The `request-id` header identifies the current HTTP request and matches `request_id` in an Anthropic error body.
+
+`stream: true` returns buffered server-sent events after the completion coordinator finishes. The SDK can assemble them with `client.messages.stream(request).finalMessage()`. Successful events run from `message_start` through each block's start, delta, and stop, then `message_delta` and `message_stop`. A failed stream terminates with an `error` event. [Anthropic streaming guide](https://platform.claude.com/docs/en/build-with-claude/streaming)
+
+The proxy reports input and output token measurements independently. An unavailable or partial count is zero in the Messages representation. The corresponding `X-LLM-Proxy-Request-Tokens` or `X-LLM-Proxy-Response-Tokens` header appears only for a complete measurement, including a measured zero. Accounting retains the underlying measurement state.
+
+Supply `X-LLM-Proxy-Request-Timeout-Seconds` to select the work budget. Use a stable `Idempotency-Key` for hosted requests and omit it for account-owned provider connections. A completed replay keeps the original Message ID and receives a fresh `request-id`. An active duplicate returns `409` with the original execution ID in `X-LLM-Proxy-Request-ID` and its state in `X-LLM-Proxy-Structured-Request-State`. Use `GET /v2/requests` with the original key and tenant bearer authentication to reconcile the execution. [Hosted text identity](hosted-billing.md#hosted-text-identity)
+
+### Qualify an Anthropic client route
+
+1. Run `make test-client-protocols` against the controlled upstream fixtures. The matrix exercises JSON and server-sent events through the public listener for each active text protocol family. The offering sweep verifies the exact model, typed SSE completion, and one upstream dispatch for each enabled text offering.
+2. For live qualification, discover each eligible `provider/model` using the target tenant's `GET /v1/models` result. Select the exact catalog capabilities and configured credentials for the route. Record the runtime, SDK version, model, and date.
+3. Send the SDK example to each selected model and repeat with `client.messages.stream(request).finalMessage()`. Check the Message ID, route, content, stop reason, request ID, and available usage. Use the required idempotency key on hosted routes and exercise one completed replay.
+4. For each declared capability, send its smallest representative request. Include a caller-tool round trip, a one-image prompt, a small JSON Schema, a supported named effort, or a sampling control as applicable. Confirm that an undeclared control returns a typed client error. Record the request IDs, response fields, and measured usage for each outcome.
 
 ## OpenCode examples
 
@@ -96,7 +160,7 @@ Its token limits constrain the example session. They do not declare catalog limi
 
 ## Results and errors
 
-Non-streaming calls return standard Chat Completions or Responses objects.
+Non-streaming OpenAI calls return standard Chat Completions or Responses objects.
 All response and output-item resource identifiers belong to the proxy.
 Function call identifiers, names, and JSON argument text remain exact.
 The server never executes a caller function.

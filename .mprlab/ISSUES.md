@@ -44,6 +44,26 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B390] {F075} Validate the Anthropic Messages event sequence.
+  The OpenAPI response test accepted a successful stream without final usage and accepted deltas without an open content block.
+  The validator checks block indices, delta types, and transitions and requires final usage before a successful stop. Focused tests accept complete and failed streams and reject malformed sequences.
+
+- [x] [B389] {F075} Include the current request ID on Anthropic method errors.
+  An unsupported method bypassed authentication and omitted `X-Request-ID`.
+  The Messages error response supplies the header. The HTTP 405 test verifies all three request ID headers and `Allow: POST`.
+
+- [x] [B388] {F075} Preserve text blocks in Responses conversation turns.
+  Multiple Anthropic text blocks in one turn became separate messages in an upstream Responses request.
+  Contiguous text blocks share one role-bearing item. The HTTP tool round trip verifies user and assistant text blocks on both sides of the relevant call boundary.
+
+- [x] [B387] {F075} Replay hosted Anthropic requests with equivalent tool inputs.
+  JSON member order or spacing in tool history changed the request digest and caused a conflict.
+  Tool arguments use canonical JSON. The hosted HTTP test verifies equivalent replay with one upstream call and rejects changes to array order or precise numeric values.
+
+- [x] [B386] {I339} Link the Swift quickstarts to source that supports the current catalog.
+  The linked v1.12.28 Swift source rejected the `string_list` control kind.
+  The hub and guide link the verified immutable source revision. Both typed catalog operations decoded the current control in a local Swift consumer. The package compiled for iOS Simulator and both quickstart link checks passed in Chromium.
+
 - [x] [B385] Declare JSON asset downloads as bytes in Node.js.
   The generated TypeScript result describes JSON asset downloads as decoded values. The runtime returns bytes. Align the declaration with the runtime and compile a packaged consumer that uses the declared byte representation.
   The installed package exposes `Uint8Array` for JSON asset downloads. The TypeScript consumer compiled and the byte-preservation test passed.
@@ -2799,6 +2819,12 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Blocked: The operator must publish the qualified shared UI assets and complete cache convergence under mpr-ui I009.
 
 ## Improvements
+
+- [x] [I339] Improve discovery of the public client quickstarts.
+  Add SDK-specific metadata and connect the developer hub with the API reference, resource index, repository README, and language guides.
+  Keep the established Go, Python, and Node.js URLs and link to their install steps and first requests. Add distinct Swift and Kotlin source-preview guides for Xcode and Gradle setup through the authenticated app backend.
+  The Pages artifact, frontend lint, and 12 focused Chromium checks passed. A 320 px Chromium run verified the final guide links and install targets with JavaScript disabled. All 55 sitemap URLs matched their canonical and Open Graph URLs. The independent content review's tagged-source and attribution corrections are in the generated guides.
+  Use the [SEO report](../docs/marketing/seo-resource-cluster-report.md#developer-promotion-and-search-verification) for search verification after deployment.
 
 - [x] [I338] {I294} Generate SDK bindings during the build and consolidate recovery helpers.
   Derive the conformance profile from OpenAPI on demand. Generate Android, Python, and Node.js bindings during package preparation. Preserve Go and Swift source installation and the Python Git installation path.
@@ -5762,7 +5788,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Files: Provider catalog schema, registry, protocol definitions, account verifier, shared fixtures, HTTP tests, browser tests, and catalog documentation.
   Event contracts: No changes.
 
-- [ ] [F075] (P1) Expose provider routes through the Anthropic Messages client protocol.
+- [x] [F075] (P1) Expose provider routes through the Anthropic Messages client protocol.
   Goal:
   Let a customer use an Anthropic-compatible client with any catalog provider route.
   Make the public Anthropic interface a protocol adapter over the existing provider-neutral completion coordinator.
@@ -5857,13 +5883,13 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Verify customer credentials and raw provider payloads do not appear in logs or responses.
   - Verify OpenAI Chat Completions and OpenAI Responses acceptance tests still pass.
   - Run provider qualification against the live provider routes required by the deployment policy.
-  Open Decisions:
-  - Select the first supported Anthropic API version and the accepted `anthropic-version` and beta headers.
-  - Select the first-release content-block set beyond text, image, tool-use, and tool-result blocks.
-  - Select whether structured output uses the current Anthropic format or a later separate contract.
-  - Select the usage result when an upstream route cannot report one required Anthropic usage field.
-  - Confirm that buffered SSE is the first-release behavior for routes without native streaming.
-  - Confirm that Files, Batches, token counting, prompt caching, citations, and computer-use endpoints stay out of scope.
+  Decisions:
+  - Accept version `2023-06-01` and one tenant key in either `x-api-key` or `Authorization: Bearer`. Reject beta headers.
+  - Accept text, inline base64 user images, caller tool-use blocks, and text tool results. Use `output_config.format` for JSON Schema and `output_config.effort` for named reasoning on eligible offerings.
+  - Render unavailable or partial token counts as zero on the Messages wire. Emit token headers for complete measurements and retain the underlying evidence in accounting.
+  - Buffer SSE until the coordinator finishes. The protocol covers Messages creation. Files, Batches, token counting, prompt caching, citations, and computer-use endpoints remain outside this contract.
+  Resolution:
+  The registered Messages adapter shares the canonical coordinator and tenant authorization. The OpenAPI request schema enforces the supported fields before dispatch. Independent review approved the runtime and hosted replay behavior. Local qualification passed for 10 protocol compositions in JSON and SSE, 76 enabled text offerings across 15 providers in SSE, and Anthropic TypeScript SDK 1.17.0 with both tool continuation and stream assembly. The catalog startup test verifies that an offering cannot declare a stop control its codec cannot serialize. [Client protocol guide](../docs/client-protocols.md#connect-an-anthropic-client)
 
 - [x] [F074] (P1) Expose the TypeSafe System One API for Jev with TypeScript SDK acceptance.
   Goal:

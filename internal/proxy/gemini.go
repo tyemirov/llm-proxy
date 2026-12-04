@@ -167,6 +167,7 @@ type geminiInteractionSnapshot struct {
 	identifier      string
 	status          string
 	text            string
+	blocks          []completionBlock
 	usage           *tokenUsage
 	terminalFailure *geminiInteractionTerminalFailure
 }
@@ -738,12 +739,18 @@ func (messages chatMessages) geminiInteractionInput(mediaURIs []string) ([]gemin
 			continue
 		}
 
-		content := []geminiInteractionContent{{
-			Type: geminiInteractionContentText,
-			Text: message.content,
-		}}
-		for attachmentIndex := range message.attachments {
-			attachment := &message.attachments[attachmentIndex]
+		blocks := message.orderedContent()
+		content := make([]geminiInteractionContent, 0, len(blocks)+1)
+		if message.orderedBlocks == nil {
+			content = append(content, geminiInteractionContent{Type: geminiInteractionContentText, Text: message.content})
+			blocks = blocks[:len(message.attachments)]
+		}
+		for _, block := range blocks {
+			if block.kind == chatMessageBlockText {
+				content = append(content, geminiInteractionContent{Type: geminiInteractionContentText, Text: block.text})
+				continue
+			}
+			attachment := &message.attachments[block.index]
 			mediaContent := geminiInteractionContent{Type: string(attachment.mediaType), MIMEType: attachment.mimeType}
 			if len(mediaURIs) > 0 {
 				if mediaIndex >= len(mediaURIs) {
@@ -782,10 +789,12 @@ func newGeminiInteractionSnapshot(responseBytes []byte) (geminiInteractionSnapsh
 		return geminiInteractionSnapshot{}, decodeError
 	}
 	usage, usageError := parseGeminiInteractionTokenUsage(response.Usage)
+	text, blocks := visibleGeminiInteractionOutput(response.Steps)
 	snapshot := geminiInteractionSnapshot{
 		identifier: strings.TrimSpace(response.ID),
 		status:     strings.TrimSpace(response.Status),
-		text:       visibleGeminiInteractionText(response.Steps),
+		text:       text,
+		blocks:     blocks,
 		usage:      usage,
 	}
 	if usageError != nil {
@@ -898,7 +907,7 @@ func (snapshot geminiInteractionSnapshot) cleanupMode() geminiInteractionCleanup
 }
 
 func (snapshot geminiInteractionSnapshot) resolve() (textGenerationResult, error) {
-	generation := textGenerationResult{text: snapshot.text, usage: snapshot.usage}
+	generation := textGenerationResult{text: snapshot.text, blocks: snapshot.blocks, usage: snapshot.usage}
 	switch snapshot.status {
 	case statusCompleted:
 		if utils.IsBlank(snapshot.text) {
@@ -914,23 +923,30 @@ func (snapshot geminiInteractionSnapshot) resolve() (textGenerationResult, error
 	}
 }
 
-func visibleGeminiInteractionText(steps []geminiInteractionStep) string {
+func visibleGeminiInteractionOutput(steps []geminiInteractionStep) (string, []completionBlock) {
 	visibleText := constants.EmptyString
+	var visibleBlocks []completionBlock
 	for _, step := range steps {
 		if step.Type != geminiInteractionStepModelOutput {
 			continue
 		}
 		var textBuilder strings.Builder
+		var blocks []completionBlock
 		for _, content := range step.Content {
-			if content.Type == geminiInteractionContentText && !utils.IsBlank(content.Text) {
+			if content.Type != geminiInteractionContentText {
+				continue
+			}
+			blocks = append(blocks, completionBlock{Text: content.Text})
+			if !utils.IsBlank(content.Text) {
 				textBuilder.WriteString(content.Text)
 			}
 		}
 		if textBuilder.Len() > 0 {
 			visibleText = textBuilder.String()
+			visibleBlocks = blocks
 		}
 	}
-	return visibleText
+	return visibleText, visibleBlocks
 }
 
 func parseGeminiInteractionTokenUsage(usage *geminiInteractionTokenUsage) (*tokenUsage, error) {

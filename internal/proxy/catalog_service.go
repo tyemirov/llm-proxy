@@ -18,6 +18,8 @@ const (
 	CatalogControlInteger = "integer"
 	// CatalogControlBoolean identifies a Boolean control.
 	CatalogControlBoolean = "boolean"
+	// CatalogControlStringList identifies an ordered list of exact strings.
+	CatalogControlStringList = "string_list"
 	// CatalogControlImageSize identifies constrained WIDTHxHEIGHT or automatic sizing.
 	CatalogControlImageSize = "image_size"
 	// CatalogCurrencyUSD identifies published United States dollar prices.
@@ -368,7 +370,7 @@ func validateCatalogControls(controls []CatalogControl, field string) error {
 			if control.Kind == CatalogControlInteger && (*control.Minimum < 0 || *control.Maximum < 0 || math.Trunc(*control.Minimum) != *control.Minimum || math.Trunc(*control.Maximum) != *control.Maximum) {
 				return fmt.Errorf("%w: field=%s[%d] kind=%s", ErrInvalidModelCatalog, field, controlIndex, control.Kind)
 			}
-		case CatalogControlBoolean:
+		case CatalogControlBoolean, CatalogControlStringList:
 			if len(control.Values) != 0 || control.Minimum != nil || control.Maximum != nil || control.ImageSize != nil {
 				return fmt.Errorf("%w: field=%s[%d] kind=%s", ErrInvalidModelCatalog, field, controlIndex, control.Kind)
 			}

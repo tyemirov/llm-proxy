@@ -1,0 +1,419 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "components": {
+    "schemas": {
+      "AnthropicAssistantMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "content"
+        ],
+        "properties": {
+          "role": {
+            "const": "assistant"
+          },
+          "content": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AnthropicInputTextBlock"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AnthropicToolUse"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "AnthropicCallerTool": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "input_schema"
+        ],
+        "properties": {
+          "type": {
+            "const": "custom"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "input_schema": {
+            "type": "object"
+          },
+          "description": {
+            "type": "string"
+          },
+          "strict": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AnthropicImageBlock": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "source"
+        ],
+        "properties": {
+          "type": {
+            "const": "image"
+          },
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "media_type",
+              "data"
+            ],
+            "properties": {
+              "type": {
+                "const": "base64"
+              },
+              "media_type": {
+                "enum": [
+                  "image/jpeg",
+                  "image/png",
+                  "image/webp"
+                ]
+              },
+              "data": {
+                "type": "string",
+                "minLength": 1,
+                "contentEncoding": "base64"
+              }
+            }
+          }
+        }
+      },
+      "AnthropicInputTextBlock": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AnthropicTextBlock"
+          },
+          {
+            "properties": {
+              "text": {
+                "minLength": 1
+              }
+            }
+          }
+        ]
+      },
+      "AnthropicMessagesRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "model",
+          "max_tokens",
+          "messages"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "pattern": "^[^/\\s]+/\\S+$"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "messages": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AnthropicUserMessage"
+                },
+                {
+                  "$ref": "#/components/schemas/AnthropicAssistantMessage"
+                }
+              ]
+            }
+          },
+          "system": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/components/schemas/AnthropicInputTextBlock"
+                }
+              }
+            ]
+          },
+          "stream": {
+            "type": "boolean",
+            "default": false
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnthropicCallerTool"
+            }
+          },
+          "tool_choice": {
+            "$ref": "#/components/schemas/AnthropicToolChoice"
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "top_p": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "top_k": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "stop_sequences": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "output_config": {
+            "$ref": "#/components/schemas/AnthropicOutputConfig"
+          }
+        },
+        "not": {
+          "required": [
+            "temperature",
+            "top_p"
+          ]
+        }
+      },
+      "AnthropicOutputConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "effort": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          "format": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "schema"
+            ],
+            "properties": {
+              "type": {
+                "const": "json_schema"
+              },
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "AnthropicTextBlock": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "text"
+        ],
+        "properties": {
+          "type": {
+            "const": "text"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "AnthropicToolChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "auto",
+              "none",
+              "any",
+              "tool"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "disable_parallel_tool_use": {
+            "type": "boolean"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "tool"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "name"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "none"
+                }
+              }
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "disable_parallel_tool_use"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "AnthropicToolResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "tool_use_id"
+        ],
+        "properties": {
+          "type": {
+            "const": "tool_result"
+          },
+          "tool_use_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "content": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/components/schemas/AnthropicInputTextBlock"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "AnthropicToolUse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "id",
+          "name",
+          "input"
+        ],
+        "properties": {
+          "type": {
+            "const": "tool_use"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "input": {
+            "type": "object"
+          }
+        }
+      },
+      "AnthropicUserMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "content"
+        ],
+        "properties": {
+          "role": {
+            "const": "user"
+          },
+          "content": {
+            "description": "Caller tool results precede user text and images when they share a message.",
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AnthropicInputTextBlock"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AnthropicImageBlock"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AnthropicToolResult"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

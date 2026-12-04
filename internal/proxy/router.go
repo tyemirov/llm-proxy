@@ -64,6 +64,8 @@ func (input *requestReasoningEffortInput) UnmarshalJSON(rawInput []byte) error {
 // chatRequestParameters is the normalized request shape shared by GET and POST handlers after edge validation.
 type chatRequestParameters struct {
 	tools                      *callerTools
+	controls                   *textGenerationControls
+	outputLimitPolicy          textOutputLimitPolicy
 	messages                   chatMessages
 	requestDisplay             string
 	provider                   providerDefinition
@@ -114,6 +116,10 @@ func buildProxyApplication(configuration Configuration, structuredLogger *zap.Su
 	configuration, validationError := ensureValidatedConfiguration(configuration)
 	if validationError != nil {
 		return nil, validationError
+	}
+	messagesSchema, err := anthropicRequestSchema()
+	if err != nil {
+		return nil, fmt.Errorf("load Anthropic Messages contract: %w", err)
 	}
 	if structuredLogger == nil {
 		structuredLogger = zap.NewNop().Sugar()
@@ -258,6 +264,7 @@ func buildProxyApplication(configuration Configuration, structuredLogger *zap.Su
 		},
 	}}
 	adapters = append(adapters, openAIClientAdapters(configuration, tenantAuthenticator, providers, upstreamProviders, managedTenants, structuredLogger)...)
+	adapters = append(adapters, anthropicClientAdapter(configuration, messagesSchema, tenantAuthenticator, providers, upstreamProviders, managedTenants, structuredLogger))
 	systemOneAdapter, systemOneError := systemOneClientAdapter(configuration, tenantAuthenticator, providers, upstreamHTTPClient, managedTenants, structuredLogger)
 	if systemOneError != nil {
 		return nil, systemOneError
@@ -287,7 +294,7 @@ func chatHandler(upstreamProviders *providerRouter, providers *providerRegistry,
 			recordManagedUsageValidationFailure(managedTenants, structuredLogger, ginContext, requestTenant, usageEndpointText, requestStart)
 			return
 		}
-		submitChatRequest(ginContext, upstreamProviders, chatRequest, requestTenant, usageEndpointText, managedTenants, structuredLogger, nativeCompletionEncoder)
+		submitChatRequest(ginContext, upstreamProviders, chatRequest, requestTenant, usageEndpointText, managedTenants, structuredLogger, nativeChatEncoders)
 	}
 }
 
@@ -326,7 +333,7 @@ func chatJSONHandler(upstreamProviders *providerRouter, providers *providerRegis
 			recordManagedUsageValidationFailure(managedTenants, structuredLogger, ginContext, requestTenant, usageEndpointText, requestStart)
 			return
 		}
-		submitChatRequest(ginContext, upstreamProviders, chatRequest, requestTenant, usageEndpointText, managedTenants, structuredLogger, nativeCompletionEncoder)
+		submitChatRequest(ginContext, upstreamProviders, chatRequest, requestTenant, usageEndpointText, managedTenants, structuredLogger, nativeChatEncoders)
 	}
 }
 
@@ -378,7 +385,7 @@ func chatV2JSONHandler(upstreamProviders *providerRouter, providers *providerReg
 			return
 		}
 		if chatRequest.structuredOutput == nil || chatRequest.provider.hostedGrantID != "" {
-			submitChatRequest(ginContext, upstreamProviders, chatRequest, requestTenant, usageEndpointV2, managedTenants, structuredLogger, nativeCompletionEncoder)
+			submitChatRequest(ginContext, upstreamProviders, chatRequest, requestTenant, usageEndpointV2, managedTenants, structuredLogger, nativeChatEncoders)
 			return
 		}
 		transferred = submitStructuredChatRequest(ginContext, upstreamProviders, chatRequest, requestTenant, bodyBytes, structuredRequests, managedTenants, structuredLogger, requestStart)
@@ -637,7 +644,7 @@ func requestReasoningEffortForResolvedTextRoute(provider providerDefinition, mod
 	return *requestedEffort.value, nil
 }
 
-func submitChatRequest(ginContext *gin.Context, upstreamProviders *providerRouter, chatRequest chatRequestParameters, requestTenant tenant, usageEndpoint string, managedTenants *managedTenantStore, structuredLogger *zap.SugaredLogger, encoder completionEncoder) {
+func submitChatRequest(ginContext *gin.Context, upstreamProviders *providerRouter, chatRequest chatRequestParameters, requestTenant tenant, usageEndpoint string, managedTenants *managedTenantStore, structuredLogger *zap.SugaredLogger, encoders chatResponseEncoders) {
 	requestStart := time.Now()
 	if chatRequest.provider.hostedGrantID != "" {
 		ginContext.Header(headerCacheControl, cacheControlNoStore)
@@ -653,7 +660,7 @@ func submitChatRequest(ginContext *gin.Context, upstreamProviders *providerRoute
 	generation, requestError := executeText(ginContext.Request.Context(), upstreamProviders, chatRequest, structuredLogger)
 	var replay *hostedRequestReplay
 	if errors.As(requestError, &replay) {
-		writeStructuredRequestRecord(ginContext, replay.record, time.Now().UTC())
+		encoders.replay(ginContext, replay.record, time.Now().UTC())
 		return
 	}
 	if requestError != nil {
@@ -673,7 +680,7 @@ func submitChatRequest(ginContext *gin.Context, upstreamProviders *providerRoute
 		recordManagedUsage(managedTenants, structuredLogger, ginContext, requestTenant, usageEndpoint, ginContext.Writer.Status(), generation.usage, requestStart)
 		return
 	}
-	completeChatRequest(ginContext, chatRequest, generation, requestTenant, usageEndpoint, managedTenants, structuredLogger, requestStart, encoder)
+	completeChatRequest(ginContext, chatRequest, generation, requestTenant, usageEndpoint, managedTenants, structuredLogger, requestStart, encoders.completion)
 }
 
 func completeChatRequest(ginContext *gin.Context, chatRequest chatRequestParameters, generation completionResult, requestTenant tenant, usageEndpoint string, managedTenants *managedTenantStore, structuredLogger *zap.SugaredLogger, requestStart time.Time, encoder completionEncoder) {

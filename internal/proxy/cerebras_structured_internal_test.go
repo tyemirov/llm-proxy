@@ -16,7 +16,7 @@ import (
 )
 
 func TestCerebrasChatUsageReasoning(t *testing.T) {
-	result, err := parseChatCompletionResponse([]byte(`{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":9,"completion_tokens":5,"total_tokens":14,"completion_tokens_details":{"reasoning_tokens":3}}}`), chatCompletionResponsePolicyDefault)
+	result, err := parseChatCompletionResponse([]byte(`{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":9,"completion_tokens":5,"total_tokens":14,"completion_tokens_details":{"reasoning_tokens":3}}}`), chatCompletionResponsePolicyDefault, textOutputLimitContinue)
 	if err != nil || result.usage == nil || result.usage.ReasoningTokens == nil || *result.usage.ReasoningTokens != 3 || result.usage.ResponseTokens != 5 {
 		t.Fatalf("reasoning usage=%+v err=%v", result.usage, err)
 	}
@@ -66,7 +66,7 @@ func TestCerebrasChatUsagePresenceAndBounds(t *testing.T) {
 		{"too-large", `{"prompt_tokens":9,"completion_tokens":5,"completion_tokens_details":{"reasoning_tokens":6}}`, false, false, false},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			result, err := parseChatCompletionResponse([]byte(`{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],"usage":`+scenario.usage+`}`), chatCompletionResponsePolicyDefault)
+			result, err := parseChatCompletionResponse([]byte(`{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],"usage":`+scenario.usage+`}`), chatCompletionResponsePolicyDefault, textOutputLimitContinue)
 			if (err == nil) != scenario.valid {
 				t.Fatalf("err=%v", err)
 			}
@@ -189,7 +189,7 @@ func TestCerebrasReadOnlyConnectionVerification(t *testing.T) {
 func TestCerebrasChatFailedFinishRetainsUsage(t *testing.T) {
 	for _, finish := range []string{"length", "content_filter", "unknown"} {
 		t.Run(finish, func(t *testing.T) {
-			result, err := parseChatCompletionResponse([]byte(`{"choices":[{"message":{"content":"partial"},"finish_reason":"`+finish+`"}],"usage":{"prompt_tokens":9,"completion_tokens":5,"total_tokens":14,"completion_tokens_details":{"reasoning_tokens":3}}}`), chatCompletionResponsePolicyDefault)
+			result, err := parseChatCompletionResponse([]byte(`{"choices":[{"message":{"content":"partial"},"finish_reason":"`+finish+`"}],"usage":{"prompt_tokens":9,"completion_tokens":5,"total_tokens":14,"completion_tokens_details":{"reasoning_tokens":3}}}`), chatCompletionResponsePolicyDefault, textOutputLimitContinue)
 			if err == nil || result.usage == nil || result.usage.ReasoningTokens == nil || *result.usage.ReasoningTokens != 3 || result.usage.ResponseTokens != 5 || result.usage.TotalTokens != 14 {
 				t.Fatalf("finish=%s usage=%+v err=%v", finish, result.usage, err)
 			}

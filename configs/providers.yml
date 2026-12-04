@@ -5821,6 +5821,7 @@ providers:
           created: 1787875200
           upstream_model: claude-fable-5-1
           transport: text
+          caller_tools: true
           structured_output: &anthropic_schema
             keywords:
             - $defs
@@ -5881,6 +5882,13 @@ providers:
                 - xhigh
                 - max
           controls:
+            - &anthropic_stop_sequences
+              id: stop_sequences
+              kind: string_list
+            - &anthropic_automatic_tool_choice
+              id: tool_choice
+              kind: enum
+              values: [auto, none]
             - id: max_tokens
               kind: integer
               minimum: 1
@@ -5973,6 +5981,7 @@ providers:
           created: 1791331200
           upstream_model: claude-haiku-5-5
           transport: text
+          caller_tools: true
           structured_output: *anthropic_schema
           operations:
             - text
@@ -5986,6 +5995,11 @@ providers:
                 - xhigh
                 - max
           controls:
+            - *anthropic_stop_sequences
+            - &anthropic_tool_choice
+              id: tool_choice
+              kind: enum
+              values: [auto, none, required, function]
             - id: max_tokens
               kind: integer
               minimum: 1
@@ -6140,6 +6154,7 @@ providers:
           created: 1784851200
           upstream_model: claude-opus-5
           transport: text
+          caller_tools: true
           structured_output: *anthropic_schema
           operations:
             - text
@@ -6153,6 +6168,8 @@ providers:
                 - xhigh
                 - max
           controls:
+            - *anthropic_stop_sequences
+            - *anthropic_tool_choice
             - id: max_tokens
               kind: integer
               minimum: 1
@@ -6244,6 +6261,7 @@ providers:
           created: 1795824000
           upstream_model: claude-sonnet-5-5
           transport: text
+          caller_tools: true
           structured_output: *anthropic_schema
           operations:
             - text
@@ -6257,6 +6275,8 @@ providers:
                 - xhigh
                 - max
           controls:
+            - *anthropic_stop_sequences
+            - *anthropic_automatic_tool_choice
             - id: max_tokens
               kind: integer
               minimum: 1
@@ -6348,6 +6368,7 @@ providers:
           created: 1795824000
           upstream_model: claude-opus-5-5
           transport: text
+          caller_tools: true
           structured_output: *anthropic_schema
           operations:
             - text
@@ -6361,6 +6382,8 @@ providers:
                 - xhigh
                 - max
           controls:
+            - *anthropic_stop_sequences
+            - *anthropic_automatic_tool_choice
             - id: max_tokens
               kind: integer
               minimum: 1
@@ -6452,6 +6475,7 @@ providers:
           created: 1795824000
           upstream_model: claude-fable-5-2
           transport: text
+          caller_tools: true
           structured_output: *anthropic_schema
           operations:
             - text
@@ -6465,6 +6489,8 @@ providers:
                 - xhigh
                 - max
           controls:
+            - *anthropic_stop_sequences
+            - *anthropic_automatic_tool_choice
             - id: max_tokens
               kind: integer
               minimum: 1
@@ -6556,10 +6582,14 @@ providers:
           created: 1787276456
           upstream_model: claude-fable-5
           transport: text
+          caller_tools: true
           structured_output: *anthropic_schema
           operations:
             - text
           output_token_limit: 128000
+          controls:
+            - *anthropic_stop_sequences
+            - *anthropic_tool_choice
           media_inputs:
             - image
           media_limits:
@@ -6600,6 +6630,7 @@ providers:
           created: 1787276456
           upstream_model: claude-sonnet-5
           transport: text
+          caller_tools: true
           structured_output: *anthropic_schema
           operations:
             - text
@@ -6611,6 +6642,9 @@ providers:
             - id: context_tokens
               value: 1000000
               unit: tokens
+          controls:
+            - *anthropic_stop_sequences
+            - *anthropic_tool_choice
           media_inputs:
             - image
           media_limits:
@@ -6651,10 +6685,14 @@ providers:
           created: 1787276456
           upstream_model: claude-opus-4-8
           transport: text
+          caller_tools: true
           structured_output: *anthropic_schema
           operations:
             - text
           output_token_limit: 128000
+          controls:
+            - *anthropic_stop_sequences
+            - *anthropic_tool_choice
           media_inputs:
             - image
           media_limits:
@@ -6695,12 +6733,28 @@ providers:
           created: 1787276456
           upstream_model: claude-sonnet-4-6
           transport: text
+          caller_tools: true
           structured_output: *anthropic_schema
           operations:
             - text
           default_operations:
             - text
           output_token_limit: 64000
+          controls:
+            - *anthropic_stop_sequences
+            - *anthropic_tool_choice
+            - id: temperature
+              kind: number
+              minimum: 0
+              maximum: 1
+            - id: top_p
+              kind: number
+              minimum: 0
+              maximum: 1
+            - id: top_k
+              kind: integer
+              minimum: 0
+              maximum: 2147483647
           media_inputs:
             - image
           media_limits:
@@ -6741,10 +6795,14 @@ providers:
           created: 1787276456
           upstream_model: claude-haiku-4-5-20251001
           transport: text
+          caller_tools: true
           structured_output: *anthropic_schema
           operations:
             - text
           output_token_limit: 64000
+          controls:
+            - *anthropic_stop_sequences
+            - *anthropic_tool_choice
           media_inputs:
             - image
           media_limits:
@@ -6785,10 +6843,14 @@ providers:
           created: 1787276456
           upstream_model: claude-haiku-4-5
           transport: text
+          caller_tools: true
           structured_output: *anthropic_schema
           operations:
             - text
           output_token_limit: 64000
+          controls:
+            - *anthropic_stop_sequences
+            - *anthropic_tool_choice
           media_inputs:
             - image
           media_limits:

@@ -122,7 +122,7 @@ func requestTimeoutHandlerWithRecorder(policy requestTimeoutPolicy, structuredLo
 		budget, valid := policy.resolve(ginContext.Request.Header.Values(llmproxycontract.HeaderRequestTimeoutSeconds))
 		if !valid {
 			if _, ok := ginContext.Get(contextKeyClientErrorEncoder); ok {
-				writeOpenAIError(ginContext, http.StatusBadRequest, llmproxycontract.ErrorCodeInvalidRequestTimeout, "Invalid request timeout.")
+				writeClientError(ginContext, http.StatusBadRequest, llmproxycontract.ErrorCodeInvalidRequestTimeout, "Invalid request timeout.")
 				invalidTimeoutRecorder(ginContext, requestStart)
 				return
 			}
@@ -233,7 +233,7 @@ func requestContextEnded(ginContext *gin.Context) bool {
 		state.managedUsageOutcome = managedUsageOutcomeRequestTimeout
 		formattingStartedAt := time.Now()
 		if _, ok := ginContext.Get(contextKeyClientErrorEncoder); ok {
-			writeOpenAIError(ginContext, statusClientClosedRequest, "request_cancelled", "The caller cancelled the request.")
+			writeClientError(ginContext, statusClientClosedRequest, "request_cancelled", "The caller cancelled the request.")
 		} else {
 			ginContext.Status(statusClientClosedRequest)
 		}
@@ -243,7 +243,7 @@ func requestContextEnded(ginContext *gin.Context) bool {
 	state.outcome = requestOutcomeProxyTimeout
 	state.managedUsageOutcome = managedUsageOutcomeRequestTimeout
 	if _, ok := ginContext.Get(contextKeyClientErrorEncoder); ok {
-		writeOpenAIError(ginContext, http.StatusGatewayTimeout, llmproxycontract.ErrorCodeRequestTimeout, "The request timed out.")
+		writeClientError(ginContext, http.StatusGatewayTimeout, llmproxycontract.ErrorCodeRequestTimeout, "The request timed out.")
 		return true
 	}
 	formattingStartedAt := time.Now()

@@ -186,6 +186,7 @@ func newProviderRegistry(configuration Configuration) *providerRegistry {
 					reasoningEffort:     configuredReasoningEffortCapability(offering.ReasoningEffort),
 					mediaInputs:         configuredMediaInputSet(offering.MediaInputs),
 					chatResponsePolicy:  chatCompletionResponsePolicy(transport.protocolParameters.ResponsePolicy),
+					generationControls:  configuredTextControls(offering.Controls),
 					imageMIMETypes:      append([]string(nil), offering.ImageMIMETypes...),
 					mediaLimits:         cloneCatalogMediaLimits(offering.MediaLimits),
 				}

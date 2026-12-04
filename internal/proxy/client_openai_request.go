@@ -461,7 +461,7 @@ func openAITextHandler(protocol clientTextProtocol, maxBytes int64, providers *p
 		encoder := func(c *gin.Context, request chatRequestParameters, result completionResult) {
 			encodeOpenAICompletion(c, protocol, decoded, request, result)
 		}
-		submitChatRequest(c, coordinator, request, tenant, usageEndpointV2, store, logger, encoder)
+		submitChatRequest(c, coordinator, request, tenant, usageEndpointV2, store, logger, chatResponseEncoders{completion: encoder, replay: writeStructuredRequestRecord})
 	}
 }
 

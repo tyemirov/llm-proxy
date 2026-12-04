@@ -33,6 +33,7 @@ type OpenAIClient struct {
 	endpoints          *Endpoints
 	resourceVisibility pollableResourceVisibilityPolicy
 	storeResponses     bool
+	outputLimitPolicy  textOutputLimitPolicy
 }
 
 // NewOpenAIClient constructs an OpenAIClient initialized with the supplied components.
@@ -86,7 +87,8 @@ func hasFinalMessage(rawPayload []byte) bool {
 
 // openAIRequest sends messages to the OpenAI responses API and returns the resulting text.
 func (client *OpenAIClient) openAIRequest(parentContext context.Context, openAIKey string, modelIdentifier textModelDefinition, messages chatMessages, webSearchEnabled bool, maxTokens *int, reasoningEffort string, structuredOutput *structuredOutputSchema, tools *callerTools, structuredLogger *zap.SugaredLogger) (textGenerationResult, error) {
-	payloadBytes, inputError := (responsesCodec{variation: responsesOpenAI, storeResponses: client.storeResponses}).encodeRequest(modelIdentifier, messages, webSearchEnabled, maxTokens, reasoningEffort, structuredOutput, tools)
+	codec := responsesCodec{variation: responsesOpenAI, storeResponses: client.storeResponses, outputLimitPolicy: client.outputLimitPolicy}
+	payloadBytes, inputError := codec.encodeRequest(modelIdentifier, messages, webSearchEnabled, maxTokens, reasoningEffort, structuredOutput, tools)
 	if inputError != nil {
 		return textGenerationResult{}, inputError
 	}
@@ -103,13 +105,13 @@ func (client *OpenAIClient) openAIRequest(parentContext context.Context, openAIK
 		return textGenerationResult{}, requestError
 	}
 
-	responseSnapshot, snapshotError := (responsesCodec{variation: responsesOpenAI}).decodeOpenAI(responseBytes)
+	responseSnapshot, snapshotError := codec.decodeOpenAI(responseBytes)
 	recordOpenAIProgress(parentContext, structuredLogger, telemetryProgressKindOpenAICreate, responseSnapshot, snapshotError)
 
 	structuredLogger.Infow(
 		logEventOpenAIResponse,
 		logFieldHTTPStatus, statusCode,
-		logFieldAPIStatus, responseSnapshot.status,
+		logFieldAPIStatus, normalizedOpenAIState(responseSnapshot.status),
 		constants.LogFieldLatencyMilliseconds, latencyMillis,
 	)
 
@@ -122,6 +124,7 @@ func (client *OpenAIClient) openAIRequest(parentContext context.Context, openAIK
 
 type openAIResponseSnapshot struct {
 	toolCalls             []functionCall
+	blocks                []completionBlock
 	identifier            string
 	status                string
 	incompleteReason      string
@@ -154,7 +157,7 @@ func (responseSnapshot openAIResponseSnapshot) needsSynthesis() bool {
 }
 
 func (responseSnapshot openAIResponseSnapshot) generation() textGenerationResult {
-	return textGenerationResult{text: responseSnapshot.text, usage: responseSnapshot.usage, toolCalls: responseSnapshot.toolCalls}
+	return textGenerationResult{text: responseSnapshot.text, blocks: responseSnapshot.blocks, usage: responseSnapshot.usage, toolCalls: responseSnapshot.toolCalls}
 }
 
 func (client *OpenAIClient) resolveOpenAIResponse(parentContext context.Context, openAIKey string, modelIdentifier textModelDefinition, webSearchEnabled bool, maxTokens *int, reasoningEffort string, responseSnapshot openAIResponseSnapshot, structuredLogger *zap.SugaredLogger) (textGenerationResult, error) {
@@ -187,8 +190,8 @@ func (client *OpenAIClient) resolveTerminalOpenAIResponse(parentContext context.
 	case statusCancelled, statusFailed:
 		return textGenerationResult{usage: responseSnapshot.usage}, errors.New(errorOpenAIFailedStatus)
 	case statusIncomplete:
-		if responseSnapshot.incompleteReason != "max_output_tokens" {
-			return textGenerationResult{usage: responseSnapshot.usage}, fmt.Errorf("%w: Responses incomplete reason=%s", ErrProviderAPI, responseSnapshot.incompleteReason)
+		if responseSnapshot.incompleteReason != providerIncompleteOutputLimitReason {
+			return textGenerationResult{usage: responseSnapshot.usage}, fmt.Errorf("%w: Responses result is incomplete without an output-limit signal", ErrProviderAPI)
 		}
 		return responseSnapshot.generation(), errProviderOutputLimitReached
 	}
@@ -197,6 +200,9 @@ func (client *OpenAIClient) resolveTerminalOpenAIResponse(parentContext context.
 
 func (client *OpenAIClient) resolveCompleteOpenAIResponse(parentContext context.Context, openAIKey string, modelIdentifier textModelDefinition, webSearchEnabled bool, maxTokens *int, reasoningEffort string, responseSnapshot openAIResponseSnapshot, structuredLogger *zap.SugaredLogger) (textGenerationResult, error) {
 	if responseSnapshot.needsSynthesis() && !utils.IsBlank(responseSnapshot.identifier) {
+		if client.outputLimitPolicy == textOutputLimitReturnPartial {
+			return textGenerationResult{usage: responseSnapshot.usage}, errors.New(errorOpenAIAPI)
+		}
 		structuredLogger.Debugw(logEventMissingFinalMessage)
 		continuedResponseID, synthErr := client.startSynthesisContinuation(parentContext, openAIKey, responseSnapshot.identifier, modelIdentifier.providerString(), maxTokens, reasoningEffort, structuredLogger)
 		if synthErr != nil {
@@ -328,7 +334,7 @@ func (client *OpenAIClient) fetchResponseByID(parentContext context.Context, ope
 		return openAIResponseSnapshot{}, requestError
 	}
 
-	responseSnapshot, snapshotError := (responsesCodec{variation: responsesOpenAI}).decodeOpenAI(responseBytes)
+	responseSnapshot, snapshotError := (responsesCodec{variation: responsesOpenAI, outputLimitPolicy: client.outputLimitPolicy}).decodeOpenAI(responseBytes)
 	if snapshotError != nil {
 		return responseSnapshot, errors.New(errorOpenAIAPI)
 	}

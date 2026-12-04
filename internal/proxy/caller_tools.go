@@ -98,6 +98,9 @@ func newCallerTools(declarations []functionDeclaration, selection *toolSelection
 	if len(declarations) == 0 && (selection != nil || parallel != nil) {
 		return nil, fmt.Errorf("%w: tools required", ErrInvalidChatMessages)
 	}
+	if err := validateTextToolChoice(model, chosen); err != nil {
+		return nil, err
+	}
 	return &callerTools{declarations: declarations, selection: chosen, parallel: parallel}, nil
 }
 

@@ -75,7 +75,7 @@ func writeProviderErrorResponse(ginContext *gin.Context, providerIdentifier stri
 	}
 
 	if _, ok := ginContext.Get(contextKeyClientErrorEncoder); ok {
-		writeOpenAIError(ginContext, statusCodeForError(requestError), errorCode, "The provider request failed.")
+		writeClientError(ginContext, statusCodeForError(requestError), errorCode, "The provider request failed.")
 		return
 	}
 

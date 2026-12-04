@@ -326,6 +326,7 @@ type textModelDefinition struct {
 	hasOutputTokenLimit     bool
 	reasoningEffort         *reasoningEffortCapability
 	chatResponsePolicy      chatCompletionResponsePolicy
+	generationControls      map[string]CatalogControl
 	imageMIMETypes          []string
 	mediaInputs             map[messageMediaType]struct{}
 	mediaLimits             []CatalogMediaLimit
