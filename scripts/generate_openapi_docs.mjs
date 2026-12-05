@@ -19,6 +19,7 @@ const API_ORIGIN = "https://llm-proxy-api.mprlab.com";
 const SOURCE_URL = "https://github.com/tyemirov/llm-proxy/blob/master/docs/openapi.yaml";
 const PUBLIC_SCHEMA_PATH = "/openapi.yaml";
 const DOWNLOAD_FILENAME = "llm-proxy-openapi.yaml";
+const REFERENCE_ASSET_VERSION = "20261204referencefixes";
 const HTTP_METHODS = new Set(["get", "post", "put", "delete", "patch", "head", "options", "trace"]);
 const CHECK_ARGUMENT = "--check";
 const ANTHROPIC_OPERATION = "createAnthropicMessage";
@@ -155,8 +156,8 @@ function renderDocument(document, sourceDigest, contractSource) {
 ${renderPublicShellHeadAssets()}
     <script defer src="${LOOPAWARE_PIXEL_URL}"></script>
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
-    <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
-    <script type="module" src="/assets/llm-proxy/js/ui/apiReference.js?v=20261204i341"></script>
+    <link rel="stylesheet" href="/assets/llm-proxy/resources.css?v=${REFERENCE_ASSET_VERSION}">
+    <script type="module" src="/assets/llm-proxy/js/ui/apiReference.js?v=${REFERENCE_ASSET_VERSION}"></script>
   </head>
   <body class="resource-page api-reference-page" data-openapi-source-sha256="${sourceDigest}">
 ${renderPublicHeader()}
@@ -248,7 +249,7 @@ function renderProtocolOperations(document, operations) {
       </section>
       <section id="api-anthropic" class="api-protocol-section" aria-labelledby="api-anthropic-title" data-api-protocol>
         <h2 id="api-anthropic-title">Anthropic</h2>
-        <p>Use Messages with an eligible provider and model from the <a href="#operation-listClientModels">tenant model list</a>. The example selects an OpenAI offering. <a href="/developers/#anthropic-client">Anthropic SDK setup</a></p>
+        <p>For Messages, select the <code>id</code> of a record with <code>llm_proxy_text_offering</code> in the <a href="#operation-listClientModels">tenant model list</a>. The example selects an OpenAI offering. <a href="/developers/#anthropic-client">Anthropic SDK setup</a></p>
         ${renderItems(anthropic)}
       </section>
       <section id="api-llm-proxy" class="api-protocol-section" aria-labelledby="api-llm-proxy-title" data-api-protocol>

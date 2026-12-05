@@ -21,6 +21,7 @@ const CURRENT_PUBLIC_CONTENT_MODIFIED_DATE = "2026-08-08";
 const PROVIDER_CATALOG_RESOURCE_MODIFIED_DATE = "2026-08-22";
 const REQUEST_DISPOSITION_MODIFIED_DATE = "2026-09-03";
 const CLIENT_PROTOCOL_DISCOVERY_MODIFIED_DATE = "2026-12-04";
+const TEXT_MODEL_SELECTION_STEP = "Call GET /v1/models with the tenant client key as a bearer credential. Choose a model record with llm_proxy_text_offering and set LLM_PROXY_MODEL to its id.";
 const LANDING_MODIFIED_DATE = CLIENT_PROTOCOL_DISCOVERY_MODIFIED_DATE;
 const PRODUCT_NAME = "LLM Proxy";
 const API_DOCUMENTATION_PATH = "/docs/";
@@ -1627,7 +1628,7 @@ const result = await client.callTyped(Operation.PostV2Messages, {
     audience: "Developers moving an existing OpenAI Chat Completions or Responses integration to a multi-provider gateway.",
     problem: "Your application already calls the OpenAI API. You need a different model or provider while keeping the same SDK calls.",
     solution: "LLM Proxy exposes OpenAI-compatible Chat Completions and Responses endpoints. Requests use an exact model ID, and the gateway routes each request through an eligible provider offering.",
-    quickVerdict: "Keep using your OpenAI SDK. Set the LLM Proxy base URL ending in /v1, use a tenant client key, and select a model ID returned by the gateway.",
+    quickVerdict: "Keep using your OpenAI SDK. Set the LLM Proxy base URL ending in /v1, use a tenant client key, and select a text model ID from the tenant model list.",
     setupLinks: [
       { label: "OpenAI Chat Completions reference", href: "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create" },
       { label: "OpenAI Responses reference", href: "https://developers.openai.com/api/reference/resources/responses/methods/create" },
@@ -1635,13 +1636,13 @@ const result = await client.callTyped(Operation.PostV2Messages, {
     steps: [
       "Connect a provider to your tenant and create an LLM Proxy tenant client key.",
       "Set the OpenAI SDK base URL to https://llm-proxy-api.mprlab.com/v1 and use the tenant client key as the API key.",
-      "Call GET /v1/models with that key as a bearer credential. Set LLM_PROXY_MODEL to an exact provider/model ID from the list.",
+      TEXT_MODEL_SELECTION_STEP,
       "Use chat.completions.create with messages or responses.create with input. Check the supported fields for your operation and the capabilities of the selected offering.",
     ],
     features: [
       ["Chat Completions", "Send role-based messages and read the completion from choices.", "Keep an existing client.chat.completions.create call."],
       ["Responses", "Send text or supported input items and read the response output.", "Keep an existing client.responses.create call."],
-      ["Tenant model discovery", "The model list covers offerings available to the authenticated tenant.", "Use provider/model to select a route in either operation."],
+      ["Tenant model discovery", "The model list covers offerings available to the authenticated tenant.", "Use the ID of an eligible text model in either operation."],
     ],
     examples: [
       ["Existing chat application", "Keep the messages array and read choices[0].message.content. Update the SDK base URL, key, and model ID."],
@@ -1672,7 +1673,7 @@ console.log(result.choices[0].message.content);`,
     faq: [
       { question: "What base URL does the OpenAI SDK use?", answer: "Use https://llm-proxy-api.mprlab.com/v1. The SDK adds the operation path." },
       { question: "Which OpenAI text operations can I call?", answer: "Use POST /v1/chat/completions for Chat Completions and POST /v1/responses for Responses. Consult the LLM Proxy operation reference for the accepted fields." },
-      { question: "Where do I find a model ID for my application?", answer: "Call GET /v1/models with your tenant client key. Copy an exact provider/model ID from the result." },
+      { question: "Where do I find a model ID for my application?", answer: "Call GET /v1/models with your tenant client key. Copy the id of a record with llm_proxy_text_offering." },
       { question: "When should I use an LLM Proxy SDK?", answer: "Use it for typed native and media operations or when you need opt-in recovery of eligible work by its original request key or operation ID." },
     ],
     cta: {
@@ -1768,7 +1769,7 @@ console.log(result.choices[0].message.content);`,
     steps: [
       "Connect a provider to your tenant and create an LLM Proxy tenant client key.",
       "Set the Anthropic SDK base URL to https://llm-proxy-api.mprlab.com. The SDK appends /v1/messages. Supply your tenant key and set anthropic-version to 2023-06-01.",
-      "Call GET /v1/models with the tenant key as a bearer credential. Set LLM_PROXY_MODEL to an exact provider/model ID from that list.",
+      TEXT_MODEL_SELECTION_STEP,
       "Call messages.create with the model, a positive max_tokens value, and the conversation in messages.",
     ],
     features: [
