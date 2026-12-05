@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>LLM Proxy Swift client for iOS with Swift Package Manager</title>
+    <meta name="description" content="Add the LLM Proxy Swift source preview in Xcode and send an authenticated request from an iOS 16 or later app through your application backend.">
+    <link rel="canonical" href="https://llm-proxy.mprlab.com/resources/ios-swift-llm-proxy-client/">
+    <meta property="og:title" content="LLM Proxy Swift client for iOS with Swift Package Manager">
+    <meta property="og:description" content="Add the LLM Proxy Swift source preview in Xcode and send an authenticated request from an iOS 16 or later app through your application backend.">
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://llm-proxy.mprlab.com/resources/ios-swift-llm-proxy-client/">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#0076c3">
+    <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
+    <link rel="apple-touch-icon" href="/assets/llm-proxy/img/llm-proxy-icon.svg">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
+    <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/js-yaml@5.4.1/dist/browser/js-yaml.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui-config.js"></script>
+    <script
+      id="mpr-ui-bundle"
+      type="application/json"
+      data-mpr-ui-bundle-src="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.js"
+    ></script>
+    <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
+    <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
+    <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"LLM Proxy Swift client for iOS with Swift Package Manager","description":"Add the LLM Proxy Swift source preview in Xcode and send an authenticated request from an iOS 16 or later app through your application backend.","url":"https://llm-proxy.mprlab.com/resources/ios-swift-llm-proxy-client/","datePublished":"2026-12-04","dateModified":"2026-12-04","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/ios-swift-llm-proxy-client/","about":["LLM Proxy","Clients","LLM Proxy Swift client for iOS"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"LLM Proxy Swift client for iOS with Swift Package Manager","item":"https://llm-proxy.mprlab.com/resources/ios-swift-llm-proxy-client/"}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Which folder do I add in Xcode?","acceptedAnswer":{"@type":"Answer","text":"Add the repository root that contains Package.swift and link its LLMProxyClient product to your target."}},{"@type":"Question","name":"Which URL and key does the Swift app use?","acceptedAnswer":{"@type":"Answer","text":"Pass the origin of your application backend and a callback that returns the app access token. The backend holds the tenant client key and authorizes the call."}},{"@type":"Question","name":"What iOS deployment target does the package require?","acceptedAnswer":{"@type":"Answer","text":"The manifest declares iOS 16 as the minimum deployment target and Swift 6.0 as the package tools version."}},{"@type":"Question","name":"What does cancelling a Swift task stop?","acceptedAnswer":{"@type":"Answer","text":"Task cancellation stops the local URLSession request or wait. Request cancellation of an accepted media operation through its own operation endpoint."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Install the LLM Proxy Kotlin client in an Android app, which covers LLM Proxy Kotlin client for Android."}}]}</script>
+    <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
+  </head>
+  <body class="resource-page">
+
+    <mpr-header
+      class="public-site-header"
+      data-config-url="https://llm-proxy-api.mprlab.com/config-ui.yaml"
+      brand-label="LLM Proxy"
+      brand-href="/"
+      logout-url="/"
+      settings="false"
+      sign-in-label="Log In"
+      sign-in-redirect-url="/app/"
+      size="small"
+      sticky="true"
+      auth-transition='{"title":"Opening LLM Proxy","message":"Loading your app."}'
+      horizontal-links='{"alignment":"right","links":[{"label":"Capabilities","href":"/#capabilities"},{"label":"Models","href":"/#models"},{"label":"API","href":"/docs/"},{"label":"Resources","href":"/resources/"}]}'
+    >
+      <a slot="brand" class="public-site-brand" href="/" aria-label="LLM Proxy home">
+        <img src="/assets/llm-proxy/img/llm-proxy-icon.svg" alt="" width="24" height="24" aria-hidden="true">
+        <span>LLM Proxy</span>
+      </a>
+    </mpr-header>
+      <main class="resource-shell resource-article">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span>/</span>
+          <a href="/resources/">Resources</a>
+          <span>/</span>
+          <span>LLM Proxy Swift client for iOS with Swift Package Manager</span>
+        </nav>
+        <article>
+          <header class="resource-hero">
+            <p class="eyebrow">Clients</p>
+            <h1>LLM Proxy Swift client for iOS with Swift Package Manager</h1>
+            <p class="resource-deck">Add the LLM Proxy Swift source preview in Xcode and send an authenticated request from an iOS 16 or later app through your application backend.</p>
+            <p class="resource-audience">iOS developers integrating a Swift app with an existing app session and backend.</p>
+            <p class="resource-byline">Maintained by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>. Updated 2026-12-04.</p>
+            <aside class="resource-verdict" aria-label="Quick verdict">
+              <strong>Quick verdict</strong>
+              <p>Use the Swift source preview with iOS 16 or later. The app supplies its current session token and the backend holds the tenant client key.</p>
+            </aside>
+            <div class="resource-actions">
+              <a class="resource-button" href="/developers/#mobile-backend">Configure the iOS app backend</a>
+              <a class="resource-link" href="/resources/">Browse all resources</a>
+            </div>
+          </header>
+
+          <section>
+            <h2>The problem</h2>
+            <p>An iOS app needs to make model requests on behalf of a signed-in user. The app backend needs to identify that user and select the gateway tenant for the request.</p>
+          </section>
+
+          <section>
+            <h2>How LLM Proxy helps</h2>
+            <p>Add the LLMProxyClient package from the pinned source revision in Xcode. The Swift client uses URLSession to call the application backend and obtains its access token from an async callback.</p>
+          </section>
+
+          <section>
+            <h2>How it works</h2>
+            <p><a href="https://github.com/tyemirov/llm-proxy/tree/ae6cee49aa3752e1e6982610219737d1492bc04b">Get the pinned Swift source from GitHub</a></p>
+            <ol class="resource-steps">
+              <li>Check out the linked LLM Proxy revision. In Xcode, add the checkout root that contains Package.swift as a local package dependency.</li>
+<li>Link the LLMProxyClient product to your iOS target. Use a Swift 6 toolchain and set the app deployment target to iOS 16 or later.</li>
+<li>Mount the Go application adapter at /api/llm/ on your backend. Authenticate the app access token and authorize the requested operation for the caller's tenant.</li>
+<li>Pass the app backend origin and an async callback for the current app access token to Client. The binding adds the /api/llm prefix.</li>
+<li>Await postV2Messages with a user message. The sample reads the text result and retains the completion metadata.</li>
+            </ol>
+          </section>
+
+          <section>
+            <h2>Feature-to-benefit table</h2>
+            <div class="resource-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Feature</th>
+                    <th>Why it matters here</th>
+                    <th>Example</th>
+                  </tr>
+                </thead>
+                <tbody>
+
+                        <tr>
+                          <td>Swift package product</td>
+                          <td>Xcode resolves the library and its packaged resources from the checkout.</td>
+                          <td>Link LLMProxyClient to the existing iOS target.</td>
+                        </tr>
+
+
+                        <tr>
+                          <td>Async session token</td>
+                          <td>Each client call obtains an access token through the app's session flow.</td>
+                          <td>Use the callback to return the current token after session refresh.</td>
+                        </tr>
+
+
+                        <tr>
+                          <td>Typed response</td>
+                          <td>The response includes the declared representation and completion metadata.</td>
+                          <td>Read status200TextPlain and the resolved route when available.</td>
+                        </tr>
+
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section>
+            <h2>Use-case examples</h2>
+            <div class="resource-card-grid">
+
+                    <section class="resource-card">
+                      <h3>Run a message request from a Swift task</h3>
+                      <p>Use the signed-in session callback and display the text response in the app.</p>
+                    </section>
+
+
+                    <section class="resource-card">
+                      <h3>Cancel a view's request</h3>
+                      <p>Cancel the Swift task when the view closes. For accepted media work, issue a separate cancellation request when the user asks to stop it.</p>
+                    </section>
+
+            </div>
+          </section>
+
+          <section>
+            <h2>Objections and limitations</h2>
+            <ul class="resource-list">
+              <li>The Swift client is a source preview installed as a local Swift package from the pinned revision.</li>
+<li>Your app backend supplies session validation, operation authorization, and the tenant client key.</li>
+            </ul>
+          </section>
+
+          <section>
+            <h2>Repository evidence</h2>
+            <pre class="usage-snippet"><code>import Foundation
+import LLMProxyClient
+
+let client = try Client(
+    applicationURL: URL(string: configuration.applicationOrigin)!,
+    accessToken: { try await applicationSession.accessToken() }
+)
+let result = try await client.postV2Messages(.init(
+    body: .applicationJson(V2Request(messages: [
+        .v2UserChatMessage(.init(role: .user, content: &quot;Summarize this.&quot;))
+    ]))
+))
+if case .status200TextPlain(let text) = result.representation {
+    print(text)
+}
+let completion = result.response.completion</code></pre>
+            <p>Verified 2026-12-04 against <code>sdk/swift/README.md</code>.</p>
+          </section>
+
+          <section>
+            <h2>FAQ</h2>
+            <div class="resource-faq">
+
+                    <details>
+                      <summary>Which folder do I add in Xcode?</summary>
+                      <p>Add the repository root that contains Package.swift and link its LLMProxyClient product to your target.</p>
+                    </details>
+
+
+                    <details>
+                      <summary>Which URL and key does the Swift app use?</summary>
+                      <p>Pass the origin of your application backend and a callback that returns the app access token. The backend holds the tenant client key and authorizes the call.</p>
+                    </details>
+
+
+                    <details>
+                      <summary>What iOS deployment target does the package require?</summary>
+                      <p>The manifest declares iOS 16 as the minimum deployment target and Swift 6.0 as the package tools version.</p>
+                    </details>
+
+
+                    <details>
+                      <summary>What does cancelling a Swift task stop?</summary>
+                      <p>Task cancellation stops the local URLSession request or wait. Request cancellation of an accepted media operation through its own operation endpoint.</p>
+                    </details>
+
+
+                    <details>
+                      <summary>What should I read next?</summary>
+                      <p>A closely related resource is Install the LLM Proxy Kotlin client in an Android app, which covers LLM Proxy Kotlin client for Android.</p>
+                    </details>
+
+            </div>
+          </section>
+
+          <section>
+            <h2>Related resources</h2>
+            <div class="resource-related-grid">
+
+                    <a class="resource-related" href="/resources/android-kotlin-llm-proxy-client/">
+                      <span>Clients</span>
+                      <strong>Install the LLM Proxy Kotlin client in an Android app</strong>
+                    </a>
+
+
+                    <a class="resource-related" href="/resources/llm-proxy-client-authentication/">
+                      <span>Clients</span>
+                      <strong>Authenticate an LLM Proxy client with a tenant secret</strong>
+                    </a>
+
+
+                    <a class="resource-related" href="/resources/go-client-v2-only-llm-proxy/">
+                      <span>Clients</span>
+                      <strong>Send native v2 messages with the Go LLM Proxy client</strong>
+                    </a>
+
+
+                    <a class="resource-related" href="/resources/python-client-v2-only-llm-proxy/">
+                      <span>Clients</span>
+                      <strong>Python LLM Proxy client with v2 messages</strong>
+                    </a>
+
+            </div>
+          </section>
+
+          <section class="resource-final-cta">
+            <h2>Set up the backend for your iOS app</h2>
+            <p>Use the application adapter to validate the session token and authorize the first operation.</p>
+            <a class="resource-button" href="/developers/#mobile-backend">Configure the iOS app backend</a>
+          </section>
+        </article>
+      </main>
+    <mpr-footer
+      class="public-site-footer"
+      size="small"
+      sticky="true"
+      wrapper-class="public-site-footer-layout"
+      prefix-class="public-site-footer-prefix"
+      privacy-link-label="Privacy"
+      privacy-link-href="/privacy/"
+      theme-control='{"kind":"quadrant","choices":{"topLeft":"default-light","topRight":"sunrise-light","bottomLeft":"default-dark","bottomRight":"forest-dark"}}'
+      theme-config='{"storageKey":"llm-proxy:theme","attribute":"data-mpr-theme","targets":["document","body"],"initialMode":"default-dark","modes":[{"value":"default-light","attributeValue":"light","dataset":{"data-llm-proxy-palette":"default"}},{"value":"sunrise-light","attributeValue":"light","dataset":{"data-llm-proxy-palette":"sunrise"}},{"value":"default-dark","attributeValue":"dark","dataset":{"data-llm-proxy-palette":"default"}},{"value":"forest-dark","attributeValue":"dark","dataset":{"data-llm-proxy-palette":"forest"}}]}'
+      horizontal-links='{"alignment":"left","links":[{"label":"Terms","href":"/terms/"},{"label":"Resources","href":"/resources/"},{"label":"GitHub","href":"https://github.com/tyemirov/llm-proxy"}]}'
+      menu='{"label":"Built by Marco Polo Research Lab","placement":"top","sections":[{"id":"mpr-projects","label":"Projects","mode":"static","links":[{"label":"Marco Polo Research Lab","href":"https://mprlab.com"},{"label":"Gravity Notes","href":"https://gravity.mprlab.com"},{"label":"LoopAware","href":"https://loopaware.mprlab.com"},{"label":"Allergy Wheel","href":"https://allergy.mprlab.com"},{"label":"Social Threader","href":"https://threader.mprlab.com"},{"label":"RSVP","href":"https://rsvp.mprlab.com"},{"label":"Countdown Calendar","href":"https://countdown.mprlab.com"},{"label":"LLM Crossword","href":"https://llm-crossword.mprlab.com"},{"label":"Prompt Bubbles","href":"https://prompts.mprlab.com"},{"label":"Wallpapers","href":"https://wallpapers.mprlab.com"}]}]}'
+    >
+      <footer class="public-site-footer-fallback" role="contentinfo">
+        <nav class="public-site-footer-fallback__nav" aria-label="Footer">
+          <a href="/privacy/">Privacy</a>
+          <a href="/terms/">Terms</a>
+          <a href="/resources/">Resources</a>
+          <a href="https://github.com/tyemirov/llm-proxy">GitHub</a>
+        </nav>
+        <details class="public-site-footer-fallback__projects">
+          <summary>Built by Marco Polo Research Lab</summary>
+          <ul>
+            <li><a href="https://mprlab.com">Marco Polo Research Lab</a></li>
+            <li><a href="https://gravity.mprlab.com">Gravity Notes</a></li>
+            <li><a href="https://loopaware.mprlab.com">LoopAware</a></li>
+            <li><a href="https://allergy.mprlab.com">Allergy Wheel</a></li>
+            <li><a href="https://threader.mprlab.com">Social Threader</a></li>
+            <li><a href="https://rsvp.mprlab.com">RSVP</a></li>
+            <li><a href="https://countdown.mprlab.com">Countdown Calendar</a></li>
+            <li><a href="https://llm-crossword.mprlab.com">LLM Crossword</a></li>
+            <li><a href="https://prompts.mprlab.com">Prompt Bubbles</a></li>
+            <li><a href="https://wallpapers.mprlab.com">Wallpapers</a></li>
+          </ul>
+        </details>
+      </footer>
+    </mpr-footer>
+
+  </body>
+</html>
