@@ -94,7 +94,7 @@
             <pre class="develop-code" tabindex="0" aria-label="Verify your key and list models"><code>curl --fail-with-body \
   -H "Authorization: Bearer $LLM_PROXY_CLIENT_KEY" \
   https://llm-proxy-api.mprlab.com/v1/models</code></pre>
-            <p>Use the tenant's default route for the LLM Proxy client examples. For OpenAI and Anthropic clients, set <code>LLM_PROXY_MODEL</code> to an exact <code>provider/model</code> ID from the returned list.</p>
+            <p>Use the tenant's default route for the LLM Proxy client examples. For the OpenAI and Anthropic text examples, choose a model record with <code>llm_proxy_text_offering</code> and set <code>LLM_PROXY_MODEL</code> to its <code>id</code>.</p>
             <p>The examples use an account-owned provider connection. For hosted text, send a stable <code>Idempotency-Key</code> for each request intent. <a href="/docs/#operation-getV2StructuredRequest">Hosted request identity and status</a></p>
             <a href="/resources/llm-proxy-client-authentication/">Tenant and key setup guide</a>
           </section>
@@ -254,7 +254,7 @@ suspend fun greet(origin: String, accessToken: suspend () -&gt; String): String 
             <dl class="develop-config">
               <div><dt>Base URL</dt><dd><code>https://llm-proxy-api.mprlab.com/v1</code></dd></div>
               <div><dt>API key</dt><dd>Your <a href="#client-key">LLM Proxy tenant client key</a></dd></div>
-              <div><dt>Model</dt><dd>An exact <code>provider/model</code> ID from the <a href="/docs/#operation-listClientModels">Tenant model list</a></dd></div>
+              <div><dt>Text model</dt><dd>The <code>id</code> of a record with <code>llm_proxy_text_offering</code> in the <a href="/docs/#operation-listClientModels">Tenant model list</a></dd></div>
             </dl>
             <p>Set <code>LLM_PROXY_MODEL</code> to the ID you selected. Keep your existing SDK calls for operations and fields covered by the compatibility API.</p>
             <div class="develop-client-list">
@@ -312,9 +312,9 @@ print(result.choices[0].message.content)</code></pre>
               <div><dt>Base URL</dt><dd><code>https://llm-proxy-api.mprlab.com</code></dd></div>
               <div><dt>API key</dt><dd>Your <a href="#client-key">LLM Proxy tenant client key</a></dd></div>
               <div><dt>API version</dt><dd><code>anthropic-version: 2023-06-01</code></dd></div>
-              <div><dt>Model</dt><dd>An exact <code>provider/model</code> ID from the <a href="/docs/#operation-listClientModels">Tenant model list</a></dd></div>
+              <div><dt>Text model</dt><dd>The <code>id</code> of a record with <code>llm_proxy_text_offering</code> in the <a href="/docs/#operation-listClientModels">Tenant model list</a></dd></div>
             </dl>
-            <p>Use <code>@anthropic-ai/sdk</code> and keep calling <code>messages.create</code> for supported requests. The SDK adds <code>/v1/messages</code> to the base URL. Include <code>max_tokens</code> and the conversation history.</p>
+            <p>Set <code>LLM_PROXY_MODEL</code> to the ID you selected. Use <code>@anthropic-ai/sdk</code> and keep calling <code>messages.create</code> for supported requests. The SDK adds <code>/v1/messages</code> to the base URL. Include <code>max_tokens</code> and the conversation history.</p>
             <pre class="develop-code" tabindex="0" aria-label="Anthropic JavaScript configuration"><code>import Anthropic from "@anthropic-ai/sdk";
 
 const client = new Anthropic({

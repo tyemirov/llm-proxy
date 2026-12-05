@@ -25,8 +25,8 @@
     ></script>
     <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
-    <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
-    <script type="module" src="/assets/llm-proxy/js/ui/apiReference.js?v=20261204i341"></script>
+    <link rel="stylesheet" href="/assets/llm-proxy/resources.css?v=20261204referencefixes">
+    <script type="module" src="/assets/llm-proxy/js/ui/apiReference.js?v=20261204referencefixes"></script>
   </head>
   <body class="resource-page api-reference-page" data-openapi-source-sha256="0168be2e17c4c5d877c629643065bc290fe5daf8f9c78a89eeb6af94a84a0f39">
     <mpr-header
@@ -376,7 +376,7 @@
       </section>
       <section id="api-anthropic" class="api-protocol-section" aria-labelledby="api-anthropic-title" data-api-protocol>
         <h2 id="api-anthropic-title">Anthropic</h2>
-        <p>Use Messages with an eligible provider and model from the <a href="#operation-listClientModels">tenant model list</a>. The example selects an OpenAI offering. <a href="/developers/#anthropic-client">Anthropic SDK setup</a></p>
+        <p>For Messages, select the <code>id</code> of a record with <code>llm_proxy_text_offering</code> in the <a href="#operation-listClientModels">tenant model list</a>. The example selects an OpenAI offering. <a href="/developers/#anthropic-client">Anthropic SDK setup</a></p>
         <details class="api-operation-row" data-api-operation="createAnthropicMessage">
         <summary class="api-operation-heading">
           <span class="api-method api-method-post">POST</span>

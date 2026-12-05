@@ -357,7 +357,7 @@
 .api-search-status:empty,
 .api-example-heading [role="status"]:empty,
 .api-live-catalog [role="status"]:empty {
-  display: none;
+  position: absolute;
 }
 
 .api-protocol-section,

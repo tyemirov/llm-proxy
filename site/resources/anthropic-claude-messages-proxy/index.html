@@ -94,7 +94,7 @@
             <ol class="resource-steps">
               <li>Connect a provider to your tenant and create an LLM Proxy tenant client key.</li>
 <li>Set the Anthropic SDK base URL to https://llm-proxy-api.mprlab.com. The SDK appends /v1/messages. Supply your tenant key and set anthropic-version to 2023-06-01.</li>
-<li>Call GET /v1/models with the tenant key as a bearer credential. Set LLM_PROXY_MODEL to an exact provider/model ID from that list.</li>
+<li>Call GET /v1/models with the tenant client key as a bearer credential. Choose a model record with llm_proxy_text_offering and set LLM_PROXY_MODEL to its id.</li>
 <li>Call messages.create with the model, a positive max_tokens value, and the conversation in messages.</li>
             </ol>
           </section>

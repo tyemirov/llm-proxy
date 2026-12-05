@@ -14,10 +14,11 @@ function bindSearch(reference) {
   const status = reference.querySelector("[data-api-search-status]");
   if (!(search instanceof HTMLInputElement) || !status) return;
 
-  const operations = Array.from(reference.querySelectorAll("details[data-api-operation]"), (item) => ({
-    item,
-    searchText: [item.getAttribute("data-api-operation"), item.querySelector("summary")?.textContent].join(" ").toLowerCase(),
-  }));
+  const operations = Array.from(reference.querySelectorAll("details[data-api-operation]"), (item) => {
+    const protocolName = item.closest("[data-api-protocol]")?.querySelector("h2")?.textContent;
+    const searchText = [protocolName, item.getAttribute("data-api-operation"), item.querySelector("summary")?.textContent];
+    return { item, searchText: searchText.join(" ").toLowerCase() };
+  });
   const groups = reference.querySelectorAll("[data-api-protocol], [data-api-category]");
   const filter = () => {
     const query = search.value.toLowerCase().trim();
@@ -100,17 +101,13 @@ function bindCatalog(reference) {
     result.hidden = true;
     status.textContent = "Requesting public capabilities…";
     try {
-      const response = await fetch(url, {
-        method: "GET",
-        credentials: "omit",
-        redirect: "error",
-        signal: AbortSignal.timeout(10_000),
-      });
+      const { fetchPublicCapabilityCatalog } = await import("../core/publicCapabilityCatalog.js?v=20261204referencefixes");
+      const response = await fetchPublicCapabilityCatalog(url);
       if (!response.ok) {
         status.textContent = `Public catalog returned HTTP ${response.status}.`;
         return;
       }
-      responseContent.textContent = JSON.stringify(await response.json(), null, 2);
+      responseContent.textContent = JSON.stringify(response.catalog, null, 2);
       result.hidden = false;
       status.textContent = `HTTP ${response.status} · Public capability catalog`;
     } catch {
