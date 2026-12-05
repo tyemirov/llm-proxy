@@ -8,7 +8,7 @@ Provider credentials remain on the server. The client executes each caller tool.
 
 `docs/openapi.yaml` defines all HTTP fields and responses. This document explains the supported subset.
 
-Keep the OpenAI or Anthropic SDK you use for calls covered by the proxy contract. Both use an LLM Proxy tenant client key. Select a `provider/model` ID from the tenant's model list. For typed operations and opt-in recovery, see the [LLM Proxy application SDKs](client-guide.md#application-sdks).
+Keep the OpenAI or Anthropic SDK you use for calls covered by the proxy contract. Both use an LLM Proxy tenant client key. For text requests, select the `id` of a record with `llm_proxy_text_offering` from the tenant's model list. For typed operations and opt-in recovery, see the [LLM Proxy application SDKs](client-guide.md#application-sdks).
 
 ## Connect a TypeSafe client
 
@@ -22,7 +22,7 @@ This endpoint uses its own TypeSafe protocol path, separate from the text comple
 
 1. Set the base URL to the API origin followed by `/v1`.
 2. Supply the tenant client key as the SDK API key.
-3. Set `LLM_PROXY_MODEL` to an exact `provider/model` identifier from `GET /v1/models`.
+3. Call `GET /v1/models` with the tenant bearer key. Choose a model record with `llm_proxy_text_offering` and set `LLM_PROXY_MODEL` to its `id`.
 
 The example uses the `openai` JavaScript package and an account-owned provider connection. Use `client.chat.completions.create` for Chat Completions or `client.responses.create` for Responses. See the upstream [OpenAI Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) and [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create).
 
@@ -83,7 +83,7 @@ Use `/v2` for canonical media inputs and supported provider web search.
 Use the official `@anthropic-ai/sdk` package with the proxy API origin as `baseURL`.
 Set `apiKey` to the tenant client key.
 Set `anthropic-version` to `2023-06-01` explicitly in the SDK's default headers.
-Set `LLM_PROXY_MODEL` to an exact `provider/model` from `GET /v1/models`, using tenant bearer authentication. The model record includes its `llm_proxy_text_offering`.
+Call `GET /v1/models` with the tenant bearer key. Choose a model record with `llm_proxy_text_offering` and set `LLM_PROXY_MODEL` to its `id`.
 The example uses an account-owned provider connection. See the upstream [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create).
 
 ```javascript
