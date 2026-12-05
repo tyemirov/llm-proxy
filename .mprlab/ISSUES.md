@@ -44,6 +44,21 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B394] {I341} Expose empty API reference status regions.
+  The search, copy, and public catalog status regions entered the accessibility tree only when populated. The initial search status lookup found no element. The change to `resources.css` keeps all three empty regions accessible in Chromium.
+
+- [x] [B393] {I340,I341} Identify text-eligible models in protocol quickstarts.
+  The OpenAI and Anthropic text setup steps directed readers to any model ID from discovery, including transcription-only routes. The developer hub, client protocol guide, API reference, and generated protocol pages now specify the `id` of a record with `llm_proxy_text_offering`.
+  The original browser assertions could not find this instruction. The corrected hub and resource pages passed with JavaScript disabled.
+
+- [x] [B392] {I341} Validate the API reference's live catalog response.
+  The reference reported `HTTP 200 · Public capability catalog` for error and incomplete bodies. The public catalog module now validates the response with the decoder shared by the docs demo and homepage build before displaying it.
+  Chromium passed the invalid-body, HTTP error, redirect, and successful response cases. An anonymous live request passed with 99 models and 103 offerings. The independent follow-up confirmed the dashboard projection.
+  Final `make ci` passed all 16 gates for B391 through B394, including 207 frontend browser cases and 100% Go statement coverage.
+
+- [x] [B391] {I341} Include client protocol names in API reference search.
+  The initial Chromium search for OpenAI showed zero of four OpenAI operations. The search in `apiReference.js` now indexes each operation's protocol label, shows all four, and matches combined protocol and operation terms. Direct links and keyboard activation passed.
+
 - [x] [B390] {F075} Validate the Anthropic Messages event sequence.
   The OpenAPI response test accepted a successful stream without final usage and accepted deltas without an open content block.
   The validator checks block indices, delta types, and transitions and requires final usage before a successful stop. Focused tests accept complete and failed streams and reject malformed sequences.
@@ -2819,6 +2834,17 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Blocked: The operator must publish the qualified shared UI assets and complete cache convergence under mpr-ui I009.
 
 ## Improvements
+
+- [x] [I341] {I340} Group the public API reference by client protocol.
+  The API reference groups OpenAI, Anthropic, and LLM Proxy operations. It includes expandable details, request examples, search, and the exact OpenAPI YAML download.
+  The public capability catalog is the live browser example. Text generation examples use sample responses. The browser checks preserve direct operation links, keyboard navigation, and the non-JavaScript reference.
+  The initial browser checks found absent navigation and search and visible raw YAML. The same-fragment regression reproduced a hidden protocol after pressing Enter. The corrected reference passed the focused browser, frontend lint, Pages artifact, and OpenAPI contract checks. A loopback browser preview retrieved 103 public offerings from the live catalog without credentials.
+  Independent review passed. Final `make ci` passed all 16 gates, including 205 frontend browser tests and 100% Go statement coverage.
+
+- [x] [I340] {F075,I339} Make OpenAI, Anthropic, and SDK recovery discoverable.
+  The homepage, developer hub, API reference, resource index, and README link to the OpenAI and Anthropic setup guides and document opt-in SDK retries and recovery. The existing protocol resources explain distinct setups and link to the official API references.
+  Updated search titles, descriptions, social preview metadata, structured data, and sitemap dates. The independent SEO review passed, and all 55 public canonical URLs matched the sitemap.
+  Initial Chromium checks reported absent quickstart links and the old homepage sitemap date. A later run caught the outdated homepage copy assertion and a mismatched recovery label. The corrected frontend suite passed all 202 Chromium checks and 17 Node tests. Frontend lint, the Pages artifact check, and the client protocol suite passed. Both documented JavaScript examples passed a loopback HTTP check with the official SDKs.
 
 - [x] [I339] Improve discovery of the public client quickstarts.
   Add SDK-specific metadata and connect the developer hub with the API reference, resource index, repository README, and language guides.

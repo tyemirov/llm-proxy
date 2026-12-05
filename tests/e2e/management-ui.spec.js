@@ -43,6 +43,8 @@ const privacyPath = "/privacy/";
 const termsPath = "/terms/";
 const representativeResourcePath = "/resources/multi-provider-llm-proxy/";
 const clientAuthenticationResourcePath = "/resources/llm-proxy-client-authentication/";
+const openAIProtocolResourcePath = "/resources/openai-compatible-provider-gateway/";
+const anthropicProtocolResourcePath = "/resources/anthropic-claude-messages-proxy/";
 const goSDKResourcePath = "/resources/go-client-v2-only-llm-proxy/";
 const pythonSDKResourcePath = "/resources/python-client-v2-only-llm-proxy/";
 const nodeSDKResourcePath = "/resources/nodejs-llm-proxy-client/";
@@ -276,7 +278,7 @@ const mimeTypes = Object.freeze({
   ".yaml": "application/yaml",
 });
 const generatedResourcePageCount = 49;
-const landingModifiedDate = "2026-08-08";
+const seoCornerstoneModifiedDate = "2026-08-08";
 const developerDiscoveryModifiedDate = "2026-12-04";
 const seoContentModifiedDate = "2026-07-11";
 const seoCapacityModifiedDate = "2026-09-19";
@@ -284,7 +286,7 @@ const seoCurrentContentModifiedDate = "2026-09-10";
 const connectionDashboardModifiedDate = "2026-09-10";
 const seoUsageContentModifiedDate = "2026-09-10";
 const seoProviderCatalogModifiedDate = "2026-08-22";
-const seoClientDocumentationPublishedDate = landingModifiedDate;
+const seoClientDocumentationPublishedDate = seoCornerstoneModifiedDate;
 const seoClientDocumentationModifiedDate = seoProviderCatalogModifiedDate;
 const seoSecretRotationModifiedDate = "2026-09-10";
 const obsoletePublicTermPattern = new RegExp(["work", "space"].join(""), "i");
@@ -693,7 +695,10 @@ test("public landing explains the product and exposes the generated capability c
   let html = await htmlResponse.text();
   expect(html).toContain('<link rel="canonical" href="https://llm-proxy.mprlab.com/">');
   expect(html).toContain("Integrate once. Use the model that fits.");
-  expect(html).toContain("official Go, Python, and command-line clients");
+  expect(html).toContain("<title>LLM Proxy | OpenAI and Anthropic Compatible API Gateway</title>");
+  expect(html).toContain("OpenAI Chat Completions and Responses");
+  expect(html).toContain("Anthropic Messages");
+  expect(html).toContain('"Opt-in retries and request recovery in LLM Proxy SDKs"');
   expect(html).toContain("AI-assisted builders");
   expect(html).toContain("Startups and product teams");
   expect(html).toContain("Platform and engineering teams");
@@ -1615,10 +1620,15 @@ test("the Developers guide is readable from the homepage without a session", asy
     const directResponse = await page.goto(`${baseURL}${developersPath}`);
     expect(directResponse?.status()).toBe(httpOK);
     await page.goto(baseURL);
+    const integration = page.locator("#integrate");
+    await expect(integration.getByRole("link", { name: "Set up an OpenAI client" })).toHaveAttribute("href", `${developersPath}#openai-client`);
+    await expect(integration.getByRole("link", { name: "Set up an Anthropic client" })).toHaveAttribute("href", `${developersPath}#anthropic-client`);
+    await expect(integration.getByRole("link", { name: "SDK retries and recovery" })).toHaveAttribute("href", `${developersPath}#recovery`);
     await page.getByRole("link", { name: "For developers", exact: true }).click();
     await expect(page).toHaveURL(`${baseURL}${developersPath}`);
-    await expect(page).toHaveTitle("LLM Proxy SDKs and OpenAI Client Quickstarts");
-    await expect(page.getByRole("heading", { name: "LLM Proxy SDKs and OpenAI client quickstarts", level: 1 })).toBeVisible();
+    await expect(page).toHaveTitle("OpenAI, Anthropic, and Native SDK Quickstarts | LLM Proxy");
+    await expect(page.getByRole("heading", { name: "OpenAI, Anthropic, and LLM Proxy quickstarts", level: 1 })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Get a client key" })).toContainText("with llm_proxy_text_offering");
 
     const contents = page.getByRole("navigation", { name: "On this page" });
     await expect(contents.getByRole("link", { name: "Get a client key" })).toHaveAttribute("href", "#client-key");
@@ -1652,14 +1662,35 @@ test("the Developers guide is readable from the homepage without a session", asy
     await page.getByRole("link", { name: "Configure an OpenAI client", exact: true }).click();
     await expect(page).toHaveURL(`${baseURL}${developersPath}#openai-client`);
     const compatibleClient = page.getByRole("region", { name: "Use an existing OpenAI client" });
+    await expect(compatibleClient).toContainText("with llm_proxy_text_offering");
     const javascriptExample = compatibleClient.locator("#openai-javascript pre code");
     await expect(javascriptExample).toContainText("https://llm-proxy-api.mprlab.com/v1");
     await expect(javascriptExample).toContainText("apiKey: process.env.LLM_PROXY_CLIENT_KEY");
     await expect(compatibleClient.getByRole("link", { name: "Tenant model list" })).toHaveAttribute(
       "href", `${apiDocumentationPath}#operation-listClientModels`,
     );
+    await expect(compatibleClient.getByRole("link", { name: "OpenAI Chat Completions reference" })).toHaveAttribute(
+      "href", "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create",
+    );
+    await expect(compatibleClient.getByRole("link", { name: "OpenAI Responses reference" })).toHaveAttribute(
+      "href", "https://developers.openai.com/api/reference/resources/responses/methods/create",
+    );
+    await expect(contents.getByRole("link", { name: "Anthropic Messages" })).toHaveAttribute("href", "#anthropic-client");
+    await page.getByRole("link", { name: "Configure an Anthropic client", exact: true }).click();
+    await expect(page).toHaveURL(`${baseURL}${developersPath}#anthropic-client`);
+    const anthropicClient = page.getByRole("region", { name: "Use an existing Anthropic client" });
+    await expect(anthropicClient).toContainText("with llm_proxy_text_offering");
+    const anthropicExample = anthropicClient.locator("pre code");
+    await expect(anthropicExample).toContainText('baseURL: "https://llm-proxy-api.mprlab.com"');
+    await expect(anthropicExample).toContainText('defaultHeaders: { "anthropic-version": "2023-06-01" }');
+    await expect(anthropicExample).toContainText("client.messages.create");
+    await expect(anthropicClient.getByRole("link", { name: "Anthropic Messages API reference" })).toHaveAttribute(
+      "href", "https://platform.claude.com/docs/en/api/messages/create",
+    );
     await expect(page.getByRole("region", { name: "Connect a mobile app" })).toContainText("access token");
-    await expect(page.getByRole("region", { name: "Recover an accepted request" })).toContainText("Retry-After");
+    const recovery = page.getByRole("region", { name: "Recover an accepted request" });
+    await expect(recovery).toContainText("Retry-After");
+    await expect(recovery).toContainText("X-LLM-Proxy-Retry-Allowed: same-intent");
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -1707,6 +1738,26 @@ test("SDK guides connect public documentation to the matching quickstarts withou
       await expect(page.locator(".resource-final-cta .resource-button")).toHaveAttribute("href", quickstart);
       await getStarted.click();
       await expect(page).toHaveURL(`${baseURL}${quickstart}`);
+      await expect(page.locator(`#${section}`)).toBeVisible();
+    }
+    for (const [path, section] of [
+      [openAIProtocolResourcePath, "openai-client"],
+      [anthropicProtocolResourcePath, "anthropic-client"],
+    ]) {
+      await page.goto(`${baseURL}${resourcesPath}`);
+      const card = page.locator(`.resource-guide-grid--integrations a[href="${path}"]`);
+      await expect(card).toBeVisible();
+      await card.click();
+      await expect(page).toHaveURL(`${baseURL}${path}`);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://llm-proxy.mprlab.com${path}`);
+      await expect(page.locator("article pre code").first()).toBeVisible();
+      await expect(page.locator("main")).toContainText("with llm_proxy_text_offering");
+      const quickstart = `${developersPath}#${section}`;
+      await expect(page.locator(".resource-byline")).toContainText("Maintained by");
+      await expect(page.locator(".resource-hero .resource-button")).toHaveAttribute("href", quickstart);
+      const cta = page.locator(".resource-final-cta .resource-button");
+      await expect(cta).toHaveAttribute("href", quickstart);
+      await cta.click();
       await expect(page.locator(`#${section}`)).toBeVisible();
     }
   } finally {
@@ -1994,6 +2045,9 @@ test("site publishes the exact canonical OpenAPI artifact and its derived refere
     `<a class="resource-button" href="${openAPIPath}" download="${openAPIDownloadFilename}">Download YAML</a>`,
   );
   expect(documentationHTML).toContain('id="operation-postV2Messages"');
+  expect(documentationHTML).toContain('id="operation-createAnthropicMessage"');
+  expect(documentationHTML).toContain(`href="${developersPath}#openai-client"`);
+  expect(documentationHTML).toContain(`href="${developersPath}#anthropic-client"`);
   expect(documentationHTML).toContain('id="operation-getV2StructuredRequest"');
   expect(documentationHTML).toContain('id="operation-getTenantMediaCapabilities"');
   expect(documentationHTML).toContain('id="operation-createTenantMediaOperation"');
@@ -2039,10 +2093,11 @@ test("OpenAPI reference views and downloads the exact canonical YAML", async ({ 
   await expect(rawViewLink).toHaveAttribute("href", "#openapi-yaml");
   await expect(downloadLink).toHaveAttribute("href", openAPIPath);
   await expect(downloadLink).toHaveAttribute("download", openAPIDownloadFilename);
+  const sourceViewer = page.locator(".api-schema-source");
+  await expect(sourceViewer).toBeHidden();
 
   await rawViewLink.click();
   await expect(page).toHaveURL(`${baseURL}${apiDocumentationPath}#openapi-yaml`);
-  const sourceViewer = page.locator(".api-schema-source");
   await expect(sourceViewer).toBeVisible();
   expect(await sourceViewer.textContent()).toBe(canonicalSource);
 
@@ -2069,6 +2124,165 @@ test("OpenAPI reference views and downloads the exact canonical YAML", async ({ 
   const downloadedPath = await download.path();
   expect(downloadedPath).not.toBeNull();
   expect(await readFile(downloadedPath, "utf8")).toBe(canonicalSource);
+});
+
+test("OpenAPI reference groups Anthropic and LLM Proxy operations without JavaScript", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 840 } });
+  try {
+    await context.route("https://**", route => route.abort());
+    const page = await context.newPage();
+    await page.goto(`${baseURL}${apiDocumentationPath}`);
+    const protocols = page.getByRole("navigation", { name: "Client protocols" });
+    await expect(protocols.getByRole("link", { name: "OpenAI", exact: true })).toHaveAttribute("href", "#api-openai");
+    await protocols.getByRole("link", { name: "Anthropic", exact: true }).click();
+    await expect(page).toHaveURL(`${baseURL}${apiDocumentationPath}#api-anthropic`);
+    const anthropic = page.locator('#api-anthropic [data-api-operation="createAnthropicMessage"]');
+    await expect(anthropic.locator("summary").first()).toContainText("/v1/messages");
+    const version = anthropic.getByRole("cell", { name: "anthropic-version", exact: true });
+    await expect(version).toBeHidden();
+    await anthropic.locator("summary").first().focus();
+    await page.keyboard.press("Enter");
+    await expect(version).toBeVisible();
+    const parameters = anthropic.getByRole("region", { name: "Parameters table" });
+    expect(await parameters.evaluate(table => table.scrollWidth > table.clientWidth)).toBe(true);
+    await parameters.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => parameters.evaluate(table => table.scrollLeft)).toBeGreaterThan(0);
+    await expect(anthropic.getByRole("heading", { name: "Example request" })).toBeVisible();
+    await anthropic.getByText("Example response", { exact: true }).click();
+    await expect(anthropic.locator("pre").last()).toContainText('"stop_reason": "end_turn"');
+    await page.goto(`${baseURL}${apiDocumentationPath}#operation-createAnthropicMessage`);
+    await page.reload();
+    await expect(version).toBeVisible();
+    await protocols.getByRole("link", { name: "LLM Proxy", exact: true }).click();
+    await expect(page).toHaveURL(`${baseURL}${apiDocumentationPath}#api-llm-proxy`);
+    await expect(page.locator('#api-llm-proxy [data-api-operation="getPublicCapabilities"]')).toBeVisible();
+    await expect(page.locator('#api-llm-proxy [data-api-operation="postV2Messages"]')).toBeAttached();
+    await page.goto(`${baseURL}${apiDocumentationPath}#operation-getTenantMediaVoicePreview`);
+    await page.reload();
+    await expect(page.locator("#operation-getTenantMediaVoicePreview")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByRole("link", { name: "View YAML", exact: true }).click();
+    await expect(page.locator(".api-schema-source")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("OpenAPI reference search includes protocol names and preserves operation links", async ({ page }) => {
+  await installAssetRoutes(page);
+  await page.goto(`${baseURL}${apiDocumentationPath}`);
+  const search = page.getByRole("searchbox", { name: "Search operations" });
+  const openAIOperations = page.locator("#api-openai [data-api-operation]");
+  const openAICount = await openAIOperations.count();
+  expect(openAICount).toBeGreaterThan(0);
+  await search.fill("openai");
+  await expect(openAIOperations.filter({ visible: true })).toHaveCount(openAICount);
+  await search.fill("llm proxy health");
+  await expect(page.locator('#api-llm-proxy [data-api-operation="getHealth"]')).toBeVisible();
+
+  const anthropicLink = page.getByRole("navigation", { name: "Client protocols" }).getByRole("link", { name: "Anthropic" });
+  await anthropicLink.click();
+  await search.fill("health");
+  await expect(page.locator("#api-anthropic")).toBeHidden();
+  await anthropicLink.evaluate(link => {
+    document.addEventListener("click", event => event.preventDefault(), { once: true });
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true }));
+  });
+  await expect(search).toHaveValue("health");
+  await anthropicLink.focus();
+  await page.keyboard.press("Enter");
+  await expect(search).toHaveValue("");
+  await expect(page.locator("#api-anthropic")).toBeVisible();
+
+  await search.fill("anthropic message");
+  await expect(page.locator('[data-api-operation="createAnthropicMessage"]')).toBeVisible();
+  await expect(page.locator('[data-api-operation="createResponse"]')).toBeHidden();
+  await search.fill("nothing matches this");
+  await expect(page.getByText("No matching operations")).toBeVisible();
+  await search.clear();
+  await expect(page.locator('[data-api-operation="createResponse"]')).toBeVisible();
+
+  await search.fill("anthropic message");
+  await page.goto(`${baseURL}${apiDocumentationPath}#operation-getPublicCapabilities`);
+  await expect(search).toHaveValue("");
+  await expect(page.locator("#operation-getPublicCapabilities")).toBeVisible();
+});
+
+test("OpenAPI reference validates the anonymous public catalog response", async ({ page }) => {
+  await installAssetRoutes(page);
+  const catalogURL = `https://llm-proxy-api.mprlab.com${publicCapabilitiesPath}`;
+  const redirectURL = `${catalogURL}/redirected`;
+  const catalogResult = { ...publicCapabilities, revision: "catalog-fixture" };
+  const replies = [
+    { status: 503, json: { error: "Unavailable" } },
+    { status: 200, json: { error: "Invalid catalog" } },
+    { status: 200, json: { models: [], offerings: [] } },
+    { status: 200, json: { ...catalogResult, counts: { ...catalogResult.counts, provider_offerings: 0 } } },
+    { status: 200, json: { ...catalogResult, offerings: [{ ...catalogResult.offerings[0], domains: ["unknown"] }] } },
+    { status: 302, headers: { Location: redirectURL } },
+    { status: 200, json: catalogResult },
+  ];
+  let catalogCalls = 0;
+  let redirectCalls = 0;
+  await page.route(redirectURL, async route => {
+    redirectCalls += 1;
+    await route.fulfill({ json: catalogResult, headers: { "Access-Control-Allow-Origin": "*" } });
+  });
+  await page.route(catalogURL, async route => {
+    const reply = replies[catalogCalls++];
+    expect(route.request().method()).toBe("GET");
+    const headers = await route.request().allHeaders();
+    expect(headers.authorization).toBeUndefined();
+    expect(headers.cookie).toBeUndefined();
+    await route.fulfill({ ...reply, headers: { ...reply.headers, "Access-Control-Allow-Origin": "*" } });
+  });
+  await page.goto(`${baseURL}${apiDocumentationPath}#operation-getPublicCapabilities`);
+  expect(catalogCalls).toBe(0);
+  const catalog = page.locator("#operation-getPublicCapabilities");
+  const tryIt = catalog.getByRole("button", { name: "Try public capabilities" });
+  const status = catalog.getByRole("status");
+  const liveResponse = catalog.getByRole("region", { name: "Live response" });
+  await tryIt.click();
+  await expect(status).toContainText("503");
+  await expect(liveResponse).toBeHidden();
+  for (let callCount = 2; callCount < replies.length; callCount += 1) {
+    await tryIt.click();
+    await expect.poll(() => catalogCalls).toBe(callCount);
+    await expect(tryIt).toBeEnabled();
+    await expect(status).toHaveText("Could not read the public capability catalog.");
+    await expect(liveResponse).toBeHidden();
+  }
+  await tryIt.click();
+  await expect(status).toHaveText("HTTP 200 · Public capability catalog");
+  await expect(liveResponse).toBeVisible();
+  expect(JSON.parse(await liveResponse.locator("code").textContent())).toEqual(catalogResult);
+  expect(catalogCalls).toBe(replies.length);
+  expect(redirectCalls).toBe(0);
+});
+
+test("OpenAPI reference exposes status regions before the first update", async ({ page }) => {
+  await installAssetRoutes(page);
+  await page.goto(`${baseURL}${apiDocumentationPath}#operation-createAnthropicMessage`);
+  const visibleStatus = page.getByRole("status");
+  await expect(visibleStatus.and(page.locator("[data-api-search-status]"))).toHaveText("");
+  await expect(visibleStatus.and(page.locator("#operation-createAnthropicMessage [data-api-copy-status]"))).toHaveText("");
+  await page.goto(`${baseURL}${apiDocumentationPath}#operation-getPublicCapabilities`);
+  await expect(page.getByRole("button", { name: "Try public capabilities" })).toBeVisible();
+  await expect(visibleStatus.and(page.locator("#operation-getPublicCapabilities [role=status]"))).toHaveText("");
+});
+
+test("OpenAPI reference copies the selected Anthropic request example", async ({ page }) => {
+  await installAssetRoutes(page);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(`${baseURL}${apiDocumentationPath}#operation-createAnthropicMessage`);
+  const operation = page.locator("#operation-createAnthropicMessage");
+  const example = await operation.locator("[data-api-request]").textContent();
+  await operation.getByRole("button", { name: "Copy request" }).click();
+  await expect(operation.getByText("Request copied.")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(example);
+  expect(example).toContain("https://llm-proxy-api.mprlab.com/v1/messages");
+  expect(example).toContain("anthropic-version: 2023-06-01");
 });
 
 test("SEO resource pages are crawlable from the public site", async ({ request }) => {
@@ -2107,9 +2321,9 @@ test("SEO resource pages are crawlable from the public site", async ({ request }
   expect(pageHTML).toContain('"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}');
   expect(pageHTML).toContain(`<a class="resource-button" href="${apiDocumentationPath}">Open API reference</a>`);
   expect(pageHTML).toContain('href="/resources/openai-claude-gemini-one-endpoint/"');
-  expect(pageHTML).toContain(`"dateModified":"${landingModifiedDate}"`);
+  expect(pageHTML).toContain(`"dateModified":"${seoCornerstoneModifiedDate}"`);
   expect(pageHTML).toContain("https://llm-proxy-api.mprlab.com/v2?provider=gemini");
-  expect(pageHTML).toContain(`Reviewed ${landingModifiedDate}`);
+  expect(pageHTML).toContain(`Reviewed ${seoCornerstoneModifiedDate}`);
   expect(pageHTML).toContain('href="https://github.com/tyemirov" rel="author"');
 
   const audienceResourceExpectations = [
@@ -2125,7 +2339,7 @@ test("SEO resource pages are crawlable from the public site", async ({ request }
       title: "Internal AI gateway for durable product integrations",
       audience: "Institutional engineering and platform teams",
       evidence: "$PRODUCT_TOOL_CLIENT_KEY",
-      modifiedDate: landingModifiedDate,
+      modifiedDate: seoCornerstoneModifiedDate,
     },
   ];
   for (const resourceExpectation of audienceResourceExpectations) {
@@ -2281,7 +2495,10 @@ test("SEO sitemap and robots expose canonical resource URLs", async ({ request }
   const sitemapLocations = sitemapXML.match(/<loc>/g) || [];
   expect(sitemapLocations).toHaveLength(generatedResourcePageCount + 6);
   expect(sitemapXML).toContain("<loc>https://llm-proxy.mprlab.com/</loc>");
-  const updatedPaths = [resourcesPath, apiDocumentationPath, developersPath, ...clientGuidePaths.map(([path]) => path)];
+  const updatedPaths = [
+    "/", resourcesPath, apiDocumentationPath, developersPath,
+    openAIProtocolResourcePath, anthropicProtocolResourcePath, ...clientGuidePaths.map(([path]) => path),
+  ];
   for (const path of updatedPaths) {
     expect(sitemapXML).toContain(
       `<loc>https://llm-proxy.mprlab.com${path}</loc>\n    <lastmod>${developerDiscoveryModifiedDate}</lastmod>`,
@@ -2305,7 +2522,7 @@ test("SEO sitemap and robots expose canonical resource URLs", async ({ request }
       `<lastmod>${seoSecretRotationModifiedDate}</lastmod>`,
       `<lastmod>${seoProviderCatalogModifiedDate}</lastmod>`,
       `<lastmod>${seoClientDocumentationModifiedDate}</lastmod>`,
-      `<lastmod>${landingModifiedDate}</lastmod>`,
+      `<lastmod>${seoCornerstoneModifiedDate}</lastmod>`,
     ]),
   );
   expect(sitemapXML).toContain(

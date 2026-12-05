@@ -19,8 +19,52 @@ const API_ORIGIN = "https://llm-proxy-api.mprlab.com";
 const SOURCE_URL = "https://github.com/tyemirov/llm-proxy/blob/master/docs/openapi.yaml";
 const PUBLIC_SCHEMA_PATH = "/openapi.yaml";
 const DOWNLOAD_FILENAME = "llm-proxy-openapi.yaml";
+const REFERENCE_ASSET_VERSION = "20261204referencefixes";
 const HTTP_METHODS = new Set(["get", "post", "put", "delete", "patch", "head", "options", "trace"]);
 const CHECK_ARGUMENT = "--check";
+const ANTHROPIC_OPERATION = "createAnthropicMessage";
+const PUBLIC_CATALOG_OPERATION = "getPublicCapabilities";
+const OPENAI_OPERATIONS = new Map([
+  ["createChatCompletion", "Create a chat completion"],
+  ["createResponse", "Create a response"],
+  ["listClientModels", "List tenant models"],
+  ["createTranscription", "Transcribe audio"],
+]);
+const FEATURED_PROXY_OPERATIONS = new Set([PUBLIC_CATALOG_OPERATION, "postV2Messages", "getHealth"]);
+
+/** @typedef {{ path: string, method: string, operationId: string, operation: Record<string, unknown> }} Operation */
+
+const exampleModel = "openai/gpt-6.2-sol";
+const examplePrompt = "Reply with Hello.";
+const exampleMessages = [{ role: "user", content: examplePrompt }];
+/** @type {Map<string, { request: Record<string, unknown>, response: string | Record<string, unknown> }>} */
+const textExamples = new Map([
+  ["createChatCompletion", {
+    request: { model: exampleModel, messages: exampleMessages },
+    response: { id: "chatcmpl-example", choices: [{ message: { role: "assistant", content: "Hello." }, finish_reason: "stop" }] },
+  }],
+  ["createResponse", {
+    request: { model: exampleModel, input: examplePrompt },
+    response: { id: "resp_example", status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "Hello." }] }] },
+  }],
+  [ANTHROPIC_OPERATION, {
+    request: { model: exampleModel, max_tokens: 64, messages: exampleMessages },
+    response: {
+      id: "msg_example",
+      type: "message",
+      role: "assistant",
+      model: exampleModel,
+      content: [{ type: "text", text: "Hello." }],
+      stop_reason: "end_turn",
+      stop_sequence: null,
+      usage: { input_tokens: 12, output_tokens: 2 },
+    },
+  }],
+  ["postV2Messages", {
+    request: { messages: exampleMessages },
+    response: "Hello.",
+  }],
+]);
 
 const unexpectedArguments = process.argv.slice(2).filter((argument) => argument !== CHECK_ARGUMENT);
 if (unexpectedArguments.length > 0) {
@@ -76,6 +120,10 @@ function validateDocument(document) {
   if (!Object.hasOwn(v2Properties, "reasoning_effort")) {
     throw new Error("openapi_docs_v2_reasoning_effort_missing");
   }
+  const catalog = operations.find((item) => item.operationId === PUBLIC_CATALOG_OPERATION);
+  if (catalog?.method !== "get" || arrayValue(catalog.operation.security, "public catalog security").length !== 0) {
+    throw new Error("openapi_docs_public_catalog_must_allow_anonymous_get");
+  }
 }
 
 /**
@@ -86,10 +134,10 @@ function validateDocument(document) {
  */
 function renderDocument(document, sourceDigest, contractSource) {
   const info = objectValue(document.info, "info");
-  const title = `${escapeHTML(String(info.title))} | LLM Proxy`;
-  const description = "Human-readable API reference derived from the canonical LLM Proxy OpenAPI contract.";
+  const title = "LLM Proxy API Reference | OpenAI and Anthropic";
+  const description = "API reference for OpenAI-compatible Chat Completions and Responses, Anthropic Messages, and LLM Proxy native operations for text and media.";
   const operations = documentOperations(document);
-  const operationMarkup = operations.map((operation) => renderOperation(document, operation)).join("\n");
+  const operationMarkup = renderProtocolOperations(document, operations);
   const renderedDocument = `<!doctype html>
 <html lang="en">
   <head>
@@ -108,44 +156,50 @@ function renderDocument(document, sourceDigest, contractSource) {
 ${renderPublicShellHeadAssets()}
     <script defer src="${LOOPAWARE_PIXEL_URL}"></script>
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
-    <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
+    <link rel="stylesheet" href="/assets/llm-proxy/resources.css?v=${REFERENCE_ASSET_VERSION}">
+    <script type="module" src="/assets/llm-proxy/js/ui/apiReference.js?v=${REFERENCE_ASSET_VERSION}"></script>
   </head>
   <body class="resource-page api-reference-page" data-openapi-source-sha256="${sourceDigest}">
 ${renderPublicHeader()}
-    <main class="resource-shell resource-article api-reference">
+    <main class="resource-shell resource-article api-reference" data-api-reference>
       <section id="openapi-schema" class="resource-hero">
         <p class="eyebrow">Canonical API contract</p>
         <h1>${escapeHTML(String(info.title))}</h1>
-        <p class="resource-deck">${escapeHTML(String(info.description))}</p>
+        <p class="resource-deck">Browse OpenAI, Anthropic, and LLM Proxy endpoints. Expand an operation for its authentication, request fields, and responses.</p>
         <div class="api-contract-meta" aria-label="Contract provenance">
           <span>OpenAPI ${escapeHTML(String(document.openapi))}</span>
           <span>API server ${escapeHTML(API_ORIGIN)}</span>
-          <span>Source SHA-256 <code>${sourceDigest}</code></span>
         </div>
         <div class="resource-actions" aria-label="OpenAPI schema actions">
-          <a class="resource-button" href="#openapi-yaml">View YAML</a>
           <a class="resource-button" href="${PUBLIC_SCHEMA_PATH}" download="${DOWNLOAD_FILENAME}">Download YAML</a>
+          <a class="resource-button" href="#openapi-yaml">View YAML</a>
           <a class="resource-link" href="${SOURCE_URL}">View committed source</a>
         </div>
-        <p>See the <a href="/developers/">SDK and OpenAI client quickstarts</a> for installation and your first request.</p>
+        <p>Use the <a href="/developers/">developer quickstarts</a> to configure your <a href="/developers/#openai-client">OpenAI SDK</a>, <a href="/developers/#anthropic-client">Anthropic SDK</a>, or <a href="/developers/#clients">LLM Proxy client</a>.</p>
       </section>
-      <section id="openapi-yaml" aria-labelledby="openapi-yaml-title">
-        <h2 id="openapi-yaml-title">OpenAPI YAML</h2>
-        <p>The complete canonical manifest is shown below. The download action publishes these exact source bytes.</p>
-        <pre class="api-schema-source" tabindex="0"><code>${escapeHTML(contractSource)}</code></pre>
-      </section>
-      <section aria-labelledby="operation-index-title">
-        <h2 id="operation-index-title">Operations</h2>
-        <div class="api-operation-index">
-          ${operations
-            .map(
-              (operation) =>
-                `<a href="#operation-${escapeAttribute(operation.operationId)}"><span class="api-method api-method-${operation.method}">${escapeHTML(operation.method.toUpperCase())}</span><code>${escapeHTML(operation.path)}</code><span>${escapeHTML(String(operation.operation.summary || operation.operationId))}</span></a>`,
-            )
-            .join("\n")}
-        </div>
+      <section id="api-operations" aria-labelledby="operation-index-title">
+        <h2 id="operation-index-title">Browse operations</h2>
+        <nav class="api-protocol-navigation" aria-label="Client protocols">
+          <a href="#api-openai">OpenAI</a>
+          <a href="#api-anthropic">Anthropic</a>
+          <a href="#api-llm-proxy">LLM Proxy</a>
+        </nav>
+        <label class="api-search" hidden>
+          <span>Search operations</span>
+          <input type="search" placeholder="Method, path, or name">
+        </label>
+        <p class="api-search-status" role="status" data-api-search-status></p>
       </section>
       ${operationMarkup}
+      <details class="api-document-source">
+        <summary>OpenAPI YAML</summary>
+        <section id="openapi-yaml" aria-labelledby="openapi-yaml-title">
+          <h2 id="openapi-yaml-title">Canonical OpenAPI source</h2>
+          <p>${escapeHTML(String(info.description))}</p>
+          <p>Source SHA-256 <code>${sourceDigest}</code></p>
+          <pre class="api-schema-source" tabindex="0"><code>${escapeHTML(contractSource)}</code></pre>
+        </section>
+      </details>
     </main>
 ${renderPublicFooter()}
   </body>
@@ -157,7 +211,72 @@ ${renderPublicFooter()}
 
 /**
  * @param {Record<string, unknown>} document
- * @param {{ path: string, method: string, operationId: string, operation: Record<string, unknown> }} item
+ * @param {Operation[]} operations
+ */
+function renderProtocolOperations(document, operations) {
+  /** @type {Operation[]} */
+  const openai = [];
+  /** @type {Operation[]} */
+  const anthropic = [];
+  /** @type {Operation[]} */
+  const featured = [];
+  /** @type {Map<string, Operation[]>} */
+  const proxyCategories = new Map();
+  for (const item of operations) {
+    if (OPENAI_OPERATIONS.has(item.operationId)) {
+      openai.push(item);
+    } else if (item.operationId === ANTHROPIC_OPERATION) {
+      anthropic.push(item);
+    } else if (FEATURED_PROXY_OPERATIONS.has(item.operationId)) {
+      featured.push(item);
+    } else {
+      const category = proxyCategory(item);
+      const items = proxyCategories.get(category) || [];
+      items.push(item);
+      proxyCategories.set(category, items);
+    }
+  }
+  /** @param {Operation[]} items */
+  const renderItems = (items) => items.map((item) => renderOperation(document, item)).join("\n");
+  const categories = [...proxyCategories].map(([category, items]) => `<details class="api-operation-category" data-api-category>
+          <summary>${escapeHTML(category)} <span class="api-category-count">${items.length}</span></summary>
+          ${renderItems(items)}
+        </details>`).join("\n        ");
+  return `<section id="api-openai" class="api-protocol-section" aria-labelledby="api-openai-title" data-api-protocol>
+        <h2 id="api-openai-title">OpenAI</h2>
+        <p>Chat Completions, Responses, model listing, and audio transcription. <a href="/developers/#openai-client">OpenAI SDK setup</a></p>
+        ${renderItems(openai)}
+      </section>
+      <section id="api-anthropic" class="api-protocol-section" aria-labelledby="api-anthropic-title" data-api-protocol>
+        <h2 id="api-anthropic-title">Anthropic</h2>
+        <p>For Messages, select the <code>id</code> of a record with <code>llm_proxy_text_offering</code> in the <a href="#operation-listClientModels">tenant model list</a>. The example selects an OpenAI offering. <a href="/developers/#anthropic-client">Anthropic SDK setup</a></p>
+        ${renderItems(anthropic)}
+      </section>
+      <section id="api-llm-proxy" class="api-protocol-section" aria-labelledby="api-llm-proxy-title" data-api-protocol>
+        <h2 id="api-llm-proxy-title">LLM Proxy</h2>
+        <p>Discover public capabilities, send native messages, or browse media, recovery, and management operations. <a href="/developers/#clients">LLM Proxy SDK setup</a></p>
+        ${renderItems(featured)}
+        ${categories}
+      </section>`;
+}
+
+/** @param {Operation} item */
+function proxyCategory(item) {
+  const [tag] = stringArray(item.operation.tags || [], `${item.operationId}.tags`);
+  switch (tag) {
+    case "Proxy":
+      return "Native text, assets, and media";
+    case "Client protocols":
+      return "TypeSafe";
+    default:
+      if (tag) return tag;
+      return item.path.endsWith("/mcp") ? "MCP" : "Financial requests and quotes";
+  }
+}
+
+/**
+ * @param {Record<string, unknown>} document
+ * @param {Operation} item
  * @returns {string}
  */
 function renderOperation(document, item) {
@@ -168,23 +287,86 @@ function renderOperation(document, item) {
   const requiredProperties = new Set(requestSchema ? stringArray(requestSchema.required || [], `${item.operationId}.required`) : []);
   const responses = objectValue(operation.responses, `${item.operationId}.responses`);
   const descriptionMarkup = operation.description
-    ? `\n        <p>${escapeHTML(String(operation.description))}</p>`
+    ? `<p>${escapeHTML(String(operation.description))}</p>`
     : "";
   const requiredContentTypeMarkup = operation["x-llm-proxy-required-request-content-type"]
-    ? `\n        <p class="api-security"><strong>Required Content-Type:</strong> <code>${escapeHTML(String(operation["x-llm-proxy-required-request-content-type"]))}</code></p>`
+    ? `<p class="api-security"><strong>Required Content-Type:</strong> <code>${escapeHTML(String(operation["x-llm-proxy-required-request-content-type"]))}</code></p>`
     : "";
-  return `<section class="api-operation" id="operation-${escapeAttribute(item.operationId)}">
-        <header class="api-operation-heading">
+  const operationID = escapeAttribute(item.operationId);
+  const summary = escapeHTML(String(operation.summary || OPENAI_OPERATIONS.get(item.operationId) || item.operationId));
+  const details = [
+    descriptionMarkup,
+    `<p class="api-security"><strong>Authentication:</strong> ${escapeHTML(operationSecurity(document, operation))}</p>`,
+    requiredContentTypeMarkup,
+    renderTextExample(document, item, parameters),
+    item.operationId === PUBLIC_CATALOG_OPERATION ? renderPublicCatalogTry(item.path) : "",
+    renderParameterTable(document, parameters),
+    renderRequestFields(document, requestProperties, requiredProperties),
+    renderResponses(document, responses),
+    `<a class="resource-link api-operation-link" href="#operation-${operationID}">Link to operation</a>`,
+  ].filter(Boolean).join("\n          ");
+  return `<details class="api-operation-row" data-api-operation="${operationID}">
+        <summary class="api-operation-heading">
           <span class="api-method api-method-${item.method}">${escapeHTML(item.method.toUpperCase())}</span>
           <code>${escapeHTML(item.path)}</code>
-          <span class="api-operation-id">${escapeHTML(item.operationId)}</span>
-        </header>
-        <h2>${escapeHTML(String(operation.summary || item.operationId))}</h2>${descriptionMarkup}
-        <p class="api-security"><strong>Authentication:</strong> ${escapeHTML(operationSecurity(document, operation))}</p>${requiredContentTypeMarkup}
-        ${renderParameterTable(document, parameters)}
-        ${renderRequestFields(document, requestProperties, requiredProperties)}
-        ${renderResponses(document, responses)}
-      </section>`;
+          <span>${summary}</span>
+        </summary>
+        <section class="api-operation" id="operation-${operationID}">
+          ${details}
+        </section>
+      </details>`;
+}
+
+/**
+ * @param {Record<string, unknown>} document
+ * @param {Operation} item
+ * @param {Record<string, unknown>[]} parameters
+ */
+function renderTextExample(document, item, parameters) {
+  const example = textExamples.get(item.operationId);
+  if (!example) return "";
+  const headers = ['-H "Authorization: Bearer $LLM_PROXY_CLIENT_KEY"', "-H 'Content-Type: application/json'"];
+  if (item.operationId === ANTHROPIC_OPERATION) {
+    const version = parameters.find((parameter) => parameter.name === "anthropic-version");
+    const versionSchema = resolveReference(document, objectValue(version?.schema, "Anthropic version schema"));
+    headers[0] = '-H "x-api-key: $LLM_PROXY_CLIENT_KEY"';
+    headers.push(`-H 'anthropic-version: ${String(versionSchema.const)}'`);
+  }
+  const script = [
+    `curl --fail-with-body ${new URL(item.path, API_ORIGIN).href}`,
+    ...headers,
+    `--data '${JSON.stringify(example.request).replaceAll("'", "'\\''")}'`,
+  ].join(" \\\n  ");
+  const response = typeof example.response === "string" ? example.response : JSON.stringify(example.response, null, 2);
+  const responseNote = typeof example.response === "string" || item.operationId === ANTHROPIC_OPERATION
+    ? ""
+    : "<p>Excerpt of the JSON response.</p>";
+  return `<div class="api-contract-block api-example">
+          <div class="api-example-heading">
+            <h3>Example request</h3>
+            <button class="resource-button" type="button" hidden data-api-copy>Copy request</button>
+            <span role="status" data-api-copy-status></span>
+          </div>
+          <p>Use a tenant client key and an eligible model. For hosted text, supply the <code>Idempotency-Key</code> described in the operation.</p>
+          <pre class="usage-snippet"><code data-api-request>${escapeHTML(script)}</code></pre>
+          <details class="api-example-response">
+            <summary>Example response</summary>
+            ${responseNote}<pre class="usage-snippet"><code>${escapeHTML(response)}</code></pre>
+          </details>
+        </div>`;
+}
+
+/** @param {string} path */
+function renderPublicCatalogTry(path) {
+  const url = new URL(path, API_ORIGIN).href;
+  return `<div class="api-contract-block api-live-catalog" data-api-live-catalog="${escapeAttribute(url)}">
+          <a class="resource-link" href="${escapeAttribute(url)}">Open public catalog JSON</a>
+          <button class="resource-button" type="button" hidden>Try public capabilities</button>
+          <p role="status"></p>
+          <section aria-label="Live response" hidden>
+            <pre class="usage-snippet api-live-output" tabindex="0"><code></code></pre>
+          </section>
+        </div>`;
 }
 
 /**
@@ -198,7 +380,7 @@ function renderParameterTable(document, parameters) {
   }
   return `<div class="api-contract-block">
           <h3>Parameters</h3>
-          <div class="resource-table-wrap">
+          <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
             <table>
               <thead><tr><th>Name</th><th>Location</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
               <tbody>
@@ -227,7 +409,7 @@ function renderRequestFields(document, properties, requiredProperties) {
   }
   return `<div class="api-contract-block">
           <h3>Request fields</h3>
-          <div class="resource-table-wrap">
+          <div class="resource-table-wrap" role="region" aria-label="Request fields table" tabindex="0">
             <table>
               <thead><tr><th>Field</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
               <tbody>
@@ -251,7 +433,7 @@ function renderRequestFields(document, properties, requiredProperties) {
 function renderResponses(document, responses) {
   return `<div class="api-contract-block">
           <h3>Responses</h3>
-          <div class="resource-table-wrap">
+          <div class="resource-table-wrap" role="region" aria-label="Responses table" tabindex="0">
             <table>
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
@@ -271,7 +453,7 @@ function renderResponses(document, responses) {
 
 /**
  * @param {Record<string, unknown>} document
- * @returns {{ path: string, method: string, operationId: string, operation: Record<string, unknown> }[]}
+ * @returns {Operation[]}
  */
 function documentOperations(document) {
   const paths = objectValue(document.paths, "paths");

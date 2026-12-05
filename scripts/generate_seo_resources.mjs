@@ -20,7 +20,9 @@ const CONNECTION_DASHBOARD_MODIFIED_DATE = "2026-09-10";
 const CURRENT_PUBLIC_CONTENT_MODIFIED_DATE = "2026-08-08";
 const PROVIDER_CATALOG_RESOURCE_MODIFIED_DATE = "2026-08-22";
 const REQUEST_DISPOSITION_MODIFIED_DATE = "2026-09-03";
-const LANDING_MODIFIED_DATE = CURRENT_PUBLIC_CONTENT_MODIFIED_DATE;
+const CLIENT_PROTOCOL_DISCOVERY_MODIFIED_DATE = "2026-12-04";
+const TEXT_MODEL_SELECTION_STEP = "Call GET /v1/models with the tenant client key as a bearer credential. Choose a model record with llm_proxy_text_offering and set LLM_PROXY_MODEL to its id.";
+const LANDING_MODIFIED_DATE = CLIENT_PROTOCOL_DISCOVERY_MODIFIED_DATE;
 const PRODUCT_NAME = "LLM Proxy";
 const API_DOCUMENTATION_PATH = "/docs/";
 const DEVELOPERS_PATH = "/developers/";
@@ -35,6 +37,8 @@ const KOTLIN_PREVIEW_SOURCE = Object.freeze({
   href: "https://github.com/tyemirov/llm-proxy/tree/v1.12.28",
 });
 const CLIENT_AUTHENTICATION_RESOURCE_SLUG = "llm-proxy-client-authentication";
+const OPENAI_PROTOCOL_RESOURCE_SLUG = "openai-compatible-provider-gateway";
+const ANTHROPIC_PROTOCOL_RESOURCE_SLUG = "anthropic-claude-messages-proxy";
 const SWIFT_SDK_RESOURCE_SLUG = "ios-swift-llm-proxy-client";
 const KOTLIN_SDK_RESOURCE_SLUG = "android-kotlin-llm-proxy-client";
 const NODE_SDK_RESOURCE_SLUG = "nodejs-llm-proxy-client";
@@ -1296,7 +1300,7 @@ text = client.post_messages(
     problem: "An iOS app needs to make model requests on behalf of a signed-in user. The app backend needs to identify that user and select the gateway tenant for the request.",
     solution: "Add the LLMProxyClient package from the pinned source revision in Xcode. The Swift client uses URLSession to call the application backend and obtains its access token from an async callback.",
     quickVerdict: "Use the Swift source preview with iOS 16 or later. The app supplies its current session token and the backend holds the tenant client key.",
-    installSource: SWIFT_PREVIEW_SOURCE,
+    setupLinks: [SWIFT_PREVIEW_SOURCE],
     steps: [
       "Check out the linked LLM Proxy revision. In Xcode, add the checkout root that contains Package.swift as a local package dependency.",
       "Link the LLMProxyClient product to your iOS target. Use a Swift 6 toolchain and set the app deployment target to iOS 16 or later.",
@@ -1367,7 +1371,7 @@ let completion = result.response.completion`,
     problem: "An Android app needs a Gradle dependency and a way to authorize model requests using the existing app session. The app backend needs to hold the tenant key and associate each request with the caller.",
     solution: "Build the Kotlin library into a local Maven repository. The Android app imports the AAR, creates a client for its backend origin, and provides its session token through a suspending callback.",
     quickVerdict: "Build the Android source preview with JDK 17 and Android SDK 36. The app uses the local Maven artifact with Android API 26 or later.",
-    installSource: KOTLIN_PREVIEW_SOURCE,
+    setupLinks: [KOTLIN_PREVIEW_SOURCE],
     steps: [
       "Check out the tagged LLM Proxy source. With JDK 17, Android SDK 36, and Node.js 22 or later installed, run make node-dependencies from the checkout root.",
       "From sdk/android, run bash gradlew :library:publishReleasePublicationToConformanceRepository to generate the bindings and build the AAR.",
@@ -1614,38 +1618,75 @@ const result = await client.callTyped(Operation.PostV2Messages, {
       "Audio payload size is still capped by max_input_audio_bytes.",
     ],
   }),
-  page({
-    slug: "openai-compatible-provider-gateway",
+  evidencedPage({
+    slug: OPENAI_PROTOCOL_RESOURCE_SLUG,
     category: "Provider routing",
-    modifiedDate: CONNECTION_DASHBOARD_MODIFIED_DATE,
-    primaryKeyword: "OpenAI-compatible provider gateway",
-    title: "OpenAI-compatible provider gateway",
-    description: "Route Meta Muse Spark, DeepSeek, Qwen through Alibaba Cloud, Kimi, MiniMax, SiliconFlow, Z.AI, and Grok text calls through one compatible adapter.",
-    audience: "Teams adopting OpenAI-compatible chat providers without rewriting every caller.",
-    problem: "OpenAI-compatible providers share a broad shape but still need different base URLs, keys, defaults, and availability rules.",
-    solution: "LLM Proxy uses one compatible chat adapter. Provider transports and offerings stay in providers.yml, while tenant values stay in management storage.",
+    relatedSlugs: [CLIENT_AUTHENTICATION_RESOURCE_SLUG, ANTHROPIC_PROTOCOL_RESOURCE_SLUG],
+    primaryKeyword: "OpenAI-compatible API gateway",
+    title: "OpenAI-compatible Chat Completions and Responses proxy",
+    description: "Use the OpenAI SDK with LLM Proxy for Chat Completions or Responses. Configure the base URL, tenant key, and model ID for your requests.",
+    audience: "Developers moving an existing OpenAI Chat Completions or Responses integration to a multi-provider gateway.",
+    problem: "Your application already calls the OpenAI API. You need a different model or provider while keeping the same SDK calls.",
+    solution: "LLM Proxy exposes OpenAI-compatible Chat Completions and Responses endpoints. Requests use an exact model ID, and the gateway routes each request through an eligible provider offering.",
+    quickVerdict: "Keep using your OpenAI SDK. Set the LLM Proxy base URL ending in /v1, use a tenant client key, and select a text model ID from the tenant model list.",
+    setupLinks: [
+      { label: "OpenAI Chat Completions reference", href: "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create" },
+      { label: "OpenAI Responses reference", href: "https://developers.openai.com/api/reference/resources/responses/methods/create" },
+    ],
     steps: [
-      "Declare provider transports and offerings in providers.yml. Save credentials in an account connection and connect the tenant.",
-      "Use provider selectors such as meta, deepseek, dashscope, moonshot, minimax, siliconflow, zai, or xai.",
-      "Send GET, compatibility POST, or canonical /v2 requests.",
-      "Let omitted model use the selected provider's configured default.",
+      "Connect a provider to your tenant and create an LLM Proxy tenant client key.",
+      "Set the OpenAI SDK base URL to https://llm-proxy-api.mprlab.com/v1 and use the tenant client key as the API key.",
+      TEXT_MODEL_SELECTION_STEP,
+      "Use chat.completions.create with messages or responses.create with input. Check the supported fields for your operation and the capabilities of the selected offering.",
     ],
     features: [
-      ["Shared adapter", "Compatible chat providers use one proxy integration pattern.", "Provider-specific logic stays centralized."],
-      ["Provider aliases", "Some providers expose aliases such as qwen or kimi.", "Callers can use documented selectors."],
-      ["Unconfigured-provider behavior", "A selected provider without a saved tenant key returns 409 provider_not_configured before dispatch.", "Operators can add provider credentials without changing service config."],
+      ["Chat Completions", "Send role-based messages and read the completion from choices.", "Keep an existing client.chat.completions.create call."],
+      ["Responses", "Send text or supported input items and read the response output.", "Keep an existing client.responses.create call."],
+      ["Tenant model discovery", "The model list covers offerings available to the authenticated tenant.", "Use the ID of an eligible text model in either operation."],
     ],
     examples: [
-      ["Meta Muse route", "A caller sends provider=meta and model=muse-spark-1.2 through Chat Completions."],
-      ["Qwen alias", "A caller uses provider=qwen for Alibaba Cloud routing."],
-      ["MiniMax route", "A caller can select any configured MiniMax M2 route, such as provider=minimax and model=minimax-m2.7-highspeed, through the shared Chat Completions adapter."],
-      ["xAI route", "A Grok text request uses the OpenAI-compatible chat adapter behind provider=xai."],
+      ["Existing chat application", "Keep the messages array and read choices[0].message.content. Update the SDK base URL, key, and model ID."],
+      ["Responses workflow", "Send input to responses.create and include the conversation history the next request needs."],
+      ["Route comparison", "Send the same text request to a second eligible provider/model ID returned for your tenant."],
     ],
     limitations: [
-      "Meta support is text-only; the proxy does not expose Meta dictation, web search, tools, multimodal inputs, or a Responses fallback.",
-      "Each provider needs a saved tenant key before serving tenant traffic.",
-      "Provider endpoints must stay explicit in the provider catalog.",
+      "Use the fields listed in the LLM Proxy contract. The selected offering determines support for caller tools and structured output.",
+      "Send the conversation history in each request. Streaming produces buffered events after generation.",
+      "Supply a stable idempotency key for hosted text requests. The example uses an account-owned provider connection.",
     ],
+    repoExample: {
+      source: "docs/client-protocols.md",
+      verifiedOn: CLIENT_PROTOCOL_DISCOVERY_MODIFIED_DATE,
+      code: `import OpenAI from "openai";
+
+const client = new OpenAI({
+  baseURL: "https://llm-proxy-api.mprlab.com/v1",
+  apiKey: process.env.LLM_PROXY_CLIENT_KEY,
+});
+
+const result = await client.chat.completions.create({
+  model: process.env.LLM_PROXY_MODEL,
+  messages: [{ role: "user", content: "Reply with Hello." }],
+});
+console.log(result.choices[0].message.content);`,
+    },
+    faq: [
+      { question: "What base URL does the OpenAI SDK use?", answer: "Use https://llm-proxy-api.mprlab.com/v1. The SDK adds the operation path." },
+      { question: "Which OpenAI text operations can I call?", answer: "Use POST /v1/chat/completions for Chat Completions and POST /v1/responses for Responses. Consult the LLM Proxy operation reference for the accepted fields." },
+      { question: "Where do I find a model ID for my application?", answer: "Call GET /v1/models with your tenant client key. Copy the id of a record with llm_proxy_text_offering." },
+      { question: "When should I use an LLM Proxy SDK?", answer: "Use it for typed native and media operations or when you need opt-in recovery of eligible work by its original request key or operation ID." },
+    ],
+    cta: {
+      heading: "Configure your OpenAI SDK",
+      body: "Get your tenant key and model ID, then copy a JavaScript or Python example.",
+      label: "Open the OpenAI quickstart",
+      href: `${DEVELOPERS_PATH}#openai-client`,
+    },
+    publicationBrief: {
+      allowedClaims: "Compatible Chat Completions and Responses, tenant model discovery, and supported SDK calls",
+      forbiddenClaims: "Full OpenAI API parity, live token streaming, or blanket support for provider controls",
+      differentiation: "Existing OpenAI SDK configuration and the messages versus input request shapes",
+    },
   }),
   evidencedPage({
     slug: "gemini-interactions-proxy",
@@ -1711,37 +1752,77 @@ const result = await client.callTyped(Operation.PostV2Messages, {
       },
     ],
   }),
-  page({
-    slug: "anthropic-claude-messages-proxy",
+  evidencedPage({
+    slug: ANTHROPIC_PROTOCOL_RESOURCE_SLUG,
     category: "Provider routing",
-    modifiedDate: CONNECTION_DASHBOARD_MODIFIED_DATE,
-    primaryKeyword: "Anthropic Claude Messages proxy",
-    title: "Anthropic Claude Messages proxy for /v2 callers",
-    description: "Route shared messages to Anthropic's native Messages API without changing client contracts.",
-    audience: "Teams adding Claude behind the same tenant-secret proxy used for other providers.",
-    problem: "Anthropic Messages has native system and max_tokens requirements that differ from OpenAI-compatible chat routes.",
-    solution: "LLM Proxy maps shared messages into Anthropic's native Messages API, translates system messages to the top-level system field, and sends configured output limits when needed.",
+    relatedSlugs: [CLIENT_AUTHENTICATION_RESOURCE_SLUG, OPENAI_PROTOCOL_RESOURCE_SLUG],
+    primaryKeyword: "Anthropic Messages API proxy",
+    title: "Anthropic Messages API proxy for existing Claude SDKs",
+    description: "Use the Anthropic SDK with LLM Proxy for Claude and other supported models. Configure the base URL, tenant key, and Messages API version.",
+    audience: "Developers whose application already calls Anthropic Messages and needs to route requests through LLM Proxy.",
+    problem: "Your application uses Anthropic message blocks, a Messages API version, and an output limit. Moving to a gateway should preserve that supported request shape.",
+    solution: "LLM Proxy accepts POST /v1/messages with an Anthropic Messages request and returns an Anthropic Message or buffered event stream. The exact model ID selects an eligible provider and model.",
+    quickVerdict: "Use your existing Anthropic SDK with the proxy API origin and tenant key. Set anthropic-version to 2023-06-01 and send messages with an exact model ID and max_tokens.",
+    setupLinks: [
+      { label: "Anthropic Messages API reference", href: "https://platform.claude.com/docs/en/api/messages/create" },
+    ],
     steps: [
-      "Keep the Anthropic transport and Claude offerings in providers.yml. Create an Anthropic connection and connect the tenant.",
-      "Select provider=anthropic or use the claude alias.",
-      "Send messages through /v2 with user and optional system messages.",
-      "Let omitted max_tokens use the selected Claude model's configured output limit.",
+      "Connect a provider to your tenant and create an LLM Proxy tenant client key.",
+      "Set the Anthropic SDK base URL to https://llm-proxy-api.mprlab.com. The SDK appends /v1/messages. Supply your tenant key and set anthropic-version to 2023-06-01.",
+      TEXT_MODEL_SELECTION_STEP,
+      "Call messages.create with the model, a positive max_tokens value, and the conversation in messages.",
     ],
     features: [
-      ["Native Claude routing", "The proxy uses Anthropic Messages rather than treating Claude as a generic compatible chat endpoint.", "Provider semantics stay server-side."],
-      ["System translation", "Shared system messages become Anthropic's top-level system field.", "Clients keep the v2 messages contract."],
-      ["Output limits", "Claude model output_token_limit values are required and validated.", "Invalid max_tokens values fail before upstream calls."],
+      ["Messages content blocks", "Read text and supported tool calls from the Message content array.", "Keep an existing messages.create call."],
+      ["Offering-specific controls", "Inspect the offering before sending images, tools, or sampling controls.", "Pick a route that advertises caller tools for an existing tool loop."],
+      ["Buffered Messages events", "Clients can assemble the documented events after generation completes.", "Use the Anthropic stream helper and await finalMessage."],
     ],
     examples: [
-      ["Writing assistant", "A tool routes a /v2 writing request to provider=anthropic."],
-      ["Default Claude route", "A tenant sets Anthropic as the default provider so callers can omit provider."],
-      ["Max-token guard", "A caller's requested max_tokens above the configured Claude limit returns 400."],
+      ["Claude assistant", "Use the Anthropic SDK with the Claude model ID from the tenant model list."],
+      ["Provider comparison", "Select another eligible provider/model ID and keep the supported Messages request shape."],
+      ["Tool round trip", "Run the declared tool in your application and send a tool_result with the matching identifier on a route that supports caller tools."],
     ],
     limitations: [
-      "Anthropic dictation is not supported through /dictate.",
-      "Web search is not marked supported for Anthropic in the current proxy catalog.",
-      "The model catalog must include output token limits for Claude models.",
+      "Send the full conversation on each request and keep max_tokens within the selected offering's limit.",
+      "Use the supported API version and the fields in the LLM Proxy Messages contract.",
+      "Supply a stable idempotency key for hosted text requests. The example uses an account-owned provider connection.",
     ],
+    repoExample: {
+      source: "docs/client-protocols.md",
+      verifiedOn: CLIENT_PROTOCOL_DISCOVERY_MODIFIED_DATE,
+      code: `import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({
+  baseURL: "https://llm-proxy-api.mprlab.com",
+  apiKey: process.env.LLM_PROXY_CLIENT_KEY,
+  defaultHeaders: { "anthropic-version": "2023-06-01" },
+});
+
+const request = {
+  model: process.env.LLM_PROXY_MODEL,
+  max_tokens: 256,
+  messages: [{ role: "user", content: "Reply with Hello." }],
+};
+const message = await client.messages.create(request);
+console.log(message.content);`,
+    },
+    faq: [
+      { question: "What base URL does the Anthropic SDK use?", answer: "Use https://llm-proxy-api.mprlab.com. The SDK adds /v1/messages to the API origin." },
+      { question: "Can Anthropic Messages route to another provider?", answer: "Select any eligible text offering from your tenant model list. The route supports the inputs and controls declared by that offering." },
+      { question: "What does stream: true return?", answer: "The proxy returns buffered Anthropic Messages server-sent events after generation. The SDK can assemble them into the final Message." },
+      { question: "Can I use Claude through the LLM Proxy native API?", answer: "Yes. Use POST /v2 with a supported Claude model or your tenant's saved Claude default." },
+    ],
+    cta: {
+      heading: "Configure your Anthropic SDK",
+      body: "Get the correct base URL and version header, then send a Messages request.",
+      label: "Open the Anthropic quickstart",
+      href: `${DEVELOPERS_PATH}#anthropic-client`,
+    },
+    publicationBrief: {
+      allowedClaims: "Compatible Anthropic Messages, qualified model IDs, supported content blocks, and buffered streaming",
+      forbiddenClaims: "Full Claude API parity, live token streaming, or blanket support for provider controls",
+      differentiation: "Existing Anthropic SDK setup with the Messages version header, max_tokens, and content blocks",
+    },
   }),
   page({
     slug: "per-request-provider-model-selection",
@@ -2210,7 +2291,7 @@ console.log(`generated ${pages.length} SEO resource pages`);
  *   features: [string, string, string][],
  *   examples: [string, string][],
  *   limitations: string[],
- *   installSource?: { label: string, href: string },
+ *   setupLinks?: { label: string, href: string }[],
  *   repoExample?: { source: string, code: string, verifiedOn: string },
  *   quickVerdict?: string,
  *   faq?: { question: string, answer: string }[],
@@ -2272,7 +2353,8 @@ function renderResourcePage(resourcePage) {
     body: "Start from the canonical API reference, then use the management surface when the workflow needs tenant or provider configuration.",
     ...apiAction,
   };
-  const clientQuickstart = resourcePage.category === "Clients" && resourcePage.cta;
+  const clientQuickstart = (resourcePage.category === "Clients" ||
+    resourcePage.cta?.href.startsWith(`${DEVELOPERS_PATH}#`)) && resourcePage.cta;
   const heroAction = clientQuickstart || apiAction;
   const maintainerLink = '<a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>';
   const byline = clientQuickstart
@@ -2360,8 +2442,8 @@ ${renderPublicHeader()}
           </section>
 
           <section>
-            <h2>How it works</h2>${resourcePage.installSource ? `
-            <p><a href="${escapeHTML(resourcePage.installSource.href)}">${escapeHTML(resourcePage.installSource.label)}</a></p>` : ""}
+            <h2>How it works</h2>${(resourcePage.setupLinks || []).map((link) => `
+            <p><a href="${escapeHTML(link.href)}">${escapeHTML(link.label)}</a></p>`).join("")}
             <ol class="resource-steps">
               ${resourcePage.steps.map((step) => `<li>${escapeHTML(step)}</li>`).join("\n")}
             </ol>
@@ -2473,11 +2555,12 @@ ${renderPublicFooter()}
  */
 function renderHub() {
   const categories = [...new Set(pages.map((resourcePage) => resourcePage.category))];
+  const description = "Connect an OpenAI or Anthropic SDK, install an LLM Proxy client, and find guides for model routing, opt-in recovery, and tenant credentials.";
   const collectionJsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     name: "LLM Proxy Resources",
-    description: "Repo-grounded resources for integrating once with LLM Proxy and routing across supported AI providers and models.",
+    description,
     url: `${PUBLIC_ORIGIN}/resources/`,
     mainEntity: pages.map((resourcePage) => ({
       "@type": "Article",
@@ -2495,8 +2578,8 @@ function renderHub() {
   };
 
   return htmlDocument({
-    title: "LLM Proxy Resources — One integration across supported models",
-    description: "Choose an LLM Proxy integration, find the path for your team, and use source-backed guides for supported providers, clients, security, and operations.",
+    title: "LLM Proxy Resources | API and SDK Integration Guides",
+    description,
     canonical: `${PUBLIC_ORIGIN}/resources/`,
     ogType: "website",
     bodyClass: "resource-page resource-hub-page",
@@ -2507,9 +2590,9 @@ ${renderPublicHeader()}
         <section class="resource-hero">
           <p class="eyebrow">Integrate once</p>
           <h1>Keep your model options open.</h1>
-          <p class="resource-deck">Choose direct HTTP or an official client once, then use these source-backed guides to route across supported providers and models without rebuilding the application boundary.</p>
+          <p class="resource-deck">Keep your OpenAI or Anthropic SDK for supported text calls. Use the LLM Proxy clients for native operations, opt-in retries, and request recovery.</p>
           <div class="resource-actions">
-            <a class="resource-button" href="${DEVELOPERS_PATH}">SDK and OpenAI client quickstarts</a>
+            <a class="resource-button" href="${DEVELOPERS_PATH}">OpenAI, Anthropic, and LLM Proxy quickstarts</a>
             <a class="resource-link" href="/#models">Explore supported models</a>
             <a class="resource-link" href="${API_DOCUMENTATION_PATH}">Open API reference</a>
           </div>
@@ -2523,6 +2606,16 @@ ${renderPublicHeader()}
             </div>
           </header>
           <div class="resource-guide-grid resource-guide-grid--integrations">
+            <a class="resource-guide-card" href="/resources/${OPENAI_PROTOCOL_RESOURCE_SLUG}/">
+              <span>OpenAI-compatible API</span>
+              <strong>Chat Completions and Responses</strong>
+              <p>Connect your existing OpenAI SDK with a base URL, tenant client key, and model ID.</p>
+            </a>
+            <a class="resource-guide-card" href="/resources/${ANTHROPIC_PROTOCOL_RESOURCE_SLUG}/">
+              <span>Anthropic-compatible API</span>
+              <strong>Anthropic Messages</strong>
+              <p>Configure the Anthropic SDK for Claude and other supported text models.</p>
+            </a>
             <a class="resource-guide-card" href="${API_DOCUMENTATION_PATH}#operation-postV2Messages">
               <span>HTTP API</span>
               <strong>Canonical JSON from any language</strong>
@@ -2765,9 +2858,9 @@ function latestResourceModifiedDate() {
 function renderSitemap() {
   const urls = [
     { loc: `${PUBLIC_ORIGIN}/`, lastmod: LANDING_MODIFIED_DATE },
-    { loc: `${PUBLIC_ORIGIN}/resources/`, lastmod: DEVELOPER_DISCOVERY_MODIFIED_DATE },
-    { loc: `${PUBLIC_ORIGIN}${API_DOCUMENTATION_PATH}`, lastmod: DEVELOPER_DISCOVERY_MODIFIED_DATE },
-    { loc: `${PUBLIC_ORIGIN}${DEVELOPERS_PATH}`, lastmod: DEVELOPER_DISCOVERY_MODIFIED_DATE },
+    { loc: `${PUBLIC_ORIGIN}/resources/`, lastmod: CLIENT_PROTOCOL_DISCOVERY_MODIFIED_DATE },
+    { loc: `${PUBLIC_ORIGIN}${API_DOCUMENTATION_PATH}`, lastmod: CLIENT_PROTOCOL_DISCOVERY_MODIFIED_DATE },
+    { loc: `${PUBLIC_ORIGIN}${DEVELOPERS_PATH}`, lastmod: CLIENT_PROTOCOL_DISCOVERY_MODIFIED_DATE },
     { loc: `${PUBLIC_ORIGIN}/privacy/`, lastmod: CURRENT_PUBLIC_CONTENT_MODIFIED_DATE },
     { loc: `${PUBLIC_ORIGIN}/terms/`, lastmod: CURRENT_PUBLIC_CONTENT_MODIFIED_DATE },
     ...pages.map((resourcePage) => ({ loc: resourcePage.canonical, lastmod: resourcePage.modifiedDate })),
@@ -2929,8 +3022,8 @@ ${publicationBriefRows}
 ## Site Integration And Discoverability
 
 - The main page links to integration guides, audience resources, /docs/, the generated model matrix, and /resources/ through crawlable anchors; the shared MPR header owns authenticated entry to /app/.
-- The homepage, Resources, API reference, and repository README link to /developers/. The developer hub links to all five client guides and shows the existing OpenAI SDK setup at /developers/#openai-client.
-- The Resources page links to HTTP, Go, Python, Node.js, Swift, Kotlin, and CLI guides. The language guides link directly to their install steps or app backend setup.
+- The homepage, Resources, API reference, and repository README link to /developers/. The developer hub links to all five client guides and shows the OpenAI SDK setup, Anthropic SDK setup, and opt-in LLM Proxy SDK recovery.
+- The Resources page links to the two client protocol guides, HTTP, Go, Python, Node.js, Swift, Kotlin, and CLI guides. The protocol guides link to the corresponding quickstart and upstream API references. The language guides link to their install steps or app backend setup.
 - Each resource page carries author attribution and links to related resources. The API reference provides the canonical OpenAPI schema in HTML and as a download.
 - sitemap.xml lists /, /docs/, /developers/, /resources/, /privacy/, /terms/, and all ${pages.length} resource URLs with the same trailing-slash canonical form used in internal links.
 - robots.txt allows crawling and references the sitemap.
