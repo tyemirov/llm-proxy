@@ -1628,6 +1628,7 @@ test("the Developers guide is readable from the homepage without a session", asy
     await expect(page).toHaveURL(`${baseURL}${developersPath}`);
     await expect(page).toHaveTitle("OpenAI, Anthropic, and Native SDK Quickstarts | LLM Proxy");
     await expect(page.getByRole("heading", { name: "OpenAI, Anthropic, and LLM Proxy quickstarts", level: 1 })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Get a client key" })).toContainText("with llm_proxy_text_offering");
 
     const contents = page.getByRole("navigation", { name: "On this page" });
     await expect(contents.getByRole("link", { name: "Get a client key" })).toHaveAttribute("href", "#client-key");
@@ -1661,6 +1662,7 @@ test("the Developers guide is readable from the homepage without a session", asy
     await page.getByRole("link", { name: "Configure an OpenAI client", exact: true }).click();
     await expect(page).toHaveURL(`${baseURL}${developersPath}#openai-client`);
     const compatibleClient = page.getByRole("region", { name: "Use an existing OpenAI client" });
+    await expect(compatibleClient).toContainText("with llm_proxy_text_offering");
     const javascriptExample = compatibleClient.locator("#openai-javascript pre code");
     await expect(javascriptExample).toContainText("https://llm-proxy-api.mprlab.com/v1");
     await expect(javascriptExample).toContainText("apiKey: process.env.LLM_PROXY_CLIENT_KEY");
@@ -1677,6 +1679,7 @@ test("the Developers guide is readable from the homepage without a session", asy
     await page.getByRole("link", { name: "Configure an Anthropic client", exact: true }).click();
     await expect(page).toHaveURL(`${baseURL}${developersPath}#anthropic-client`);
     const anthropicClient = page.getByRole("region", { name: "Use an existing Anthropic client" });
+    await expect(anthropicClient).toContainText("with llm_proxy_text_offering");
     const anthropicExample = anthropicClient.locator("pre code");
     await expect(anthropicExample).toContainText('baseURL: "https://llm-proxy-api.mprlab.com"');
     await expect(anthropicExample).toContainText('defaultHeaders: { "anthropic-version": "2023-06-01" }');
@@ -1748,6 +1751,7 @@ test("SDK guides connect public documentation to the matching quickstarts withou
       await expect(page).toHaveURL(`${baseURL}${path}`);
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://llm-proxy.mprlab.com${path}`);
       await expect(page.locator("article pre code").first()).toBeVisible();
+      await expect(page.locator("main")).toContainText("with llm_proxy_text_offering");
       const quickstart = `${developersPath}#${section}`;
       await expect(page.locator(".resource-byline")).toContainText("Maintained by");
       await expect(page.locator(".resource-hero .resource-button")).toHaveAttribute("href", quickstart);
@@ -2165,26 +2169,18 @@ test("OpenAPI reference groups Anthropic and LLM Proxy operations without JavaSc
   }
 });
 
-test("OpenAPI reference search and public catalog try-it respect the operation boundary", async ({ page }) => {
+test("OpenAPI reference search includes protocol names and preserves operation links", async ({ page }) => {
   await installAssetRoutes(page);
-  const catalogURL = `https://llm-proxy-api.mprlab.com${publicCapabilitiesPath}`;
-  const catalogResult = { revision: "catalog-fixture", counts: { provider_offerings: 2 } };
-  let catalogCalls = 0;
-  await page.route(catalogURL, async route => {
-    catalogCalls += 1;
-    expect(route.request().method()).toBe("GET");
-    const headers = await route.request().allHeaders();
-    expect(headers.authorization).toBeUndefined();
-    expect(headers.cookie).toBeUndefined();
-    await route.fulfill({
-      status: catalogCalls === 1 ? 503 : 200,
-      headers: { "Access-Control-Allow-Origin": "*" },
-      json: catalogResult,
-    });
-  });
   await page.goto(`${baseURL}${apiDocumentationPath}`);
-  expect(catalogCalls).toBe(0);
   const search = page.getByRole("searchbox", { name: "Search operations" });
+  const openAIOperations = page.locator("#api-openai [data-api-operation]");
+  const openAICount = await openAIOperations.count();
+  expect(openAICount).toBeGreaterThan(0);
+  await search.fill("openai");
+  await expect(openAIOperations.filter({ visible: true })).toHaveCount(openAICount);
+  await search.fill("llm proxy health");
+  await expect(page.locator('#api-llm-proxy [data-api-operation="getHealth"]')).toBeVisible();
+
   const anthropicLink = page.getByRole("navigation", { name: "Client protocols" }).getByRole("link", { name: "Anthropic" });
   await anthropicLink.click();
   await search.fill("health");
@@ -2210,15 +2206,70 @@ test("OpenAPI reference search and public catalog try-it respect the operation b
   await search.fill("anthropic message");
   await page.goto(`${baseURL}${apiDocumentationPath}#operation-getPublicCapabilities`);
   await expect(search).toHaveValue("");
+  await expect(page.locator("#operation-getPublicCapabilities")).toBeVisible();
+});
+
+test("OpenAPI reference validates the anonymous public catalog response", async ({ page }) => {
+  await installAssetRoutes(page);
+  const catalogURL = `https://llm-proxy-api.mprlab.com${publicCapabilitiesPath}`;
+  const redirectURL = `${catalogURL}/redirected`;
+  const catalogResult = { ...publicCapabilities, revision: "catalog-fixture" };
+  const replies = [
+    { status: 503, json: { error: "Unavailable" } },
+    { status: 200, json: { error: "Invalid catalog" } },
+    { status: 200, json: { models: [], offerings: [] } },
+    { status: 200, json: { ...catalogResult, counts: { ...catalogResult.counts, provider_offerings: 0 } } },
+    { status: 200, json: { ...catalogResult, offerings: [{ ...catalogResult.offerings[0], domains: ["unknown"] }] } },
+    { status: 302, headers: { Location: redirectURL } },
+    { status: 200, json: catalogResult },
+  ];
+  let catalogCalls = 0;
+  let redirectCalls = 0;
+  await page.route(redirectURL, async route => {
+    redirectCalls += 1;
+    await route.fulfill({ json: catalogResult, headers: { "Access-Control-Allow-Origin": "*" } });
+  });
+  await page.route(catalogURL, async route => {
+    const reply = replies[catalogCalls++];
+    expect(route.request().method()).toBe("GET");
+    const headers = await route.request().allHeaders();
+    expect(headers.authorization).toBeUndefined();
+    expect(headers.cookie).toBeUndefined();
+    await route.fulfill({ ...reply, headers: { ...reply.headers, "Access-Control-Allow-Origin": "*" } });
+  });
+  await page.goto(`${baseURL}${apiDocumentationPath}#operation-getPublicCapabilities`);
+  expect(catalogCalls).toBe(0);
   const catalog = page.locator("#operation-getPublicCapabilities");
   const tryIt = catalog.getByRole("button", { name: "Try public capabilities" });
-  await expect(tryIt).toBeVisible();
+  const status = catalog.getByRole("status");
+  const liveResponse = catalog.getByRole("region", { name: "Live response" });
   await tryIt.click();
-  await expect(catalog.getByRole("status")).toContainText("503");
+  await expect(status).toContainText("503");
+  await expect(liveResponse).toBeHidden();
+  for (let callCount = 2; callCount < replies.length; callCount += 1) {
+    await tryIt.click();
+    await expect.poll(() => catalogCalls).toBe(callCount);
+    await expect(tryIt).toBeEnabled();
+    await expect(status).toHaveText("Could not read the public capability catalog.");
+    await expect(liveResponse).toBeHidden();
+  }
   await tryIt.click();
-  await expect(catalog.getByRole("status")).toContainText("200");
-  await expect(catalog.getByRole("region", { name: "Live response" })).toContainText("catalog-fixture");
-  expect(catalogCalls).toBe(2);
+  await expect(status).toHaveText("HTTP 200 · Public capability catalog");
+  await expect(liveResponse).toBeVisible();
+  expect(JSON.parse(await liveResponse.locator("code").textContent())).toEqual(catalogResult);
+  expect(catalogCalls).toBe(replies.length);
+  expect(redirectCalls).toBe(0);
+});
+
+test("OpenAPI reference exposes status regions before the first update", async ({ page }) => {
+  await installAssetRoutes(page);
+  await page.goto(`${baseURL}${apiDocumentationPath}#operation-createAnthropicMessage`);
+  const visibleStatus = page.getByRole("status");
+  await expect(visibleStatus.and(page.locator("[data-api-search-status]"))).toHaveText("");
+  await expect(visibleStatus.and(page.locator("#operation-createAnthropicMessage [data-api-copy-status]"))).toHaveText("");
+  await page.goto(`${baseURL}${apiDocumentationPath}#operation-getPublicCapabilities`);
+  await expect(page.getByRole("button", { name: "Try public capabilities" })).toBeVisible();
+  await expect(visibleStatus.and(page.locator("#operation-getPublicCapabilities [role=status]"))).toHaveText("");
 });
 
 test("OpenAPI reference copies the selected Anthropic request example", async ({ page }) => {
