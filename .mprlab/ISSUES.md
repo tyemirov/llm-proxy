@@ -44,6 +44,21 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B394] {I341} Expose empty API reference status regions.
+  The search, copy, and public catalog status regions entered the accessibility tree only when populated. The initial search status lookup found no element. The change to `resources.css` keeps all three empty regions accessible in Chromium.
+
+- [x] [B393] {I340,I341} Identify text-eligible models in protocol quickstarts.
+  The OpenAI and Anthropic text setup steps directed readers to any model ID from discovery, including transcription-only routes. The developer hub, client protocol guide, API reference, and generated protocol pages now specify the `id` of a record with `llm_proxy_text_offering`.
+  The original browser assertions could not find this instruction. The corrected hub and resource pages passed with JavaScript disabled.
+
+- [x] [B392] {I341} Validate the API reference's live catalog response.
+  The reference reported `HTTP 200 · Public capability catalog` for error and incomplete bodies. The public catalog module now validates the response with the decoder shared by the docs demo and homepage build before displaying it.
+  Chromium passed the invalid-body, HTTP error, redirect, and successful response cases. An anonymous live request passed with 99 models and 103 offerings. The independent follow-up confirmed the dashboard projection.
+  Final `make ci` passed all 16 gates for B391 through B394, including 207 frontend browser cases and 100% Go statement coverage.
+
+- [x] [B391] {I341} Include client protocol names in API reference search.
+  The initial Chromium search for OpenAI showed zero of four OpenAI operations. The search in `apiReference.js` now indexes each operation's protocol label, shows all four, and matches combined protocol and operation terms. Direct links and keyboard activation passed.
+
 - [x] [B390] {F075} Validate the Anthropic Messages event sequence.
   The OpenAPI response test accepted a successful stream without final usage and accepted deltas without an open content block.
   The validator checks block indices, delta types, and transitions and requires final usage before a successful stop. Focused tests accept complete and failed streams and reject malformed sequences.
