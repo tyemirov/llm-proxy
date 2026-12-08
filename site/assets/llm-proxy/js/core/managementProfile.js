@@ -6,7 +6,7 @@ import {
   PROVIDER_CAPABILITY_LABELS,
   PROVIDER_RESOURCE_LABELS,
   ROUTING_DEFAULTS_INVALID_ERROR,
-} from "../constants.js?v=20261207phase1";
+} from "../constants.js?v=20261208f132";
 
 const EMPTY_STRING = "";
 const TENANT_NAME_MAXIMUM_CHARACTERS = 80;
@@ -310,6 +310,20 @@ export function assertProviderCatalog(provider) {
   }
   if (provider.supports_speech && (typeof provider.speech_default_model !== "string" || !provider.speech_models.includes(provider.speech_default_model))) {
     throw new Error(APP_INTEGRITY_ERROR);
+  }
+  if (!Array.isArray(provider.prepaid_offerings)) {
+    throw new Error(APP_INTEGRITY_ERROR);
+  }
+  for (const offering of provider.prepaid_offerings) {
+    if (
+      !offering ||
+      (offering.model !== undefined && (typeof offering.model !== "string" || !offering.model || offering.model !== offering.model.trim())) ||
+      !Array.isArray(offering.operations) ||
+      !offering.operations.length ||
+      !offering.operations.every((operation) => typeof operation === "string" && operation.length > 0)
+    ) {
+      throw new Error(APP_INTEGRITY_ERROR);
+    }
   }
 }
 

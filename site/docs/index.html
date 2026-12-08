@@ -11,7 +11,7 @@
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/docs/">
     <meta name="twitter:card" content="summary">
-    <meta name="openapi-source-sha256" content="b1de334f14814437233a28a90713be2600a722a470f4209e6ff6767c65231c88">
+    <meta name="openapi-source-sha256" content="1ccdf693ee2c2d5ee63e9c38179889103fc70d31acc1cf32ec629a1d9b2e09dc">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css?v=20261204referencefixes">
     <script type="module" src="/assets/llm-proxy/js/ui/apiReference.js?v=20261204referencefixes"></script>
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="b1de334f14814437233a28a90713be2600a722a470f4209e6ff6767c65231c88">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="1ccdf693ee2c2d5ee63e9c38179889103fc70d31acc1cf32ec629a1d9b2e09dc">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -2180,6 +2180,89 @@
           <a class="resource-link api-operation-link" href="#operation-createPaymentPortalSession">Link to operation</a>
         </section>
       </details>
+<details class="api-operation-row" data-api-operation="getPrepaidAccess">
+        <summary class="api-operation-heading">
+          <span class="api-method api-method-get">GET</span>
+          <code>/api/management/billing-accounts/{billing_account_id}/prepaid-access</code>
+          <span>Read whether an owned billing account can start hosted work</span>
+        </summary>
+        <section class="api-operation" id="operation-getPrepaidAccess">
+          <p class="api-security"><strong>Authentication:</strong> TAuthSession (cookie app_session_llm_proxy)</p>
+          <div class="api-contract-block"><h3>Parameters</h3><p>None.</p></div>
+          <div class="api-contract-block"><h3>Request body</h3><p>None.</p></div>
+          <div class="api-contract-block">
+          <h3>Responses</h3>
+          <div class="resource-table-wrap" role="region" aria-label="Responses table" tabindex="0">
+            <table>
+              <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>The prepaid access state. Operators can read every billing account.</td></tr>
+<tr><td><code>400</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
+<tr><td><code>401</code></td><td>none</td><td>none</td><td>The TAuth session is absent or invalid.</td></tr>
+<tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
+<tr><td><code>500</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+          <a class="resource-link api-operation-link" href="#operation-getPrepaidAccess">Link to operation</a>
+        </section>
+      </details>
+<details class="api-operation-row" data-api-operation="changePrepaidAccess">
+        <summary class="api-operation-heading">
+          <span class="api-method api-method-patch">PATCH</span>
+          <code>/api/management/billing-accounts/{billing_account_id}/prepaid-access</code>
+          <span>Suspend or restore prepaid access as an operator</span>
+        </summary>
+        <section class="api-operation" id="operation-changePrepaidAccess">
+          <p>Only operators can change prepaid access. Each change records its actor and reason in the same transaction. A stale revision or an unchanged state returns a conflict. Read the current resource before another change.</p>
+          <p class="api-security"><strong>Authentication:</strong> TAuthSession (cookie app_session_llm_proxy)</p>
+          <p class="api-security"><strong>Required Content-Type:</strong> <code>application/json</code></p>
+          <div class="api-contract-block">
+          <h3>Parameters</h3>
+          <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
+            <table>
+              <thead><tr><th>Name</th><th>Location</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>Origin</code></td><td>header</td><td>No</td><td>string</td><td>When supplied, must exactly match the configured public origin for mutations. Matching origins receive credentialed CORS headers.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+          <div class="api-contract-block">
+          <h3>Request fields</h3>
+          <div class="resource-table-wrap" role="region" aria-label="Request fields table" tabindex="0">
+            <table>
+              <thead><tr><th>Field</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>state</code></td><td>Yes</td><td>string</td><td>A suspended billing account receives no new hosted work. Accepted work keeps its reservation.</td></tr>
+<tr><td><code>revision</code></td><td>Yes</td><td>integer</td><td></td></tr>
+<tr><td><code>reason</code></td><td>Yes</td><td>string</td><td>Reason without leading or trailing whitespace. Customer responses omit this field.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+          <div class="api-contract-block">
+          <h3>Responses</h3>
+          <div class="resource-table-wrap" role="region" aria-label="Responses table" tabindex="0">
+            <table>
+              <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>The changed prepaid access state.</td></tr>
+<tr><td><code>400</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
+<tr><td><code>401</code></td><td>none</td><td>none</td><td>The TAuth session is absent or invalid.</td></tr>
+<tr><td><code>403</code></td><td>none</td><td>none</td><td>The user lacks the required role or the supplied Origin is not allowed.</td></tr>
+<tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
+<tr><td><code>409</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
+<tr><td><code>415</code></td><td>none</td><td>none</td><td>A management mutation did not supply application/json.</td></tr>
+<tr><td><code>500</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+          <a class="resource-link api-operation-link" href="#operation-changePrepaidAccess">Link to operation</a>
+        </section>
+      </details>
 <details class="api-operation-row" data-api-operation="getPriceSnapshot">
         <summary class="api-operation-heading">
           <span class="api-method api-method-get">GET</span>
@@ -3068,7 +3151,7 @@
           <span>Read hosted access grants for the authenticated account</span>
         </summary>
         <section class="api-operation" id="operation-listHostedAccessGrants">
-          <p>Operators can read all grants. Results use ascending ID order and an exclusive cursor.</p>
+          <p>The system issues a grant when a tenant owner selects prepaid access for a provider and revokes it when the owner detaches that provider. Operators can read all grants. Results use ascending ID order and an exclusive cursor.</p>
           <p class="api-security"><strong>Authentication:</strong> TAuthSession (cookie app_session_llm_proxy)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
@@ -3089,7 +3172,7 @@
             <table>
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
-                <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>The account grants without platform credentials or private provider handles.</td></tr>
+                <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>The account grants without platform connections, credentials, or private provider handles.</td></tr>
 <tr><td><code>400</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
 <tr><td><code>401</code></td><td>none</td><td>none</td><td>The TAuth session is absent or invalid.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
@@ -3098,65 +3181,6 @@
           </div>
         </div>
           <a class="resource-link api-operation-link" href="#operation-listHostedAccessGrants">Link to operation</a>
-        </section>
-      </details>
-<details class="api-operation-row" data-api-operation="createHostedAccessGrant">
-        <summary class="api-operation-heading">
-          <span class="api-method api-method-post">POST</span>
-          <code>/api/management/hosted-access-grants</code>
-          <span>Create a hosted access grant as an operator</span>
-        </summary>
-        <section class="api-operation" id="operation-createHostedAccessGrant">
-          <p>Creation binds one tenant to its billing account and explicit provider offerings. A grant does not bypass pricing, metering, funds admission, or the hosted activation gate. The original creation response remains available after grant changes and catalog changes.</p>
-          <p class="api-security"><strong>Authentication:</strong> TAuthSession (cookie app_session_llm_proxy)</p>
-          <p class="api-security"><strong>Required Content-Type:</strong> <code>application/json</code></p>
-          <div class="api-contract-block">
-          <h3>Parameters</h3>
-          <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
-            <table>
-              <thead><tr><th>Name</th><th>Location</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
-              <tbody>
-                <tr><td><code>Origin</code></td><td>header</td><td>No</td><td>string</td><td>When supplied, must exactly match the configured public origin for mutations. Matching origins receive credentialed CORS headers.</td></tr>
-<tr><td><code>Idempotency-Key</code></td><td>header</td><td>Yes</td><td>string</td><td>A creation key scoped to the authenticated actor and resource kind.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-          <div class="api-contract-block">
-          <h3>Request fields</h3>
-          <div class="resource-table-wrap" role="region" aria-label="Request fields table" tabindex="0">
-            <table>
-              <thead><tr><th>Field</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
-              <tbody>
-                <tr><td><code>billing_account_id</code></td><td>Yes</td><td>string</td><td></td></tr>
-<tr><td><code>tenant_id</code></td><td>Yes</td><td>string</td><td></td></tr>
-<tr><td><code>platform_connection_id</code></td><td>Yes</td><td>string</td><td></td></tr>
-<tr><td><code>catalog_revision</code></td><td>Yes</td><td>string</td><td></td></tr>
-<tr><td><code>offerings</code></td><td>Yes</td><td>array&lt;object&gt;</td><td>Exact models or explicit services from one provider. An omitted model selects services, never all models.</td></tr>
-<tr><td><code>reason</code></td><td>Yes</td><td>string</td><td>Operator reason without leading or trailing whitespace. Customer responses omit this field.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-          <div class="api-contract-block">
-          <h3>Responses</h3>
-          <div class="resource-table-wrap" role="region" aria-label="Responses table" tabindex="0">
-            <table>
-              <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
-              <tbody>
-                <tr><td><code>201</code></td><td>application/json</td><td>Cache-Control, Location</td><td>The retained creation response. Read the resource for its current state.</td></tr>
-<tr><td><code>400</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
-<tr><td><code>401</code></td><td>none</td><td>none</td><td>The TAuth session is absent or invalid.</td></tr>
-<tr><td><code>403</code></td><td>none</td><td>none</td><td>The user lacks the required role or the supplied Origin is not allowed.</td></tr>
-<tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
-<tr><td><code>409</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
-<tr><td><code>415</code></td><td>none</td><td>none</td><td>A management mutation did not supply application/json.</td></tr>
-<tr><td><code>500</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-          <a class="resource-link api-operation-link" href="#operation-createHostedAccessGrant">Link to operation</a>
         </section>
       </details>
 <details class="api-operation-row" data-api-operation="getHostedAccessGrant">
@@ -3185,7 +3209,7 @@
             <table>
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
-                <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>The grant state. Only operators receive the platform connection identifier.</td></tr>
+                <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>The grant state without platform connections or credentials.</td></tr>
 <tr><td><code>401</code></td><td>none</td><td>none</td><td>The TAuth session is absent or invalid.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
@@ -3194,62 +3218,6 @@
           </div>
         </div>
           <a class="resource-link api-operation-link" href="#operation-getHostedAccessGrant">Link to operation</a>
-        </section>
-      </details>
-<details class="api-operation-row" data-api-operation="changeHostedAccessGrant">
-        <summary class="api-operation-heading">
-          <span class="api-method api-method-patch">PATCH</span>
-          <code>/api/management/hosted-access-grants/{grant_id}</code>
-          <span>Change grant state with a revision precondition</span>
-        </summary>
-        <section class="api-operation" id="operation-changeHostedAccessGrant">
-          <p>Only operators can change grants. Each change records its actor and reason in the same transaction. Suspended grants can return to active state. Revoked grants cannot return to another state. A stale revision or an unchanged state returns a conflict. Read the current resource before another change.</p>
-          <p class="api-security"><strong>Authentication:</strong> TAuthSession (cookie app_session_llm_proxy)</p>
-          <p class="api-security"><strong>Required Content-Type:</strong> <code>application/json</code></p>
-          <div class="api-contract-block">
-          <h3>Parameters</h3>
-          <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
-            <table>
-              <thead><tr><th>Name</th><th>Location</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
-              <tbody>
-                <tr><td><code>Origin</code></td><td>header</td><td>No</td><td>string</td><td>When supplied, must exactly match the configured public origin for mutations. Matching origins receive credentialed CORS headers.</td></tr>
-<tr><td><code>grant_id</code></td><td>path</td><td>Yes</td><td>string</td><td></td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-          <div class="api-contract-block">
-          <h3>Request fields</h3>
-          <div class="resource-table-wrap" role="region" aria-label="Request fields table" tabindex="0">
-            <table>
-              <thead><tr><th>Field</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
-              <tbody>
-                <tr><td><code>state</code></td><td>Yes</td><td>string</td><td></td></tr>
-<tr><td><code>revision</code></td><td>Yes</td><td>integer</td><td></td></tr>
-<tr><td><code>reason</code></td><td>Yes</td><td>string</td><td>Operator reason without leading or trailing whitespace. Customer responses omit this field.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-          <div class="api-contract-block">
-          <h3>Responses</h3>
-          <div class="resource-table-wrap" role="region" aria-label="Responses table" tabindex="0">
-            <table>
-              <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
-              <tbody>
-                <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>The grant state. Only operators receive the platform connection identifier.</td></tr>
-<tr><td><code>400</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
-<tr><td><code>401</code></td><td>none</td><td>none</td><td>The TAuth session is absent or invalid.</td></tr>
-<tr><td><code>403</code></td><td>none</td><td>none</td><td>The user lacks the required role or the supplied Origin is not allowed.</td></tr>
-<tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
-<tr><td><code>409</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
-<tr><td><code>415</code></td><td>none</td><td>none</td><td>A management mutation did not supply application/json.</td></tr>
-<tr><td><code>500</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted resource request failed.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-          <a class="resource-link api-operation-link" href="#operation-changeHostedAccessGrant">Link to operation</a>
         </section>
       </details>
 <details class="api-operation-row" data-api-operation="listHostedAccessGrantRevisions">
@@ -3788,7 +3756,7 @@
               <thead><tr><th>Field</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
               <tbody>
                 <tr><td><code>kind</code></td><td>Yes</td><td>string</td><td></td></tr>
-<tr><td><code>resource_id</code></td><td>Yes</td><td>string</td><td></td></tr>
+<tr><td><code>resource_id</code></td><td>No</td><td>string</td><td></td></tr>
               </tbody>
             </table>
           </div>
@@ -4750,7 +4718,7 @@
         <section id="openapi-yaml" aria-labelledby="openapi-yaml-title">
           <h2 id="openapi-yaml-title">Canonical OpenAPI source</h2>
           <p>The sole canonical wire contract for llm-proxy-owned proxy, browser configuration, and management endpoints. Each configured text model owns one explicit upstream wire contract and execution lifecycle. OpenAI Gemini 3.5 Transcribe accepts file dictation through synchronous Interactions. The filename extension selects a supported audio MIME type. An unsupported extension returns HTTP 400 with invalid_audio_input. The upload byte limit applies. Gemini enforces its one-hour audio duration limit. Gemini 3.6 Flash accepts reasoning efforts minimal, low, medium, and high. Gemini 3.7 Flash accepts low, medium, and high. An omitted effort leaves the provider default in effect. Both routes accept text, image, and audio input with a maximum of 65,536 output tokens. Responses and Gemini 3.x Interactions use stored pollable resources. OpenAI-compatible Chat Completions and Anthropic Messages complete synchronously. Generation responses remain synchronous. A hosted duplicate can return an active receipt. The proxy does not expose provider resource identifiers. For customer-owned credentials, OpenAI resource ids remain in memory only. The adapter does not cancel or delete stored Responses. The OpenAI account retention policy applies. For hosted work, the journal keeps private provider resource identifiers. For customer-owned credentials, background Gemini interaction ids are request-local. The adapter cancels active resources and deletes every stored interaction on exit. Each Gemini Interactions route rejects assistant history before provider dispatch. An incomplete Gemini response returns a provider error without replay. TAuth-owned endpoints are outside this contract. Contributors must update this document in the same change as any owned handler or bundled-client wire change.</p>
-          <p>Source SHA-256 <code>b1de334f14814437233a28a90713be2600a722a470f4209e6ff6767c65231c88</code></p>
+          <p>Source SHA-256 <code>1ccdf693ee2c2d5ee63e9c38179889103fc70d31acc1cf32ec629a1d9b2e09dc</code></p>
           <pre class="api-schema-source" tabindex="0"><code>openapi: 3.1.0
 info:
   title: LLM Proxy HTTP API
@@ -7993,6 +7961,88 @@ paths:
           $ref: &#39;#/components/responses/HostedResourceError&#39;
         &#39;500&#39;:
           $ref: &#39;#/components/responses/HostedResourceError&#39;
+  /api/management/billing-accounts/{billing_account_id}/prepaid-access:
+    parameters:
+      - $ref: &#39;#/components/parameters/BillingAccountID&#39;
+    get:
+      operationId: getPrepaidAccess
+      x-llm-proxy-sdk-audience: management
+      summary: Read whether an owned billing account can start hosted work
+      tags: [Management]
+      security:
+        - TAuthSession: []
+      responses:
+        &#39;200&#39;:
+          description: The prepaid access state. Operators can read every billing account.
+          headers:
+            Cache-Control:
+              $ref: &#39;#/components/headers/NoStore&#39;
+          content:
+            application/json:
+              schema:
+                $ref: &#39;#/components/schemas/PrepaidAccess&#39;
+        &#39;400&#39;:
+          $ref: &#39;#/components/responses/HostedResourceError&#39;
+        &#39;401&#39;:
+          $ref: &#39;#/components/responses/ManagementUnauthorized&#39;
+        &#39;404&#39;:
+          $ref: &#39;#/components/responses/HostedResourceError&#39;
+        &#39;500&#39;:
+          $ref: &#39;#/components/responses/HostedResourceError&#39;
+    patch:
+      operationId: changePrepaidAccess
+      x-llm-proxy-sdk-audience: management
+      summary: Suspend or restore prepaid access as an operator
+      description: &gt;-
+        Only operators can change prepaid access. Each change records its actor and reason in the same transaction.
+        A stale revision or an unchanged state returns a conflict. Read the current resource before another change.
+      tags: [Management]
+      security:
+        - TAuthSession: []
+      x-llm-proxy-required-request-content-type: application/json
+      parameters:
+        - $ref: &#39;#/components/parameters/OptionalOrigin&#39;
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [state, revision, reason]
+              properties:
+                state:
+                  $ref: &#39;#/components/schemas/PrepaidAccessState&#39;
+                revision:
+                  type: integer
+                  minimum: 1
+                  maximum: 9223372036854775806
+                reason:
+                  $ref: &#39;#/components/schemas/HostedGrantReason&#39;
+      responses:
+        &#39;200&#39;:
+          description: The changed prepaid access state.
+          headers:
+            Cache-Control:
+              $ref: &#39;#/components/headers/NoStore&#39;
+          content:
+            application/json:
+              schema:
+                $ref: &#39;#/components/schemas/PrepaidAccess&#39;
+        &#39;400&#39;:
+          $ref: &#39;#/components/responses/HostedResourceError&#39;
+        &#39;401&#39;:
+          $ref: &#39;#/components/responses/ManagementUnauthorized&#39;
+        &#39;403&#39;:
+          $ref: &#39;#/components/responses/ManagementForbidden&#39;
+        &#39;404&#39;:
+          $ref: &#39;#/components/responses/HostedResourceError&#39;
+        &#39;409&#39;:
+          $ref: &#39;#/components/responses/HostedResourceError&#39;
+        &#39;415&#39;:
+          $ref: &#39;#/components/responses/ManagementUnsupportedMediaType&#39;
+        &#39;500&#39;:
+          $ref: &#39;#/components/responses/HostedResourceError&#39;
   /api/management/billing-accounts/{billing_account_id}/balance:
     get:
       operationId: getFundsBalance
@@ -8565,7 +8615,9 @@ paths:
       operationId: listHostedAccessGrants
       x-llm-proxy-sdk-audience: management
       summary: Read hosted access grants for the authenticated account
-      description: Operators can read all grants. Results use ascending ID order and an exclusive cursor.
+      description: &gt;-
+        The system issues a grant when a tenant owner selects prepaid access for a provider and revokes it when the owner detaches that provider.
+        Operators can read all grants. Results use ascending ID order and an exclusive cursor.
       tags: [Management]
       security:
         - TAuthSession: []
@@ -8578,7 +8630,7 @@ paths:
             pattern: &#39;^grant-[a-f0-9]{32}$&#39;
       responses:
         &#39;200&#39;:
-          description: The account grants without platform credentials or private provider handles.
+          description: The account grants without platform connections, credentials, or private provider handles.
           headers:
             Cache-Control:
               $ref: &#39;#/components/headers/NoStore&#39;
@@ -8601,54 +8653,6 @@ paths:
           $ref: &#39;#/components/responses/ManagementUnauthorized&#39;
         &#39;500&#39;:
           $ref: &#39;#/components/responses/HostedResourceError&#39;
-    post:
-      operationId: createHostedAccessGrant
-      x-llm-proxy-sdk-audience: management
-      summary: Create a hosted access grant as an operator
-      description: &gt;-
-        Creation binds one tenant to its billing account and explicit provider offerings.
-        A grant does not bypass pricing, metering, funds admission, or the hosted activation gate.
-        The original creation response remains available after grant changes and catalog changes.
-      tags: [Management]
-      security:
-        - TAuthSession: []
-      x-llm-proxy-required-request-content-type: application/json
-      parameters:
-        - $ref: &#39;#/components/parameters/OptionalOrigin&#39;
-        - $ref: &#39;#/components/parameters/HostedCreationKey&#39;
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: &#39;#/components/schemas/HostedAccessGrantCreate&#39;
-      responses:
-        &#39;201&#39;:
-          description: The retained creation response. Read the resource for its current state.
-          headers:
-            Cache-Control:
-              $ref: &#39;#/components/headers/NoStore&#39;
-            Location:
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: &#39;#/components/schemas/HostedAccessGrant&#39;
-        &#39;400&#39;:
-          $ref: &#39;#/components/responses/HostedResourceError&#39;
-        &#39;401&#39;:
-          $ref: &#39;#/components/responses/ManagementUnauthorized&#39;
-        &#39;403&#39;:
-          $ref: &#39;#/components/responses/ManagementForbidden&#39;
-        &#39;404&#39;:
-          $ref: &#39;#/components/responses/HostedResourceError&#39;
-        &#39;409&#39;:
-          $ref: &#39;#/components/responses/HostedResourceError&#39;
-        &#39;415&#39;:
-          $ref: &#39;#/components/responses/ManagementUnsupportedMediaType&#39;
-        &#39;500&#39;:
-          $ref: &#39;#/components/responses/HostedResourceError&#39;
   /api/management/hosted-access-grants/{grant_id}:
     get:
       operationId: getHostedAccessGrant
@@ -8666,55 +8670,6 @@ paths:
           $ref: &#39;#/components/responses/ManagementUnauthorized&#39;
         &#39;404&#39;:
           $ref: &#39;#/components/responses/HostedResourceError&#39;
-        &#39;500&#39;:
-          $ref: &#39;#/components/responses/HostedResourceError&#39;
-    patch:
-      operationId: changeHostedAccessGrant
-      x-llm-proxy-sdk-audience: management
-      summary: Change grant state with a revision precondition
-      description: &gt;-
-        Only operators can change grants. Each change records its actor and reason in the same transaction.
-        Suspended grants can return to active state. Revoked grants cannot return to another state.
-        A stale revision or an unchanged state returns a conflict. Read the current resource before another change.
-      tags: [Management]
-      security:
-        - TAuthSession: []
-      x-llm-proxy-required-request-content-type: application/json
-      parameters:
-        - $ref: &#39;#/components/parameters/OptionalOrigin&#39;
-        - $ref: &#39;#/components/parameters/HostedGrantID&#39;
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [state, revision, reason]
-              properties:
-                state:
-                  $ref: &#39;#/components/schemas/HostedGrantState&#39;
-                revision:
-                  type: integer
-                  minimum: 1
-                  maximum: 9223372036854775806
-                reason:
-                  $ref: &#39;#/components/schemas/HostedGrantReason&#39;
-      responses:
-        &#39;200&#39;:
-          $ref: &#39;#/components/responses/HostedAccessGrantSuccess&#39;
-        &#39;400&#39;:
-          $ref: &#39;#/components/responses/HostedResourceError&#39;
-        &#39;401&#39;:
-          $ref: &#39;#/components/responses/ManagementUnauthorized&#39;
-        &#39;403&#39;:
-          $ref: &#39;#/components/responses/ManagementForbidden&#39;
-        &#39;404&#39;:
-          $ref: &#39;#/components/responses/HostedResourceError&#39;
-        &#39;409&#39;:
-          $ref: &#39;#/components/responses/HostedResourceError&#39;
-        &#39;415&#39;:
-          $ref: &#39;#/components/responses/ManagementUnsupportedMediaType&#39;
         &#39;500&#39;:
           $ref: &#39;#/components/responses/HostedResourceError&#39;
   /api/management/hosted-access-grants/{grant_id}/revisions:
@@ -11229,7 +11184,7 @@ components:
                       - usage_journal_conflict
                       - usage_journal_unavailable
     HostedAccessGrantSuccess:
-      description: The grant state. Only operators receive the platform connection identifier.
+      description: The grant state without platform connections or credentials.
       headers:
         Cache-Control:
           $ref: &#39;#/components/headers/NoStore&#39;
@@ -12512,9 +12467,11 @@ components:
     TenantConnectionAssignment:
       type: object
       additionalProperties: false
+      description: &gt;-
+        An account_connection assignment names the customer-owned connection in resource_id.
+        A prepaid_access assignment has no resource_id: the system issues a grant from the owner&#39;s billing account.
       required:
         - kind
-        - resource_id
       properties:
         kind:
           $ref: &#39;#/components/schemas/ProviderAssignmentKind&#39;
@@ -12523,7 +12480,7 @@ components:
           minLength: 1
     ProviderAssignmentKind:
       type: string
-      enum: [account_connection, hosted_access_grant]
+      enum: [account_connection, prepaid_access]
     TenantProviderAssignment:
       type: object
       additionalProperties: false
@@ -12537,6 +12494,7 @@ components:
         resource_id:
           type: string
           minLength: 1
+          description: The account connection ID, or the issued grant ID for prepaid access.
     TenantProviderProfileWrite:
       type: object
       additionalProperties: false
@@ -17480,16 +17438,17 @@ components:
           minimum: 0
     HostedGrantState:
       type: string
-      enum: [active, suspended, revoked]
+      enum: [active, revoked]
     HostedGrantReason:
       type: string
       minLength: 1
       maxLength: 500
-      description: Operator reason without leading or trailing whitespace. Customer responses omit this field.
-    HostedGrantOfferings:
+      description: Reason without leading or trailing whitespace. Customer responses omit this field.
+    PrepaidOfferings:
       type: array
-      minItems: 1
-      description: Exact models or explicit services from one provider. An omitted model selects services, never all models.
+      description: &gt;-
+        Offerings of one provider that a tenant can use with its prepaid balance. The deployment configuration enables them.
+        An omitted model identifies provider services, never all models. The list is empty when the provider does not accept prepaid balance.
       items:
         type: object
         additionalProperties: false
@@ -17505,31 +17464,10 @@ components:
             items:
               type: string
               minLength: 1
-    HostedAccessGrantCreate:
-      type: object
-      additionalProperties: false
-      required: [billing_account_id, tenant_id, platform_connection_id, catalog_revision, offerings, reason]
-      properties:
-        billing_account_id:
-          type: string
-          pattern: &#39;^billing-[a-f0-9]{32}$&#39;
-        tenant_id:
-          type: string
-          minLength: 1
-        platform_connection_id:
-          type: string
-          pattern: &#39;^platform-[a-f0-9]{32}$&#39;
-        catalog_revision:
-          type: string
-          minLength: 1
-        offerings:
-          $ref: &#39;#/components/schemas/HostedGrantOfferings&#39;
-        reason:
-          $ref: &#39;#/components/schemas/HostedGrantReason&#39;
     HostedAccessGrant:
       type: object
       additionalProperties: false
-      required: [id, billing_account_id, tenant_id, provider, catalog_revision, offerings, state, revision, created_at, updated_at]
+      required: [id, billing_account_id, tenant_id, provider, state, revision, created_at, updated_at]
       properties:
         id:
           type: string
@@ -17540,18 +17478,9 @@ components:
         tenant_id:
           type: string
           minLength: 1
-        platform_connection_id:
-          type: string
-          pattern: &#39;^platform-[a-f0-9]{32}$&#39;
-          description: Operator responses only.
         provider:
           type: string
           minLength: 1
-        catalog_revision:
-          type: string
-          minLength: 1
-        offerings:
-          $ref: &#39;#/components/schemas/HostedGrantOfferings&#39;
         state:
           $ref: &#39;#/components/schemas/HostedGrantState&#39;
         revision:
@@ -17742,7 +17671,10 @@ components:
         - transcription_models
         - supports_speech
         - speech_models
+        - prepaid_offerings
       properties:
+        prepaid_offerings:
+          $ref: &#39;#/components/schemas/PrepaidOfferings&#39;
         services:
           type: array
           items:
@@ -17832,6 +17764,24 @@ components:
           description: Models available for speech synthesis defaults. Voice extraction alone does not qualify a model.
           items:
             type: string
+    PrepaidAccess:
+      type: object
+      additionalProperties: false
+      required: [billing_account_id, state, revision]
+      properties:
+        billing_account_id:
+          type: string
+          pattern: &#39;^billing-[a-f0-9]{32}$&#39;
+        state:
+          $ref: &#39;#/components/schemas/PrepaidAccessState&#39;
+        revision:
+          type: integer
+          minimum: 1
+          description: Increases with each operator change.
+    PrepaidAccessState:
+      type: string
+      enum: [active, suspended]
+      description: A suspended billing account receives no new hosted work. Accepted work keeps its reservation.
     ManagementCatalogIdentity:
       type: object
       additionalProperties: false

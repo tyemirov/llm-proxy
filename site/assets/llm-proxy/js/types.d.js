@@ -85,9 +85,12 @@
  *   transcription_models: string[],
  *   supports_speech: boolean,
  *   speech_default_model?: string,
- *   speech_models: string[]
+ *   speech_models: string[],
+ *   prepaid_offerings: PrepaidOffering[]
  * }} ProviderProfile
  */
+
+/** An enabled offering a tenant can use with its prepaid balance. Provider services have no model. @typedef {{model?:string, operations:string[]}} PrepaidOffering */
 
 /**
  * @typedef {{
@@ -485,20 +488,7 @@ export {};
 /** @typedef {{observations:JournalObservation[],next_cursor:string}} JournalObservationPage */
 /** @typedef {{cases:JournalCase[],next_cursor:string}} JournalCasePage */
 /** @typedef {{request:JournalRequest,attempts:JournalAttemptPage,observations:JournalObservationPage,cases:JournalCasePage,summary:RequestChargeSummary}} JournalEvidence */
-/** @typedef {{provider:string, kind:'account_connection'|'hosted_access_grant', resource_id:string}} ProviderAssignment */
-/**
- * @typedef {object} HostedAccessGrant
- * @property {string} id
- * @property {string} billing_account_id
- * @property {string} tenant_id
- * @property {string} provider
- * @property {string} catalog_revision
- * @property {{model?:string, operations:string[]}[]} offerings
- * @property {'active'|'suspended'|'revoked'} state
- * @property {number} revision
- * @property {string} created_at
- * @property {string} updated_at
- */
+/** @typedef {{provider:string, kind:'account_connection'|'prepaid_access', resource_id:string}} ProviderAssignment */
 
 /** @typedef {'sandbox'|'production'} PaymentEnvironment */
 /** @typedef {'created'|'pending'|'paid'|'failed'|'partially_refunded'|'refunded'|'disputed'} FundingState */

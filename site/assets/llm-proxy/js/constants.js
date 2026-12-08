@@ -218,7 +218,7 @@ export const MPR_UI = Object.freeze({
 });
 
 export const RUNTIME_UI = Object.freeze({
-  ALPINE_RUNTIME_MODULE_URL: "/assets/llm-proxy/js/alpineRuntime.js?v=20261207phase1",
+  ALPINE_RUNTIME_MODULE_URL: "/assets/llm-proxy/js/alpineRuntime.js?v=20261208f132",
   APPLICATION_MODULE_ID: "llm-proxy-application-module",
   APPLICATION_MODULE_MISSING: "llm_proxy_application_module_missing",
   APPLICATION_READY_ATTRIBUTE: "data-llm-proxy-application",
@@ -243,7 +243,7 @@ export const COPY = Object.freeze({
   profileErrorEyebrow: "App",
   profileErrorTitle: "Unable to load LLM Proxy",
   profileErrorRecovery: "Retrying automatically.",
-  prepaidRoutesEnabledSeparately: 'Prepaid provider routes are enabled separately for each account. Contact <a href="mailto:support@mprlab.com">support@mprlab.com</a> to enable them.',
+  prepaidProvidersUnavailable: "No providers accept prepaid balance yet.",
   usageTitle: "Usage",
   allTenants: "All tenants",
   tenantAccess: "Tenant access",

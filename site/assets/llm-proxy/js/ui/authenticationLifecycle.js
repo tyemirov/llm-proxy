@@ -9,28 +9,28 @@ import {
   NOTICE_KINDS,
   NOTICE_SURFACES,
   PUBLIC_SITE_PATH,
-} from "../constants.js?v=20261207phase1";
+} from "../constants.js?v=20261208f132";
 import {
   fetchAccount,
   FrontendConfigRateLimitError,
   loadFrontendRuntimeConfig,
-} from "../core/backendClient.js?v=20261207phase1";
+} from "../core/backendClient.js?v=20261208f132";
 import {
   emptyDefaults,
   isAbortError,
   profileFailureMessage,
-} from "../core/managementProfile.js?v=20261207phase1";
+} from "../core/managementProfile.js?v=20261208f132";
 import {
   applyUserMenuItems,
   readMprUIAuthStatus,
   waitForMprUIAutoOrchestrationReady,
-} from "../core/mprShell.js?v=20261207phase1";
-import { dispatchManagementReady } from "../core/runtimeTransition.js?v=20261207phase1";
+} from "../core/mprShell.js?v=20261208f132";
+import { dispatchManagementReady } from "../core/runtimeTransition.js?v=20261208f132";
 import {
   isRetryableLoadFailure,
   loadRecoveryBackoffDelay,
   loadRecoveryEventDelay,
-} from "../core/loadRecovery.js?v=20261207phase1";
+} from "../core/loadRecovery.js?v=20261208f132";
 
 const EMPTY_STRING = "";
 const MAX_TIMER_DELAY_MS = 2147483647;

@@ -1,8 +1,8 @@
 // @ts-check
 
-import {assertManagementAccount, assertManagementTenantProfile, assertProviderCatalog, assertProviderField} from "./managementProfile.js?v=20261207phase1";
+import {assertManagementAccount, assertManagementTenantProfile, assertProviderCatalog, assertProviderField} from "./managementProfile.js?v=20261208f132";
 
-import { APP_INTEGRITY_ERROR, MPR_UI, CAPABILITY_DOMAINS } from "../constants.js?v=20261207phase1";
+import { APP_INTEGRITY_ERROR, MPR_UI, CAPABILITY_DOMAINS } from "../constants.js?v=20261208f132";
 
 const MANAGEMENT_BASE_PATH = "/api/management";
 const HEADER_CONTENT_TYPE = "Content-Type";
@@ -12,7 +12,6 @@ const BILLING_ACCOUNTS_PATH = `${MANAGEMENT_BASE_PATH}/billing-accounts`;
 const FUNDING_ORDER_PATTERN = /^funding-[a-f0-9]{32}$/;
 const PAYMENT_ENVIRONMENTS = ['sandbox','production'];
 const RECEIPT_STATES = ['paid','partially_refunded','refunded','disputed'];
-const HOSTED_GRANTS_PATH = `${MANAGEMENT_BASE_PATH}/hosted-access-grants`;
 
 /** @type {Promise<import("../types.d.js").FrontendRuntimeConfig> | null} */
 let frontendRuntimeConfigPromise = null;
@@ -750,40 +749,6 @@ export async function fetchJournalRequest(accountID, requestID, signal) {
   return request;
 }
 
-/** @param {import('../types.d.js').HostedAccessGrant} grant */
-function assertHostedAccessGrant(grant) {
-  if (!grant || typeof grant.id !== 'string' || !/^grant-[a-f0-9]{32}$/.test(grant.id) ||
-      ![grant.billing_account_id,grant.tenant_id,grant.provider,grant.catalog_revision].every(value=>typeof value==='string' && value.length>0) ||
-      !['active','suspended','revoked'].includes(grant.state) || !Number.isSafeInteger(grant.revision) || grant.revision < 1 ||
-      ![grant.created_at,grant.updated_at].every(value=>typeof value==='string' && Number.isFinite(Date.parse(value))) ||
-      !Array.isArray(grant.offerings) || !grant.offerings.length) throw new Error(APP_INTEGRITY_ERROR);
-  for (const offering of grant.offerings) {
-    if (!offering || (offering.model !== undefined && (typeof offering.model!=='string' || !offering.model || offering.model!==offering.model.trim())) || !Array.isArray(offering.operations) || !offering.operations.length ||
-        !offering.operations.every(value=>typeof value==='string' && value.length>0)) throw new Error(APP_INTEGRITY_ERROR);
-  }
-}
-
-/** @param {AbortSignal} [signal] @returns {Promise<import('../types.d.js').HostedAccessGrant[]>} */
-export async function fetchHostedAccessGrants(signal) {
-  /** @type {import('../types.d.js').HostedAccessGrant[]} */
-  const grants=[];
-  const identifiers=new Set();
-  let cursor='';
-  do {
-    const page=await requestJSON(`${HOSTED_GRANTS_PATH}?limit=100${cursor?'&cursor='+encodeURIComponent(cursor):''}`,{method:'GET',signal});
-    if (!page || !Array.isArray(page.hosted_access_grants) || typeof page.next_cursor!=='string') throw new Error(APP_INTEGRITY_ERROR);
-    for (const grant of page.hosted_access_grants) {
-      assertHostedAccessGrant(grant);
-      if (identifiers.has(grant.id)) throw new Error(APP_INTEGRITY_ERROR);
-      identifiers.add(grant.id);
-      grants.push(grant);
-    }
-    if (page.next_cursor && (page.next_cursor===cursor || page.next_cursor!==grants.at(-1)?.id)) throw new Error(APP_INTEGRITY_ERROR);
-    cursor=page.next_cursor;
-  } while(cursor);
-  return grants;
-}
-
 /** @param {string} tenantID @param {AbortSignal} [signal] @returns {Promise<import('../types.d.js').ProviderAssignment[]>} */
 export async function fetchProviderAssignments(tenantID, signal) {
   const result=await requestJSON(`${managementTenantPath(tenantID)}/connections`,{method:'GET',signal});
@@ -791,15 +756,15 @@ export async function fetchProviderAssignments(tenantID, signal) {
   const providers=new Set();
   for(const assignment of result.assignments) {
     if (!assignment || typeof assignment.provider!=='string' || !assignment.provider || providers.has(assignment.provider) ||
-        !['account_connection','hosted_access_grant'].includes(assignment.kind) || typeof assignment.resource_id!=='string' || !assignment.resource_id) throw new Error(APP_INTEGRITY_ERROR);
+        !['account_connection','prepaid_access'].includes(assignment.kind) || typeof assignment.resource_id!=='string' || !assignment.resource_id) throw new Error(APP_INTEGRITY_ERROR);
     providers.add(assignment.provider);
   }
   return result.assignments;
 }
 
-/** @param {string} tenantID @param {import('../types.d.js').HostedAccessGrant} grant @param {AbortSignal} [signal] */
-export function assignHostedAccess(tenantID, grant, signal) {
-  return requestTenantProfile(`${managementTenantPath(tenantID)}/connections/${encodeURIComponent(grant.provider)}`,{method:'PUT',body:{kind:'hosted_access_grant',resource_id:grant.id},signal},tenantID);
+/** Select the account's prepaid balance for one provider of a tenant. @param {string} tenantID @param {string} provider @param {AbortSignal} [signal] */
+export function assignPrepaidAccess(tenantID, provider, signal) {
+  return requestTenantProfile(`${managementTenantPath(tenantID)}/connections/${encodeURIComponent(provider)}`,{method:'PUT',body:{kind:'prepaid_access'},signal},tenantID);
 }
 
 /** @param {string} tenantID @param {string} provider @param {boolean} clearDefaults @param {AbortSignal} [signal] @returns {Promise<void>} */

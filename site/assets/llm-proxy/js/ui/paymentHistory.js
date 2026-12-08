@@ -1,10 +1,10 @@
 // @ts-check
-import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261207phase1';
-import {FUNDING_CHANGED_EVENT,FUNDING_RESUME_EVENT} from '../constants.js?v=20261207phase1';
-import * as backend from '../core/backendClient.js?v=20261207phase1';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261207phase1';
-import {formatUTCTimestamp} from '../core/timestamps.js?v=20261207phase1';
-import {showsRecordPanel} from '../core/billingVisibility.js?v=20261207phase1';
+import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261208f132';
+import {FUNDING_CHANGED_EVENT,FUNDING_RESUME_EVENT} from '../constants.js?v=20261208f132';
+import * as backend from '../core/backendClient.js?v=20261208f132';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261208f132';
+import {formatUTCTimestamp} from '../core/timestamps.js?v=20261208f132';
+import {showsRecordPanel} from '../core/billingVisibility.js?v=20261208f132';
 
 /** @param {unknown} value */
 function escapeHTML(value) { return String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character] || character)); }

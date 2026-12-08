@@ -1,7 +1,7 @@
 // @ts-check
 
-import { RUNTIME_UI } from "./constants.js?v=20261207phase1";
-import { failApplicationStartup } from "./ui/applicationStartup.js?v=20261207phase1";
+import { RUNTIME_UI } from "./constants.js?v=20261208f132";
+import { failApplicationStartup } from "./ui/applicationStartup.js?v=20261208f132";
 
 const applicationModule = document.getElementById(RUNTIME_UI.APPLICATION_MODULE_ID);
 if (!applicationModule) {
