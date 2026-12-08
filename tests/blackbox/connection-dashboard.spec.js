@@ -192,6 +192,9 @@ test('account connection dashboard links Social Threader explicitly and preserve
  await expect(providerPrompt).toBeHidden();
  await page.reload();
  await dashboard.locator('[data-tenant]').filter({hasText:'Social Threader'}).click();
+ // Selecting a tenant resets the model selection when its profile arrives.
+ await expect(dashboard.locator('[data-tenant][aria-pressed=true]')).toContainText('Social Threader');
+ await expect(dashboard.locator('[data-connection-node].selected')).toContainText('Production');
  await dashboard.locator('[data-model="gpt-6.2-sol"]').click();
  await expect(dashboard.getByLabel('Tenant system prompt')).toBeHidden();
  await expect(providerPrompt).toBeHidden();
