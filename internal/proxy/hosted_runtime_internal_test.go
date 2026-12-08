@@ -1,7 +1,9 @@
 package proxy
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net"
@@ -58,9 +60,15 @@ func TestHostedRuntimeRejectsStoreWithoutFinancialTransaction(t *testing.T) {
 
 func newHostedRuntimeTextFixture(t *testing.T) hostedRuntimeTextFixture {
 	t.Helper()
-	database, _, managementHTTP, _ := newHostedRatingFixture(t)
 	calls := &atomic.Int64{}
-	upstream := fundsUpstream(t, calls)
+	return newHostedRuntimeTextFixtureForUpstream(t, fundsUpstream(t, calls), calls, false)
+}
+
+// catalogPrices keeps the canonical gpt-6.2-sol limits and prices. Otherwise
+// the fixture substitutes the small hostedRatingTextCatalog ceilings.
+func newHostedRuntimeTextFixtureForUpstream(t *testing.T, upstream *httptest.Server, calls *atomic.Int64, catalogPrices bool) hostedRuntimeTextFixture {
+	t.Helper()
+	database, _, managementHTTP, _ := newHostedRatingFixture(t)
 	root := t.TempDir()
 	_, management, _ := newHostedIdentityHTTPHandler(t, database, upstream.URL, root)
 	var source struct{ File string }
@@ -72,13 +80,13 @@ func newHostedRuntimeTextFixture(t *testing.T) hostedRuntimeTextFixture {
 	catalog := internalCanonicalProviderCatalog()
 	catalog.modelCatalog.Revision = priced.Revision
 	for index, offering := range catalog.modelCatalog.Offerings {
-		if offering.Provider == "openai" && offering.Model == "gpt-6.2-sol" {
+		if !catalogPrices && offering.Provider == "openai" && offering.Model == "gpt-6.2-sol" {
 			catalog.modelCatalog.Offerings[index].Limits = priced.Offerings[0].Limits
 			catalog.modelCatalog.Offerings[index].OutputTokenLimit = priced.Offerings[0].OutputTokenLimit
 		}
 	}
 	for index, price := range catalog.modelCatalog.Prices {
-		if price.Provider == "openai" && price.Model == "gpt-6.2-sol" && price.Operation == ModelOperationText {
+		if !catalogPrices && price.Provider == "openai" && price.Model == "gpt-6.2-sol" && price.Operation == ModelOperationText {
 			catalog.modelCatalog.Prices[index] = priced.Prices[0]
 		}
 	}
@@ -88,7 +96,7 @@ func newHostedRuntimeTextFixture(t *testing.T) hostedRuntimeTextFixture {
 				continue
 			}
 			for offering := range schema.Providers[index].Offerings {
-				if schema.Providers[index].Offerings[offering].Model == "gpt-6.2-sol" {
+				if !catalogPrices && schema.Providers[index].Offerings[offering].Model == "gpt-6.2-sol" {
 					schema.Providers[index].Offerings[offering].OutputTokenLimit = priced.Offerings[0].OutputTokenLimit
 				}
 			}
@@ -234,8 +242,17 @@ func TestHostedRuntimeRejectsCatalogWithoutEnabledOfferings(t *testing.T) {
 
 func hostedRuntimeHTTP(t *testing.T, baseURL, key string, status int) string {
 	t.Helper()
+	return hostedRuntimeHTTPPayload(t, baseURL, key, map[string]any{"prompt": "funded prompt"}, status)
+}
+
+func hostedRuntimeHTTPPayload(t *testing.T, baseURL, key string, request map[string]any, status int) string {
+	t.Helper()
 	client := &http.Client{Transport: hostedIdentityTransport{next: http.DefaultTransport}}
-	message, err := testhttp.NewBearerRequest(http.MethodPost, baseURL+"/?provider=openai&model=gpt-6.2-sol", strings.NewReader(`{"prompt":"funded prompt"}`), hostedIdentityFixtureKey)
+	payload, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	message, err := testhttp.NewBearerRequest(http.MethodPost, baseURL+"/?provider=openai&model=gpt-6.2-sol", bytes.NewReader(payload), hostedIdentityFixtureKey)
 	if err != nil {
 		t.Fatal(err)
 	}

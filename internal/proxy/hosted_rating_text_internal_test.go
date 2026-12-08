@@ -31,7 +31,7 @@ func TestHostedRatingTextProtocolBindsNativeCacheUsage(t *testing.T) {
 			catalog, conditions := hostedRatingTextCatalog()
 			catalog.Offerings[0].Limits = test.limits
 			scope := hostedTextPriceScopeForTest(t, catalog, categoricalPriceConditions(conditions), 1)
-			reserve, err := scope.admission(CatalogProtocolOpenAIResponses, ratingTestAcceptanceTime(), false)
+			reserve, err := scope.admission(CatalogProtocolOpenAIResponses, ratingTestAcceptanceTime(), false, hostedTextRequestLimits{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -155,7 +155,7 @@ func TestHostedRatingTextBoundsStopExcessContinuationBeforeDispatch(t *testing.T
 	database, intent, _, _ := newHostedRatingFixture(t)
 	catalog, conditions := hostedRatingTextCatalog()
 	scope := hostedTextPriceScopeForTest(t, catalog, categoricalPriceConditions(conditions), 2)
-	reserve, err := scope.admission(CatalogProtocolOpenAIResponses, ratingTestAcceptanceTime(), false)
+	reserve, err := scope.admission(CatalogProtocolOpenAIResponses, ratingTestAcceptanceTime(), false, hostedTextRequestLimits{})
 	if err != nil {
 		t.Fatal(err)
 	}

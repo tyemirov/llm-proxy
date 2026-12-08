@@ -23,7 +23,7 @@ func (settings *hostedRuntimeSettings) authorizeCompletion(transaction *gorm.DB,
 	var reserve journalReservation
 	var err error
 	if request.Operation == ModelOperationText {
-		reserve, err = scope.text.admission(intent.provider.activeTransport.responseCodec, request.CreatedAt, intent.webSearch)
+		reserve, err = scope.text.admission(intent.provider.activeTransport.responseCodec, request.CreatedAt, intent.webSearch, intent.textLimits)
 	} else {
 		reserve, err = newHostedMediaPriceAdmission(settings.catalog, request, intent.provider.activeTransport.requestCodec, scope.conditions, scope.maximumAttempts)
 	}

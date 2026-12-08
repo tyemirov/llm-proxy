@@ -34,15 +34,7 @@ type packagedHostedConfiguration struct {
 // offering whose price bounds a funds reservation. A catalog change that adds
 // or removes such an offering updates the packaged scopes in the same change.
 func TestPackagedHostedScopesCoverEveryBoundedTextOffering(t *testing.T) {
-	_, sourceFile, _, _ := runtime.Caller(0)
-	document, err := os.ReadFile(filepath.Join(filepath.Dir(sourceFile), "..", "..", "configs", "config.yml"))
-	if err != nil {
-		t.Fatalf("read packaged configuration: %v", err)
-	}
-	var packaged packagedHostedConfiguration
-	if err := yaml.Unmarshal(document, &packaged); err != nil {
-		t.Fatalf("decode packaged configuration: %v", err)
-	}
+	packaged := readPackagedHostedConfiguration(t)
 	if !packaged.Payments.CheckoutEnabled {
 		t.Fatal("the packaged configuration closes funding checkout")
 	}
@@ -55,7 +47,7 @@ func TestPackagedHostedScopesCoverEveryBoundedTextOffering(t *testing.T) {
 		}
 		resolved := settings.offerings[hostedOfferingKey{scope.Provider, scope.Model, scope.Operation}]
 		codec := registry.definitions[providerID(scope.Provider)].transports[resolved.transport].responseCodec
-		snapshot, bounds, err := resolved.text.pricing(codec, packagedHostedScopesDecisionTime, false)
+		snapshot, bounds, err := resolved.text.pricing(codec, packagedHostedScopesDecisionTime, false, hostedTextRequestLimits{})
 		if err != nil {
 			return err
 		}
@@ -108,6 +100,20 @@ func TestPackagedHostedScopesCoverEveryBoundedTextOffering(t *testing.T) {
 			t.Errorf("packaged scope %s is not a bounded catalog text offering", key)
 		}
 	}
+}
+
+func readPackagedHostedConfiguration(t *testing.T) packagedHostedConfiguration {
+	t.Helper()
+	_, sourceFile, _, _ := runtime.Caller(0)
+	document, err := os.ReadFile(filepath.Join(filepath.Dir(sourceFile), "..", "..", "configs", "config.yml"))
+	if err != nil {
+		t.Fatalf("read packaged configuration: %v", err)
+	}
+	var packaged packagedHostedConfiguration
+	if err := yaml.Unmarshal(document, &packaged); err != nil {
+		t.Fatalf("decode packaged configuration: %v", err)
+	}
+	return packaged
 }
 
 func packagedHostedScopeYAML(scope HostedOfferingConfiguration) string {

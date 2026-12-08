@@ -122,7 +122,7 @@ func (runtime *applicationQuoteRuntime) prepare(ctx *gin.Context, identity tenan
 		prepared.executionKind = journalExecutionText
 		prepared.canonical = hostedTextIntent(request)
 		prepared.reserve = func(tx *gorm.DB, record managedJournalRequestRecord) error {
-			return runtime.text.authorize(tx, record, hostedCompletionIntent{provider: request.provider, model: request.model.identifier, operation: ModelOperationText, kind: journalExecutionText, canonical: prepared.canonical, endpoint: endpointKindText, webSearch: request.webSearchEnabled})
+			return runtime.text.authorize(tx, record, hostedCompletionIntent{provider: request.provider, model: request.model.identifier, operation: ModelOperationText, kind: journalExecutionText, canonical: prepared.canonical, endpoint: endpointKindText, webSearch: request.webSearchEnabled, textLimits: newHostedTextRequestLimits(request, prepared.canonical)})
 		}
 	case "media_operation":
 		if input.Intent.Store != nil {
