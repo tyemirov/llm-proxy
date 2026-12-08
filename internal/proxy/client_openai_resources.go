@@ -3,6 +3,7 @@ package proxy
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"sort"
 	"time"
@@ -10,6 +11,32 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
+
+// clientModelOperationParameter names the GET /v1/models query parameter that
+// filters discovery records to one operation.
+const clientModelOperationParameter = "operation"
+
+// clientModelOperations lists the operations that GET /v1/models can filter.
+var clientModelOperations = []string{ModelOperationText, ModelOperationDictation, ModelOperationTypedDecision}
+
+// clientModelOperationFilter returns the requested operation, or an empty
+// string when the query is empty. The boolean is false after it writes a 400.
+func clientModelOperationFilter(c *gin.Context) (string, bool) {
+	if c.Request.URL.RawQuery == "" {
+		return "", true
+	}
+	query, parseError := url.ParseQuery(c.Request.URL.RawQuery)
+	values, present := query[clientModelOperationParameter]
+	if parseError != nil || len(query) != 1 || !present {
+		writeOpenAIError(c, http.StatusBadRequest, "unsupported_parameter", "Only the operation query parameter is supported.")
+		return "", false
+	}
+	if len(values) != 1 || !slices.Contains(clientModelOperations, values[0]) {
+		writeOpenAIParameterError(c, http.StatusBadRequest, "invalid_value", clientModelOperationParameter, "Use one operation: text, dictation, or typed_decision.")
+		return "", false
+	}
+	return values[0], true
+}
 
 type openAIModelRecord struct {
 	ID           string                  `json:"id"`
@@ -35,8 +62,8 @@ func openAIModelsHandler(catalog *ProviderCatalog, providers *providerRegistry) 
 			writeOpenAIError(c, 400, "unsupported_parameter", "A model discovery body is unsupported.")
 			return
 		}
-		if c.Request.URL.RawQuery != "" {
-			writeOpenAIError(c, 400, "unsupported_parameter", "Query parameters are unsupported.")
+		operationFilter, valid := clientModelOperationFilter(c)
+		if !valid {
 			return
 		}
 		requestTenant := authenticatedTenantFromContext(c)
@@ -51,9 +78,10 @@ func openAIModelsHandler(catalog *ProviderCatalog, providers *providerRegistry) 
 				supported := false
 				var textOffering *PublicProviderOffering
 				for _, operation := range offering.Operations {
-					if settings.hostedGrantID != "" && !slices.ContainsFunc(settings.hostedOfferings, func(allowed hostedGrantOffering) bool {
-						return allowed.Model == offering.Model && slices.Contains(allowed.Operations, operation)
-					}) {
+					if operationFilter != "" && operation != operationFilter {
+						continue
+					}
+					if settings.hostedGrantID != "" && !hostedGrantOffersModel(settings.hostedOfferings, offering.Model, operation) {
 						continue
 					}
 					switch operation {

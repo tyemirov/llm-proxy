@@ -8,7 +8,7 @@ Voice observations do not create model offerings.
 ## Collection Contract
 
 `GET /model/v1/voices` returns `voices`, `has_more`, `total_count`, and `next_cursor`.
-The request requires the tenant bearer key and the `provider` query field.
+The request requires the tenant's API key and the `provider` query field.
 The first page accepts these optional query fields:
 
 | Field | Values |

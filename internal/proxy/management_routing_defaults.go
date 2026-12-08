@@ -19,6 +19,21 @@ type managedRoutingDefaults struct {
 type managedRoutingProvider struct {
 	definition providerDefinition
 	textModel  textModelDefinition
+	// hostedOfferings limits a hosted grant provider to its granted models and operations.
+	hostedOfferings []hostedGrantOffering
+	hosted          bool
+}
+
+// offers reports whether the provider makes model available for operation.
+func (provider managedRoutingProvider) offers(operation string, model modelID) bool {
+	return !provider.hosted || hostedGrantOffersModel(provider.hostedOfferings, model.string(), operation)
+}
+
+// hostedGrantOffersModel reports whether a hosted grant scope includes model for operation.
+func hostedGrantOffersModel(offerings []hostedGrantOffering, model string, operation string) bool {
+	return slices.ContainsFunc(offerings, func(offering hostedGrantOffering) bool {
+		return offering.Model == model && slices.Contains(offering.Operations, operation)
+	})
 }
 
 func newManagedRoutingDefaults(providers *providerRegistry, rawDefaults TenantDefaults) (managedRoutingDefaults, error) {
@@ -117,9 +132,7 @@ func validatePersistedManagedRoutingDefaults(providers *providerRegistry, provid
 		if settings.hostedGrantID == "" {
 			continue
 		}
-		if !slices.ContainsFunc(settings.hostedOfferings, func(offering hostedGrantOffering) bool {
-			return offering.Model == *route.model && slices.Contains(offering.Operations, route.operation)
-		}) {
+		if !hostedGrantOffersModel(settings.hostedOfferings, *route.model, route.operation) {
 			return managedRoutingDefaults{}, fmt.Errorf("%w: reason=hosted_scope_ineligible", errManagedRoutingDefaultsInvalid)
 		}
 		*route.provider, *route.model = "", ""
@@ -132,7 +145,8 @@ func validatePersistedManagedRoutingDefaults(providers *providerRegistry, provid
 		return managedRoutingDefaults{}, reconciliationError
 	}
 	reconciledValue := reconciled.value()
-	// Connection assignment does not select a tenant default route.
+	// An unset text default stays valid. Provider assignment sets unset
+	// defaults explicitly in its own write; see assignmentManagedRoutingDefaults.
 	if currentValue.Provider == constants.EmptyString {
 		reconciledValue.Provider = constants.EmptyString
 		reconciledValue.Model = constants.EmptyString
@@ -166,21 +180,52 @@ func newManagedRoutingProviders(providers *providerRegistry, providerSettings ma
 	keyedProviderIdentifiers := managedKeyedProviderIdentifiers(providers, providerSettings)
 	routingProviders := make([]managedRoutingProvider, 0, len(keyedProviderIdentifiers))
 	for _, providerIdentifier := range keyedProviderIdentifiers {
-		settings := providerSettings[providerIdentifier]
-		if definition, exists := providers.definitions[providerIdentifier]; exists && len(definition.textModels) == 0 && settings.textModel == "" {
-			routingProviders = append(routingProviders, managedRoutingProvider{definition: definition})
-			continue
+		routingProvider, routingProviderError := newManagedRoutingProvider(providers, providerIdentifier, providerSettings[providerIdentifier])
+		if routingProviderError != nil {
+			return nil, routingProviderError
 		}
-		definition, model, resolutionError := providers.resolveTextModel(providerIdentifier.string(), settings.textModel, constants.EmptyString, constants.EmptyString, false)
-		if resolutionError != nil {
-			return nil, managedRoutingDefaultsPairError(endpointKindText, providerIdentifier.string(), settings.textModel, resolutionError)
-		}
-		routingProviders = append(routingProviders, managedRoutingProvider{
-			definition: definition,
-			textModel:  model,
-		})
+		routingProviders = append(routingProviders, routingProvider)
 	}
 	return routingProviders, nil
+}
+
+func newManagedRoutingProvider(providers *providerRegistry, providerIdentifier providerID, settings managedProviderSettings) (managedRoutingProvider, error) {
+	hosted := settings.hostedGrantID != constants.EmptyString
+	if definition, exists := providers.definitions[providerIdentifier]; exists && len(definition.textModels) == 0 && settings.textModel == constants.EmptyString {
+		return managedRoutingProvider{definition: definition, hostedOfferings: settings.hostedOfferings, hosted: hosted}, nil
+	}
+	definition, model, resolutionError := providers.resolveTextModel(providerIdentifier.string(), settings.textModel, constants.EmptyString, constants.EmptyString, false)
+	if resolutionError != nil {
+		return managedRoutingProvider{}, managedRoutingDefaultsPairError(endpointKindText, providerIdentifier.string(), settings.textModel, resolutionError)
+	}
+	return managedRoutingProvider{definition: definition, textModel: model, hostedOfferings: settings.hostedOfferings, hosted: hosted}, nil
+}
+
+// assignmentManagedRoutingDefaults returns the tenant defaults after a provider
+// assignment. Each unset text, transcription, and speech default becomes the
+// provider's default model for that domain when the assignment makes the model
+// available. Text uses the tenant's provider profile model. A saved default is
+// never replaced, the system prompt is unchanged, and a new text default has no
+// reasoning effort.
+//
+// An account connection makes models available only when every required
+// connection field has a value. A hosted grant makes a model available only
+// while the grant is active and its scope includes the model with the domain
+// operation.
+func assignmentManagedRoutingDefaults(providers *providerRegistry, providerIdentifier providerID, settings managedProviderSettings, current TenantDefaults) (managedRoutingDefaults, error) {
+	definition, known := providers.definitions[providerIdentifier]
+	if !known {
+		return managedRoutingDefaults{}, fmt.Errorf("%w: provider=%s reason=unknown_provider", errManagedRoutingDefaultsInvalid, providerIdentifier.string())
+	}
+	hosted := settings.hostedGrantID != constants.EmptyString
+	if (!hosted && !settings.hasRequiredConnectionFields(definition)) || (hosted && settings.hostedGrantState != hostedGrantActive) {
+		return managedRoutingDefaults{tenantDefaults: current}, nil
+	}
+	routingProvider, routingProviderError := newManagedRoutingProvider(providers, providerIdentifier, settings)
+	if routingProviderError != nil {
+		return managedRoutingDefaults{}, routingProviderError
+	}
+	return managedRoutingDefaults{tenantDefaults: fillUnsetManagedRoutingDefaults(current, []managedRoutingProvider{routingProvider})}, nil
 }
 
 func reconcileManagedRoutingDefaultsWithProviders(current managedRoutingDefaults, routingProviders []managedRoutingProvider) managedRoutingDefaults {
@@ -201,40 +246,56 @@ func reconcileManagedRoutingDefaultsWithProviders(current managedRoutingDefaults
 		reconciled.Provider = constants.EmptyString
 		reconciled.Model = constants.EmptyString
 		reconciled.ReasoningEffort = constants.EmptyString
-		for _, routingProvider := range routingProviders {
-			if len(routingProvider.definition.textModels) == 0 {
-				continue
-			}
-			reconciled.Provider = routingProvider.definition.identifier.string()
-			reconciled.Model = routingProvider.textModel.string()
-			break
-		}
 	}
 	if !providerIsKeyed(reconciled.TranscriptionProvider) {
 		reconciled.TranscriptionProvider = constants.EmptyString
 		reconciled.TranscriptionModel = constants.EmptyString
-		for _, routingProvider := range routingProviders {
-			if !routingProvider.definition.supportsDictation {
-				continue
-			}
-			reconciled.TranscriptionProvider = routingProvider.definition.identifier.string()
-			reconciled.TranscriptionModel = routingProvider.definition.defaultTranscriptionModel.string()
-			break
-		}
 	}
 	if !providerIsKeyed(reconciled.SpeechProvider) {
 		reconciled.SpeechProvider = constants.EmptyString
 		reconciled.SpeechModel = constants.EmptyString
+	}
+	return managedRoutingDefaults{tenantDefaults: fillUnsetManagedRoutingDefaults(reconciled, routingProviders)}
+}
+
+// fillUnsetManagedRoutingDefaults sets each unset domain default to the first
+// routing provider that offers its default model for that domain.
+func fillUnsetManagedRoutingDefaults(defaults TenantDefaults, routingProviders []managedRoutingProvider) TenantDefaults {
+	filled := defaults
+	if filled.Provider == constants.EmptyString {
 		for _, routingProvider := range routingProviders {
-			if !routingProvider.definition.supportsSpeech {
+			if len(routingProvider.definition.textModels) == 0 || !routingProvider.offers(ModelOperationText, routingProvider.textModel.identifier) {
 				continue
 			}
-			reconciled.SpeechProvider = routingProvider.definition.identifier.string()
-			reconciled.SpeechModel = routingProvider.definition.defaultSpeechModel.string()
+			filled.Provider = routingProvider.definition.identifier.string()
+			filled.Model = routingProvider.textModel.string()
+			filled.ReasoningEffort = constants.EmptyString
 			break
 		}
 	}
-	return managedRoutingDefaults{tenantDefaults: reconciled}
+	if filled.TranscriptionProvider == constants.EmptyString {
+		for _, routingProvider := range routingProviders {
+			model := routingProvider.definition.defaultTranscriptionModel
+			if !routingProvider.definition.supportsDictation || model == constants.EmptyString || !routingProvider.offers(ModelOperationDictation, model) {
+				continue
+			}
+			filled.TranscriptionProvider = routingProvider.definition.identifier.string()
+			filled.TranscriptionModel = model.string()
+			break
+		}
+	}
+	if filled.SpeechProvider == constants.EmptyString {
+		for _, routingProvider := range routingProviders {
+			model := routingProvider.definition.defaultSpeechModel
+			if !routingProvider.definition.supportsSpeech || model == constants.EmptyString || !routingProvider.offers(ModelOperationSpeechGeneration, model) {
+				continue
+			}
+			filled.SpeechProvider = routingProvider.definition.identifier.string()
+			filled.SpeechModel = model.string()
+			break
+		}
+	}
+	return filled
 }
 
 func managedKeyedProviderIdentifiers(providers *providerRegistry, providerSettings map[providerID]managedProviderSettings) []providerID {

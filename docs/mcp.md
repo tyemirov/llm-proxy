@@ -53,7 +53,7 @@ For MCP Inspector 2.5.0, use this server configuration:
 Use a TAuth-registered OAuth client or an HTTPS Client ID Metadata Document that TAuth accepts.
 The document must declare the client's redirect URI and permitted grant.
 The client stores and refreshes its OAuth tokens.
-Do not put a tenant secret or provider credential in the MCP configuration.
+Do not put an API key or provider credential in the MCP configuration.
 
 Codex 0.153.4 passed local tenant discovery, route reads, and generation with a TAuth-issued token.
 OpenCode 1.18.28 passed local connection and tool discovery checks.
@@ -134,7 +134,7 @@ An issued access token remains valid until expiry, which is five minutes under t
 ```
 
 Discovery uses the same summary query and fields as `GET /api/management/account`.
-It creates no account, tenant, secret, provider request, or usage event.
+It creates no account, tenant, API key, provider request, or usage event.
 An account without tenants receives `{"tenants":[]}`.
 The REST account endpoint retains TAuth session authentication and account setup.
 
@@ -200,7 +200,7 @@ Read `llm-proxy://tenants/{tenant_id}/routes` to obtain `tenant_id`, `defaults`,
 Defaults contain `provider`, `model`, and `reasoning_effort`.
 Each route contains `provider`, `model`, `web_search`, `media_inputs`, and `reasoning_efforts`.
 The resource includes only configured text routes.
-It contains no system prompt, provider credential, or tenant secret.
+It contains no system prompt, provider credential, or API key.
 
 Generation can create provider charges.
 REST and MCP share route validation, media handling, admission, queues, rate limits, continuation, cancellation, and usage submission.

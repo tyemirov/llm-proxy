@@ -1,8 +1,10 @@
 // @ts-check
-import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261202reflow';
-import * as backend from '../core/backendClient.js?v=20261202reflow';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261202reflow';
-import {formatExactUSD} from '../core/exactMoney.js?v=20261202reflow';
+import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261207phase1';
+import * as backend from '../core/backendClient.js?v=20261207phase1';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261207phase1';
+import {formatExactUSD} from '../core/exactMoney.js?v=20261207phase1';
+import {formatUTCTimestamp} from '../core/timestamps.js?v=20261207phase1';
+import {showsRecordPanel} from '../core/billingVisibility.js?v=20261207phase1';
 
 /** @param {unknown} value */
 function escapeHTML(value) { return String(value).replace(/[&<>"']/g, character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character] || character)); }
@@ -12,17 +14,25 @@ function label(value) { return value.replaceAll('_',' '); }
 function title(value) { const text=label(value); return text.charAt(0).toUpperCase()+text.slice(1); }
 /** @param {import('../types.d.js').ExactMoney} value */
 function money(value) { return `<span title="Exact: ${escapeHTML(value.numerator)}/${escapeHTML(value.denominator)} USD">${escapeHTML(formatExactUSD(value))}</span>`; }
+/** @param {string} value */
+function timestamp(value) { return `<time datetime="${escapeHTML(value)}">${escapeHTML(formatUTCTimestamp(value))}</time>`; }
 
-class UsageJournal extends HTMLElement {
+export class UsageJournal extends HTMLElement {
   accountID='';
   controller=new AbortController();
   busy=false;
-  loaded=false;
   failure='';
   /** @type {import('../types.d.js').JournalRequestPage} */ page={requests:[],next_cursor:''};
   /** @type {import('../types.d.js').JournalEvidence|null} */ evidence=null;
   /** @type {import('../types.d.js').CustomerChargePage|null} */ charges=null;
   chargesRequested=false;
+  /** @type {Map<string,string>} */ tenantNames=new Map();
+
+  /** @param {import('../types.d.js').ManagementTenantSummary[]} tenants */
+  set tenants(tenants) {
+    this.tenantNames=new Map(tenants.map(tenant=>[tenant.id,tenant.name]));
+    if (this.isConnected) this.render();
+  }
 
   connectedCallback() {
     this.accountID=this.getAttribute('billing-account-id') || '';
@@ -46,7 +56,7 @@ class UsageJournal extends HTMLElement {
     startAutomaticUpdates(this,this.controller.signal,()=>this.updateLiveData());
     void this.updateLiveData();
   }
-  disconnectedCallback() { this.controller.abort(); this.page={requests:[],next_cursor:''}; this.evidence=null; this.loaded=false; this.charges=null; this.chargesRequested=false; }
+  disconnectedCallback() { this.controller.abort(); this.page={requests:[],next_cursor:''}; this.evidence=null; this.charges=null; this.chargesRequested=false; }
   /** @param {()=>Promise<void>} action */
   async run(action) {
     const focus=document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
@@ -81,14 +91,14 @@ class UsageJournal extends HTMLElement {
         const values=await reloadVisibleCollection(async cursor=>{const value=await backend.fetchCustomerCharges(this.accountID,cursor,this.controller.signal);return {items:value.charges,next_cursor:value.next_cursor};},charges?.charges.length || 0);
         charges={charges:values.items,next_cursor:values.next_cursor};
       }
-      this.page={requests:page.items,next_cursor:page.next_cursor};this.evidence=evidence;this.charges=charges;this.loaded=true;this.failure='';
-    },()=>this.render(),error=>{this.page={requests:[],next_cursor:''};this.evidence=null;this.charges=null;this.loaded=false;this.failure=profileFailureMessage(error);});
+      this.page={requests:page.items,next_cursor:page.next_cursor};this.evidence=evidence;this.charges=charges;this.failure='';
+    },()=>this.render(),error=>{this.page={requests:[],next_cursor:''};this.evidence=null;this.charges=null;this.failure=profileFailureMessage(error);});
   }
   /** @param {string} [cursor] */
   async loadRequests(cursor='') {
-    if (!cursor) {this.evidence=null;this.page={requests:[],next_cursor:''};this.loaded=false;}
+    if (!cursor) {this.evidence=null;this.page={requests:[],next_cursor:''};}
     const page=await backend.fetchJournalRequests(this.accountID,cursor,this.controller.signal);
-    this.page={requests:[...this.page.requests,...page.requests],next_cursor:page.next_cursor};this.loaded=true;
+    this.page={requests:[...this.page.requests,...page.requests],next_cursor:page.next_cursor};
   }
   /** @param {string} requestID */
   async selectRequest(requestID) {
@@ -128,10 +138,10 @@ class UsageJournal extends HTMLElement {
   /** @param {string} kind @param {string} cursor */
   moreButton(kind,cursor) { return cursor?`<button data-journal-action="${kind}" ${this.busy?'disabled':''}>Load more ${kind}</button>`:''; }
   render() {
+    this.hidden=!showsRecordPanel(this.page.requests.length,this.failure);
     this.innerHTML=`<section class="usage-journal cw-details" aria-label="Usage journal" aria-busy="${this.busy}">
       <header class="cw-row"><h3>Usage journal</h3>
         <div class="cw-actions">
-          ${this.loaded&&!this.page.requests.length?'<span>No provider requests yet.</span>':''}
           ${!this.chargesRequested?`<button data-journal-action="charges" ${this.busy?'disabled':''}>Load charges</button>`:''}
         </div>
       </header>
@@ -141,7 +151,7 @@ class UsageJournal extends HTMLElement {
         <div class="cw-facts">
           <strong>${escapeHTML(request.provider)} · ${escapeHTML(request.model || 'Provider service')}</strong>
           <p>${escapeHTML(label(request.operation))} · ${escapeHTML(title(request.state))} · Usage ${escapeHTML(request.usage_state)}</p>
-          <p>Tenant: ${escapeHTML(request.tenant_id)}</p><code>${escapeHTML(request.id)}</code>
+          <p>Tenant: ${escapeHTML(this.tenantNames.get(request.tenant_id) ?? 'Deleted tenant')}</p><code>${escapeHTML(request.id)}</code>
         </div>
         <button class="cw-trailing" data-journal-request="${escapeHTML(request.id)}" ${this.busy?'disabled':''}>View request</button>
       </li>`).join('')}</ul>
@@ -166,7 +176,7 @@ class UsageJournal extends HTMLElement {
       </section>
       <h4>Attempts</h4>
       ${!attempts.attempts.length?'<p>No provider attempts recorded.</p>':''}
-      <ul class="journal-list">${attempts.attempts.map(attempt=>`<li class="cw-facts"><strong>Attempt ${attempt.number} · ${escapeHTML(title(attempt.state))}</strong><code>${escapeHTML(attempt.id)}</code><time datetime="${escapeHTML(attempt.created_at)}">${escapeHTML(attempt.created_at)}</time></li>`).join('')}</ul>
+      <ul class="journal-list">${attempts.attempts.map(attempt=>`<li class="cw-facts"><strong>Attempt ${attempt.number} · ${escapeHTML(title(attempt.state))}</strong><code>${escapeHTML(attempt.id)}</code>${timestamp(attempt.created_at)}</li>`).join('')}</ul>
       ${this.moreButton('attempts',attempts.next_cursor)}
       <h4>Usage observations</h4>
       ${!observations.observations.length?'<p>No usage measurements recorded.</p>':''}
@@ -177,7 +187,7 @@ class UsageJournal extends HTMLElement {
       ${this.moreButton('observations',observations.next_cursor)}
       <h4>Reconciliation cases</h4>
       ${!cases.cases.length?'<p>No reconciliation cases recorded.</p>':''}
-      <ul class="journal-list">${cases.cases.map(record=>`<li class="cw-facts"><strong>${escapeHTML(title(record.reason))} · ${escapeHTML(title(record.state))}</strong><code>${escapeHTML(record.id)}</code>${record.resolved_at?`<time datetime="${escapeHTML(record.resolved_at)}">${escapeHTML(record.resolved_at)}</time>`:''}</li>`).join('')}</ul>
+      <ul class="journal-list">${cases.cases.map(record=>`<li class="cw-facts"><strong>${escapeHTML(title(record.reason))} · ${escapeHTML(title(record.state))}</strong><code>${escapeHTML(record.id)}</code>${record.resolved_at?timestamp(record.resolved_at):''}</li>`).join('')}</ul>
       ${this.moreButton('cases',cases.next_cursor)}
     </section>`;
   }
@@ -188,7 +198,7 @@ class UsageJournal extends HTMLElement {
       <ul class="journal-list">${(this.charges?.charges || []).map(charge=>`<li data-charge-id="${escapeHTML(charge.id)}">
         <div class="cw-facts">
           <strong>${charge.state==='rated'?'Charge complete':'Charge unresolved'}</strong><code>${escapeHTML(charge.id)}</code>
-          <p>Request: <code>${escapeHTML(charge.request_id)}</code></p><time datetime="${escapeHTML(charge.created_at)}">${escapeHTML(charge.created_at)}</time>
+          <p>Request: <code>${escapeHTML(charge.request_id)}</code></p>${timestamp(charge.created_at)}
         </div>
         <div class="cw-facts">
           ${charge.rating.provider_cost?`<p>Provider cost: ${money(charge.rating.provider_cost)}</p>`:''}

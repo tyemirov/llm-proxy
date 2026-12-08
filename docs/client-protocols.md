@@ -8,11 +8,11 @@ Provider credentials remain on the server. The client executes each caller tool.
 
 `docs/openapi.yaml` defines all HTTP fields and responses. This document explains the supported subset.
 
-Keep the OpenAI or Anthropic SDK you use for calls covered by the proxy contract. Both use an LLM Proxy tenant client key. For text requests, select the `id` of a record with `llm_proxy_text_offering` from the tenant's model list. For typed operations and opt-in recovery, see the [LLM Proxy application SDKs](client-guide.md#application-sdks).
+Keep the OpenAI or Anthropic SDK you use for calls covered by the proxy contract. Both use the tenant's LLM Proxy API key. For text requests, call `GET /v1/models?operation=text` and use any returned `id`. For typed operations and opt-in recovery, see the [LLM Proxy application SDKs](client-guide.md#application-sdks).
 
 ## Connect a TypeSafe client
 
-Use `POST /v1/systemone` with the TypeSafe request body and a tenant bearer key.
+Use `POST /v1/systemone` with the TypeSafe request body and the tenant's API key in the bearer header.
 Keep TypeSafe model names unchanged.
 Set the official TypeScript SDK base URL to the proxy API origin, without a `/v1` suffix.
 The [System One guide](typesafe-system-one.md) defines setup, compression, images, errors, and SDK acceptance.
@@ -21,8 +21,8 @@ This endpoint uses its own TypeSafe protocol path, separate from the text comple
 ## Connect an OpenAI client
 
 1. Set the base URL to the API origin followed by `/v1`.
-2. Supply the tenant client key as the SDK API key.
-3. Call `GET /v1/models` with the tenant bearer key. Choose a model record with `llm_proxy_text_offering` and set `LLM_PROXY_MODEL` to its `id`.
+2. Supply the tenant's LLM Proxy API key as the SDK API key.
+3. Call `GET /v1/models?operation=text` with the API key. Set `LLM_PROXY_MODEL` to any returned `id`.
 
 The example uses the `openai` JavaScript package and an account-owned provider connection. Use `client.chat.completions.create` for Chat Completions or `client.responses.create` for Responses. See the upstream [OpenAI Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) and [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create).
 
@@ -31,7 +31,7 @@ import OpenAI from "openai";
 
 const client = new OpenAI({
   baseURL: "https://llm-proxy-api.mprlab.com/v1",
-  apiKey: process.env.LLM_PROXY_CLIENT_KEY,
+  apiKey: process.env.LLM_PROXY_API_KEY,
 });
 
 const result = await client.chat.completions.create({
@@ -41,9 +41,9 @@ const result = await client.chat.completions.create({
 console.log(result.choices[0].message.content);
 ```
 
-The OpenAI endpoints require `Authorization: Bearer <tenant-client-key>`.
-The OpenAI handlers reject query parameters and credentials in request bodies.
-The bearer key selects a tenant. It never becomes a provider credential.
+The OpenAI endpoints require `Authorization: Bearer <API key>`.
+The OpenAI handlers reject credentials in request bodies and query parameters other than `operation` on `GET /v1/models`.
+The API key selects a tenant. It never becomes a provider credential.
 
 ## Supported fields
 
@@ -55,7 +55,7 @@ Each selected offering must support the requested controls.
 | `POST /v1/chat/completions` | `model`, text `messages`, `max_tokens` or `max_completion_tokens`, `reasoning_effort`, function `tools`, `tool_choice`, `parallel_tool_calls`, `response_format`, `stream`, `stream_options.include_usage`, `store: false`. |
 | `POST /v1/responses` | `model`, text or item-array `input`, `instructions`, `max_output_tokens`, `reasoning.effort`, function `tools`, `tool_choice`, `parallel_tool_calls`, `text.format`, `stream`, `store` for OpenAI Responses routes. |
 | `POST /v1/messages` | `model`, `max_tokens`, `messages`, `system`, `stream`, and offering-specific controls. [Anthropic Messages](#connect-an-anthropic-client) |
-| `GET /v1/models` | Tenant bearer authentication. No query parameters or request body. |
+| `GET /v1/models` | API key in the bearer header. Optional `operation` query parameter with the value `text`, `dictation`, or `typed_decision` returns only the routes for that operation. An unknown, empty, or repeated `operation` parameter returns `400`. Other query parameters and a request body are rejected. |
 | `POST /v1/audio/transcriptions` | Multipart `model`, one `file`, and optional `response_format: json`. |
 
 Chat messages support `system`, `developer`, `user`, `assistant`, and `tool` roles.
@@ -81,9 +81,9 @@ Use `/v2` for canonical media inputs and supported provider web search.
 ## Connect an Anthropic client
 
 Use the official `@anthropic-ai/sdk` package with the proxy API origin as `baseURL`.
-Set `apiKey` to the tenant client key.
+Set `apiKey` to the tenant's LLM Proxy API key.
 Set `anthropic-version` to `2023-06-01` explicitly in the SDK's default headers.
-Call `GET /v1/models` with the tenant bearer key. Choose a model record with `llm_proxy_text_offering` and set `LLM_PROXY_MODEL` to its `id`.
+Call `GET /v1/models?operation=text` with the API key. Set `LLM_PROXY_MODEL` to any returned `id`.
 The example uses an account-owned provider connection. See the upstream [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create).
 
 ```javascript
@@ -91,7 +91,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 const client = new Anthropic({
   baseURL: "https://llm-proxy-api.mprlab.com",
-  apiKey: process.env.LLM_PROXY_CLIENT_KEY,
+  apiKey: process.env.LLM_PROXY_API_KEY,
   defaultHeaders: { "anthropic-version": "2023-06-01" },
 });
 
@@ -104,11 +104,11 @@ const message = await client.messages.create(request);
 console.log(message.content);
 ```
 
-An HTTP client can send the tenant key in `x-api-key`.
+An HTTP client can send the API key in `x-api-key`.
 
 ```sh
 curl --fail-with-body \
-  --header "x-api-key: $LLM_PROXY_CLIENT_KEY" \
+  --header "x-api-key: $LLM_PROXY_API_KEY" \
   --header 'anthropic-version: 2023-06-01' \
   --header 'Content-Type: application/json' \
   --data '{"model":"openai/gpt-6.2-sol","max_tokens":256,"messages":[{"role":"user","content":"Summarize this idea in one sentence."}]}' \
@@ -137,7 +137,7 @@ The result has a proxy-owned `msg_` ID, exact `provider/model`, content blocks, 
 
 The proxy reports input and output token measurements independently. An unavailable or partial count is zero in the Messages representation. The corresponding `X-LLM-Proxy-Request-Tokens` or `X-LLM-Proxy-Response-Tokens` header appears only for a complete measurement, including a measured zero. Accounting retains the underlying measurement state.
 
-Supply `X-LLM-Proxy-Request-Timeout-Seconds` to select the work budget. Use a stable `Idempotency-Key` for hosted requests and omit it for account-owned provider connections. A completed replay keeps the original Message ID and receives a fresh `request-id`. An active duplicate returns `409` with the original execution ID in `X-LLM-Proxy-Request-ID` and its state in `X-LLM-Proxy-Structured-Request-State`. Use `GET /v2/requests` with the original key and tenant bearer authentication to reconcile the execution. [Hosted text identity](hosted-billing.md#hosted-text-identity)
+Supply `X-LLM-Proxy-Request-Timeout-Seconds` to select the work budget. Use a stable `Idempotency-Key` for hosted requests and omit it for account-owned provider connections. A completed replay keeps the original Message ID and receives a fresh `request-id`. An active duplicate returns `409` with the original execution ID in `X-LLM-Proxy-Request-ID` and its state in `X-LLM-Proxy-Structured-Request-State`. Use `GET /v2/requests` with the original key and the tenant's API key to reconcile the execution. [Hosted text identity](hosted-billing.md#hosted-text-identity)
 
 ### Qualify an Anthropic client route
 
@@ -150,7 +150,7 @@ Supply `X-LLM-Proxy-Request-Timeout-Seconds` to select the work budget. Use a st
 
 The examples use standard provider packages. They require no custom provider code.
 
-1. Set `LLM_PROXY_CLIENT_KEY` in the process environment.
+1. Set `LLM_PROXY_API_KEY` in the process environment.
 2. Copy one example to your project as `opencode.json`.
 3. Set `baseURL` to the selected proxy runtime.
 4. Start OpenCode in that project.
@@ -275,7 +275,7 @@ For OpenAI Responses, set these client fields:
 llmproxyclient.ConfigInput{
     Protocol: llmproxyclient.ProtocolOpenAIResponses,
     BaseURL:  "https://llm-proxy.example.com",
-    Secret:   tenantKey,
+    Secret:   apiKey,
     Provider: "openai",
 }
 ```
@@ -347,7 +347,7 @@ and [OpenCode provider configuration](https://opencode.ai/docs/providers/).
 
 ## Asset uploads and Python media waits
 
-The Go and Python asset clients send the tenant bearer key in the Authorization header.
+The Go and Python asset clients send the tenant's API key in the Authorization header.
 They remove query credentials from the upload URL, including credentials in the configured base URL.
 The asset route rejects query credentials.
 
@@ -369,7 +369,7 @@ Speech generation and conversion use the common media operation API. See [provid
 ## Hosted financial requests
 
 F091 adds tenant-owned financial reads for existing hosted requests.
-These resources require the tenant bearer key.
+These resources require the tenant's API key.
 They do not require a management session or account owner authority.
 
 | Resource | Required identity |
@@ -388,7 +388,7 @@ The receipt retains its exact rational charge, posted cents, and settlement time
 Account fractions can make posted cents differ from the rounded request charge.
 Later credits and corrections remain separate from the original receipt.
 
-Financial evidence remains available after execution payload deletion or grant revocation while the tenant key remains valid.
+Financial evidence remains available after execution payload deletion or grant revocation while the tenant's API key remains valid.
 Other tenants receive HTTP 404, including tenants that share the billing account.
 An ordinary request without a hosted reservation has no hosted financial receipt.
 These reads do not create a quote before execution.
@@ -398,7 +398,7 @@ F092 tracks the separate quote and bound execution contract.
 
 F092 adds a separate execution contract with a mandatory quote.
 Existing native and media resources keep their current contracts.
-The new resources require the application tenant bearer key.
+The new resources require the application tenant's API key.
 
 | Resource | Operation |
 | --- | --- |

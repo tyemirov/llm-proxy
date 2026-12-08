@@ -29,7 +29,7 @@ The durable operation API uses this request:
 }
 ```
 
-Send this body to `POST /model/v1/operations` with the tenant bearer key and an `Idempotency-Key` header.
+Send this body to `POST /model/v1/operations` with the tenant's API key and an `Idempotency-Key` header.
 Omit `model` to select a declared service. An explicit empty or null model is invalid.
 Model offerings continue to require their exact model identifier.
 A service response omits `model`.

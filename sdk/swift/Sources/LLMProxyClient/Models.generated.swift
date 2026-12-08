@@ -3205,10 +3205,10 @@ public enum OpenAIErrorErrorType: String, Codable, Sendable, Equatable {
 public struct OpenAIErrorError: Codable, Sendable, Equatable {
     public var `message`: String
     public var `type`: OpenAIErrorErrorType
-    public var `param`: Nullable<JSONNull>
+    public var `param`: Nullable<String>
     public var `code`: String
     public var `requestId`: String
-    public init(`message`: String, `type`: OpenAIErrorErrorType, `param`: Nullable<JSONNull>, `code`: String, `requestId`: String) {
+    public init(`message`: String, `type`: OpenAIErrorErrorType, `param`: Nullable<String>, `code`: String, `requestId`: String) {
         self.`message` = `message`
         self.`type` = `type`
         self.`param` = `param`
@@ -3219,7 +3219,7 @@ public struct OpenAIErrorError: Codable, Sendable, Equatable {
         let container = try decoder.container(keyedBy: WireKey.self)
         self.`message` = try container.decode(String.self, forKey: WireKey("message"))
         self.`type` = try container.decode(OpenAIErrorErrorType.self, forKey: WireKey("type"))
-        self.`param` = try container.decode(Nullable<JSONNull>.self, forKey: WireKey("param"))
+        self.`param` = try container.decode(Nullable<String>.self, forKey: WireKey("param"))
         self.`code` = try container.decode(String.self, forKey: WireKey("code"))
         self.`requestId` = try container.decode(String.self, forKey: WireKey("request_id"))
         let known = Set(["message","type","param","code","request_id"])
@@ -8852,6 +8852,12 @@ public struct GetTenantProviderResourceStatus502JSON: Codable, Sendable, Equatab
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`error`, forKey: WireKey("error"))
     }
+}
+
+public enum ListClientModelsOperation: String, Codable, Sendable, Equatable {
+    case `text` = "text"
+    case `dictation` = "dictation"
+    case `typedDecision` = "typed_decision"
 }
 
 public enum ListTenantMediaVoicesCategory: String, Codable, Sendable, Equatable {

@@ -6,7 +6,7 @@ It does not select a model.
 
 ## Creation
 
-Send the following body to `POST /model/v1/operations` with a tenant bearer key and an `Idempotency-Key` header:
+Send the following body to `POST /model/v1/operations` with the tenant's API key and an `Idempotency-Key` header:
 
 ```json
 {

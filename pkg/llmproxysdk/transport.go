@@ -67,8 +67,8 @@ type HTTPDoer interface {
 }
 
 // Exchange calls the operation declared in the generated application profile.
-// The caller supplies the Service's base URL and the backend's tenant key.
-func Exchange(ctx context.Context, transport HTTPDoer, baseURL url.URL, tenantKey string, defaultProvider string, operation Operation, input Request) (Response, error) {
+// The caller supplies the Service's base URL and the backend's API key.
+func Exchange(ctx context.Context, transport HTTPDoer, baseURL url.URL, apiKey string, defaultProvider string, operation Operation, input Request) (Response, error) {
 	contract, err := loadProfile()
 	if err != nil {
 		return Response{}, fmt.Errorf("load SDK profile: %w", err)
@@ -77,7 +77,7 @@ func Exchange(ctx context.Context, transport HTTPDoer, baseURL url.URL, tenantKe
 	if !found {
 		return Response{}, fmt.Errorf("%w: unknown SDK operation %q", ErrInvalidRequest, operation)
 	}
-	httpRequest, err := buildRequest(ctx, baseURL, tenantKey, defaultProvider, binding, input)
+	httpRequest, err := buildRequest(ctx, baseURL, apiKey, defaultProvider, binding, input)
 	if err != nil {
 		return Response{}, fmt.Errorf("SDK operation %s: %w", operation, err)
 	}
@@ -117,7 +117,7 @@ func exchangeError(ctx context.Context, operation Operation) error {
 	return fmt.Errorf("SDK operation %s: %w", operation, ErrTransport)
 }
 
-func buildRequest(ctx context.Context, target url.URL, tenantKey string, defaultProvider string, binding Binding, input Request) (*http.Request, error) {
+func buildRequest(ctx context.Context, target url.URL, apiKey string, defaultProvider string, binding Binding, input Request) (*http.Request, error) {
 	path := binding.Path
 	if len(input.Path) != len(binding.PathParameters) {
 		return nil, fmt.Errorf("%w: SDK path parameter count does not match the operation", ErrInvalidRequest)
@@ -155,7 +155,7 @@ func buildRequest(ctx context.Context, target url.URL, tenantKey string, default
 	}
 	switch binding.Authentication {
 	case "bearer":
-		headers.Set("Authorization", "Bearer "+tenantKey)
+		headers.Set("Authorization", "Bearer "+apiKey)
 	}
 	if input.ContentType != "" {
 		headers.Set("Content-Type", input.ContentType)

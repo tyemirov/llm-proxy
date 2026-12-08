@@ -74,7 +74,7 @@ func TestMediaCommandWorkflow(t *testing.T) {
 	} {
 		t.Run(scenario.arguments[0], func(t *testing.T) {
 			var out, stderr bytes.Buffer
-			args := append([]string{"media", "--base-url", server.URL, "--secret", "tenant-key"}, scenario.arguments...)
+			args := append([]string{"media", "--base-url", server.URL, "--api-key", "tenant-key"}, scenario.arguments...)
 			if code := run(args, strings.NewReader(scenario.stdin), &out, &stderr, defaultHTTPClientFactory); code != 0 {
 				t.Fatalf("exit=%d: %s", code, stderr.String())
 			}
@@ -109,7 +109,7 @@ func TestMediaCommandFailures(t *testing.T) {
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			var stderr bytes.Buffer
-			arguments := append([]string{"media", "--base-url", server.URL, "--secret", "key"}, scenario.arguments...)
+			arguments := append([]string{"media", "--base-url", server.URL, "--api-key", "key"}, scenario.arguments...)
 			if code := run(arguments, scenario.stdin, scenario.writer, &stderr, scenario.factory); code != 1 || stderr.Len() == 0 {
 				t.Fatalf("exit=%d stderr=%s", code, stderr.String())
 			}
@@ -121,7 +121,7 @@ func TestMediaCommandFailures(t *testing.T) {
 	}))
 	defer success.Close()
 	t.Setenv(envNameBaseURL, success.URL)
-	t.Setenv(envNameDefaultTenantKey, "key")
+	t.Setenv("LLM_PROXY_API_KEY", "key")
 	var stderr bytes.Buffer
 	if code := run([]string{"media", "capabilities"}, strings.NewReader(""), failingWriter{}, &stderr, defaultHTTPClientFactory); code != 1 || !strings.Contains(stderr.String(), "write media result") {
 		t.Fatalf("exit=%d stderr=%s", code, stderr.String())
@@ -156,7 +156,7 @@ func TestMediaCommandPreservesModelPresence(t *testing.T) {
 			defer server.Close()
 			body := `{"capability":"audio.align","provider":"elevenlabs"` + scenario.model + `,"input":{},"controls":{}}`
 			var output, stderr bytes.Buffer
-			code := run([]string{"media", "--base-url", server.URL, "--secret", "tenant", "submit", "--idempotency-key", "alignment"}, strings.NewReader(body), &output, &stderr, defaultHTTPClientFactory)
+			code := run([]string{"media", "--base-url", server.URL, "--api-key", "tenant", "submit", "--idempotency-key", "alignment"}, strings.NewReader(body), &output, &stderr, defaultHTTPClientFactory)
 			if scenario.valid {
 				if code != 0 || calls.Load() != 1 {
 					t.Fatalf("valid request exit=%d calls=%d error=%s", code, calls.Load(), stderr.String())
@@ -180,7 +180,7 @@ func TestMediaVoiceCommandPreservesQueryAndPage(t *testing.T) {
 	}))
 	defer server.Close()
 	var out, errors bytes.Buffer
-	args := []string{"media", "voices", "--base-url", server.URL, "--secret", "secret", "--provider", "elevenlabs", "--search", "reader", "--page-size", "2", "--sort", "name", "--sort-direction", "desc", "--voice-type", "personal", "--category", "cloned", "--include-total-count=false"}
+	args := []string{"media", "voices", "--base-url", server.URL, "--api-key", "secret", "--provider", "elevenlabs", "--search", "reader", "--page-size", "2", "--sort", "name", "--sort-direction", "desc", "--voice-type", "personal", "--category", "cloned", "--include-total-count=false"}
 	exit := run(args, strings.NewReader(""), &out, &errors, defaultHTTPClientFactory)
 	if exit != 0 || !strings.Contains(out.String(), `"next_cursor":"opaque"`) || !strings.Contains(out.String(), `"total_count":4`) {
 		t.Fatalf("exit=%d output=%s error=%s", exit, out.String(), errors.String())

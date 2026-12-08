@@ -1,6 +1,6 @@
 // @ts-check
 
-import { renderBrandIcon } from "./brandIcons.js?v=20261202reflow";
+import { renderBrandIcon } from "./brandIcons.js?v=20261207phase1";
 
 /** Present a catalog logo when Alpine supplies its identity. */
 class BrandIconElement extends HTMLElement {

@@ -9,25 +9,31 @@ import {
   NOTICE_KINDS,
   NOTICE_SURFACES,
   PUBLIC_SITE_PATH,
-} from "../constants.js?v=20261202reflow";
+} from "../constants.js?v=20261207phase1";
 import {
   fetchAccount,
   FrontendConfigRateLimitError,
   loadFrontendRuntimeConfig,
-} from "../core/backendClient.js?v=20261202reflow";
+} from "../core/backendClient.js?v=20261207phase1";
 import {
   emptyDefaults,
   isAbortError,
   profileFailureMessage,
-} from "../core/managementProfile.js?v=20261202reflow";
+} from "../core/managementProfile.js?v=20261207phase1";
 import {
   applyUserMenuItems,
   readMprUIAuthStatus,
   waitForMprUIAutoOrchestrationReady,
-} from "../core/mprShell.js?v=20261202reflow";
-import { dispatchManagementReady } from "../core/runtimeTransition.js?v=20261202reflow";
+} from "../core/mprShell.js?v=20261207phase1";
+import { dispatchManagementReady } from "../core/runtimeTransition.js?v=20261207phase1";
+import {
+  isRetryableLoadFailure,
+  loadRecoveryBackoffDelay,
+  loadRecoveryEventDelay,
+} from "../core/loadRecovery.js?v=20261207phase1";
 
 const EMPTY_STRING = "";
+const MAX_TIMER_DELAY_MS = 2147483647;
 
 /** @typedef {ReturnType<typeof import("./managementApplicationState.js").createManagementApplicationState>} ManagementApplicationState */
 /** @typedef {ManagementApplicationState & {
@@ -56,10 +62,12 @@ function authenticationLifecycleResponsibility(responsibility) {
 export function createAuthenticationLifecycleResponsibility() {
   /** @type {Promise<void> | null} */
   let startupPromise = null;
-  /** @type {FrontendConfigRateLimitError | null} */
-  let bootstrapRateLimit = null;
+  /** @type {{ retryAt: number } | null} */
+  let pendingRecovery = null;
+  let consecutiveLoadFailures = 0;
   /** @type {number | null} */
   let recoveryTimer = null;
+  let recoveryDueAt = 0;
   const lifetime = new AbortController();
   return authenticationLifecycleResponsibility({
     init() {
@@ -79,8 +87,11 @@ export function createAuthenticationLifecycleResponsibility() {
       document.addEventListener(EVENTS.USER_MENU_ITEM, (event) => {
         this.handleUserMenuItem(event);
       }, { signal: lifetime.signal });
-      window.addEventListener("focus", () => void this.requestBootstrapRecovery(), { signal: lifetime.signal });
-      window.addEventListener("online", () => void this.requestBootstrapRecovery(), { signal: lifetime.signal });
+      window.addEventListener("focus", () => void this.scheduleLoadRecovery("event"), { signal: lifetime.signal });
+      window.addEventListener("online", () => void this.scheduleLoadRecovery("event"), { signal: lifetime.signal });
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") void this.scheduleLoadRecovery("event");
+      }, { signal: lifetime.signal });
       void this.start();
     },
 
@@ -92,15 +103,34 @@ export function createAuthenticationLifecycleResponsibility() {
     async resumeAuthenticatedApp() {
       if (startupPromise) await startupPromise;
       if (lifetime.signal.aborted) return;
-      if (bootstrapRateLimit) {
-        await this.requestBootstrapRecovery();
+      if (pendingRecovery) {
+        await this.scheduleLoadRecovery("event");
       } else if (this.authState !== AUTH_STATES.ERROR) {
         await this.loadAuthenticatedApp();
       }
     },
 
-    async requestBootstrapRecovery() {
-      if (!bootstrapRateLimit || recoveryTimer !== null || lifetime.signal.aborted) return;
+    /**
+     * Record a failed application load and schedule its automatic recovery when it is retryable.
+     * @param {unknown} requestError
+     */
+    recordLoadFailure(requestError) {
+      if (!isRetryableLoadFailure(requestError)) {
+        this.loadRecoveryPending = false;
+        return;
+      }
+      consecutiveLoadFailures += 1;
+      pendingRecovery = { retryAt: requestError instanceof FrontendConfigRateLimitError ? requestError.retryAt : 0 };
+      void this.scheduleLoadRecovery("backoff");
+    },
+
+    /**
+     * Schedule the pending load recovery. Backoff follows a failure; focus, visibility, and reconnection
+     * events retry at once unless the server's retry deadline is still pending.
+     * @param {"backoff" | "event"} trigger
+     */
+    async scheduleLoadRecovery(trigger) {
+      if (!pendingRecovery || lifetime.signal.aborted) return;
       const appVersion = this.appVersion;
       try {
         await waitForMprUIAutoOrchestrationReady();
@@ -108,15 +138,27 @@ export function createAuthenticationLifecycleResponsibility() {
         this.setPageNotice(NOTICE_KINDS.ERROR, COPY.requestFailed);
         return;
       }
-      if (appVersion !== this.appVersion || !bootstrapRateLimit || recoveryTimer !== null || lifetime.signal.aborted ||
+      if (appVersion !== this.appVersion || !pendingRecovery || lifetime.signal.aborted ||
           readMprUIAuthStatus() !== AUTH_STATES.AUTHENTICATED) return;
-      const wait = Math.max(0, bootstrapRateLimit.retryAt - Date.now());
+      const now = Date.now();
+      const delay = trigger === "event"
+        ? loadRecoveryEventDelay(pendingRecovery.retryAt, now)
+        : loadRecoveryBackoffDelay(consecutiveLoadFailures, pendingRecovery.retryAt, now);
+      if (recoveryTimer !== null) {
+        if (recoveryDueAt <= now + delay) return;
+        window.clearTimeout(recoveryTimer);
+      }
+      recoveryDueAt = now + delay;
       recoveryTimer = window.setTimeout(() => {
         recoveryTimer = null;
-        if (appVersion !== this.appVersion || lifetime.signal.aborted || readMprUIAuthStatus() !== AUTH_STATES.AUTHENTICATED) return;
-        bootstrapRateLimit = null;
+        if (appVersion !== this.appVersion || lifetime.signal.aborted || readMprUIAuthStatus() !== AUTH_STATES.AUTHENTICATED) {
+          this.loadRecoveryPending = false;
+          return;
+        }
+        pendingRecovery = null;
         void this.start("recovery");
-      }, Math.min(wait, 2147483647));
+      }, Math.min(delay, MAX_TIMER_DELAY_MS));
+      this.loadRecoveryPending = true;
     },
 
     /** @param {"initial" | "recovery"} [origin] */
@@ -150,10 +192,7 @@ export function createAuthenticationLifecycleResponsibility() {
         this.authState = AUTH_STATES.ERROR;
         this.setPageNotice(NOTICE_KINDS.ERROR, COPY.requestFailed);
         dispatchManagementReady();
-        if (requestError instanceof FrontendConfigRateLimitError) {
-          bootstrapRateLimit = requestError;
-          if (origin === "initial") void this.requestBootstrapRecovery();
-        }
+        this.recordLoadFailure(requestError);
       }
     },
 
@@ -197,6 +236,8 @@ export function createAuthenticationLifecycleResponsibility() {
         this.account = loadedAccount;
         this.tenants = loadedAccount.tenants;
         applyUserMenuItems(Boolean(loadedAccount.user.is_admin));
+        consecutiveLoadFailures = 0;
+        this.loadRecoveryPending = false;
         this.authState = AUTH_STATES.AUTHENTICATED;
         if (this.authState === AUTH_STATES.AUTHENTICATED) {
           await this.loadUsageSummary();
@@ -207,6 +248,7 @@ export function createAuthenticationLifecycleResponsibility() {
           this.clearAuthenticatedState();
           this.authState = AUTH_STATES.ERROR;
           this.setPageNotice(NOTICE_KINDS.ERROR, profileFailureMessage(requestError));
+          this.recordLoadFailure(requestError);
         }
       } finally {
         if (this.accountRequestController === accountRequestController) {
@@ -241,13 +283,15 @@ export function createAuthenticationLifecycleResponsibility() {
       if (this.authState === AUTH_STATES.UNAUTHENTICATED) {
         return;
       }
+      consecutiveLoadFailures = 0;
       this.clearAuthenticatedState();
       this.authState = AUTH_STATES.UNAUTHENTICATED;
       window.location.replace(PUBLIC_SITE_PATH);
     },
 
     clearAuthenticatedState() {
-      bootstrapRateLimit = null;
+      pendingRecovery = null;
+      this.loadRecoveryPending = false;
       if (recoveryTimer !== null) {
         window.clearTimeout(recoveryTimer);
         recoveryTimer = null;

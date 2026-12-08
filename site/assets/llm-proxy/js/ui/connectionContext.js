@@ -1,5 +1,5 @@
 // @ts-check
-import { MENU_ACTIONS } from '../constants.js?v=20261202reflow';
+import { MENU_ACTIONS } from '../constants.js?v=20261207phase1';
 
 /** @typedef {ReturnType<typeof import('./managementApplicationState.js').createManagementApplicationState> & {
  * openAdminDashboard:()=>Promise<void>,

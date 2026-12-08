@@ -129,7 +129,7 @@ func authenticateTenantRequest(ginContext *gin.Context, authenticator tenantAuth
 			return false
 		}
 		structuredLogger.Warnw(logEventForbiddenRequest, logFieldRequestID, requestIDFromContext(ginContext))
-		ginContext.String(http.StatusForbidden, errorMissingClientKey)
+		ginContext.String(http.StatusForbidden, errorUnknownAPIKey)
 		ginContext.Abort()
 		return false
 	}

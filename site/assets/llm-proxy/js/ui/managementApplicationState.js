@@ -8,9 +8,9 @@ import {
   NOTICE_KINDS,
   NOTICE_SURFACES,
   USAGE_INTERVALS,
-} from "../constants.js?v=20261202reflow";
-import { emptyDefaults } from "../core/managementProfile.js?v=20261202reflow";
-import { emptyUsageSummary, USAGE_BREAKDOWN_VIEWS } from "./usagePresentation.js?v=20261202reflow";
+} from "../constants.js?v=20261207phase1";
+import { emptyDefaults } from "../core/managementProfile.js?v=20261207phase1";
+import { emptyUsageSummary, USAGE_BREAKDOWN_VIEWS } from "./usagePresentation.js?v=20261207phase1";
 
 const EMPTY_STRING = "";
 
@@ -23,6 +23,7 @@ const EMPTY_STRING = "";
  *   copy: typeof COPY,
  *   authState: import("../types.d.js").AuthState,
  *   busy: boolean,
+ *   loadRecoveryPending: boolean,
  *   dashboardView: import("../types.d.js").DashboardView,
  *   usageIntervals: typeof USAGE_INTERVALS,
  *   selectedUsageInterval: import("../types.d.js").UsageInterval,
@@ -74,6 +75,7 @@ export function createManagementApplicationState() {
     copy: COPY,
     authState: /** @type {import("../types.d.js").AuthState} */ (AUTH_STATES.LOADING),
     busy: false,
+    loadRecoveryPending: false,
     dashboardView: /** @type {import("../types.d.js").DashboardView} */ (DASHBOARD_VIEWS.USAGE),
     usageIntervals: USAGE_INTERVALS,
     selectedUsageInterval: /** @type {import("../types.d.js").UsageInterval} */ (DEFAULT_USAGE_INTERVAL),

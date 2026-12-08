@@ -89,7 +89,7 @@
             <ol class="resource-steps">
               <li>Configure TAuth URL, tenant ID, session cookie name, issuer, and signing key.</li>
 <li>Serve browser-facing MPR UI/TAuth config through /config-ui.yaml.</li>
-<li>Require authenticated sessions before returning account, tenant, provider, default, secret, usage, or admin data.</li>
+<li>Require authenticated sessions before returning account, tenant, provider, default, API key, usage, or admin data.</li>
 <li>Use the shared MPR header, user menu, and footer in the static UI.</li>
             </ol>
           </section>
@@ -116,7 +116,7 @@
 
                         <tr>
                           <td>Tenant ownership</td>
-                          <td>Signed-in users manage one or more personal tenants, each with isolated secrets, provider keys, defaults, examples, and usage.</td>
+                          <td>Signed-in users manage one or more personal tenants, each with isolated API keys, provider keys, defaults, examples, and usage.</td>
                           <td>Foreign tenant ids return 404 without disclosure.</td>
                         </tr>
 
@@ -144,7 +144,7 @@
 
                     <section class="resource-card">
                       <h3>Management mutation</h3>
-                      <p>Provider key saves and secret generation require JSON content and the public origin.</p>
+                      <p>Provider key saves and API key creation require JSON content and the public origin.</p>
                     </section>
 
 
@@ -160,7 +160,7 @@
             <h2>Objections and limitations</h2>
             <ul class="resource-list">
               <li>TAuth tenant and cookie settings must match the deployment profile.</li>
-<li>The public proxy endpoints still use tenant-secret authentication, not TAuth sessions.</li>
+<li>The public proxy endpoints still use tenant API key authentication, not TAuth sessions.</li>
 <li>Serve /config-ui.yaml and load mpr-ui-config.js so MPR UI owns every browser authentication request and session transition.</li>
             </ul>
           </section>
@@ -219,7 +219,7 @@
 
                     <a class="resource-related" href="/resources/generated-secret-rotation/">
                       <span>Security</span>
-                      <strong>Rotate generated LLM Proxy client keys with confidence</strong>
+                      <strong>Rotate LLM Proxy API keys safely with one-time display</strong>
                     </a>
 
 

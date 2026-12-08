@@ -51,8 +51,11 @@ const (
 	errorInvalidMaxTokens       = "invalid max_tokens parameter"
 	errorInvalidReasoningEffort = "invalid reasoning_effort parameter"
 	errorPromptPayloadTooLarge  = "prompt payload too large"
-	// errorMissingClientKey indicates that the key query parameter is missing.
-	errorMissingClientKey           = "unknown client key"
+	// errorUnknownAPIKey is the plain-text body for a missing or unknown API key on native routes.
+	errorUnknownAPIKey = "unknown API key"
+	// errorAPIKeyRequired and errorAPIKeyInvalid are the client-protocol 401 messages.
+	errorAPIKeyRequired             = "An API key is required."
+	errorAPIKeyInvalid              = "The API key is invalid."
 	errorOpenAIRequest              = "OpenAI request error"
 	errorOpenAIAPI                  = "OpenAI API error"
 	errorOpenAIAPINoText            = "OpenAI API error (no text)"

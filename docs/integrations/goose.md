@@ -6,11 +6,11 @@ The [integration register](../integrations.md) records the source revision and q
 
 ## Prerequisites
 
-Use a tenant client key and a configured provider connection.
+Use the tenant's LLM Proxy API key and a configured provider connection.
 Use customer-owned provider credentials for this recipe.
 The current hosted contract requires request identity that this recipe does not establish.
 
-Select an exact `provider/model` identifier from authenticated `GET /v1/models`.
+Call authenticated `GET /v1/models?operation=text` and select an exact `provider/model` identifier from the result.
 For an agent session, select an offering that declares `caller_tools`.
 Read its context limit from the current provider catalog.
 The [client protocol contract](../client-protocols.md) defines the accepted request fields and capability limits.
@@ -21,7 +21,7 @@ The [client protocol contract](../client-protocols.md) defines the accepted requ
 2. Select `Custom Providers`, then `Add A Custom Provider`.
 3. Select `OpenAI Compatible` and name the provider `LLM Proxy`.
 4. Set the API URL to `https://llm-proxy-api.mprlab.com/v1/chat/completions`.
-5. Enable authentication and supply the tenant client key as the API key.
+5. Enable authentication and supply the tenant's LLM Proxy API key.
 6. Add the exact model identifier selected from `/v1/models`.
 7. Enable event-stream support when testing the buffered event sequence.
 8. Start a Goose session with the configured provider.
@@ -35,13 +35,13 @@ For a JSON configuration, use these fields:
 | `name` | `llm_proxy` |
 | `engine` | `openai` |
 | `display_name` | `LLM Proxy` |
-| `api_key_env` | `LLM_PROXY_CLIENT_KEY` |
+| `api_key_env` | `LLM_PROXY_API_KEY` |
 | `base_url` | `https://llm-proxy-api.mprlab.com/v1/chat/completions` |
 | `models` | Selected model records with exact `name` and catalog `context_limit`. |
 | `requires_auth` | `true` |
 | `supports_streaming` | `true` for buffered event tests. |
 
-Supply `LLM_PROXY_CLIENT_KEY` through the process environment.
+Supply `LLM_PROXY_API_KEY` through the process environment.
 Start that configuration with `goose session start --provider llm_proxy`.
 
 ## Qualification
@@ -52,7 +52,7 @@ Record the Goose build, proxy revision, selected route, configuration, commands,
 1. Generate a text answer through a real Goose session.
 2. Verify the buffered event sequence through Goose.
 3. Execute a local file-read tool and complete the following model turn.
-4. Verify missing and invalid tenant keys.
+4. Verify missing and invalid API keys.
 5. Verify unsupported request fields, timeouts, and provider errors through Goose.
 6. Make sure diagnostic output excludes keys and private content.
 7. Update the integration record with each observed result.

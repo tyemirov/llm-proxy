@@ -104,8 +104,8 @@ Select a model and save its text, transcription, or speech default.
 Supported text routes also expose reasoning effort controls.
 A supported request value overrides the saved effort for that request.
 
-Use **API access** in tenant details to create or replace the tenant client key.
-Applications store this value as `LLM_PROXY_DEFAULT_TENANT_KEY`.
+Use **API access** in tenant details to create or replace the tenant's API key.
+Applications store this value as `LLM_PROXY_API_KEY`.
 
 ## Configuration
 

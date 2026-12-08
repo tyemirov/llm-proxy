@@ -12,7 +12,7 @@ The resource adapter selects these bindings without a provider-name branch.
 | `GET /model/v1/provider-resources/{provider}/metadata` | Provider identity and account-visible model observations |
 | `GET /model/v1/provider-resources/{provider}/quotas` | Provider identity and the current subscription observation |
 
-Both requests require the tenant bearer key and an assigned provider connection.
+Both requests require the tenant's API key and an assigned provider connection.
 Both responses use `Cache-Control: no-store`.
 An absent binding or connection returns `404` with `provider_resource_not_found`.
 An invalid native response or failed native request returns `502` with `provider_resource_unavailable`.

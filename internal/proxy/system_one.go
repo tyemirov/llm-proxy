@@ -86,12 +86,12 @@ func systemOneClientAdapter(configuration Configuration, auth tenantAuthenticato
 		c.Header("X-Request-ID", requestIDFromContext(c))
 		credential, valid := tenantBearerCredential(c.Request)
 		if !valid {
-			writeSystemOneError(c, 401, "", "A tenant bearer key is required.")
+			writeSystemOneError(c, 401, "", errorAPIKeyRequired)
 			return
 		}
 		requestTenant, ok := auth.authenticate(c.Request.Context(), credential)
 		if !ok {
-			writeSystemOneError(c, 401, "", "The tenant bearer key is invalid.")
+			writeSystemOneError(c, 401, "", errorAPIKeyInvalid)
 			return
 		}
 		c.Set(contextKeyTenant, requestTenant)

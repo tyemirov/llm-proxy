@@ -2177,7 +2177,7 @@ An unsuccessful check leaves its offering or financial operation unqualified. Ke
 
 ## Application financial evidence
 
-F091 exposes retained financial evidence to the tenant bearer key.
+F091 exposes retained financial evidence to the tenant's API key.
 The application can resolve one request by its idempotency key or retained request ID.
 The resources appear in the [client protocol contract](client-protocols.md#hosted-financial-requests).
 
@@ -2208,7 +2208,7 @@ It transfers the existing hold instead of reserving again.
 The server checks current authority before each provider attempt.
 The retained price snapshot enforces the cumulative attempt and quantity bounds.
 
-The quote resource remains readable after payload deletion or grant revocation while the tenant key remains valid.
+The quote resource remains readable after payload deletion or grant revocation while the tenant's API key remains valid.
 An explicit release returns durable `released` state.
 Expiry recovery returns durable `expired` state.
 Neither terminal state permits later consumption.

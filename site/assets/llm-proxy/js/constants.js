@@ -20,6 +20,9 @@ export const ROUTE_CAPABILITY_FILTERS = Object.freeze([
   {id:'video',label:'Video',kind:'media',capabilities:['video_input','video_generation']},
 ]);
 export const APPLICATION_PATH = "/app/";
+export const DEVELOPERS_PATH = "/developers/";
+export const API_REFERENCE_PATH = "/docs/";
+export const API_KEY_ENVIRONMENT_VARIABLE = "LLM_PROXY_API_KEY";
 export const LANDING_AUTHENTICATED_REDIRECT_ATTRIBUTE = "data-llm-proxy-authenticated-redirect-url";
 
 export const PUBLIC_THEME = Object.freeze({
@@ -215,7 +218,7 @@ export const MPR_UI = Object.freeze({
 });
 
 export const RUNTIME_UI = Object.freeze({
-  ALPINE_RUNTIME_MODULE_URL: "/assets/llm-proxy/js/alpineRuntime.js?v=20261202reflow",
+  ALPINE_RUNTIME_MODULE_URL: "/assets/llm-proxy/js/alpineRuntime.js?v=20261207phase1",
   APPLICATION_MODULE_ID: "llm-proxy-application-module",
   APPLICATION_MODULE_MISSING: "llm_proxy_application_module_missing",
   APPLICATION_READY_ATTRIBUTE: "data-llm-proxy-application",
@@ -239,6 +242,8 @@ export const COPY = Object.freeze({
   loadingTitle: "Loading LLM Proxy",
   profileErrorEyebrow: "App",
   profileErrorTitle: "Unable to load LLM Proxy",
+  profileErrorRecovery: "Retrying automatically.",
+  prepaidRoutesEnabledSeparately: 'Prepaid provider routes are enabled separately for each account. Contact <a href="mailto:support@mprlab.com">support@mprlab.com</a> to enable them.',
   usageTitle: "Usage",
   allTenants: "All tenants",
   tenantAccess: "Tenant access",
@@ -256,7 +261,6 @@ export const COPY = Object.freeze({
   saveTenantName: "Save name",
   deleteTenant: "Delete tenant",
   deleteTenantTitle: "Delete tenant?",
-  deleteTenantDescription: "This permanently deletes the tenant, its client key, provider settings, and usage history.",
   deleteTenantConfirmation: "Delete",
   cancelDeleteTenant: "Cancel",
   finalTenantDeletion: "Your final tenant cannot be deleted.",
@@ -294,6 +298,7 @@ export const COPY = Object.freeze({
   usageTokensPerDay: "Tokens per day",
   usageInterval: "Usage interval",
   usageEmpty: "No usage recorded",
+  usageTokensEmpty: "No token measurements recorded",
   usageFailuresTitle: "Failed request details",
   usageFailuresDescription: "Failure metadata for the selected usage scope and interval. Prompts, responses, provider errors, and credentials are never included.",
   usageRejectionsTitle: "Rejected request details",
@@ -327,15 +332,12 @@ export const COPY = Object.freeze({
   adminUserFallback: "Unnamed user",
   settingsEyebrow: "Settings",
   closeSettings: "Close",
-  settingsRequiresClientAndProviderKey: "Create a client key and add at least one provider API key before leaving Settings.",
-  settingsRequiresClientKey: "Create a client key before leaving Settings.",
   settingsRequiresProviderKey: "Add at least one provider API key before leaving Settings.",
   clientKey: "Key",
   clientKeyMissing: "No key created",
   clientKeyRetained: "Saved; replace to reveal a new key.",
   createKey: "Create key",
   replaceKey: "Replace key",
-  replaceKeyTitle: "Replace client key?",
   replaceKeyDescription: "The current key will stop working immediately. Copy the replacement now; it cannot be shown again.",
   cancelReplaceKey: "Cancel",
   confirmReplaceKey: "Replace key",

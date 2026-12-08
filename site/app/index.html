@@ -39,9 +39,9 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&amp;icon_names=content_copy,delete,help,key,visibility,visibility_off&amp;display=block">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
-    <link rel="stylesheet" href="/assets/llm-proxy/styles.css?v=20261202reflow">
+    <link rel="stylesheet" href="/assets/llm-proxy/styles.css?v=20261207phase1">
     <link rel="stylesheet" href="/assets/llm-proxy/brand-icons.css">
-    <script type="module" src="/assets/llm-proxy/js/brandIconElement.js?v=20261202reflow"></script>
+    <script type="module" src="/assets/llm-proxy/js/brandIconElement.js?v=20261207phase1"></script>
     <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script src="https://cdn.jsdelivr.net/npm/js-yaml@5.4.1/dist/browser/js-yaml.umd.min.js"></script>
@@ -51,14 +51,15 @@
       type="application/json"
       data-mpr-ui-bundle-src="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.js"
     ></script>
-    <script type="module" src="/assets/llm-proxy/js/startupGuard.js?v=20261202reflow"></script>
-    <script id="llm-proxy-application-module" type="module" src="/assets/llm-proxy/js/app.js?v=20261202reflow"></script>
+    <script type="module" src="/assets/llm-proxy/js/startupGuard.js?v=20261207phase1"></script>
+    <script id="llm-proxy-application-module" type="module" src="/assets/llm-proxy/js/app.js?v=20261207phase1"></script>
     <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
   </head>
   <body x-data="llmProxyManagementApplication" x-init="init()">
     <mpr-header
       id="llm-proxy-header"
       data-config-url="/config-ui.yaml"
+      horizontal-links='{"alignment":"right","links":[{"label":"Developers","href":"/developers/"},{"label":"API docs","href":"/docs/"}]}'
       auth-transition='{"title":"Opening LLM Proxy","message":"Loading your app.","completionEvent":"llm-proxy:management-ready"}'
     >
       <a slot="brand" class="llm-proxy-header-brand" href="/" aria-label="LLM Proxy home">
@@ -104,6 +105,7 @@
         <section class="llm-panel" x-cloak x-show="authState === states.error">
           <p class="eyebrow" x-text="copy.profileErrorEyebrow"></p>
           <h1 x-text="copy.profileErrorTitle"></h1>
+          <p role="status" x-show="loadRecoveryPending" x-text="copy.profileErrorRecovery"></p>
         </section>
 
         <template x-if="authState === states.authenticated">
@@ -238,7 +240,7 @@
                         <li x-text="point.accessibleLabel"></li>
                       </template>
                     </ol>
-                    <p class="usage-empty" x-show="!hasUsage" x-text="copy.usageEmpty"></p>
+                    <p class="usage-empty" x-show="!hasTokenUsage" x-text="usageTokenChartEmptyCopy"></p>
                   </usage-chart-panel>
                 </section>
 

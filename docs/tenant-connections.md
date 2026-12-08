@@ -10,7 +10,7 @@ Each tenant can assign one account connection or one hosted access grant per pro
 The same connection can serve multiple tenants within its account.
 A tenant can also leave a provider unconfigured.
 
-Tenant access keys, default routes, system prompts, and usage belong to the tenant.
+Tenant API keys, default routes, system prompts, and usage belong to the tenant.
 Connection reuse does not combine tenant usage.
 The dashboard calculates `Used by N tenants` from saved assignments.
 This count is independent of recent requests.
@@ -48,7 +48,7 @@ Keyboard and pointer actions show each editor. A failed save keeps expanded edit
 2. Select an existing connection, create a connection, or complete configuration later.
 3. Select `Connect` on the required connection card.
 4. Select a model from the connection's provider catalog.
-5. Select the explicit default action to save the model for that tenant.
+5. Select `Use as default` to replace a tenant default with the selected model.
 
 Each gap between columns uses one shared rail with right-angle branches.
 Gray branches link the selected tenant to its assigned connections and the selected connection to its available models.
@@ -63,7 +63,7 @@ A branch appears when both of its rows are visible. The rails follow the cards a
 Model selection alone does not save a default.
 
 The Task filter shows compact rectangular buttons for tasks in the selected connection inventory.
-Each button shows one task icon. Hover over a button to read its task description.
+Each button shows one task icon and a visible text label. Hover over a button to read its task description.
 The buttons sit in one row beside the Models title. The row scrolls when space is limited.
 
 Text generates text. Vision interprets images and produces text. Images generates images. Editing changes images.
@@ -142,8 +142,11 @@ The service does not expose platform credentials in customer responses.
 F070 development acceptance passed. The tracked configuration omits `hosted`.
 Production activation and actual processor qualification remain separate.
 
-The section header puts Set up prepaid balance beside its title.
+The section header puts Set up prepaid balance beside its title. The section shows this setup offer only when the account has no billing account.
+With a billing account, the section shows the grant panel when the tenant has grants or the access read fails.
+Otherwise it shows one status line: prepaid provider routes are enabled separately for each account through support@mprlab.com.
 The account label replaces the creation action when the account exists.
+Funding history and the Usage journal stay hidden until they have a record or a read failure. Their automatic updates continue while they are hidden.
 Provider grant actions sit beside the grant state. Each prepaid default selector shares a row with its save action when space permits.
 
 The Prepaid balance panel puts the USD input, Save limit, Remove limit when available, and View financial history on one row when space permits.
@@ -153,7 +156,7 @@ When a record list has another page, its `Load more` button follows the last row
 
 1. Select `Set up prepaid balance` to create the USD account.
 2. Select `Use provider access` on an active grant.
-3. Open tenant details. Select `API access` to get the tenant key.
+3. Open tenant details. Select `API access` to get the API key.
 
 Access, balance, payment history, and request history update every 30 seconds while visible.
 They also update when the application receives focus or becomes visible.
@@ -174,6 +177,21 @@ The service rejects the obsolete `connection_id` request field.
 `GET /api/management/tenants/{tenant_id}/connections` returns the saved selections.
 The customer must detach an assignment before selecting another resource for that provider.
 Provider profiles retain the tenant's model and prompt settings for either assignment kind.
+
+## Defaults after assignment
+
+F122 supersedes the P001 rule that an assignment never selects a tenant default.
+`PUT /api/management/tenants/{tenant_id}/connections/{provider}` sets each unset tenant default for text, transcription, and speech in the same database transaction as the assignment.
+Each unset default becomes the provider's default model for that domain when the assignment makes the model available.
+The service never replaces a saved default.
+Text uses the model in the tenant's provider profile, which can differ from the catalog default.
+Transcription and speech use the provider's catalog default for that domain. A provider without that default leaves the domain unset.
+An account connection makes models available only when every required connection field has a value.
+A hosted access grant makes a model available only when the grant is active and its offerings include the model with the `text`, `dictation`, or `speech_generation` operation.
+A new text default has an empty reasoning effort. The tenant system prompt does not change.
+A repeated request for the current assignment does not change the defaults.
+The defaults that an assignment saves use the provider. To detach that provider, `DELETE /api/management/tenants/{tenant_id}/connections/{provider}` must include `clear_defaults=true`, or the request returns `409` until another provider supplies those defaults.
+The response contains the tenant profile with the resulting defaults.
 See [hosted billing](hosted-billing.md) for pricing decisions, payment integration reuse, and the remaining work.
 
 ## Dictator speech connections
@@ -252,7 +270,7 @@ The predecessor transfer creates one account connection for each existing provid
 It attaches each connection to the configuration's current tenant.
 Equal credential values remain in separate connections.
 The migration encrypts each secret with its new connection identity as authenticated data.
-It preserves tenant access keys, default routes, system prompts, and usage records.
+It preserves tenant API keys, default routes, system prompts, and usage records.
 The transaction removes the predecessor credential table after the transfer.
 A restart uses the current schema and preserves the migrated connection identifiers.
 I271 retains this transfer until the production database has current account connections.
@@ -292,7 +310,8 @@ Connection fields remain with the account connection.
 The dashboard uses the public capability catalog for model family logos.
 The public catalog permits browser reads without credentials.
 Tenant API access includes a copyable request example after a text default is saved.
-Examples use the `<generated-secret>` placeholder.
+Examples read the key from `LLM_PROXY_API_KEY` with `-H "Authorization: Bearer $LLM_PROXY_API_KEY"`.
+The key dialog tells the user to store the key as `LLM_PROXY_API_KEY`.
 The dashboard also provides the account MCP URL before provider setup.
 Closing the access dialog clears the generated key and example from browser state.
 The browser validates each tenant, connection, and API key response before use.
@@ -380,7 +399,7 @@ indexable sitemap entries, effective and updated dates, exact
 `mpr-legal-document` section data, and semantic no-JavaScript fallback. The
 current policy source dates both documents `2026-08-08`. Privacy statements are
 grounded in the repository's MPR UI/TAuth session boundary, encrypted provider
-credentials, digest-only client secrets, content-free usage records, and
+credentials, digest-only API keys, content-free usage records, and
 Google Analytics plus LoopAware public-page telemetry. Terms describe the
 current proxy/provider and user-responsibility boundaries without introducing
 an unsupported payment or availability contract.
@@ -410,7 +429,7 @@ After the shared `mpr-ui` shell reports authentication, the frontend loads the
 account through `GET /api/management/account`. A new TAuth subject receives one
 `Default` tenant. Each account may create, rename, select, and delete its own
 tenants; deleting the final tenant returns `409 Conflict`. Every owned tenant is
-operational at the same time: each generated secret independently selects that
+operational at the same time: each API key independently selects that
 tenant's credentials, defaults, and usage owner. The browser has no global
 active-tenant state, activation flag, or tenant URL parameter.
 
@@ -418,7 +437,7 @@ The dashboard presents tenants, connections, and models in that order at every w
 Select **Create tenant** to add a tenant.
 The next step can use an existing connection, create a connection, or defer configuration.
 Select **Connect** on a connection card to attach it to the selected tenant.
-Creating or attaching a connection leaves tenant defaults unset until the user saves them.
+Attaching a ready connection sets each unset tenant default that the connection supports. See [Defaults after assignment](#defaults-after-assignment).
 See [tenant connections](tenant-connections.md) for the resource and interaction contracts.
 
 Connection forms use the provider catalog for credential fields, settings, and key acquisition links.
@@ -441,9 +460,9 @@ Tenant details provide rename, deletion, and API access controls.
 API-key creation requires an explicit action.
 Replacement requires confirmation because the previous key stops working immediately.
 The new value appears once, with a copy control.
-Request examples use the `<generated-secret>` placeholder.
-A client key cannot be deleted independently.
-Deleting a non-final tenant without hosted grant history removes its access key and usage while preserving account connections.
+Request examples use `-H "Authorization: Bearer $LLM_PROXY_API_KEY"`.
+An API key cannot be deleted independently.
+Deleting a non-final tenant without hosted grant history removes its API key and usage while preserving account connections.
 Hosted grant history prevents tenant deletion, including after revocation.
 
 The [persistence boundary](persistence-boundary.md) owns database-specific connections, constraints, and transaction coordination.
@@ -456,7 +475,7 @@ Tenant API keys are returned once, and the database retains their SHA-256 digest
 Fresh databases create the current tables directly, without a schema number or intermediate migration tables.
 Current account-connection databases validate their records without a version query or a repeated transfer.
 The bounded connection transfer remains necessary for the retained production database.
-The transfer preserves tenant assignments, access keys, defaults, prompts, timestamps, and usage.
+The transfer preserves tenant assignments, API keys, defaults, prompts, timestamps, and usage.
 See the [schema transition record](managed-schema-transition.md) for I271 inventory evidence and the remaining transfer requirements.
 
 The packaged configuration requires every `LLM_PROXY_MANAGEMENT_*` placeholder to have a value.
@@ -465,7 +484,7 @@ Both files are ignored.
 Runtime configuration files remain unchanged by tenant creation, connection edits, and usage recording.
 
 Tenant defaults have independent text, transcription, and speech provider/model pairs.
-The pairs can remain empty after a connection is attached.
+An assignment sets only unset pairs. A pair stays empty when no assigned provider makes a default model available for that domain.
 Selecting a model previews the route.
 The default action for the selected capability persists the selection.
 
@@ -537,7 +556,7 @@ session email matches that list, the account response includes
 `user.is_admin: true`, the shared avatar menu gets an `Admin` item, and
 `GET /api/management/admin/users` returns all managed users with tenant facts
 and 30-day usage summaries. Admin responses never include provider API keys,
-masked provider-key strings, generated tenant secrets, secret digests, prompts,
+masked provider-key strings, generated API keys, secret digests, prompts,
 audio names, transcripts, or model responses. Authenticated non-admin users get
 `403 Forbidden` from admin-only APIs.
 
@@ -579,7 +598,7 @@ boundary; a cursor from one tenant or account-wide scope is rejected in every
 other scope. Safe failure metadata is limited to `occurred_at`, `endpoint`,
 `provider`, `model`, `status_code`, `outcome_code`, and `latency_ms`, plus the
 account-wide tenant fields described above. Neither operation returns row or
-user ids; prompts; responses; audio; transcripts; client secrets; provider
+user ids; prompts; responses; audio; transcripts; API keys; provider
 keys; raw upstream bodies; or free-form errors. The administrator surface
 remains aggregate-only and cannot fetch another owner's rows.
 
@@ -594,7 +613,7 @@ are exactly `invalid_request`, `payload_too_large`, and
 resolved an exact typed route before rejection.
 
 Usage events are recorded only for managed tenants when they call the public
-proxy endpoints with a generated secret. Account-wide usage queries apply the
+proxy endpoints with an API key. Account-wide usage queries apply the
 authenticated owner and all owned tenant ids at the database boundary;
 tenant-scoped queries additionally require the explicit tenant id. Every query
 uses one captured time boundary. Because proxy responses enqueue usage
@@ -607,7 +626,7 @@ disposition. Rejected outcomes are `invalid_request`, `payload_too_large`, and
 `provider_not_configured`. The succeeded outcome is `success`. Failed outcomes
 are `rate_limited`, `service_unavailable`, `request_timeout`, `upstream_error`,
 and `proxy_error`. They are selected at the request/error boundary; prompts,
-audio, transcripts, responses, tenant secrets, provider API keys, raw upstream
+audio, transcripts, responses, API keys, provider API keys, raw upstream
 bodies, and free-form error text are not stored in usage events.
 
 After tenant authentication, an invalid request-timeout header produces an

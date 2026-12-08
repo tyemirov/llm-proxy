@@ -11,7 +11,7 @@
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/docs/">
     <meta name="twitter:card" content="summary">
-    <meta name="openapi-source-sha256" content="0168be2e17c4c5d877c629643065bc290fe5daf8f9c78a89eeb6af94a84a0f39">
+    <meta name="openapi-source-sha256" content="b1de334f14814437233a28a90713be2600a722a470f4209e6ff6767c65231c88">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css?v=20261204referencefixes">
     <script type="module" src="/assets/llm-proxy/js/ui/apiReference.js?v=20261204referencefixes"></script>
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="0168be2e17c4c5d877c629643065bc290fe5daf8f9c78a89eeb6af94a84a0f39">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="b1de334f14814437233a28a90713be2600a722a470f4209e6ff6767c65231c88">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -87,8 +87,8 @@
           <span>Transcribe audio</span>
         </summary>
         <section class="api-operation" id="operation-createTranscription">
-          <p>Authenticate with a tenant bearer key. Select one exact provider/model route. Reject unsupported fields before provider dispatch. Hosted requests require Idempotency-Key. Identical audio and format use the same request identity across both transcription interfaces.</p>
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p>Authenticate with an API key in the Authorization bearer header. Select one exact provider/model route. Reject unsupported fields before provider dispatch. Hosted requests require Idempotency-Key. Identical audio and format use the same request identity across both transcription interfaces.</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -150,17 +150,17 @@
           <span>Create a chat completion</span>
         </summary>
         <section class="api-operation" id="operation-createChatCompletion">
-          <p>Authenticate with a tenant bearer key. Select one exact provider/model route. Reject unsupported fields before provider dispatch.</p>
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p>Authenticate with an API key in the Authorization bearer header. Select one exact provider/model route. Reject unsupported fields before provider dispatch.</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block api-example">
           <div class="api-example-heading">
             <h3>Example request</h3>
             <button class="resource-button" type="button" hidden data-api-copy>Copy request</button>
             <span role="status" data-api-copy-status></span>
           </div>
-          <p>Use a tenant client key and an eligible model. For hosted text, supply the <code>Idempotency-Key</code> described in the operation.</p>
+          <p>Use the tenant's API key and an eligible model. For hosted text, supply the <code>Idempotency-Key</code> described in the operation.</p>
           <pre class="usage-snippet"><code data-api-request>curl --fail-with-body https://llm-proxy-api.mprlab.com/v1/chat/completions \
-  -H &quot;Authorization: Bearer $LLM_PROXY_CLIENT_KEY&quot; \
+  -H &quot;Authorization: Bearer $LLM_PROXY_API_KEY&quot; \
   -H &#39;Content-Type: application/json&#39; \
   --data &#39;{&quot;model&quot;:&quot;openai/gpt-6.2-sol&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Reply with Hello.&quot;}]}&#39;</code></pre>
           <details class="api-example-response">
@@ -249,9 +249,19 @@
           <span>List tenant models</span>
         </summary>
         <section class="api-operation" id="operation-listClientModels">
-          <p>Return only catalog routes available to the authenticated tenant. The created value records catalog entry creation from repository history.</p>
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
-          <div class="api-contract-block"><h3>Parameters</h3><p>None.</p></div>
+          <p>Return only catalog routes available to the authenticated tenant. The created value records catalog entry creation from repository history. To select a text model, call GET /v1/models?operation=text and use any returned id. Unknown query parameters, an empty or unknown operation, and a repeated operation parameter return 400.</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
+          <div class="api-contract-block">
+          <h3>Parameters</h3>
+          <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
+            <table>
+              <thead><tr><th>Name</th><th>Location</th><th>Required</th><th>Type</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>operation</code></td><td>query</td><td>No</td><td>string</td><td>Return only records that support this operation for the authenticated tenant. Omit the parameter to return records for every operation. Records returned for text include llm_proxy_text_offering.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
           <div class="api-contract-block"><h3>Request body</h3><p>None.</p></div>
           <div class="api-contract-block">
           <h3>Responses</h3>
@@ -277,17 +287,17 @@
           <span>Create a response</span>
         </summary>
         <section class="api-operation" id="operation-createResponse">
-          <p>Authenticate with a tenant bearer key. Select one exact provider/model route. Reject unsupported fields before provider dispatch.</p>
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p>Authenticate with an API key in the Authorization bearer header. Select one exact provider/model route. Reject unsupported fields before provider dispatch.</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block api-example">
           <div class="api-example-heading">
             <h3>Example request</h3>
             <button class="resource-button" type="button" hidden data-api-copy>Copy request</button>
             <span role="status" data-api-copy-status></span>
           </div>
-          <p>Use a tenant client key and an eligible model. For hosted text, supply the <code>Idempotency-Key</code> described in the operation.</p>
+          <p>Use the tenant's API key and an eligible model. For hosted text, supply the <code>Idempotency-Key</code> described in the operation.</p>
           <pre class="usage-snippet"><code data-api-request>curl --fail-with-body https://llm-proxy-api.mprlab.com/v1/responses \
-  -H &quot;Authorization: Bearer $LLM_PROXY_CLIENT_KEY&quot; \
+  -H &quot;Authorization: Bearer $LLM_PROXY_API_KEY&quot; \
   -H &#39;Content-Type: application/json&#39; \
   --data &#39;{&quot;model&quot;:&quot;openai/gpt-6.2-sol&quot;,&quot;input&quot;:&quot;Reply with Hello.&quot;}&#39;</code></pre>
           <details class="api-example-response">
@@ -376,7 +386,7 @@
       </section>
       <section id="api-anthropic" class="api-protocol-section" aria-labelledby="api-anthropic-title" data-api-protocol>
         <h2 id="api-anthropic-title">Anthropic</h2>
-        <p>For Messages, select the <code>id</code> of a record with <code>llm_proxy_text_offering</code> in the <a href="#operation-listClientModels">tenant model list</a>. The example selects an OpenAI offering. <a href="/developers/#anthropic-client">Anthropic SDK setup</a></p>
+        <p>For Messages, call <a href="#operation-listClientModels"><code>GET /v1/models?operation=text</code></a> and use any returned <code>id</code>. The example selects an OpenAI offering. <a href="/developers/#anthropic-client">Anthropic SDK setup</a></p>
         <details class="api-operation-row" data-api-operation="createAnthropicMessage">
         <summary class="api-operation-heading">
           <span class="api-method api-method-post">POST</span>
@@ -384,17 +394,17 @@
           <span>Create an Anthropic Message</span>
         </summary>
         <section class="api-operation" id="operation-createAnthropicMessage">
-          <p>Use an Anthropic SDK with the proxy API origin and a tenant client key. Send the key in one Authorization bearer header or one x-api-key header. Requests with both headers are rejected. Select an exact provider/model from GET /v1/models using tenant bearer authentication. The selected offering determines the available input blocks, tools, and controls. The proxy returns Anthropic JSON or buffered server-sent events after generation. The route rejects beta headers, query parameters, and unsupported input fields.</p>
-          <p class="api-security"><strong>Authentication:</strong> AnthropicTenantKey (header x-api-key), TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p>Use an Anthropic SDK with the proxy API origin and an API key. Send the key in one Authorization bearer header or one x-api-key header. Requests with both headers are rejected. Call GET /v1/models?operation=text with the API key and use any returned id as the model. The selected offering determines the available input blocks, tools, and controls. The proxy returns Anthropic JSON or buffered server-sent events after generation. The route rejects beta headers, query parameters, and unsupported input fields.</p>
+          <p class="api-security"><strong>Authentication:</strong> AnthropicTenantKey (header x-api-key), TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block api-example">
           <div class="api-example-heading">
             <h3>Example request</h3>
             <button class="resource-button" type="button" hidden data-api-copy>Copy request</button>
             <span role="status" data-api-copy-status></span>
           </div>
-          <p>Use a tenant client key and an eligible model. For hosted text, supply the <code>Idempotency-Key</code> described in the operation.</p>
+          <p>Use the tenant's API key and an eligible model. For hosted text, supply the <code>Idempotency-Key</code> described in the operation.</p>
           <pre class="usage-snippet"><code data-api-request>curl --fail-with-body https://llm-proxy-api.mprlab.com/v1/messages \
-  -H &quot;x-api-key: $LLM_PROXY_CLIENT_KEY&quot; \
+  -H &quot;x-api-key: $LLM_PROXY_API_KEY&quot; \
   -H &#39;Content-Type: application/json&#39; \
   -H &#39;anthropic-version: 2023-06-01&#39; \
   --data &#39;{&quot;model&quot;:&quot;openai/gpt-6.2-sol&quot;,&quot;max_tokens&quot;:64,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Reply with Hello.&quot;}]}&#39;</code></pre>
@@ -554,16 +564,16 @@
         </summary>
         <section class="api-operation" id="operation-postV2Messages">
           <p>The current messages-only operation. `messages` is required. User messages may include ordered inline or tenant-asset-backed image and audio attachments. `model`, `web_search`, `max_tokens`, `reasoning_effort`, and `structured_output` are optional. A structured request requires one Idempotency-Key and a supported provider protocol. The proxy compiles the schema and validates the selected provider subset before dispatch. It saves its provider result for reconciliation through `GET /v2/requests`. Omitting `reasoning_effort` selects the tenant or route default. A supplied value must be non-blank and supported by the resolved route. The selected provider offering owns media admission and transport limits. Unsupported media or route capabilities return HTTP 400 before an upstream call. Each Gemini Interactions route returns HTTP 400 when any message has the assistant role. The service rejects an encoded request body above 8 MiB before JSON decoding. A smaller catalog-derived body limit applies when configured. Current Moonshot Kimi image routes preserve attachment order and exact bytes through Chat Completions Data URL blocks. Customer-owned structured requests may request asynchronous execution without an overall work deadline. Read GET /v2/requests with the original idempotency key for the result.</p>
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block api-example">
           <div class="api-example-heading">
             <h3>Example request</h3>
             <button class="resource-button" type="button" hidden data-api-copy>Copy request</button>
             <span role="status" data-api-copy-status></span>
           </div>
-          <p>Use a tenant client key and an eligible model. For hosted text, supply the <code>Idempotency-Key</code> described in the operation.</p>
+          <p>Use the tenant's API key and an eligible model. For hosted text, supply the <code>Idempotency-Key</code> described in the operation.</p>
           <pre class="usage-snippet"><code data-api-request>curl --fail-with-body https://llm-proxy-api.mprlab.com/v2 \
-  -H &quot;Authorization: Bearer $LLM_PROXY_CLIENT_KEY&quot; \
+  -H &quot;Authorization: Bearer $LLM_PROXY_API_KEY&quot; \
   -H &#39;Content-Type: application/json&#39; \
   --data &#39;{&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Reply with Hello.&quot;}]}&#39;</code></pre>
           <details class="api-example-response">
@@ -617,7 +627,7 @@
 <tr><td><code>202</code></td><td>application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Structured-Request-State</td><td>The durable request is active. Reconcile the same key again.</td></tr>
 <tr><td><code>400</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The canonical message input or referenced asset is invalid.</td></tr>
 <tr><td><code>402</code></td><td>application/json</td><td>none</td><td>The available funds cannot cover the accepted maximum cost.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
 <tr><td><code>409</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The provider is not configured, or the key identifies a different intent or an uncertain provider outcome.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>Preference-Applied</td><td>A referenced asset or saved hosted or asynchronous result expired.</td></tr>
@@ -644,7 +654,7 @@
           <span>Generate text from a query prompt</span>
         </summary>
         <section class="api-operation" id="operation-getText">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -677,7 +687,7 @@
 <tr><td><code>202</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request has not reached a terminal state. Reconcile the same key again.</td></tr>
 <tr><td><code>400</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The request is malformed, names an invalid route/capability, or supplies an invalid timeout. Text validation failures use the canonical plain-text error. Timeout-header validation uses the canonical JSON error.</td></tr>
 <tr><td><code>402</code></td><td>application/json</td><td>none</td><td>The available funds cannot cover the accepted maximum cost.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>409</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The provider is not configured, or the key identifies a different intent or an uncertain provider outcome.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>none</td><td>The saved hosted result expired. The journal keeps the request identity and prevents another execution.</td></tr>
 <tr><td><code>429</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Request-ID, Retry-After</td><td>The selected upstream provider returned HTTP 429. The proxy preserves 429 at its public boundary and returns only sanitized provider metadata; it never exposes the raw provider body or message.</td></tr>
@@ -699,7 +709,7 @@
           <span>Generate text from a prompt or messages JSON body</span>
         </summary>
         <section class="api-operation" id="operation-postText">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -745,7 +755,7 @@
 <tr><td><code>202</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request has not reached a terminal state. Reconcile the same key again.</td></tr>
 <tr><td><code>400</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The request is malformed, names an invalid route/capability, or supplies an invalid timeout. Text validation failures use the canonical plain-text error. Timeout-header validation uses the canonical JSON error.</td></tr>
 <tr><td><code>402</code></td><td>application/json</td><td>none</td><td>The available funds cannot cover the accepted maximum cost.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>409</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The provider is not configured, or the key identifies a different intent or an uncertain provider outcome.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>none</td><td>The saved hosted result expired. The journal keeps the request identity and prevents another execution.</td></tr>
 <tr><td><code>413</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The compatibility JSON request limit, dictation audio limit, tenant asset limit, or selected provider media limit was exceeded.</td></tr>
@@ -769,7 +779,7 @@
         </summary>
         <section class="api-operation" id="operation-postDictation">
           <p>Hosted dictation requires Idempotency-Key. Identical audio and format replay the accepted request across both transcription interfaces. The usage journal retains provider measurements and the request identity after result expiry.</p>
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -805,7 +815,7 @@
 <tr><td><code>202</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request has not reached a terminal state. Reconcile the same key again.</td></tr>
 <tr><td><code>400</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The request is malformed, names an invalid route/capability, or supplies an invalid timeout. Text validation failures use the canonical plain-text error. Timeout-header validation uses the canonical JSON error.</td></tr>
 <tr><td><code>402</code></td><td>application/json</td><td>none</td><td>The available funds cannot cover the accepted maximum cost.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>409</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The provider is not configured, or the key identifies a different intent or an uncertain provider outcome.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>none</td><td>The saved hosted result expired. The journal keeps the request identity and prevents another execution.</td></tr>
 <tr><td><code>413</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The compatibility JSON request limit, dictation audio limit, tenant asset limit, or selected provider media limit was exceeded.</td></tr>
@@ -829,7 +839,7 @@
         </summary>
         <section class="api-operation" id="operation-uploadTenantAsset">
           <p>Stores one media asset for the configured retention period. The authenticated tenant owns the returned opaque asset id.</p>
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -850,7 +860,7 @@
               <tbody>
                 <tr><td><code>201</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset is available to its authenticated tenant.</td></tr>
 <tr><td><code>400</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>413</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
 <tr><td><code>499</code></td><td>none</td><td>none</td><td>The caller canceled or closed the request.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
@@ -869,7 +879,7 @@
           <span>Delete one tenant asset</span>
         </summary>
         <section class="api-operation" id="operation-deleteTenantAsset">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -889,7 +899,7 @@
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
                 <tr><td><code>204</code></td><td>none</td><td>none</td><td>The asset is deleted.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
@@ -907,7 +917,7 @@
           <span>Read one tenant asset metadata record</span>
         </summary>
         <section class="api-operation" id="operation-getTenantAsset">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -927,7 +937,7 @@
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
                 <tr><td><code>200</code></td><td>application/json</td><td>none</td><td>The asset metadata is available to its authenticated tenant.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
@@ -945,7 +955,7 @@
           <span>Download exact tenant asset bytes</span>
         </summary>
         <section class="api-operation" id="operation-downloadTenantAsset">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -965,7 +975,7 @@
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
                 <tr><td><code>200</code></td><td>application/json, application/x-subrip, image/jpeg, image/png, image/webp, audio/m4a, audio/mpeg, audio/wav, audio/flac, audio/ogg, video/mp4, video/webm, application/octet-stream</td><td>none</td><td>Exact authenticated asset bytes.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
@@ -983,7 +993,7 @@
           <span>Read tenant-available durable media routes</span>
         </summary>
         <section class="api-operation" id="operation-getTenantMediaCapabilities">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block"><h3>Parameters</h3><p>None.</p></div>
           <div class="api-contract-block"><h3>Request body</h3><p>None.</p></div>
           <div class="api-contract-block">
@@ -993,7 +1003,7 @@
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
                 <tr><td><code>200</code></td><td>application/json</td><td>none</td><td>Tenant-available media capability routes.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
               </tbody>
             </table>
           </div>
@@ -1008,7 +1018,7 @@
           <span>Accept one durable tenant media operation</span>
         </summary>
         <section class="api-operation" id="operation-createTenantMediaOperation">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -1031,7 +1041,7 @@
 <tr><td><code>202</code></td><td>application/json</td><td>none</td><td>Current durable media operation state.</td></tr>
 <tr><td><code>400</code></td><td>application/json</td><td>none</td><td>The media operation request failed with a stable caller-safe code.</td></tr>
 <tr><td><code>402</code></td><td>application/json</td><td>none</td><td>The media operation request failed with a stable caller-safe code.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant key is unknown or the financial account is suspended.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is unknown or the financial account is suspended.</td></tr>
 <tr><td><code>409</code></td><td>application/json</td><td>none</td><td>The media operation request failed with a stable caller-safe code.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>none</td><td>Terminal operation detail expired. The tenant idempotency tombstone remains.</td></tr>
 <tr><td><code>422</code></td><td>application/json</td><td>none</td><td>The media operation request failed with a stable caller-safe code.</td></tr>
@@ -1052,7 +1062,7 @@
           <span>Read one durable tenant media operation</span>
         </summary>
         <section class="api-operation" id="operation-getTenantMediaOperation">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -1072,7 +1082,7 @@
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
                 <tr><td><code>200</code></td><td>application/json</td><td>none</td><td>Current durable media operation state.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>none</td><td>The media operation request failed with a stable caller-safe code.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>none</td><td>Terminal operation detail expired. The tenant idempotency tombstone remains.</td></tr>
               </tbody>
@@ -1089,7 +1099,7 @@
           <span>Request cancellation of one durable tenant media operation</span>
         </summary>
         <section class="api-operation" id="operation-cancelTenantMediaOperation">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -1109,7 +1119,7 @@
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
                 <tr><td><code>200</code></td><td>application/json</td><td>none</td><td>Current durable media operation state.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>none</td><td>The media operation request failed with a stable caller-safe code.</td></tr>
 <tr><td><code>422</code></td><td>application/json</td><td>none</td><td>The media operation request failed with a stable caller-safe code.</td></tr>
               </tbody>
@@ -1127,7 +1137,7 @@
         </summary>
         <section class="api-operation" id="operation-getProviderDiagnostics">
           <p>Counts include only retained media operations owned by the authenticated tenant for the selected provider. Each accepted operation counts once. Repeated status reads and idempotent retries do not add operations. Counts include every retained state, including uncertain. Terminal detail expiry removes its count. These are retained operation counts, not lifetime usage or billing totals. An assigned connection is required. Connection changes do not transfer another tenant&#39;s history. The request does not contact the provider or return server health, uptime, or global latency.</p>
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -1149,7 +1159,7 @@
               <tbody>
                 <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>Retained tenant operation counts for one assigned provider.</td></tr>
 <tr><td><code>400</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The request is malformed, names an invalid route/capability, or supplies an invalid timeout. Text validation failures use the canonical plain-text error. Timeout-header validation uses the canonical JSON error.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>A diagnostic read failed with a stable public code.</td></tr>
 <tr><td><code>405</code></td><td>application/json</td><td>Cache-Control</td><td>A diagnostic read failed with a stable public code.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>Cache-Control</td><td>A diagnostic read failed with a stable public code.</td></tr>
@@ -1167,7 +1177,7 @@
           <span>Read diagnostic response headers without a response body</span>
         </summary>
         <section class="api-operation" id="operation-getProviderDiagnosticsHeaders">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -1204,7 +1214,7 @@
         </summary>
         <section class="api-operation" id="operation-getTenantProviderResource">
           <p>Account observations do not add executable model routes. The YAML catalog controls available routes.</p>
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -1225,7 +1235,7 @@
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
                 <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>Current provider account observation.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>none</td><td>The assigned resource is absent or the provider observation is unavailable.</td></tr>
 <tr><td><code>502</code></td><td>application/json</td><td>none</td><td>The assigned resource is absent or the provider observation is unavailable.</td></tr>
               </tbody>
@@ -1243,7 +1253,7 @@
         </summary>
         <section class="api-operation" id="operation-listTenantMediaVoices">
           <p>Hosted access requires an active speech grant and qualified platform credentials. Hosted ElevenLabs discovery exposes default premade voices. Hosted Dictator discovery includes only presets and the tenant&#39;s retained extracted voices. Hosted cursors bind the grant revision and credential version. Metadata reads do not create billable attempts.</p>
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -1272,7 +1282,7 @@
               <tbody>
                 <tr><td><code>200</code></td><td>application/json</td><td>none</td><td>Tenant-owned voices discovered from the selected provider.</td></tr>
 <tr><td><code>400</code></td><td>application/json</td><td>none</td><td>The voice request failed with a stable caller-safe code.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>none</td><td>The voice request failed with a stable caller-safe code.</td></tr>
 <tr><td><code>502</code></td><td>application/json</td><td>none</td><td>The voice request failed with a stable caller-safe code.</td></tr>
               </tbody>
@@ -1289,7 +1299,7 @@
           <span>Read one tenant-owned voice</span>
         </summary>
         <section class="api-operation" id="operation-getTenantMediaVoice">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -1309,7 +1319,7 @@
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
                 <tr><td><code>200</code></td><td>application/json</td><td>none</td><td>One tenant-owned voice without native provider identifiers.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>none</td><td>The voice request failed with a stable caller-safe code.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>none</td><td>The voice request failed with a stable caller-safe code.</td></tr>
               </tbody>
@@ -1326,7 +1336,7 @@
           <span>Read one account-bound voice preview</span>
         </summary>
         <section class="api-operation" id="operation-getTenantMediaVoicePreview">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -1347,7 +1357,7 @@
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
                 <tr><td><code>200</code></td><td>audio/mpeg, audio/wav</td><td>Cache-Control</td><td>Audio preview from the current provider connection.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>none</td><td>The voice request failed with a stable caller-safe code.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>none</td><td>The voice request failed with a stable caller-safe code.</td></tr>
 <tr><td><code>502</code></td><td>application/json</td><td>none</td><td>The voice request failed with a stable caller-safe code.</td></tr>
@@ -1365,8 +1375,8 @@
           <span>Read the authenticated tenant identity</span>
         </summary>
         <section class="api-operation" id="operation-getTenantIdentity">
-          <p>Returns the server-resolved tenant identifier for the supplied tenant client key. This operation never dispatches provider work. A successful response sets Cache-Control to no-store.</p>
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p>Returns the server-resolved tenant identifier for the supplied API key. This operation never dispatches provider work. A successful response sets Cache-Control to no-store.</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block"><h3>Parameters</h3><p>None.</p></div>
           <div class="api-contract-block"><h3>Request body</h3><p>None.</p></div>
           <div class="api-contract-block">
@@ -1377,7 +1387,7 @@
               <tbody>
                 <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>Server-resolved identity for the authenticated tenant.</td></tr>
 <tr><td><code>400</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The request is malformed, names an invalid route/capability, or supplies an invalid timeout. Text validation failures use the canonical plain-text error. Timeout-header validation uses the canonical JSON error.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The tenant client key is absent or unknown, or hosted admission is denied.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>499</code></td><td>none</td><td>none</td><td>The caller canceled or closed the request.</td></tr>
               </tbody>
             </table>
@@ -1394,7 +1404,7 @@
         </summary>
         <section class="api-operation" id="operation-getV2StructuredRequest">
           <p>Returns the terminal JSON result, a safe in-progress receipt, or a safe terminal failure for the authenticated tenant and exact Idempotency-Key. This operation never dispatches provider work. Durable status responses set Cache-Control to no-store.</p>
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -1469,7 +1479,7 @@
         </summary>
         <section class="api-operation" id="operation-postMCPRequest">
           <p>Stateless Streamable HTTP supports 2026-07-28, 2025-11-25, 2025-06-18, and 2025-03-26 with JSON responses. The 2025 revisions use initialize and notifications/initialized. The 2026 revision uses server/discover and per-request protocol metadata. TAuth issues tokens for the API origin with the llm-proxy:use scope. Each request requires a bearer token. The public ingress has separate quotas for authorized and unauthorized MCP POSTs and for discovery reads. The body must arrive within server.request_timeout_seconds and cannot exceed 8 MiB. An upload timeout returns HTTP 408 before tool execution. Generation uses a separate request_timeout_seconds budget after the upload. The llm_proxy.list_tenants tool provides all owned tenant summaries. The llm_proxy.generate_text tool requires tenant_id and messages. Hosted text also requires idempotency_key and returns the original execution identifier for identical requests. A concurrent hosted request returns state dispatched without generated text. The llm-proxy://tenants/{tenant_id}/routes resource template provides configured text routes. Tool execution failures use isError with a sanitized code. Resource errors and protocol errors use JSON-RPC errors with the protocol HTTP status.</p>
-          <p class="api-security"><strong>Authentication:</strong> MCPAccessToken (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> MCPAccessToken (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -3755,7 +3765,7 @@
           <span>Select an account connection or hosted access grant for one provider</span>
         </summary>
         <section class="api-operation" id="operation-assignManagementConnection">
-          <p>The resource must belong to the tenant&#39;s account. A hosted grant must also name this tenant and provider. Detach the current assignment before selecting a different resource. The service does not substitute credential sources.</p>
+          <p>The resource must belong to the tenant&#39;s account. A hosted grant must also name this tenant and provider. Detach the current assignment before selecting a different resource. The service does not substitute credential sources. In the same transaction, each unset tenant default for text, transcription, and speech becomes this provider&#39;s default model for that domain when the assignment makes the model available. Saved defaults are never replaced. Text uses the tenant&#39;s provider profile model. An account connection makes models available only when every required connection field has a value. A hosted grant makes a model available only when its offerings include the model with the text, dictation, or speech_generation operation. A new text default has no reasoning effort, and the system prompt does not change. A repeated request for the current assignment does not change defaults. This behavior supersedes the P001 rule that an assignment never selects a default. The response contains the resulting tenant profile.</p>
           <p class="api-security"><strong>Authentication:</strong> TAuthSession (cookie app_session_llm_proxy)</p>
           <p class="api-security"><strong>Required Content-Type:</strong> <code>application/json</code></p>
           <div class="api-contract-block">
@@ -3925,7 +3935,7 @@
         <summary class="api-operation-heading">
           <span class="api-method api-method-post">POST</span>
           <code>/api/management/tenants/{tenant_id}/secrets</code>
-          <span>Generate and replace the tenant client secret</span>
+          <span>Generate and replace the API key</span>
         </summary>
         <section class="api-operation" id="operation-postManagementTenantSecret">
           <p class="api-security"><strong>Authentication:</strong> TAuthSession (cookie app_session_llm_proxy)</p>
@@ -3949,7 +3959,7 @@
             <table>
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
-                <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>The newly generated tenant client secret and current profile. The secret is returned only by this response.</td></tr>
+                <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>The newly generated API key and current profile. The key is returned only by this response.</td></tr>
 <tr><td><code>401</code></td><td>none</td><td>none</td><td>The TAuth session is absent or invalid.</td></tr>
 <tr><td><code>403</code></td><td>none</td><td>none</td><td>The user lacks the required role or the supplied Origin is not allowed.</td></tr>
 <tr><td><code>404</code></td><td>none</td><td>none</td><td>The tenant or provider credential does not exist within the authenticated ownership boundary.</td></tr>
@@ -4302,7 +4312,7 @@
           <span>Recover the original quote by deterministic key.</span>
         </summary>
         <section class="api-operation" id="operation-getFinancialQuoteByKey">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -4324,7 +4334,7 @@
                 <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>Retained quote identity and the enforceable held maximum.</td></tr>
 <tr><td><code>400</code></td><td>application/json</td><td>Cache-Control</td><td>Invalid typed quote identity or request.</td></tr>
 <tr><td><code>402</code></td><td>application/json</td><td>Cache-Control</td><td>The current hosted account cannot reserve the bounded maximum.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>Cache-Control</td><td>The tenant key or current execution authority is unavailable.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>Cache-Control</td><td>The API key or current execution authority is unavailable.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>No quote belongs to this tenant and identity.</td></tr>
 <tr><td><code>409</code></td><td>application/json</td><td>Cache-Control</td><td>The exact quote, intent, state, or expiration conflicts.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>Cache-Control</td><td>Execution payload expired. Financial evidence remains available.</td></tr>
@@ -4345,7 +4355,7 @@
           <span>Reserve an exact hosted quote without execution.</span>
         </summary>
         <section class="api-operation" id="operation-createFinancialQuote">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -4379,7 +4389,7 @@
 <tr><td><code>201</code></td><td>application/json</td><td>Cache-Control</td><td>Reserved quote without provider work or an execution operation.</td></tr>
 <tr><td><code>400</code></td><td>application/json</td><td>Cache-Control</td><td>Invalid typed quote identity or request.</td></tr>
 <tr><td><code>402</code></td><td>application/json</td><td>Cache-Control</td><td>The current hosted account cannot reserve the bounded maximum.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>Cache-Control</td><td>The tenant key or current execution authority is unavailable.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>Cache-Control</td><td>The API key or current execution authority is unavailable.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>No quote belongs to this tenant and identity.</td></tr>
 <tr><td><code>409</code></td><td>application/json</td><td>Cache-Control</td><td>The exact quote, intent, state, or expiration conflicts.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>Cache-Control</td><td>Execution payload expired. Financial evidence remains available.</td></tr>
@@ -4400,7 +4410,7 @@
           <span>Read retained quote state without recovery or provider work.</span>
         </summary>
         <section class="api-operation" id="operation-getFinancialQuote">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -4422,7 +4432,7 @@
                 <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>Retained quote identity and the enforceable held maximum.</td></tr>
 <tr><td><code>400</code></td><td>application/json</td><td>Cache-Control</td><td>Invalid typed quote identity or request.</td></tr>
 <tr><td><code>402</code></td><td>application/json</td><td>Cache-Control</td><td>The current hosted account cannot reserve the bounded maximum.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>Cache-Control</td><td>The tenant key or current execution authority is unavailable.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>Cache-Control</td><td>The API key or current execution authority is unavailable.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>No quote belongs to this tenant and identity.</td></tr>
 <tr><td><code>409</code></td><td>application/json</td><td>Cache-Control</td><td>The exact quote, intent, state, or expiration conflicts.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>Cache-Control</td><td>Execution payload expired. Financial evidence remains available.</td></tr>
@@ -4443,7 +4453,7 @@
           <span>Release one unconsumed quote with its retained revision.</span>
         </summary>
         <section class="api-operation" id="operation-releaseFinancialQuote">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -4476,7 +4486,7 @@
                 <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>Retained quote identity and the enforceable held maximum.</td></tr>
 <tr><td><code>400</code></td><td>application/json</td><td>Cache-Control</td><td>Invalid typed quote identity or request.</td></tr>
 <tr><td><code>402</code></td><td>application/json</td><td>Cache-Control</td><td>The current hosted account cannot reserve the bounded maximum.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>Cache-Control</td><td>The tenant key or current execution authority is unavailable.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>Cache-Control</td><td>The API key or current execution authority is unavailable.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>No quote belongs to this tenant and identity.</td></tr>
 <tr><td><code>409</code></td><td>application/json</td><td>Cache-Control</td><td>The exact quote, intent, state, or expiration conflicts.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>Cache-Control</td><td>Execution payload expired. Financial evidence remains available.</td></tr>
@@ -4497,7 +4507,7 @@
           <span>Read the original result without original inputs or provider work.</span>
         </summary>
         <section class="api-operation" id="operation-getQuotedExecution">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -4520,7 +4530,7 @@
 <tr><td><code>202</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Quote-ID, X-LLM-Proxy-Processing-Digest, X-LLM-Proxy-Request-Digest</td><td>Original execution remains pending or uncertain.</td></tr>
 <tr><td><code>400</code></td><td>application/json</td><td>Cache-Control</td><td>Invalid typed quote identity or request.</td></tr>
 <tr><td><code>402</code></td><td>application/json</td><td>Cache-Control</td><td>The current hosted account cannot reserve the bounded maximum.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>Cache-Control</td><td>The tenant key or current execution authority is unavailable.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>Cache-Control</td><td>The API key or current execution authority is unavailable.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>No quote belongs to this tenant and identity.</td></tr>
 <tr><td><code>409</code></td><td>application/json</td><td>Cache-Control</td><td>The exact quote, intent, state, or expiration conflicts.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>Cache-Control</td><td>Execution payload expired. Financial evidence remains available.</td></tr>
@@ -4541,7 +4551,7 @@
           <span>Consume the same reservation for an exact typed intent.</span>
         </summary>
         <section class="api-operation" id="operation-createQuotedExecution">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -4575,7 +4585,7 @@
 <tr><td><code>202</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Quote-ID, X-LLM-Proxy-Processing-Digest, X-LLM-Proxy-Request-Digest</td><td>Original pending native execution or accepted image operation.</td></tr>
 <tr><td><code>400</code></td><td>application/json</td><td>Cache-Control</td><td>Invalid typed quote identity or request.</td></tr>
 <tr><td><code>402</code></td><td>application/json</td><td>Cache-Control</td><td>The current hosted account cannot reserve the bounded maximum.</td></tr>
-<tr><td><code>403</code></td><td>text/plain, application/json</td><td>Cache-Control</td><td>The tenant key or current execution authority is unavailable.</td></tr>
+<tr><td><code>403</code></td><td>text/plain, application/json</td><td>Cache-Control</td><td>The API key or current execution authority is unavailable.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>No quote belongs to this tenant and identity.</td></tr>
 <tr><td><code>409</code></td><td>application/json</td><td>Cache-Control</td><td>The exact quote, intent, state, or expiration conflicts.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>Cache-Control</td><td>Execution payload expired. Financial evidence remains available.</td></tr>
@@ -4596,7 +4606,7 @@
           <span>Read hosted financial evidence for one application intent.</span>
         </summary>
         <section class="api-operation" id="operation-getApplicationFinancialRequestByIdempotency">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -4617,7 +4627,7 @@
               <tbody>
                 <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>Retained hosted status. The read does not dispatch or reconcile work.</td></tr>
 <tr><td><code>400</code></td><td>none</td><td>none</td><td>Invalid request identity or unsupported query.</td></tr>
-<tr><td><code>403</code></td><td>none</td><td>none</td><td>Missing or invalid tenant bearer key.</td></tr>
+<tr><td><code>403</code></td><td>none</td><td>none</td><td>Missing or invalid API key.</td></tr>
 <tr><td><code>404</code></td><td>none</td><td>none</td><td>No hosted financial request belongs to this tenant and intent.</td></tr>
 <tr><td><code>405</code></td><td>none</td><td>none</td><td>Method unavailable. Allow contains GET.</td></tr>
 <tr><td><code>503</code></td><td>none</td><td>none</td><td>Retained financial evidence is unavailable or inconsistent.</td></tr>
@@ -4635,7 +4645,7 @@
           <span>Read retained hosted evidence by journal request identity.</span>
         </summary>
         <section class="api-operation" id="operation-getApplicationFinancialRequest">
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -4656,7 +4666,7 @@
               <tbody>
                 <tr><td><code>200</code></td><td>application/json</td><td>Cache-Control</td><td>Tenant-owned retained financial evidence without execution payloads.</td></tr>
 <tr><td><code>400</code></td><td>none</td><td>none</td><td>Invalid request identity or unsupported header or query.</td></tr>
-<tr><td><code>403</code></td><td>none</td><td>none</td><td>Missing or invalid tenant bearer key.</td></tr>
+<tr><td><code>403</code></td><td>none</td><td>none</td><td>Missing or invalid API key.</td></tr>
 <tr><td><code>404</code></td><td>none</td><td>none</td><td>Request absent or owned by another tenant.</td></tr>
 <tr><td><code>405</code></td><td>none</td><td>none</td><td>Method unavailable. Allow contains GET.</td></tr>
 <tr><td><code>503</code></td><td>none</td><td>none</td><td>Retained financial evidence is unavailable or inconsistent.</td></tr>
@@ -4677,8 +4687,8 @@
           <span>System One</span>
         </summary>
         <section class="api-operation" id="operation-postSystemOne">
-          <p>The TypeSafe System One wire interface. The tenant bearer key selects a configured upstream connection. Request and response shapes follow TypeSafe. SDK-specific validation does not restrict this endpoint. Without a timeout header, execution follows caller cancellation and has no default work deadline.</p>
-          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;tenant-client-key&gt;)</p>
+          <p>The TypeSafe System One wire interface. The API key selects a configured upstream connection. Request and response shapes follow TypeSafe. SDK-specific validation does not restrict this endpoint. Without a timeout header, execution follows caller cancellation and has no default work deadline.</p>
+          <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
           <div class="resource-table-wrap" role="region" aria-label="Parameters table" tabindex="0">
@@ -4715,7 +4725,7 @@
               <tbody>
                 <tr><td><code>200</code></td><td>application/json</td><td>X-TypeSafe-Request-ID, X-Request-ID, Retry-After</td><td>Successful Response</td></tr>
 <tr><td><code>400</code></td><td>application/json</td><td>X-TypeSafe-Request-ID, X-Request-ID, Retry-After</td><td>Bad Request</td></tr>
-<tr><td><code>401</code></td><td>application/json</td><td>X-TypeSafe-Request-ID, X-Request-ID, Retry-After</td><td>Missing or invalid tenant bearer key.</td></tr>
+<tr><td><code>401</code></td><td>application/json</td><td>X-TypeSafe-Request-ID, X-Request-ID, Retry-After</td><td>Missing or invalid API key.</td></tr>
 <tr><td><code>403</code></td><td>application/json</td><td>X-TypeSafe-Request-ID, X-Request-ID, Retry-After</td><td>Tenant authorization failed.</td></tr>
 <tr><td><code>413</code></td><td>application/json</td><td>X-TypeSafe-Request-ID, X-Request-ID, Retry-After</td><td>Request body exceeds 32 MiB.</td></tr>
 <tr><td><code>415</code></td><td>application/json</td><td>X-TypeSafe-Request-ID, X-Request-ID, Retry-After</td><td>Unsupported content type or compression.</td></tr>
@@ -4740,7 +4750,7 @@
         <section id="openapi-yaml" aria-labelledby="openapi-yaml-title">
           <h2 id="openapi-yaml-title">Canonical OpenAPI source</h2>
           <p>The sole canonical wire contract for llm-proxy-owned proxy, browser configuration, and management endpoints. Each configured text model owns one explicit upstream wire contract and execution lifecycle. OpenAI Gemini 3.5 Transcribe accepts file dictation through synchronous Interactions. The filename extension selects a supported audio MIME type. An unsupported extension returns HTTP 400 with invalid_audio_input. The upload byte limit applies. Gemini enforces its one-hour audio duration limit. Gemini 3.6 Flash accepts reasoning efforts minimal, low, medium, and high. Gemini 3.7 Flash accepts low, medium, and high. An omitted effort leaves the provider default in effect. Both routes accept text, image, and audio input with a maximum of 65,536 output tokens. Responses and Gemini 3.x Interactions use stored pollable resources. OpenAI-compatible Chat Completions and Anthropic Messages complete synchronously. Generation responses remain synchronous. A hosted duplicate can return an active receipt. The proxy does not expose provider resource identifiers. For customer-owned credentials, OpenAI resource ids remain in memory only. The adapter does not cancel or delete stored Responses. The OpenAI account retention policy applies. For hosted work, the journal keeps private provider resource identifiers. For customer-owned credentials, background Gemini interaction ids are request-local. The adapter cancels active resources and deletes every stored interaction on exit. Each Gemini Interactions route rejects assistant history before provider dispatch. An incomplete Gemini response returns a provider error without replay. TAuth-owned endpoints are outside this contract. Contributors must update this document in the same change as any owned handler or bundled-client wire change.</p>
-          <p>Source SHA-256 <code>0168be2e17c4c5d877c629643065bc290fe5daf8f9c78a89eeb6af94a84a0f39</code></p>
+          <p>Source SHA-256 <code>b1de334f14814437233a28a90713be2600a722a470f4209e6ff6767c65231c88</code></p>
           <pre class="api-schema-source" tabindex="0"><code>openapi: 3.1.0
 info:
   title: LLM Proxy HTTP API
@@ -5020,7 +5030,7 @@ paths:
       tags:
         - Client protocols
       description: &gt;-
-        Authenticate with a tenant bearer key. Select one exact provider/model route. Reject unsupported fields
+        Authenticate with an API key in the Authorization bearer header. Select one exact provider/model route. Reject unsupported fields
         before provider dispatch.
       security:
         - TenantBearerKey: []
@@ -5221,7 +5231,7 @@ paths:
       tags:
         - Client protocols
       description: &gt;-
-        Authenticate with a tenant bearer key. Select one exact provider/model route. Reject unsupported fields
+        Authenticate with an API key in the Authorization bearer header. Select one exact provider/model route. Reject unsupported fields
         before provider dispatch.
       security:
         - TenantBearerKey: []
@@ -5422,9 +5432,9 @@ paths:
         - Client protocols
       summary: Create an Anthropic Message
       description: &gt;-
-        Use an Anthropic SDK with the proxy API origin and a tenant client key.
+        Use an Anthropic SDK with the proxy API origin and an API key.
         Send the key in one Authorization bearer header or one x-api-key header. Requests with both headers are rejected.
-        Select an exact provider/model from GET /v1/models using tenant bearer authentication.
+        Call GET /v1/models?operation=text with the API key and use any returned id as the model.
         The selected offering determines the available input blocks, tools, and controls.
         The proxy returns Anthropic JSON or buffered server-sent events after generation.
         The route rejects beta headers, query parameters, and unsupported input fields.
@@ -5541,7 +5551,7 @@ paths:
       tags:
         - Client protocols
       description: &gt;-
-        Authenticate with a tenant bearer key. Select one exact provider/model route. Reject unsupported fields
+        Authenticate with an API key in the Authorization bearer header. Select one exact provider/model route. Reject unsupported fields
         before provider dispatch. Hosted requests require Idempotency-Key.
         Identical audio and format use the same request identity across both transcription interfaces.
       security:
@@ -5730,7 +5740,7 @@ paths:
     post:
       summary: System One
       description: &gt;-
-        The TypeSafe System One wire interface. The tenant bearer key selects a configured upstream
+        The TypeSafe System One wire interface. The API key selects a configured upstream
         connection. Request and response shapes follow TypeSafe. SDK-specific validation does not
         restrict this endpoint. Without a timeout header, execution follows caller cancellation
         and has no default work deadline.
@@ -5951,7 +5961,7 @@ paths:
               schema:
                 type: string
         &#39;401&#39;:
-          description: Missing or invalid tenant bearer key.
+          description: Missing or invalid API key.
           content:
             application/json:
               schema:
@@ -6138,9 +6148,24 @@ paths:
         - Client protocols
       description: &gt;-
         Return only catalog routes available to the authenticated tenant. The created value records catalog
-        entry creation from repository history.
+        entry creation from repository history. To select a text model, call GET /v1/models?operation=text and
+        use any returned id. Unknown query parameters, an empty or unknown operation, and a repeated operation
+        parameter return 400.
       security:
         - TenantBearerKey: []
+      parameters:
+        - name: operation
+          in: query
+          required: false
+          description: &gt;-
+            Return only records that support this operation for the authenticated tenant. Omit the parameter to
+            return records for every operation. Records returned for text include llm_proxy_text_offering.
+          schema:
+            type: string
+            enum:
+              - text
+              - dictation
+              - typed_decision
       responses:
         &#39;200&#39;:
           description: Completed result.
@@ -6369,8 +6394,8 @@ paths:
       x-llm-proxy-sdk-audience: application
       summary: Read the authenticated tenant identity
       description: &gt;-
-        Returns the server-resolved tenant identifier for the supplied tenant
-        client key. This operation never dispatches provider work. A successful
+        Returns the server-resolved tenant identifier for the supplied API
+        key. This operation never dispatches provider work. A successful
         response sets Cache-Control to no-store.
       tags:
         - Proxy
@@ -9214,6 +9239,14 @@ paths:
       description: &gt;-
         The resource must belong to the tenant&#39;s account. A hosted grant must also name this tenant and provider.
         Detach the current assignment before selecting a different resource. The service does not substitute credential sources.
+        In the same transaction, each unset tenant default for text, transcription, and speech becomes this provider&#39;s
+        default model for that domain when the assignment makes the model available. Saved defaults are never replaced.
+        Text uses the tenant&#39;s provider profile model. An account connection makes models available only when every
+        required connection field has a value. A hosted grant makes a model available only when its offerings include
+        the model with the text, dictation, or speech_generation operation. A new text default has no reasoning effort,
+        and the system prompt does not change. A repeated request for the current assignment does not change defaults.
+        This behavior supersedes the P001 rule that an assignment never selects a default. The response contains the
+        resulting tenant profile.
       tags:
         - Management
       security:
@@ -9457,7 +9490,7 @@ paths:
     post:
       operationId: postManagementTenantSecret
       x-llm-proxy-sdk-audience: management
-      summary: Generate and replace the tenant client secret
+      summary: Generate and replace the API key
       tags:
         - Management
       security:
@@ -9502,7 +9535,7 @@ paths:
             application/json:
               schema: {$ref: &#39;#/components/schemas/ApplicationFinancialRequest&#39;}
         &#39;400&#39;: {description: Invalid request identity or unsupported query.}
-        &#39;403&#39;: {description: Missing or invalid tenant bearer key.}
+        &#39;403&#39;: {description: Missing or invalid API key.}
         &#39;404&#39;: {description: No hosted financial request belongs to this tenant and intent.}
         &#39;405&#39;: {description: Method unavailable. Allow contains GET.}
         &#39;503&#39;: {description: Retained financial evidence is unavailable or inconsistent.}
@@ -9527,7 +9560,7 @@ paths:
             application/json:
               schema: {$ref: &#39;#/components/schemas/ApplicationFinancialRequest&#39;}
         &#39;400&#39;: {description: Invalid request identity or unsupported header or query.}
-        &#39;403&#39;: {description: Missing or invalid tenant bearer key.}
+        &#39;403&#39;: {description: Missing or invalid API key.}
         &#39;404&#39;: {description: Request absent or owned by another tenant.}
         &#39;405&#39;: {description: Method unavailable. Allow contains GET.}
         &#39;503&#39;: {description: Retained financial evidence is unavailable or inconsistent.}
@@ -9616,7 +9649,7 @@ paths:
               schema:
                 $ref: &#39;#/components/schemas/FinancialQuoteError&#39;
         &#39;403&#39;:
-          description: The tenant key or current execution authority is unavailable.
+          description: The API key or current execution authority is unavailable.
           headers: *id001
           content:
             text/plain:
@@ -9701,7 +9734,7 @@ paths:
               schema:
                 $ref: &#39;#/components/schemas/FinancialQuoteError&#39;
         &#39;403&#39;:
-          description: The tenant key or current execution authority is unavailable.
+          description: The API key or current execution authority is unavailable.
           headers: *id003
           content:
             text/plain:
@@ -9780,7 +9813,7 @@ paths:
               schema:
                 $ref: &#39;#/components/schemas/FinancialQuoteError&#39;
         &#39;403&#39;:
-          description: The tenant key or current execution authority is unavailable.
+          description: The API key or current execution authority is unavailable.
           headers: *id005
           content:
             text/plain:
@@ -9864,7 +9897,7 @@ paths:
               schema:
                 $ref: &#39;#/components/schemas/FinancialQuoteError&#39;
         &#39;403&#39;:
-          description: The tenant key or current execution authority is unavailable.
+          description: The API key or current execution authority is unavailable.
           headers: *id006
           content:
             text/plain:
@@ -9990,7 +10023,7 @@ paths:
               schema:
                 $ref: &#39;#/components/schemas/FinancialQuoteError&#39;
         &#39;403&#39;:
-          description: The tenant key or current execution authority is unavailable.
+          description: The API key or current execution authority is unavailable.
           headers: *id010
           content:
             text/plain:
@@ -10086,7 +10119,7 @@ paths:
               schema:
                 $ref: &#39;#/components/schemas/FinancialQuoteError&#39;
         &#39;403&#39;:
-          description: The tenant key or current execution authority is unavailable.
+          description: The API key or current execution authority is unavailable.
           headers: *id011
           content:
             text/plain:
@@ -10103,7 +10136,7 @@ components:
       type: apiKey
       in: header
       name: x-api-key
-      description: Send one LLM Proxy tenant client key in this header or Authorization. Provider credentials stay in the provider connection.
+      description: Send one LLM Proxy API key in this header or Authorization. Provider credentials stay in the provider connection.
     PaddleSignature:
       type: apiKey
       in: header
@@ -10660,22 +10693,22 @@ components:
               - $ref: &#39;#/components/schemas/ProxyErrorEnvelope&#39;
               - $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
     MediaOperationForbidden:
-      description: The tenant key is unknown or the financial account is suspended.
+      description: The API key is unknown or the financial account is suspended.
       content:
         text/plain:
           schema:
             type: string
-            const: unknown client key
+            const: unknown API key
         application/json:
           schema:
             $ref: &#39;#/components/schemas/MediaOperationErrorEnvelope&#39;
     ProxyForbidden:
-      description: The tenant client key is absent or unknown, or hosted admission is denied.
+      description: The API key is absent or unknown, or hosted admission is denied.
       content:
         text/plain:
           schema:
             type: string
-            const: unknown client key
+            const: unknown API key
         application/json:
           schema:
             $ref: &#39;#/components/schemas/ProviderErrorEnvelope&#39;
@@ -11292,7 +11325,7 @@ components:
           schema:
             $ref: &#39;#/components/schemas/AdminUsersSummary&#39;
     TenantSecretSuccess:
-      description: The newly generated tenant client secret and current profile. The secret is returned only by this response.
+      description: The newly generated API key and current profile. The key is returned only by this response.
       headers:
         Cache-Control:
           $ref: &#39;#/components/headers/NoStore&#39;
@@ -13150,7 +13183,8 @@ components:
                 - rate_limit_error
                 - server_error
             param:
-              type: &#39;null&#39;
+              type: [string, &#39;null&#39;]
+              description: The rejected request parameter, or null when the error does not name one.
             code:
               type: string
             request_id:

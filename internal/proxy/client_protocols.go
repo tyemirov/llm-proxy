@@ -71,6 +71,15 @@ func writeClientError(c *gin.Context, status int, code, message string) {
 	c.String(status, message)
 }
 func writeOpenAIError(c *gin.Context, status int, code, message string) {
+	writeOpenAIErrorBody(c, status, code, nil, message)
+}
+
+// writeOpenAIParameterError writes an OpenAI error that names the rejected request parameter.
+func writeOpenAIParameterError(c *gin.Context, status int, code, param, message string) {
+	writeOpenAIErrorBody(c, status, code, &param, message)
+}
+
+func writeOpenAIErrorBody(c *gin.Context, status int, code string, param *string, message string) {
 	kind := "invalid_request_error"
 	switch {
 	case status == http.StatusUnauthorized:
@@ -80,16 +89,16 @@ func writeOpenAIError(c *gin.Context, status int, code, message string) {
 	case status >= 500:
 		kind = "server_error"
 	}
-	c.JSON(status, gin.H{"error": gin.H{"message": message, "type": kind, "param": nil, "code": code, "request_id": requestIDFromContext(c)}})
+	c.JSON(status, gin.H{"error": gin.H{"message": message, "type": kind, "param": param, "code": code, "request_id": requestIDFromContext(c)}})
 }
 
 type clientCredentialReader func(*http.Request) (string, bool)
 
 func bearerTenantHandler(authenticator tenantAuthenticator, handler gin.HandlerFunc) gin.HandlerFunc {
-	return clientTenantHandler(authenticator, tenantBearerCredential, writeOpenAIError, "tenant bearer key", handler)
+	return clientTenantHandler(authenticator, tenantBearerCredential, writeOpenAIError, handler)
 }
 
-func clientTenantHandler(authenticator tenantAuthenticator, readCredential clientCredentialReader, encodeError clientErrorEncoder, keyDescription string, handler gin.HandlerFunc) gin.HandlerFunc {
+func clientTenantHandler(authenticator tenantAuthenticator, readCredential clientCredentialReader, encodeError clientErrorEncoder, handler gin.HandlerFunc) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Set(contextKeyClientErrorEncoder, encodeError)
 		c.Header("X-Request-ID", requestIDFromContext(c))
@@ -99,13 +108,13 @@ func clientTenantHandler(authenticator tenantAuthenticator, readCredential clien
 		start := time.Now()
 		credential, valid := readCredential(c.Request)
 		if !valid {
-			encodeError(c, http.StatusUnauthorized, "invalid_api_key", "A "+keyDescription+" is required.")
+			encodeError(c, http.StatusUnauthorized, "invalid_api_key", errorAPIKeyRequired)
 			return
 		}
 		tenant, ok := authenticator.authenticate(c.Request.Context(), credential)
 		telemetry.addPhase(requestTelemetryPhaseAuthentication, time.Since(start))
 		if !ok {
-			encodeError(c, http.StatusUnauthorized, "invalid_api_key", "The "+keyDescription+" is invalid.")
+			encodeError(c, http.StatusUnauthorized, "invalid_api_key", errorAPIKeyInvalid)
 			return
 		}
 		c.Set(contextKeyTenant, tenant)

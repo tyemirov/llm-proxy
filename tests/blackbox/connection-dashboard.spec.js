@@ -123,11 +123,13 @@ test('account connection dashboard links Social Threader explicitly and preserve
  await production.getByRole('button',{name:'Connect',exact:true}).click();
  await expect(production).toContainText('Connected');
  await expect(production).toContainText('Used by 2 tenants');
- await expect(dashboard.getByText('★ Tenant default',{exact:true})).toHaveCount(0);
+ await expect(dashboard.getByRole('status')).toContainText('Connected Social Threader to Production. Defaults set: text gpt-6.2-sol');
+ await expect(dashboard.locator('[data-model="gpt-6.2-sol"]').getByText('★ Tenant default',{exact:true})).toBeVisible();
  await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).toContainText('Provider text default');
  await expect(dashboard.locator('[data-model="gpt-6.2-sol"] img[data-brand-id="gpt-6"]')).toBeVisible();
  await dashboard.locator('[data-model="gpt-6.2-sol"]').click();
- await expect(dashboard.locator('.cw-wires path.preview')).toHaveCount(1);
+ await expect(dashboard.locator('.cw-wires path.preview')).toHaveCount(0);
+ await expect(dashboard.locator('[data-default-form]')).toContainText('Current text default for Social Threader.');
  await expect(dashboard.getByLabel('Tenant system prompt')).toBeHidden();
  await expect(dashboard.getByLabel('Provider system prompt for Social Threader')).toBeHidden();
  const tenantDisclosure=dashboard.locator('summary').filter({hasText:'Tenant system prompt'});
@@ -154,12 +156,12 @@ test('account connection dashboard links Social Threader explicitly and preserve
  const defaultRoute='**/api/management/tenants/*/defaults';
  await providerPrompt.fill('Another provider draft.');
  await page.route(defaultRoute,route=>route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({error:{code:'managed_tenant_store_persist_failed'}})}));
- await dashboard.getByRole('button',{name:'Save text default'}).click();
+ await dashboard.getByRole('button',{name:'Use as default',exact:true}).click();
  await expect(dashboard.getByRole('alert')).toContainText('500');
  await expect(providerPrompt).toHaveValue('Another provider draft.');
  await expect(dashboard.getByLabel('Tenant system prompt')).toHaveValue('Keep answers concise.');
  await page.unroute(defaultRoute);
- await dashboard.getByRole('button',{name:'Save text default'}).click();
+ await dashboard.getByRole('button',{name:'Use as default',exact:true}).click();
  await expect(dashboard.locator('[data-model="gpt-6.2-sol"]').getByText('★ Tenant default',{exact:true})).toBeVisible();
  await dashboard.locator('[data-model="gpt-6.2-sol"]').click();
  await expect(dashboard.locator('.cw-wires path.preview')).toHaveCount(0);
@@ -190,6 +192,9 @@ test('account connection dashboard links Social Threader explicitly and preserve
  await expect(providerPrompt).toBeHidden();
  await page.reload();
  await dashboard.locator('[data-tenant]').filter({hasText:'Social Threader'}).click();
+ // Selecting a tenant resets the model selection when its profile arrives.
+ await expect(dashboard.locator('[data-tenant][aria-pressed=true]')).toContainText('Social Threader');
+ await expect(dashboard.locator('[data-connection-node].selected')).toContainText('Production');
  await dashboard.locator('[data-model="gpt-6.2-sol"]').click();
  await expect(dashboard.getByLabel('Tenant system prompt')).toBeHidden();
  await expect(providerPrompt).toBeHidden();
@@ -207,7 +212,7 @@ test('account connection dashboard links Social Threader explicitly and preserve
  const route=example.match(/curl '([^']+)'/)[1];
  const payload=JSON.parse(example.match(/-d '([^']+)'/)[1]);
  expect(new URL(route).searchParams.has('key')).toBe(false);
- expect(example).toContain("-H 'Authorization: Bearer <generated-secret>'");
+ expect(example).toContain('-H "Authorization: Bearer $LLM_PROXY_API_KEY"');
  expect(example).not.toContain(secret);
  expect(payload).not.toHaveProperty('key');
  const routed=await context.request.post(route,{headers:{Authorization:`Bearer ${secret}`},data:payload});
@@ -273,7 +278,7 @@ test('account connection dashboard links Social Threader explicitly and preserve
   await expect(dashboard.locator('[data-media-details]')).toContainText('Voice extraction');
   await expect(dashboard.locator('[data-media-details]')).not.toContainText('Speech synthesis');
   await expect(dashboard.locator('[data-model="whisper-base"]')).toHaveClass(/preview/);
-  await dashboard.getByRole('button',{name:'Save transcription default',exact:true}).click();
+  await dashboard.getByRole('button',{name:'Use as default',exact:true}).click();
   await expect(dashboard.locator('[data-model="whisper-base"]')).toHaveClass(/selected/);
   await selectModelTask(dashboard, 'speech_generation');
   for (const width of [320,390]) {
@@ -292,7 +297,7 @@ test('account connection dashboard links Social Threader explicitly and preserve
   await expect(dashboard.locator('[data-media-details]')).toContainText('Speech synthesis');
   await expect(dashboard.locator('[data-media-details]')).not.toContainText('Voice extraction');
   const speechSave=page.waitForResponse(response=>response.request().method()==='PUT' && response.url().endsWith('/defaults'));
-  await dashboard.getByRole('button',{name:'Save speech default',exact:true}).click();
+  await dashboard.getByRole('button',{name:'Use as default',exact:true}).click();
   const speechProfile=await (await speechSave).json();
   expect(speechProfile.tenant.defaults.speech_model).toBe('qwen3-tts');
   expect(speechProfile.tenant.defaults.transcription_model).toBe('whisper-base');
@@ -397,7 +402,7 @@ test('account connection dashboard links Social Threader explicitly and preserve
   return route.fulfill({response});
  });
  const elevenDefaultSave=page.waitForResponse(response=>response.request().method()==='PUT' && response.url().endsWith('/defaults'));
- await dashboard.getByRole('button',{name:'Save speech default',exact:true}).click();
+ await dashboard.getByRole('button',{name:'Use as default',exact:true}).click();
  await expect(dashboard).toHaveAttribute('aria-busy','true');
  await expect(dashboard.getByRole('button',{name:'ElevenLabs account',exact:true})).toBeDisabled();
  releaseDefaultSave();

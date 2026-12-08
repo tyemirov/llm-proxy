@@ -29,7 +29,7 @@
     <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Internal AI gateway for durable product integrations","description":"Give institutional teams one AI integration while platform engineering centralizes provider credentials, routing, validation, and usage signals.","url":"https://llm-proxy.mprlab.com/resources/internal-ai-gateway-for-product-tools/","datePublished":"2026-07-06","dateModified":"2026-08-08","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/internal-ai-gateway-for-product-tools/","about":["LLM Proxy","Use cases","internal AI gateway"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"Internal AI gateway for durable product integrations","item":"https://llm-proxy.mprlab.com/resources/internal-ai-gateway-for-product-tools/"}]}</script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What credential does an internal application receive?","acceptedAnswer":{"@type":"Answer","text":"The application receives an LLM Proxy tenant client key. Upstream provider API keys remain in authenticated tenant management storage."}},{"@type":"Question","name":"Can platform teams change a tenant's default model centrally?","acceptedAnswer":{"@type":"Answer","text":"Yes. When an official client omits provider and model, the next request follows that tenant's saved routing default without an application code or deployment change."}},{"@type":"Question","name":"What usage data does the management app expose?","acceptedAnswer":{"@type":"Answer","text":"It summarizes request counts, token usage, provider, model, status, and time buckets. The documented managed-usage contract excludes prompt, audio, transcript, and response bodies."}},{"@type":"Question","name":"Does the gateway replace every governance control?","acceptedAnswer":{"@type":"Answer","text":"No. It provides the documented integration, credential, routing, validation, failure, and usage boundary. Organizations still own their wider network, identity, procurement, data, and policy controls."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Integrate once through one multi-provider LLM proxy, which covers multi-provider LLM proxy."}}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What credential does an internal application receive?","acceptedAnswer":{"@type":"Answer","text":"The application receives an LLM Proxy tenant API key. Upstream provider API keys remain in authenticated tenant management storage."}},{"@type":"Question","name":"Can platform teams change a tenant's default model centrally?","acceptedAnswer":{"@type":"Answer","text":"Yes. When an official client omits provider and model, the next request follows that tenant's saved routing default without an application code or deployment change."}},{"@type":"Question","name":"What usage data does the management app expose?","acceptedAnswer":{"@type":"Answer","text":"It summarizes request counts, token usage, provider, model, status, and time buckets. The documented managed-usage contract excludes prompt, audio, transcript, and response bodies."}},{"@type":"Question","name":"Does the gateway replace every governance control?","acceptedAnswer":{"@type":"Answer","text":"No. It provides the documented integration, credential, routing, validation, failure, and usage boundary. Organizations still own their wider network, identity, procurement, data, and policy controls."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Integrate once through one multi-provider LLM proxy, which covers multi-provider LLM proxy."}}]}</script>
     <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
   </head>
   <body class="resource-page">
@@ -85,14 +85,14 @@
 
           <section>
             <h2>How LLM Proxy helps</h2>
-            <p>LLM Proxy becomes one tenant-client-key boundary for applications while platform engineering owns upstream credentials, supported routes, managed defaults, request validation, and usage metadata centrally.</p>
+            <p>LLM Proxy becomes one tenant API key boundary for applications while platform engineering owns upstream credentials, supported routes, managed defaults, request validation, and usage metadata centrally.</p>
           </section>
 
           <section>
             <h2>How it works</h2>
             <ol class="resource-steps">
               <li>Run LLM Proxy as the shared API boundary and configure the supported provider registry centrally.</li>
-<li>Give each application its own tenant client key instead of upstream provider credentials.</li>
+<li>Give each application its own tenant API key instead of upstream provider credentials.</li>
 <li>Standardize new product integrations on POST /v2 or an official client and use managed route defaults where appropriate.</li>
 <li>Review requests, tokens, provider, model, and status metadata without persisting prompt or response bodies.</li>
             </ol>
@@ -120,7 +120,7 @@
 
                         <tr>
                           <td>Credential separation</td>
-                          <td>Client applications receive tenant keys while upstream provider credentials stay server-side.</td>
+                          <td>Client applications receive tenant API keys while upstream provider credentials stay server-side.</td>
                           <td>Provider-key rotation does not require distributing a replacement key to every application.</td>
                         </tr>
 
@@ -149,7 +149,7 @@
 
                     <section class="resource-card">
                       <h3>Product portfolio</h3>
-                      <p>Several product backends use separate client keys and one canonical messages contract while platform engineering maintains supported provider routes.</p>
+                      <p>Several product backends use separate API keys and one canonical messages contract while platform engineering maintains supported provider routes.</p>
                     </section>
 
 
@@ -178,7 +178,7 @@
 
           <section>
             <h2>Repository evidence</h2>
-            <pre class="usage-snippet"><code>curl -X POST   --header &quot;Authorization: Bearer $PRODUCT_TOOL_CLIENT_KEY&quot;   &quot;https://llm-proxy-api.mprlab.com/v2&quot;   -H &quot;Content-Type: application/json&quot;   -d '{&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Summarize this&quot;}]}'</code></pre>
+            <pre class="usage-snippet"><code>curl -X POST   --header &quot;Authorization: Bearer $LLM_PROXY_API_KEY&quot;   &quot;https://llm-proxy-api.mprlab.com/v2&quot;   -H &quot;Content-Type: application/json&quot;   -d '{&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Summarize this&quot;}]}'</code></pre>
             <p>Verified 2026-08-08 by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a> against <code>README.md</code>.</p>
           </section>
 
@@ -188,7 +188,7 @@
 
                     <details>
                       <summary>What credential does an internal application receive?</summary>
-                      <p>The application receives an LLM Proxy tenant client key. Upstream provider API keys remain in authenticated tenant management storage.</p>
+                      <p>The application receives an LLM Proxy tenant API key. Upstream provider API keys remain in authenticated tenant management storage.</p>
                     </details>
 
 
@@ -242,7 +242,7 @@
 
                     <a class="resource-related" href="/resources/llm-proxy-client-authentication/">
                       <span>Clients</span>
-                      <strong>Authenticate an LLM Proxy client with a tenant secret</strong>
+                      <strong>Authenticate an LLM Proxy client with a tenant API key</strong>
                     </a>
 
             </div>
@@ -250,7 +250,7 @@
 
           <section class="resource-final-cta">
             <h2>Standardize the first application request</h2>
-            <p>Use the authentication guide to separate the application client key, management session, and upstream provider credentials.</p>
+            <p>Use the authentication guide to separate the application API key, management session, and upstream provider credentials.</p>
             <a class="resource-button" href="/resources/llm-proxy-client-authentication/">Read the authentication guide</a>
           </section>
         </article>

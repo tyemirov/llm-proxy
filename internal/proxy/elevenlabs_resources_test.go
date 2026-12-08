@@ -167,7 +167,7 @@ func TestElevenLabsAccountResourcesShareOneProviderConnection(t *testing.T) {
 			token.Store("replacement-resource-secret")
 			accountConnectionExchange(t, router, owner, http.MethodPut, "/connections/"+connection["id"].(string), map[string]any{"name": "Eleven account", "provider": identifier, "version": current["version"], "fields": map[string]string{"resource_token": token.Load().(string)}}, http.StatusOK)
 			read("metadata", secret, 200)
-			accountConnectionExchange(t, router, owner, http.MethodDelete, assignment, nil, http.StatusNoContent)
+			accountConnectionExchange(t, router, owner, http.MethodDelete, assignment+"?clear_defaults=true", nil, http.StatusNoContent)
 			before = reads.Load()
 			read("metadata", secret, 404)
 			if reads.Load() != before {

@@ -1002,6 +1002,55 @@
       }
     },
     {
+      "id": "operation-listClientModels-text",
+      "operationId": "listClientModels",
+      "request": {
+        "query": {
+          "operation": "text"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "X-LLM-Proxy-Request-ID": "sdk-request",
+          "X-Request-ID": "sdk-request",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "id": "sdk-fixture/text-model",
+                "object": "model",
+                "created": 0,
+                "owned_by": "sdk-fixture",
+                "llm_proxy_text_offering": {
+                  "identifier": "sdk-fixture",
+                  "provider": "sdk-fixture",
+                  "model": "text-model",
+                  "capabilities": [
+                    "text"
+                  ],
+                  "wire_contract": "sdk-fixture",
+                  "execution_lifecycle": "synchronous_completion",
+                  "output_token_limit": 1,
+                  "reasoning_efforts": [],
+                  "controls": [],
+                  "limits": [],
+                  "media_limits": [],
+                  "domains": [
+                    "text"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
       "id": "operation-listTenantMediaVoices",
       "operationId": "listTenantMediaVoices",
       "request": {
@@ -2001,7 +2050,7 @@
             "error": {
               "message": "sdk-fixture",
               "type": "invalid_request_error",
-              "param": null,
+              "param": "model",
               "code": "sdk-fixture",
               "request_id": "sdk-fixture"
             }

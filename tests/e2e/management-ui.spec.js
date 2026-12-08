@@ -63,7 +63,7 @@ const apiDocumentationPath = "/docs/";
 const openAPIPath = "/openapi.yaml";
 const openAPISchemaViewerPath = `${apiDocumentationPath}#openapi-schema`;
 const openAPIDownloadFilename = "llm-proxy-openapi.yaml";
-const applicationModuleRevision = "20261202reflow";
+const applicationModuleRevision = "20261207phase1";
 const applicationModuleFiles = Object.freeze([
   "alpineRuntime.js",
   "app.js",
@@ -930,7 +930,7 @@ test("public landing explains the product and exposes the generated capability c
   expect(dashboardJavaScript).toContain('Connect to choose models');
   expect(dashboardJavaScript).toContain('target="_blank" rel="noopener noreferrer"');
   expect(dashboardJavaScript).toContain('data-connect=');
-  expect(dashboardJavaScript).toContain('Save ${this.capability} default');
+  expect(dashboardJavaScript).toContain('>Use as default</button>');
   for (const obsoleteModule of ['providerSettings', 'providerEditor', 'providerCredentials', 'routingDefaults', 'profileMutations', 'clientAccess', 'providerCards']) {
     expect((await request.get(`${baseURL}/assets/llm-proxy/js/ui/${obsoleteModule}.js`)).status()).toBe(httpNotFound);
   }
@@ -1628,10 +1628,10 @@ test("the Developers guide is readable from the homepage without a session", asy
     await expect(page).toHaveURL(`${baseURL}${developersPath}`);
     await expect(page).toHaveTitle("OpenAI, Anthropic, and Native SDK Quickstarts | LLM Proxy");
     await expect(page.getByRole("heading", { name: "OpenAI, Anthropic, and LLM Proxy quickstarts", level: 1 })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Get a client key" })).toContainText("with llm_proxy_text_offering");
+    await expect(page.getByRole("region", { name: "Get an API key" })).toContainText("GET /v1/models?operation=text");
 
     const contents = page.getByRole("navigation", { name: "On this page" });
-    await expect(contents.getByRole("link", { name: "Get a client key" })).toHaveAttribute("href", "#client-key");
+    await expect(contents.getByRole("link", { name: "Get an API key" })).toHaveAttribute("href", "#api-key");
     await page.getByRole("link", { name: "Choose a language", exact: true }).click();
     await expect(page).toHaveURL(`${baseURL}${developersPath}#clients`);
     const clients = page.getByRole("region", { name: "LLM Proxy clients" });
@@ -1662,10 +1662,10 @@ test("the Developers guide is readable from the homepage without a session", asy
     await page.getByRole("link", { name: "Configure an OpenAI client", exact: true }).click();
     await expect(page).toHaveURL(`${baseURL}${developersPath}#openai-client`);
     const compatibleClient = page.getByRole("region", { name: "Use an existing OpenAI client" });
-    await expect(compatibleClient).toContainText("with llm_proxy_text_offering");
+    await expect(compatibleClient).toContainText("GET /v1/models?operation=text");
     const javascriptExample = compatibleClient.locator("#openai-javascript pre code");
     await expect(javascriptExample).toContainText("https://llm-proxy-api.mprlab.com/v1");
-    await expect(javascriptExample).toContainText("apiKey: process.env.LLM_PROXY_CLIENT_KEY");
+    await expect(javascriptExample).toContainText("apiKey: process.env.LLM_PROXY_API_KEY");
     await expect(compatibleClient.getByRole("link", { name: "Tenant model list" })).toHaveAttribute(
       "href", `${apiDocumentationPath}#operation-listClientModels`,
     );
@@ -1679,7 +1679,7 @@ test("the Developers guide is readable from the homepage without a session", asy
     await page.getByRole("link", { name: "Configure an Anthropic client", exact: true }).click();
     await expect(page).toHaveURL(`${baseURL}${developersPath}#anthropic-client`);
     const anthropicClient = page.getByRole("region", { name: "Use an existing Anthropic client" });
-    await expect(anthropicClient).toContainText("with llm_proxy_text_offering");
+    await expect(anthropicClient).toContainText("GET /v1/models?operation=text");
     const anthropicExample = anthropicClient.locator("pre code");
     await expect(anthropicExample).toContainText('baseURL: "https://llm-proxy-api.mprlab.com"');
     await expect(anthropicExample).toContainText('defaultHeaders: { "anthropic-version": "2023-06-01" }');
@@ -1751,7 +1751,7 @@ test("SDK guides connect public documentation to the matching quickstarts withou
       await expect(page).toHaveURL(`${baseURL}${path}`);
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://llm-proxy.mprlab.com${path}`);
       await expect(page.locator("article pre code").first()).toBeVisible();
-      await expect(page.locator("main")).toContainText("with llm_proxy_text_offering");
+      await expect(page.locator("main")).toContainText("Set LLM_PROXY_MODEL to any returned id");
       const quickstart = `${developersPath}#${section}`;
       await expect(page.locator(".resource-byline")).toContainText("Maintained by");
       await expect(page.locator(".resource-hero .resource-button")).toHaveAttribute("href", quickstart);
@@ -2080,7 +2080,7 @@ test("OpenCode integration opens the bearer-authenticated client API reference",
   await page.getByRole("link", { name: /Read the client API reference/u }).click();
   await expect(page).toHaveURL(`${baseURL}${apiDocumentationPath}#operation-createChatCompletion`);
   const operation = page.locator("#operation-createChatCompletion");
-  await expect(operation).toContainText("Authorization: Bearer <tenant-client-key>");
+  await expect(operation).toContainText("Authorization: Bearer <API key>");
   await expect(operation).toContainText("/v1/chat/completions");});
 
 test("OpenAPI reference views and downloads the exact canonical YAML", async ({ page }) => {
@@ -2338,7 +2338,7 @@ test("SEO resource pages are crawlable from the public site", async ({ request }
       path: "/resources/internal-ai-gateway-for-product-tools/",
       title: "Internal AI gateway for durable product integrations",
       audience: "Institutional engineering and platform teams",
-      evidence: "$PRODUCT_TOOL_CLIENT_KEY",
+      evidence: "$LLM_PROXY_API_KEY",
       modifiedDate: seoCornerstoneModifiedDate,
     },
   ];
@@ -2362,7 +2362,7 @@ test("SEO client-authentication guide documents the credential and configuration
   const response = await request.get(`${baseURL}${clientAuthenticationResourcePath}`);
   expect(response.status()).toBe(httpOK);
   const pageHTML = await response.text();
-  expect(pageHTML).toContain("<h1>Authenticate an LLM Proxy client with a tenant secret</h1>");
+  expect(pageHTML).toContain("<h1>Authenticate an LLM Proxy client with a tenant API key</h1>");
   expect(pageHTML).toContain(
     '<link rel="canonical" href="https://llm-proxy.mprlab.com/resources/llm-proxy-client-authentication/">',
   );
@@ -2371,7 +2371,7 @@ test("SEO client-authentication guide documents the credential and configuration
   expect(pageHTML).toContain("curl -X POST");
   expect(pageHTML).toContain("/v2?provider=deepseek");
   expect(pageHTML).toContain("no user-level or system-level YAML lookup");
-  expect(pageHTML).toContain("LLM_PROXY_BASE_URL and LLM_PROXY_DEFAULT_TENANT_KEY");
+  expect(pageHTML).toContain("LLM_PROXY_BASE_URL and LLM_PROXY_API_KEY");
   expect(pageHTML).toContain("config.yml and providers.yml belong to the service runtime");
   expect(pageHTML).toContain("configured MPR UI and TAuth session");
   expect(pageHTML).toContain(`"label":"GitHub","href":"${repositoryURL}"`);
@@ -2447,16 +2447,16 @@ test("SEO management resources document explicit setup and secret-safe examples"
     },
     {
       slug: "generated-secret-rotation",
-      title: "Rotate generated LLM Proxy client keys with confidence",
-      copy: "Request examples retain the &lt;generated-secret&gt; placeholder after creation.",
-      faqQuestion: "Can the raw generated client key be retrieved later?",
+      title: "Rotate LLM Proxy API keys safely with one-time display",
+      copy: "Request examples read the key from $LLM_PROXY_API_KEY after creation.",
+      faqQuestion: "Can the raw API key be retrieved later?",
       modifiedDate: seoSecretRotationModifiedDate,
     },
     {
       slug: "copyable-llm-curl-examples",
       title: "Copyable LLM curl examples from current profile data",
-      copy: "Examples use &lt;generated-secret&gt;, including after explicit API key creation.",
-      faqQuestion: "Can copying an example expose the raw generated key?",
+      copy: "Examples use $LLM_PROXY_API_KEY, including after explicit API key creation.",
+      faqQuestion: "Can copying an example expose the raw API key?",
       modifiedDate: seoCurrentContentModifiedDate,
     },
   ];
@@ -3099,6 +3099,35 @@ test("assigned connections lead the map before the connection list scrolls", asy
   await expect(branches).toHaveCount(5);
 });
 
+test("F122 connecting a provider reports the tenant defaults the assignment set", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  profile.tenant.name = "Social Threader";
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  profile.tenant.defaults.transcription_provider = "";
+  profile.tenant.defaults.transcription_model = "";
+  const availableProvider = profile.providers.find(provider => provider.id === "xai");
+  const availableID = fixtureConnectionID(profile, availableProvider.id);
+  await page.route(`${baseURL}${managementDefaultTenantPath}/connections/xai`, async route => {
+    applyFixtureProviderConnection(availableProvider, {api_key: "sk-fixture-xai"}, "sk-...saved");
+    profile.tenant.defaults.transcription_provider = "xai";
+    profile.tenant.defaults.transcription_model = "xai-stt";
+    await route.fulfill({json: profile});
+  });
+  await installConnectionInventoryRoute(page, () => [profile], body => ({
+    ...body,
+    connections: [...body.connections.filter(connection => connection.id !== availableID), {
+      ...body.connections[0], id: availableID, provider: availableProvider.id, name: "Available xAI",
+      fields: availableProvider.fields, tenant_ids: availableProvider.configured ? [profile.tenant.id] : [],
+    }],
+  }));
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  await dashboard.locator(`[data-connection-node="${availableID}"]`).getByRole("button", {name: "Connect", exact: true}).click();
+  await expect(dashboard.getByRole("status")).toContainText("Connected Social Threader to Available xAI. Defaults set: transcription xai-stt.");
+  await expect(dashboard.locator('[data-model="xai-stt"]')).toContainText("Tenant default");
+});
+
 test("busy dashboard shares right-angle rails for assignments and models", async ({ page }) => {
   await installAssetRoutes(page);
   const profile = managementProfile();
@@ -3245,7 +3274,7 @@ test("compact dashboard reflows while preserving connected routes and editing", 
     await expect(dashboard.getByLabel('Tenant system prompt',{exact:true})).toBeHidden();
   }
   await selectedModel.click();
-  await dashboard.getByRole('button',{name:'Save text default',exact:true}).click();
+  await dashboard.getByRole('button',{name:'Use as default',exact:true}).click();
   await expect(selectedModel).toContainText('Tenant default');
   await expect(dashboard.locator('.cw-wires path.preview')).toHaveCount(0);
   await page.setViewportSize({width:320,height:900});
@@ -4025,7 +4054,7 @@ test("application startup waits for shared UI orchestration before DOMContentLoa
     await page.goto(baseURL + applicationPath, { waitUntil: "commit" });
     await expect(page.locator("html")).toHaveAttribute("data-llm-proxy-application", "ready");
     await page.evaluate(async () => {
-      const client = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261202reflow");
+      const client = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261207phase1");
       await client.loadFrontendRuntimeConfig();
       await new Promise(requestAnimationFrame);
     });
@@ -4055,6 +4084,107 @@ test("image generation discovery reuses the OpenAI connection and catalog fields
   await dialog.getByRole("combobox", { name: "Provider", exact: true }).selectOption("openai");
   await expect(dialog.locator("[data-credential-fields] input")).toHaveCount(1);
   await expect(dialog.getByLabel("OpenAI API key", { exact: true })).toHaveAttribute("type", "password");
+});
+
+test("I344 offers prepaid setup only to an account without a billing account", async ({ page }) => {
+  await installAssetRoutes(page);
+  await installManagementRoutes(page, { savedProviderIDs: ["openai"] });
+  await page.goto(baseURL + applicationPath);
+  const hosted = page.locator("connection-dashboard").getByRole("region", { name: "Prepaid provider access" });
+  await expect(hosted.getByRole("button", { name: "Set up prepaid balance", exact: true })).toBeVisible();
+  await expect(hosted).not.toContainText("No prepaid provider access");
+  await expect(page.locator("payment-history")).toHaveCount(0);
+  await expect(page.locator("usage-journal")).toHaveCount(0);
+});
+
+test("I344 hides billing records until they exist and keeps one prepaid status line", async ({ page }) => {
+  const accountID = `billing-${"a".repeat(32)}`;
+  await installAssetRoutes(page);
+  await installManagementRoutes(page, { savedProviderIDs: ["openai"] });
+  await page.route(`${baseURL}/api/management/billing-accounts`, route => route.fulfill({ json: { billing_accounts: [{ id: accountID, currency: "USD", created_at: "2026-12-01T10:00:00Z" }] } }));
+  let orders = [];
+  await page.route(`${baseURL}/api/management/billing-accounts/${accountID}/funding-orders?*`, route => route.fulfill({ json: { orders, next_cursor: "" } }));
+  await page.route(`${baseURL}/api/management/billing-accounts/${accountID}/requests?*`, route => route.fulfill({ json: { requests: [], next_cursor: "" } }));
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const hosted = dashboard.getByRole("region", { name: "Prepaid provider access" });
+  await expect(hosted).toHaveText("Prepaid provider routes are enabled separately for each account. Contact support@mprlab.com to enable them.");
+  await expect(hosted.getByRole("link", { name: "support@mprlab.com" })).toHaveAttribute("href", "mailto:support@mprlab.com");
+  const history = page.locator("payment-history");
+  await expect(history).toBeAttached();
+  await expect(history).toBeHidden();
+  await expect(page.locator("usage-journal")).toBeHidden();
+  orders = [{ id: `funding-${"b".repeat(32)}`, currency: "USD", environment: "sandbox", state: "paid", funding_cents: "1000", offer_code: "starter", created_at: "2026-12-02T10:00:00Z" }];
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("region", { name: "Funding history", exact: true })).toContainText("Paid · $10.00 account credit");
+  await expect(page.locator("usage-journal")).toBeHidden();
+});
+
+test("B395 keeps the creation notice for a connection that is not attached", async ({ page }) => {
+  const profile = managementProfile();
+  await installAssetRoutes(page);
+  await installManagementRoutes(page, { profile, savedProviderIDs: ["openai"] });
+  const openai = profile.providers.find((provider) => provider.id === "openai");
+  await page.route(`${baseURL}/api/management/connections`, async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({ status: 201, json: {
+      id: fixtureConnectionID(profile, "openai-spare"), name: "Spare OpenAI", provider: "openai", version: 1, tenant_ids: [],
+      fields: openai.fields, created_at: profile.tenant.created_at, updated_at: profile.tenant.updated_at,
+    } });
+  });
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  await dashboard.getByRole("button", { name: "Create connection", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create connection" });
+  await dialog.getByRole("textbox", { name: "Connection name" }).fill("Spare OpenAI");
+  await dialog.getByRole("combobox", { name: "Provider", exact: true }).selectOption("openai");
+  await dialog.getByLabel("OpenAI API key", { exact: true }).fill("sk-spare-openai");
+  await dialog.getByRole("checkbox", { name: "Connect to Default" }).uncheck();
+  await dialog.getByRole("button", { name: "Create connection", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(dashboard.getByRole("status")).toHaveText("Connection created. Use Connect to attach it to this tenant.");
+});
+
+test("B395 reports the attachment when the reload after creation fails", async ({ page }) => {
+  const profile = managementProfile();
+  await installAssetRoutes(page);
+  await installManagementRoutes(page, { profile, savedProviderIDs: ["openai"] });
+  const openai = profile.providers.find((provider) => provider.id === "openai");
+  let created = false;
+  await page.route(`${baseURL}/api/management/connections`, async (route) => {
+    if (route.request().method() === "POST") {
+      created = true;
+      await route.fulfill({ status: 201, json: {
+        id: fixtureConnectionID(profile, "openai-spare"), name: "Spare OpenAI", provider: "openai", version: 1, tenant_ids: [],
+        fields: openai.fields, created_at: profile.tenant.created_at, updated_at: profile.tenant.updated_at,
+      } });
+      return;
+    }
+    if (created) {
+      await route.fulfill({ status: 500, json: { error: { code: "internal_error", message: "Reload failed." } } });
+      return;
+    }
+    await route.fallback();
+  });
+  await page.route(`${baseURL}${managementDefaultTenantPath}/connections/openai`, async (route) => {
+    await route.fulfill({ json: profile });
+  });
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  await dashboard.getByRole("button", { name: "Create connection", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create connection" });
+  await dialog.getByRole("textbox", { name: "Connection name" }).fill("Spare OpenAI");
+  await dialog.getByRole("combobox", { name: "Provider", exact: true }).selectOption("openai");
+  await dialog.getByLabel("OpenAI API key", { exact: true }).fill("sk-spare-openai");
+  await dialog.getByRole("button", { name: "Create connection", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const alert = dashboard.getByRole("alert");
+  await expect(alert).toContainText("Connection created and connected to Default.");
+  await expect(alert).toContainText("The change failed (500).");
+  await expect(alert).not.toContainText("Use Connect");
 });
 
 test("Vertex connection setup exposes the project-scoped BYOK fields", async ({ page }) => {
@@ -4231,13 +4361,13 @@ test("model previews require an explicit save and preserve the other capability 
   await page.keyboard.press("Tab");
   expect(mutations).toHaveLength(0);
   await expect(dashboard.locator('[data-model="deepseek-flash"]')).not.toContainText("Tenant default");
-  await dashboard.getByRole("button",{name:"Save text default"}).click();
+  await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
   await expect(dashboard.locator('[data-model="deepseek-flash"]')).toContainText("Tenant default");
   expect(mutations[0]).toMatchObject({provider:"deepseek",model:"deepseek-flash",transcription_provider:"openai",transcription_model:"gpt-transcribe",system_prompt:"Use tenant guidance."});
   await dashboard.getByRole("button",{name:"Default xAI",exact:true}).click();
   await dashboard.locator('[data-model="xai-stt"]').click();
   expect(mutations).toHaveLength(1);
-  await dashboard.getByRole("button",{name:"Save transcription default"}).click();
+  await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
   await expect(dashboard.locator('[data-model="xai-stt"]')).toContainText("Tenant default");
   expect(mutations[1]).toMatchObject({provider:"deepseek",model:"deepseek-flash",transcription_provider:"xai",transcription_model:"xai-stt",system_prompt:"Use tenant guidance."});
   for (const mutation of mutations) {
@@ -4248,8 +4378,8 @@ test("model previews require an explicit save and preserve the other capability 
   await dashboard.getByRole('button', {name:'Default Dictator', exact:true}).click();
   await expect(dashboard.locator('[data-model="silero-ru"]')).toContainText('Provider speech default');
   await dashboard.locator('[data-model="silero-ru"]').click();
-  await expect(dashboard.getByRole('button', {name:'Save speech default'})).toBeVisible();
-  await expect(dashboard.getByRole('button', {name:'Save text default'})).toHaveCount(0);
+  await expect(dashboard.getByRole('button', {name:'Use as default', exact:true})).toBeVisible();
+  await expect(dashboard.locator('[data-default-form]')).toContainText('speech default');
   await page.reload();
   await dashboard.getByRole("button",{name:"Default DeepSeek",exact:true}).click();
   await expect(dashboard.locator('[data-model="deepseek-flash"]')).toContainText("Tenant default");
@@ -4269,7 +4399,7 @@ test("Qwen 3.8 Flash selection persists after reload and preserves defaults unti
   await dashboard.getByRole("button", {name:"Default Alibaba Cloud", exact:true}).click();
   await dashboard.locator('[data-model="qwen3.8-flash"]').click();
   expect(profile.tenant.defaults).toEqual(originalDefaults);
-  await dashboard.getByRole("button", {name:"Save text default", exact:true}).click();
+  await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
   await expect(dashboard.locator('[data-model="qwen3.8-flash"]')).toContainText("Tenant default");
   expect(profile.tenant.defaults).toMatchObject({
     ...originalDefaults, provider:"dashscope", model:"qwen3.8-flash",
@@ -4295,7 +4425,7 @@ test("Gemini dictation default preserves the text default after reload", async (
   await selectModelTask(dashboard, 'transcription');
   const model=profile.providers.find(provider=>provider.id==="gemini").transcription_models[0];
   await dashboard.locator(`[data-model="${model}"]`).click();
-  await dashboard.getByRole("button",{name:"Save transcription default"}).click();
+  await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
   await expect(dashboard.locator(`[data-model="${model}"]`)).toContainText("Tenant default");
   expect(profile.tenant.defaults).toMatchObject({provider:"openai",model:"gpt-6.2-sol",transcription_provider:"gemini",transcription_model:model});
   await page.reload();
@@ -4320,7 +4450,7 @@ test("models require a connection and unavailable dictation has no save action",
   const dashboard=page.locator("connection-dashboard");
   await expect(dashboard.locator("[data-connection]")).toHaveCount(1);
   await expect(dashboard.locator('[data-task="transcription"]')).toHaveCount(0);
-  await expect(dashboard.getByRole("button",{name:"Save transcription default"})).toHaveCount(0);
+  await expect(dashboard.getByRole("button",{name:"Use as default",exact:true})).toHaveCount(0);
   await dashboard.locator('[data-tenant="tenant_2"]').click();
   await dashboard.locator("[data-connection]").click();
   await expect(dashboard).toContainText("Connect to choose models.");
@@ -4341,10 +4471,10 @@ test("pending default saves retain tenant context and reject duplicate submissio
   await page.goto(baseURL+applicationPath);
   const dashboard=page.locator("connection-dashboard");
   await dashboard.locator('[data-model="gpt-6-sol"]').click();
-  await dashboard.getByRole("button",{name:"Save text default"}).click();
+  await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
   await started;
   await expect(dashboard).toHaveAttribute("aria-busy","true");
-  await dashboard.getByRole("button",{name:"Save text default"}).click();
+  await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
   await dashboard.locator('[data-tenant="tenant_2"]').click();
   await expect(dashboard.locator('[data-tenant="tenant_1"]')).toHaveAttribute("aria-pressed","true");
   expect(attempts).toBe(1);
@@ -4369,12 +4499,12 @@ test("failed model default saves preserve the draft and saved route for retry", 
   await dashboard.locator('summary').filter({hasText:'Tenant system prompt'}).click();
   await dashboard.getByRole("textbox",{name:"Tenant system prompt",exact:true}).fill("Keep my draft after a failed save.");
   await dashboard.getByRole("combobox",{name:"Reasoning effort"}).selectOption("high");
-  await dashboard.getByRole("button",{name:"Save text default"}).click();
+  await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
   await expect(dashboard.getByRole("alert")).toBeVisible();
   await expect(dashboard.getByRole("textbox",{name:"Tenant system prompt",exact:true})).toHaveValue("Keep my draft after a failed save.");
   await expect(dashboard.getByRole("combobox",{name:"Reasoning effort"})).toHaveValue("high");
   await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).toContainText("Tenant default");
-  await dashboard.getByRole("button",{name:"Save text default"}).click();
+  await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
   await expect(dashboard.locator('[data-model="gpt-6-sol"]')).toContainText("Tenant default");
   expect(attempts).toBe(2);
 });
@@ -4392,7 +4522,7 @@ test("session cleanup cancels a pending explicit default save", async ({ page })
   await page.goto(baseURL+applicationPath);
   const dashboard=page.locator("connection-dashboard");
   await dashboard.locator('[data-model="gpt-6-sol"]').click();
-  await dashboard.getByRole("button",{name:"Save text default"}).click();
+  await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
   await started;
   const cancelled=page.waitForEvent("requestfailed",request=>request.url().endsWith("/defaults"));
   await page.evaluate(()=>{
@@ -4436,7 +4566,7 @@ test("reasoning effort follows exact models and persists only after an explicit 
       await effort.selectOption(efforts.at(-1));
     } else await expect(effort).toHaveCount(0);
     expect(mutations).toHaveLength(before);
-    await dashboard.getByRole("button",{name:"Save text default"}).click();
+    await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
     await expect(dashboard.locator(`[data-model="${model}"]`)).toContainText("Tenant default");
     expect(mutations.at(-1)).toMatchObject({model,reasoning_effort:efforts.at(-1)||""});
   }
@@ -4666,7 +4796,7 @@ test("dashboard recovers its rate-limited bootstrap after shared authentication 
     window.dispatchEvent(new Event("online"));
   });
   expect(await page.evaluate(async () => {
-    const backend = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261202reflow");
+    const backend = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261207phase1");
     try { await backend.loadFrontendRuntimeConfig(); return 200; }
     catch (error) { return error.status; }
   })).toBe(429);
@@ -4709,23 +4839,94 @@ async function installBootstrapResponses(page, statuses, holdRecovery = false) {
   }, { statuses, holdRecovery });
 }
 
-test("dashboard bootstrap stops after another rate limit until a new recovery event", async ({ page }) => {
+test("dashboard bootstrap backs off after another rate limit", async ({ page }) => {
   await installAssetRoutes(page, { emitInitialAuthEvent: false });
   await installManagementRoutes(page);
   await page.clock.install();
   await installBootstrapResponses(page, [429, 429]);
   await page.goto(`${baseURL}${applicationPath}`);
   await expect(page.getByRole("heading", { name: "Unable to load LLM Proxy" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Retrying automatically." })).toBeVisible();
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
   await page.clock.runFor(6100);
   await expect.poll(() => page.evaluate(() => window.__llmProxyBootstrapFetches.length)).toBe(2);
-  await page.clock.runFor(60000);
+  const remaining = await page.evaluate(() => window.__llmProxyBootstrapFetches[1] + 10000 - Date.now());
+  expect(remaining).toBeGreaterThan(6000);
+  await page.clock.runFor(remaining - 1);
   expect(await page.evaluate(() => window.__llmProxyBootstrapFetches.length)).toBe(2);
-  await expect(page.getByRole("heading", { name: "Unable to load LLM Proxy" })).toBeVisible();
-  await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await page.clock.runFor(1);
+  await expect(page.locator("llm-proxy-management-application")).toHaveAttribute("data-auth-state", "error");
+  await page.clock.runFor(50);
   await expect(page.locator("llm-proxy-management-application")).toHaveAttribute("data-auth-state", "authenticated");
   expect(await page.evaluate(() => window.__llmProxyBootstrapFetches.length)).toBe(3);
+});
+
+/**
+ * @param {import("@playwright/test").Page} page
+ * @param {number[]} statuses
+ * @returns {Promise<{count: number}>}
+ */
+async function failAccountLoads(page, statuses) {
+  const accountLoads = { count: 0 };
+  await page.route(`${baseURL}/api/management/account`, async route => {
+    const status = statuses[accountLoads.count];
+    accountLoads.count += 1;
+    if (status === undefined) await route.fallback();
+    else await route.fulfill({ status, body: "account_unavailable" });
+  });
+  return accountLoads;
+}
+
+test("B397 retries a failed account load with bounded backoff", async ({ page }) => {
+  await installAssetRoutes(page);
+  await installManagementRoutes(page);
+  await page.clock.install();
+  const accountLoads = await failAccountLoads(page, [503, 502]);
+  await page.goto(`${baseURL}${applicationPath}`);
+  await expect(page.getByRole("heading", { name: "Unable to load LLM Proxy" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Retrying automatically." })).toBeVisible();
+  await expect(page.getByRole("button", { name: /reload|try again/i })).toHaveCount(0);
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
+  await page.clock.runFor(5100);
+  await expect.poll(() => accountLoads.count).toBe(2);
+  await expect(page.locator("llm-proxy-management-application")).toHaveAttribute("data-auth-state", "error");
+  await page.clock.runFor(9800);
+  expect(accountLoads.count).toBe(2);
+  await page.clock.runFor(300);
+  await expect(page.locator("llm-proxy-management-application")).toHaveAttribute("data-auth-state", "authenticated");
+  await expect(page.getByRole("heading", { name: "Unable to load LLM Proxy" })).toBeHidden();
+});
+
+for (const recoveryEvent of ["focus", "online", "visibilitychange"]) {
+  test(`B397 retries a failed account load on ${recoveryEvent}`, async ({ page }) => {
+    await installAssetRoutes(page);
+    await installManagementRoutes(page);
+    await page.clock.install();
+    const accountLoads = await failAccountLoads(page, [503]);
+    await page.goto(`${baseURL}${applicationPath}`);
+    await expect(page.getByRole("heading", { name: "Unable to load LLM Proxy" })).toBeVisible();
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 100));
+    await page.evaluate(eventName => {
+      if (eventName === "visibilitychange") document.dispatchEvent(new Event(eventName));
+      else window.dispatchEvent(new Event(eventName));
+    }, recoveryEvent);
+    await page.clock.runFor(1);
+    await expect(page.locator("llm-proxy-management-application")).toHaveAttribute("data-auth-state", "authenticated");
+    expect(accountLoads.count).toBeGreaterThanOrEqual(2);
+  });
+}
+
+test("B397 keeps a non-retryable account failure terminal", async ({ page }) => {
+  await installAssetRoutes(page);
+  await installManagementRoutes(page);
+  await page.clock.install();
+  const accountLoads = await failAccountLoads(page, [409]);
+  await page.goto(`${baseURL}${applicationPath}`);
+  await expect(page.getByRole("heading", { name: "Unable to load LLM Proxy" })).toBeVisible();
+  await expect(page.getByText("Retrying automatically.")).toBeHidden();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.clock.runFor(60000);
+  expect(accountLoads.count).toBe(1);
+  await expect(page.getByRole("heading", { name: "Unable to load LLM Proxy" })).toBeVisible();
 });
 
 test("dashboard bootstrap keeps malformed configuration terminal on recovery events", async ({ page }) => {
@@ -4923,6 +5124,21 @@ test("fresh tenants keep the dashboard available and create keys only on request
   expect(attempts).toBe(1);
 });
 
+test("I342 links the app to the Developers guide and API reference", async ({ page }) => {
+  await installAssetRoutes(page);
+  await installManagementRoutes(page,{hasSecret:false,savedProviderIDs:[]});
+  await page.goto(baseURL+applicationPath);
+  const navigation=page.locator("#llm-proxy-header").getByRole("navigation",{name:"Utility links"});
+  await expect(navigation.getByRole("link",{name:"Developers",exact:true})).toHaveAttribute("href",developersPath);
+  await expect(navigation.getByRole("link",{name:"API docs",exact:true})).toHaveAttribute("href","/docs/");
+  const dashboard=page.locator("connection-dashboard");
+  await dashboard.getByRole("button",{name:"API access",exact:true}).click();
+  await page.getByRole("dialog").getByRole("button",{name:"Create API key"}).click();
+  const keyDialog=page.getByRole("dialog",{name:"Save your tenant API key"});
+  await expect(keyDialog.getByRole("link",{name:"Developers guide",exact:true})).toHaveAttribute("href",developersPath);
+  await expect(keyDialog.getByRole("link",{name:"API reference",exact:true})).toHaveAttribute("href","/docs/");
+});
+
 test("failed explicit key creation retains a retry action without exposing server details", async ({ page }) => {
   let attempts=0;
   await installAssetRoutes(page);
@@ -5019,7 +5235,7 @@ test("API access dialogs fit supported widths and copy one-time keys with safe e
     await dialog.getByRole("button",{name:"Copy request example"}).click();
     const example=await copiedText(page);
     expect(example).toContain("/v2?");
-    expect(example).toContain("-H 'Authorization: Bearer <generated-secret>'");
+    expect(example).toContain('-H "Authorization: Bearer $LLM_PROXY_API_KEY"');
     expect(example).not.toContain("key=");
     expect(example).not.toContain("llmp_copyable_secret");
     const box=await dialog.boundingBox();
@@ -7223,17 +7439,16 @@ test("model task taxonomy separates vision from image generation", async ({ page
   const dashboard = page.locator('connection-dashboard');
   await expect(dashboard.locator('[data-task="text"]')).toHaveAttribute('aria-pressed','false');
   const textTask = dashboard.locator('[data-task="text"]');
-  await expect(textTask).toHaveText('');
+  await expect(textTask).toHaveText('Text');
   await expect(textTask.locator('svg')).toBeVisible();
+  await expect(textTask.getByText('Text', {exact:true})).toBeVisible();
   await expect(textTask).toHaveAccessibleName('Text: Generate text');
   await expect(textTask).toHaveAttribute('title', 'Generate text');
+  for (const label of await dashboard.locator('[data-task-filter] [data-task]').allTextContents()) expect(label.trim()).not.toBe('');
   const taskBounds = await textTask.boundingBox();
   expect(taskBounds.height).toBeLessThanOrEqual(32);
-  expect(taskBounds.width).toBeLessThanOrEqual(70);
   const headingBounds = await dashboard.getByRole('heading', {name:'Models', exact:true}).boundingBox();
-  expect(taskBounds.x).toBeGreaterThan(headingBounds.x + headingBounds.width);
-  expect(headingBounds.y).toBeGreaterThanOrEqual(taskBounds.y);
-  expect(headingBounds.y + headingBounds.height).toBeLessThanOrEqual(taskBounds.y + taskBounds.height);
+  expect(taskBounds.y).toBeGreaterThanOrEqual(headingBounds.y + headingBounds.height);
   await selectModelTask(dashboard,'vision');
   await expect(dashboard.locator('[data-task="vision"]')).toHaveAttribute('aria-pressed','true');
   await expect(dashboard.locator('[data-task="text"]')).toHaveAttribute('aria-pressed','false');
@@ -7249,14 +7464,18 @@ test("model task taxonomy separates vision from image generation", async ({ page
   await card.click();
   await expect(dashboard.locator('[data-model-tasks]')).toContainText('Understand images');
   await expect(dashboard.locator('[data-model-tasks]')).toContainText('Generate text');
-  await expect(dashboard.getByRole('button', {name:'Save text default', exact:true})).toBeVisible();
+  await expect(dashboard.getByRole('button',{name:'Use as default',exact:true})).toBeVisible();
   await page.setViewportSize({width:320,height:844});
   await selectModelTask(dashboard,'image_generation');
   await expect(dashboard.locator('[data-model] [aria-label="Generate images"]').first()).toBeVisible();
   await expect(dashboard.locator('[data-model] [aria-label="Generate text"]')).toHaveCount(0);
   expect(await dashboard.evaluate(element=>element.scrollWidth <= element.clientWidth)).toBeTruthy();
-  const filterRows = await dashboard.locator('[data-task]').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().y));
-  expect(new Set(filterRows).size).toBe(1);
+  const filterBounds = await dashboard.locator('[data-task]').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect()).map(bounds => ({left:bounds.left,right:bounds.right})));
+  for (const bounds of filterBounds) {
+    expect(bounds.left).toBeGreaterThanOrEqual(0);
+    expect(bounds.right).toBeLessThanOrEqual(320);
+  }
+  expect(await dashboard.locator('[data-task-filter]').evaluate(element=>element.scrollWidth <= element.clientWidth)).toBeTruthy();
 });
 
 test("F084 filters dashboard model tasks with independently selectable buttons", async ({ page }) => {
@@ -7335,12 +7554,12 @@ test("F085 shows all connection models until task filters are selected", async (
   await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).toContainText('Tenant default');
   await expect(dashboard.locator('[data-model="gpt-transcribe"]')).toContainText('Tenant default');
   await dashboard.locator('[data-model="gpt-transcribe"]').click();
-  await expect(dashboard.getByRole('button', {name:'Save transcription default'})).toBeVisible();
-  await expect(dashboard.getByRole('button', {name:'Save text default'})).toHaveCount(0);
+  await expect(dashboard.getByRole('button', {name:'Use as default', exact:true})).toBeVisible();
+  await expect(dashboard.locator('[data-default-form]')).toContainText('transcription default');
   await dashboard.locator('[data-model="gpt-image-2"]').click();
   await expect(dashboard.locator('[data-default-form]')).toHaveCount(0);
   await dashboard.locator('[data-model="gpt-6.2-sol"]').click();
-  await expect(dashboard.getByRole('button', {name:'Save text default'})).toBeVisible();
+  await expect(dashboard.getByRole('button',{name:'Use as default',exact:true})).toBeVisible();
   const tasks = await dashboard.locator('[data-task]').evaluateAll(buttons => buttons.map(button => button.getAttribute('data-task')));
   expect(tasks).toEqual(['text', 'vision', 'image_generation', 'image_editing', 'transcription']);
   await dashboard.getByRole('searchbox').fill('gpt-6.2-sol');
@@ -7429,7 +7648,16 @@ for (const fixture of [
     } else {
       await expect(tokenCard.locator("small")).toBeHidden();
     }
-    await expect(page.locator("usage-chart-panel").nth(1)).toContainText(fixture.label);
+    const tokenPanel = page.locator("usage-chart-panel").nth(1);
+    await expect(tokenPanel).toContainText(fixture.label);
+    if (fixture.name === "unknown") {
+      await expect(tokenPanel.locator(".usage-chart-svg")).toBeHidden();
+      await expect(tokenPanel.locator(".usage-empty")).toBeVisible();
+      await expect(tokenPanel.locator(".usage-empty")).toHaveText("No token measurements recorded");
+    } else {
+      await expect(tokenPanel.locator(".usage-chart-svg")).toBeVisible();
+      await expect(tokenPanel.locator(".usage-empty")).toBeHidden();
+    }
     await page.getByTestId("avatar-menu").click();
     await page.getByTestId("avatar-menu-item").nth(0).click();
     const card = page.locator("admin-user-card").filter({ hasText: "owner@example.com" }).locator("admin-tenant-card").first();

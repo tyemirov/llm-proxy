@@ -59,7 +59,7 @@ A rejected response preserves the previous connection and defaults.
 Profiles and logs contain no raw key or Qianfan response body.
 
 The runtime uses tenant credentials from the managed store.
-A request for Baidu without a saved tenant key returns `409 provider_not_configured` before provider dispatch.
+A request for Baidu without a saved Baidu provider API key returns `409 provider_not_configured` before provider dispatch.
 The service rejects provider-key blocks in `config.yml`.
 
 ## Prices

@@ -416,11 +416,13 @@ func (service *managementService) assignConnectionHandler() gin.HandlerFunc {
 			writeConnectionError(ctx, err)
 			return
 		}
+		defaultTextModel := service.providers.definitions[providerID].defaultTextModel.string()
+		planDefaults := service.store.assignmentRoutingDefaults(service.providers)
 		switch request.Kind {
 		case assignmentAccountConnection:
-			err = service.store.database.assignAccountConnection(ctx.Request.Context(), principal.userID, tenantID.string(), providerID.string(), request.ResourceID, service.providers.definitions[providerID].defaultTextModel.string(), service.store.now())
+			err = service.store.database.assignAccountConnection(ctx.Request.Context(), principal.userID, tenantID.string(), providerID.string(), request.ResourceID, defaultTextModel, planDefaults, service.store.now())
 		case assignmentHostedGrant:
-			err = service.store.database.assignHostedGrant(ctx.Request.Context(), principal.userID, tenantID.string(), providerID.string(), request.ResourceID, service.providers.definitions[providerID].defaultTextModel.string(), service.store.now())
+			err = service.store.database.assignHostedGrant(ctx.Request.Context(), principal.userID, tenantID.string(), providerID.string(), request.ResourceID, defaultTextModel, planDefaults, service.store.now())
 		}
 		service.store.mutex.Unlock()
 		if err != nil {

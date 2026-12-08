@@ -154,7 +154,7 @@ func TestGeminiCurrentModelsVertexAPIKeyConnection(t *testing.T) {
 	generate(ownerSecret, owner, http.StatusOK)
 	expectedKey.Store("vertex-second-key")
 	generate(otherSecret, other, http.StatusOK)
-	status, _ = send(http.MethodDelete, assignmentPath, "", owner)
+	status, _ = send(http.MethodDelete, assignmentPath+"?clear_defaults=true", "", owner)
 	if status != http.StatusNoContent {
 		t.Fatalf("disconnect status=%d", status)
 	}

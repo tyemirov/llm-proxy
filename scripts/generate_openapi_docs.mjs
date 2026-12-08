@@ -249,7 +249,7 @@ function renderProtocolOperations(document, operations) {
       </section>
       <section id="api-anthropic" class="api-protocol-section" aria-labelledby="api-anthropic-title" data-api-protocol>
         <h2 id="api-anthropic-title">Anthropic</h2>
-        <p>For Messages, select the <code>id</code> of a record with <code>llm_proxy_text_offering</code> in the <a href="#operation-listClientModels">tenant model list</a>. The example selects an OpenAI offering. <a href="/developers/#anthropic-client">Anthropic SDK setup</a></p>
+        <p>For Messages, call <a href="#operation-listClientModels"><code>GET /v1/models?operation=text</code></a> and use any returned <code>id</code>. The example selects an OpenAI offering. <a href="/developers/#anthropic-client">Anthropic SDK setup</a></p>
         ${renderItems(anthropic)}
       </section>
       <section id="api-llm-proxy" class="api-protocol-section" aria-labelledby="api-llm-proxy-title" data-api-protocol>
@@ -325,11 +325,11 @@ function renderOperation(document, item) {
 function renderTextExample(document, item, parameters) {
   const example = textExamples.get(item.operationId);
   if (!example) return "";
-  const headers = ['-H "Authorization: Bearer $LLM_PROXY_CLIENT_KEY"', "-H 'Content-Type: application/json'"];
+  const headers = ['-H "Authorization: Bearer $LLM_PROXY_API_KEY"', "-H 'Content-Type: application/json'"];
   if (item.operationId === ANTHROPIC_OPERATION) {
     const version = parameters.find((parameter) => parameter.name === "anthropic-version");
     const versionSchema = resolveReference(document, objectValue(version?.schema, "Anthropic version schema"));
-    headers[0] = '-H "x-api-key: $LLM_PROXY_CLIENT_KEY"';
+    headers[0] = '-H "x-api-key: $LLM_PROXY_API_KEY"';
     headers.push(`-H 'anthropic-version: ${String(versionSchema.const)}'`);
   }
   const script = [
@@ -347,7 +347,7 @@ function renderTextExample(document, item, parameters) {
             <button class="resource-button" type="button" hidden data-api-copy>Copy request</button>
             <span role="status" data-api-copy-status></span>
           </div>
-          <p>Use a tenant client key and an eligible model. For hosted text, supply the <code>Idempotency-Key</code> described in the operation.</p>
+          <p>Use the tenant's API key and an eligible model. For hosted text, supply the <code>Idempotency-Key</code> described in the operation.</p>
           <pre class="usage-snippet"><code data-api-request>${escapeHTML(script)}</code></pre>
           <details class="api-example-response">
             <summary>Example response</summary>
@@ -513,7 +513,7 @@ function operationSecurity(document, operation) {
     .flatMap((rawRequirement) => Object.keys(objectValue(rawRequirement, "security requirement")))
     .map((schemeName) => {
       const scheme = objectValue(schemes[schemeName], `security scheme ${schemeName}`);
-      if (scheme.type === "http") return `${schemeName} (Authorization: Bearer <tenant-client-key>)`;
+      if (scheme.type === "http") return `${schemeName} (Authorization: Bearer <API key>)`;
       return `${schemeName} (${String(scheme.in)} ${String(scheme.name)})`;
     })
     .join(", ");

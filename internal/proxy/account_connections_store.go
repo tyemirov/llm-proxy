@@ -189,7 +189,7 @@ func (database *gormManagedTenantDatabase) deleteAccountConnection(ctx context.C
 	})
 }
 
-func (database *gormManagedTenantDatabase) assignAccountConnection(ctx context.Context, owner, tenantID, providerID, connectionID, textModel string, now time.Time) error {
+func (database *gormManagedTenantDatabase) assignAccountConnection(ctx context.Context, owner, tenantID, providerID, connectionID, textModel string, planDefaults managedAssignmentDefaultsPlanner, now time.Time) error {
 	return database.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if _, err := lockProviderAssignmentTenant(tx, owner, tenantID); err != nil {
 			return err
@@ -225,6 +225,9 @@ func (database *gormManagedTenantDatabase) assignAccountConnection(ctx context.C
 		}
 		profile := managedProviderProfileRecord{TenantID: tenantID, ProviderID: providerID, TextModel: textModel, CreatedAt: now, UpdatedAt: now}
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&profile).Error; err != nil {
+			return err
+		}
+		if err := applyAssignmentRoutingDefaults(tx, owner, tenantID, providerID, planDefaults, now); err != nil {
 			return err
 		}
 		return advanceManagedConnectionVersion(tx, connectionID, now)

@@ -118,7 +118,7 @@ func TestClientProtocolsOpenCode(t *testing.T) {
 			command.Dir = directory
 			command.Env = append(os.Environ(),
 				"PWD="+directory,
-				"LLM_PROXY_CLIENT_KEY="+TestSecret,
+				"LLM_PROXY_API_KEY="+TestSecret,
 				"OPENCODE_CONFIG="+configPath,
 				"XDG_CONFIG_HOME="+filepath.Join(directory, "config"),
 				"XDG_DATA_HOME="+filepath.Join(directory, "data"),

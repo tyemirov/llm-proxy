@@ -105,7 +105,7 @@
           <p class="eyebrow"><span class="signal-dot" aria-hidden="true"></span> One integration. Many supported models.</p>
           <h1 id="hero-title">Integrate once. Use the model that fits.</h1>
           <p class="hero__lede">
-            Keep using the OpenAI or Anthropic SDK you already have. Set the LLM Proxy base URL, supply a tenant client key, and choose a supported model. For typed operations, opt-in retries, and request recovery, use an LLM Proxy SDK.
+            Keep using the OpenAI or Anthropic SDK you already have. Set the LLM Proxy base URL, supply a tenant API key, and choose a supported model. For typed operations, opt-in retries, and request recovery, use an LLM Proxy SDK.
           </p>
           <p class="hero__lede">Approved pilot accounts can use prepaid hosted routes. See <a href="/pricing/">Paid pilot pricing</a> and <a href="/refunds/">payment refunds and support</a>.</p>
           <div class="hero__actions" aria-label="Get started">
@@ -124,7 +124,7 @@
         <div class="landing-shell route-overview__layout">
           <section class="value-strip__grid" aria-label="Product summary">
             <p><strong>One endpoint</strong><span>Route across native and compatible provider APIs.</span></p>
-            <p><strong>One credential</strong><span>Applications send a tenant secret, never provider keys.</span></p>
+            <p><strong>One credential</strong><span>Applications send a tenant API key, never provider keys.</span></p>
             <p><strong>One contract</strong><span>Consistent request, error, usage, and timeout behavior.</span></p>
           </section>
 
@@ -140,7 +140,7 @@
             <p>Send <a href="/docs/#operation-postV2Messages">native JSON over HTTP</a>, keep your OpenAI or Anthropic requests on the supported API, or choose an LLM Proxy SDK.</p>
             <ol class="integration-steps">
               <li><span>1</span><div><strong>Choose your client</strong><p>Use the base URL in the matching quickstart.</p></div></li>
-              <li><span>2</span><div><strong>Authenticate with a client key</strong><p>Create a key for your tenant and supply it to your application.</p></div></li>
+              <li><span>2</span><div><strong>Authenticate with an API key</strong><p>Create a key for your tenant and supply it to your application.</p></div></li>
               <li><span>3</span><div><strong>Select the model</strong><p>Use an exact model ID from your tenant's list or use a tenant default with the native API.</p></div></li>
             </ol>
             <p>LLM Proxy SDKs can recover eligible requests using their original key or operation ID. <a href="/developers/#recovery">SDK retries and recovery</a></p>

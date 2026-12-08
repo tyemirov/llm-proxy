@@ -132,7 +132,7 @@ func TestGeminiQualifiedModelsManagement(t *testing.T) {
 			}
 			profile := requestProviderKeyVerificationProfile(t, router, cookie, tenantID)
 			provider := verificationProfileProvider(t, profile, "gemini")
-			if !provider.Configured || provider.TextModel != model || profile.Tenant.Defaults.Provider != "" || profile.Tenant.Defaults.Model != "" {
+			if !provider.Configured || provider.TextModel != model || profile.Tenant.Defaults.Provider != "gemini" || profile.Tenant.Defaults.Model == "" {
 				t.Fatalf("defaults=%+v provider=%+v", profile.Tenant.Defaults, provider)
 			}
 		})

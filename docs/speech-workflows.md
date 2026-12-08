@@ -9,7 +9,7 @@ WriterBlock is paused and is outside this migration.
 
 Use the `llm-proxy-client media` commands with an assigned tenant connection.
 Set `LLM_PROXY_BASE_URL` to the API origin.
-Set `LLM_PROXY_DEFAULT_TENANT_KEY` to the selected tenant's bearer key.
+Set `LLM_PROXY_API_KEY` to the selected tenant's API key.
 Keep provider credentials in the account connection.
 
 | Command | Input | Result |

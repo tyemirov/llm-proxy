@@ -46,7 +46,7 @@ flowchart LR
 | Tenant authentication, provider connections, routes, execution, usage | LLM Proxy |
 | Speech engines, native jobs, GPU execution | Dictator |
 
-Use an existing managed tenant and client key for each calling backend.
+Use an existing managed tenant and its API key for each calling backend.
 Use separate tenants where environments need independent credentials and usage.
 An operator can manage multiple tenants through the existing management interface.
 FamilyHome stores its gateway key in backend configuration.
@@ -78,7 +78,7 @@ The following paths define the existing foundation or the source to move.
 | Source | Required use |
 | --- | --- |
 | `internal/proxy/management_store.go` | Reuse managed tenants, provider connections, SQLite access, and usage ownership. |
-| `internal/proxy/client_protocols.go` | Reuse bearer authentication against managed tenant keys. |
+| `internal/proxy/client_protocols.go` | Reuse bearer authentication against managed tenant API keys. |
 | `internal/proxy/assets.go` | Extend the existing asset identity and byte store with output reads and active references. |
 | `internal/proxy/structured_requests.go` | Preserve current text behavior through integration tests before any shared extraction. |
 | `internal/proxy/provider_transport.go` | Integrate media network work with I046 capacity limits. |

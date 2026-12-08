@@ -265,7 +265,7 @@ func TestDictatorDiagnosticsUseAssignedConnection(t *testing.T) {
 	if body := exchange(http.MethodGet, path, secret, 200, ""); !strings.Contains(string(body), `"operations_total":4`) {
 		t.Fatalf("retention filter failed: %s", body)
 	}
-	accountConnectionExchange(t, router, owner, http.MethodDelete, "/tenants/"+tenantID+"/connections/dictator", nil, http.StatusNoContent)
+	accountConnectionExchange(t, router, owner, http.MethodDelete, "/tenants/"+tenantID+"/connections/dictator?clear_defaults=true", nil, http.StatusNoContent)
 	before := fixture.metricCalls.Load()
 	exchange(http.MethodGet, path, secret, 404, "")
 	if fixture.metricCalls.Load() != before {

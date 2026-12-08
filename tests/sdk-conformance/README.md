@@ -18,7 +18,7 @@ Run `make node-dependencies` before starting `serve.mjs` with `--mode tenant` or
 
 Body representations use exactly one of `{"json":...}`, `{"text":"..."}`, `{"base64":"..."}`, or `{"multipart":[...]}`. Each multipart part has `name`, a `text` or `base64` value, and optional `filename` and `contentType`. Multipart responses are outside the current corpus. Omit a result body when the fixture response omits it. An explicit empty string remains `{"text":""}`.
 
-Tenant mode uses the tenant bearer key for authenticated operations. Application mode uses the generated mount prefix and application bearer token. The fixed credentials belong only to this local fixture server.
+Tenant mode uses the tenant API key for authenticated operations. Application mode uses the generated mount prefix and application bearer token. The fixed credentials belong only to this local fixture server.
 
 ## Recovery scenarios
 

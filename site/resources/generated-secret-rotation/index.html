@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Rotate generated LLM Proxy client keys with confidence</title>
+    <title>Rotate LLM Proxy API keys safely with one-time display</title>
     <meta name="description" content="Create a tenant API key explicitly, copy its one-time value, and confirm replacement when access must change.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/resources/generated-secret-rotation/">
-    <meta property="og:title" content="Rotate generated LLM Proxy client keys with confidence">
+    <meta property="og:title" content="Rotate LLM Proxy API keys safely with one-time display">
     <meta property="og:description" content="Create a tenant API key explicitly, copy its one-time value, and confirm replacement when access must change.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/resources/generated-secret-rotation/">
@@ -27,9 +27,9 @@
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
     <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Rotate generated LLM Proxy client keys with confidence","description":"Create a tenant API key explicitly, copy its one-time value, and confirm replacement when access must change.","url":"https://llm-proxy.mprlab.com/resources/generated-secret-rotation/","datePublished":"2026-07-06","dateModified":"2026-09-10","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/generated-secret-rotation/","about":["LLM Proxy","Security","generated LLM proxy secret rotation"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"Rotate generated LLM Proxy client keys with confidence","item":"https://llm-proxy.mprlab.com/resources/generated-secret-rotation/"}]}</script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"When does LLM Proxy create a client key?","acceptedAnswer":{"@type":"Answer","text":"Select Create API key in tenant API access. Signing in does not create a key."}},{"@type":"Question","name":"Can the raw generated client key be retrieved later?","acceptedAnswer":{"@type":"Answer","text":"The raw value appears once in a read-only field. The backend stores its authentication digest."}},{"@type":"Question","name":"What does replacing the client key affect?","acceptedAnswer":{"@type":"Answer","text":"Replacement immediately stops the prior client key from authenticating public proxy requests. It does not remove or rotate separately stored upstream provider credentials."}},{"@type":"Question","name":"Do request examples embed the generated key?","acceptedAnswer":{"@type":"Answer","text":"No. Examples retain the <generated-secret> placeholder so the one-time raw value does not enter page markup or copied example commands."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Keep provider API keys server-side for LLM apps, which covers server-side provider API keys."}}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Rotate LLM Proxy API keys safely with one-time display","description":"Create a tenant API key explicitly, copy its one-time value, and confirm replacement when access must change.","url":"https://llm-proxy.mprlab.com/resources/generated-secret-rotation/","datePublished":"2026-07-06","dateModified":"2026-09-10","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/generated-secret-rotation/","about":["LLM Proxy","Security","LLM Proxy API key rotation"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"Rotate LLM Proxy API keys safely with one-time display","item":"https://llm-proxy.mprlab.com/resources/generated-secret-rotation/"}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"When does LLM Proxy create an API key?","acceptedAnswer":{"@type":"Answer","text":"Select Create API key in tenant API access. Signing in does not create a key."}},{"@type":"Question","name":"Can the raw API key be retrieved later?","acceptedAnswer":{"@type":"Answer","text":"The raw value appears once in a read-only field. The backend stores its authentication digest."}},{"@type":"Question","name":"What does replacing the API key affect?","acceptedAnswer":{"@type":"Answer","text":"Replacement immediately stops the prior API key from authenticating public proxy requests. It does not remove or rotate separately stored upstream provider credentials."}},{"@type":"Question","name":"Do request examples embed the API key?","acceptedAnswer":{"@type":"Answer","text":"No. Examples use $LLM_PROXY_API_KEY so the one-time raw value does not enter page markup or copied example commands."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Keep provider API keys server-side for LLM apps, which covers server-side provider API keys."}}]}</script>
     <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
   </head>
   <body class="resource-page">
@@ -59,14 +59,14 @@
           <span>/</span>
           <a href="/resources/">Resources</a>
           <span>/</span>
-          <span>Rotate generated LLM Proxy client keys with confidence</span>
+          <span>Rotate LLM Proxy API keys safely with one-time display</span>
         </nav>
         <article>
           <header class="resource-hero">
             <p class="eyebrow">Security</p>
-            <h1>Rotate generated LLM Proxy client keys with confidence</h1>
+            <h1>Rotate LLM Proxy API keys safely with one-time display</h1>
             <p class="resource-deck">Create a tenant API key explicitly, copy its one-time value, and confirm replacement when access must change.</p>
-            <p class="resource-audience">Teams that want self-service client access without permanent retrievable secrets.</p>
+            <p class="resource-audience">Teams that want self-service client access without permanently retrievable API keys.</p>
             <p class="resource-byline">Reviewed 2026-09-10 by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>.</p>
             <aside class="resource-verdict" aria-label="Quick verdict">
               <strong>Quick verdict</strong>
@@ -80,12 +80,12 @@
 
           <section>
             <h2>The problem</h2>
-            <p>Long-lived client secrets become harder to control when users can retrieve old raw values or when rotation requires operator edits.</p>
+            <p>Long-lived API keys become harder to control when users can retrieve old raw values or when rotation requires operator edits.</p>
           </section>
 
           <section>
             <h2>How LLM Proxy helps</h2>
-            <p>LLM Proxy generates tenant secrets, returns them once, stores only SHA-256 digests, and replaces a current value through one authenticated management operation.</p>
+            <p>LLM Proxy generates tenant API keys, returns them once, stores only SHA-256 digests, and replaces a current value through one authenticated management operation.</p>
           </section>
 
           <section>
@@ -93,7 +93,7 @@
             <ol class="resource-steps">
               <li>Select a tenant and open API access in its details.</li>
 <li>Select Create API key and copy the one-time value.</li>
-<li>Use the generated secret in public proxy request examples.</li>
+<li>Store the API key as LLM_PROXY_API_KEY; public proxy request examples read it from $LLM_PROXY_API_KEY.</li>
 <li>Confirm Replace key when access should change, then copy the one-time replacement.</li>
             </ol>
           </section>
@@ -113,22 +113,22 @@
 
                         <tr>
                           <td>One-time display</td>
-                          <td>Generated secrets are shown once after creation.</td>
+                          <td>API keys are shown once after creation.</td>
                           <td>The database stores only their digest.</td>
                         </tr>
 
 
                         <tr>
                           <td>Immediate replacement</td>
-                          <td>The prior secret stops authenticating as soon as its replacement is stored.</td>
+                          <td>The prior API key stops authenticating as soon as its replacement is stored.</td>
                           <td>Access can be rotated without provider-key rotation.</td>
                         </tr>
 
 
                         <tr>
                           <td>Secret-safe examples</td>
-                          <td>Request examples retain the &lt;generated-secret&gt; placeholder after creation.</td>
-                          <td>Raw client keys remain confined to the one-time Key field.</td>
+                          <td>Request examples read the key from $LLM_PROXY_API_KEY after creation.</td>
+                          <td>Raw API keys remain confined to the one-time Key field.</td>
                         </tr>
 
                 </tbody>
@@ -141,20 +141,20 @@
             <div class="resource-card-grid">
 
                     <section class="resource-card">
-                      <h3>New app secret</h3>
-                      <p>A developer creates a tenant API key and substitutes its value for the /v2 example placeholder.</p>
+                      <h3>New app API key</h3>
+                      <p>A developer creates a tenant API key and stores its value as LLM_PROXY_API_KEY for the /v2 example.</p>
                     </section>
 
 
                     <section class="resource-card">
                       <h3>Compromised client</h3>
-                      <p>A user confirms replacement, copies the new secret once, and updates the authorized client.</p>
+                      <p>A user confirms replacement, copies the new API key once, and updates the authorized client.</p>
                     </section>
 
 
                     <section class="resource-card">
                       <h3>Provider key unchanged</h3>
-                      <p>Rotating the tenant secret does not require changing the saved provider API key.</p>
+                      <p>Rotating the tenant API key does not require changing the saved provider API key.</p>
                     </section>
 
             </div>
@@ -163,9 +163,9 @@
           <section>
             <h2>Objections and limitations</h2>
             <ul class="resource-list">
-              <li>If the one-time value is lost, the user must generate a new secret.</li>
-<li>Tenant secrets remain application credentials and need normal secret handling.</li>
-<li>A client key cannot be deleted independently; delete the owning non-final tenant when the whole tenant should be removed.</li>
+              <li>If the one-time value is lost, the user must create a new API key.</li>
+<li>Tenant API keys remain application credentials and need normal secret handling.</li>
+<li>An API key cannot be deleted independently; delete the owning non-final tenant when the whole tenant should be removed.</li>
             </ul>
           </section>
 
@@ -180,26 +180,26 @@
             <div class="resource-faq">
 
                     <details>
-                      <summary>When does LLM Proxy create a client key?</summary>
+                      <summary>When does LLM Proxy create an API key?</summary>
                       <p>Select Create API key in tenant API access. Signing in does not create a key.</p>
                     </details>
 
 
                     <details>
-                      <summary>Can the raw generated client key be retrieved later?</summary>
+                      <summary>Can the raw API key be retrieved later?</summary>
                       <p>The raw value appears once in a read-only field. The backend stores its authentication digest.</p>
                     </details>
 
 
                     <details>
-                      <summary>What does replacing the client key affect?</summary>
-                      <p>Replacement immediately stops the prior client key from authenticating public proxy requests. It does not remove or rotate separately stored upstream provider credentials.</p>
+                      <summary>What does replacing the API key affect?</summary>
+                      <p>Replacement immediately stops the prior API key from authenticating public proxy requests. It does not remove or rotate separately stored upstream provider credentials.</p>
                     </details>
 
 
                     <details>
-                      <summary>Do request examples embed the generated key?</summary>
-                      <p>No. Examples retain the &lt;generated-secret&gt; placeholder so the one-time raw value does not enter page markup or copied example commands.</p>
+                      <summary>Do request examples embed the API key?</summary>
+                      <p>No. Examples use $LLM_PROXY_API_KEY so the one-time raw value does not enter page markup or copied example commands.</p>
                     </details>
 
 
@@ -223,7 +223,7 @@
 
                     <a class="resource-related" href="/resources/tenant-secret-ai-gateway/">
                       <span>Security</span>
-                      <strong>Tenant-secret AI gateway for internal applications</strong>
+                      <strong>Tenant API key AI gateway for internal applications</strong>
                     </a>
 
 

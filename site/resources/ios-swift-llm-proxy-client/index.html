@@ -29,7 +29,7 @@
     <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"LLM Proxy Swift client for iOS with Swift Package Manager","description":"Add the LLM Proxy Swift source preview in Xcode and send an authenticated request from an iOS 16 or later app through your application backend.","url":"https://llm-proxy.mprlab.com/resources/ios-swift-llm-proxy-client/","datePublished":"2026-12-04","dateModified":"2026-12-04","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/ios-swift-llm-proxy-client/","about":["LLM Proxy","Clients","LLM Proxy Swift client for iOS"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"LLM Proxy Swift client for iOS with Swift Package Manager","item":"https://llm-proxy.mprlab.com/resources/ios-swift-llm-proxy-client/"}]}</script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Which folder do I add in Xcode?","acceptedAnswer":{"@type":"Answer","text":"Add the repository root that contains Package.swift and link its LLMProxyClient product to your target."}},{"@type":"Question","name":"Which URL and key does the Swift app use?","acceptedAnswer":{"@type":"Answer","text":"Pass the origin of your application backend and a callback that returns the app access token. The backend holds the tenant client key and authorizes the call."}},{"@type":"Question","name":"What iOS deployment target does the package require?","acceptedAnswer":{"@type":"Answer","text":"The manifest declares iOS 16 as the minimum deployment target and Swift 6.0 as the package tools version."}},{"@type":"Question","name":"What does cancelling a Swift task stop?","acceptedAnswer":{"@type":"Answer","text":"Task cancellation stops the local URLSession request or wait. Request cancellation of an accepted media operation through its own operation endpoint."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Install the LLM Proxy Kotlin client in an Android app, which covers LLM Proxy Kotlin client for Android."}}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Which folder do I add in Xcode?","acceptedAnswer":{"@type":"Answer","text":"Add the repository root that contains Package.swift and link its LLMProxyClient product to your target."}},{"@type":"Question","name":"Which URL and key does the Swift app use?","acceptedAnswer":{"@type":"Answer","text":"Pass the origin of your application backend and a callback that returns the app access token. The backend holds the tenant API key and authorizes the call."}},{"@type":"Question","name":"What iOS deployment target does the package require?","acceptedAnswer":{"@type":"Answer","text":"The manifest declares iOS 16 as the minimum deployment target and Swift 6.0 as the package tools version."}},{"@type":"Question","name":"What does cancelling a Swift task stop?","acceptedAnswer":{"@type":"Answer","text":"Task cancellation stops the local URLSession request or wait. Request cancellation of an accepted media operation through its own operation endpoint."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Install the LLM Proxy Kotlin client in an Android app, which covers LLM Proxy Kotlin client for Android."}}]}</script>
     <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
   </head>
   <body class="resource-page">
@@ -70,7 +70,7 @@
             <p class="resource-byline">Maintained by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>. Updated 2026-12-04.</p>
             <aside class="resource-verdict" aria-label="Quick verdict">
               <strong>Quick verdict</strong>
-              <p>Use the Swift source preview with iOS 16 or later. The app supplies its current session token and the backend holds the tenant client key.</p>
+              <p>Use the Swift source preview with iOS 16 or later. The app supplies its current session token and the backend holds the tenant API key.</p>
             </aside>
             <div class="resource-actions">
               <a class="resource-button" href="/developers/#mobile-backend">Configure the iOS app backend</a>
@@ -160,7 +160,7 @@
             <h2>Objections and limitations</h2>
             <ul class="resource-list">
               <li>The Swift client is a source preview installed as a local Swift package from the pinned revision.</li>
-<li>Your app backend supplies session validation, operation authorization, and the tenant client key.</li>
+<li>Your app backend supplies session validation, operation authorization, and the tenant API key.</li>
             </ul>
           </section>
 
@@ -197,7 +197,7 @@ let completion = result.response.completion</code></pre>
 
                     <details>
                       <summary>Which URL and key does the Swift app use?</summary>
-                      <p>Pass the origin of your application backend and a callback that returns the app access token. The backend holds the tenant client key and authorizes the call.</p>
+                      <p>Pass the origin of your application backend and a callback that returns the app access token. The backend holds the tenant API key and authorizes the call.</p>
                     </details>
 
 
@@ -233,7 +233,7 @@ let completion = result.response.completion</code></pre>
 
                     <a class="resource-related" href="/resources/llm-proxy-client-authentication/">
                       <span>Clients</span>
-                      <strong>Authenticate an LLM Proxy client with a tenant secret</strong>
+                      <strong>Authenticate an LLM Proxy client with a tenant API key</strong>
                     </a>
 
 

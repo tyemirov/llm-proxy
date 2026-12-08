@@ -24,7 +24,7 @@ func main() {
 func run() error {
 	configuration, configurationError := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{
 		BaseURL: requiredEnvironment("LLM_PROXY_BASE_URL"),
-		Secret:  requiredEnvironment("LLM_PROXY_TENANT_KEY"),
+		Secret:  requiredEnvironment("LLM_PROXY_API_KEY"),
 	})
 	if configurationError != nil {
 		return configurationError

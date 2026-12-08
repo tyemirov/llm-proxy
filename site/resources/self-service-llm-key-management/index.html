@@ -80,7 +80,7 @@
 
           <section>
             <h2>The problem</h2>
-            <p>Operator-provisioned AI access does not scale when each user or team needs provider keys, defaults, generated secrets, and examples updated separately.</p>
+            <p>Operator-provisioned AI access does not scale when each user or team needs provider keys, defaults, tenant API keys, and examples updated separately.</p>
           </section>
 
           <section>
@@ -134,7 +134,7 @@
 
                         <tr>
                           <td>Copyable examples</td>
-                          <td>The text request example uses the saved default route and the generated-secret placeholder.</td>
+                          <td>The text request example uses the saved default route and reads the key from $LLM_PROXY_API_KEY.</td>
                           <td>Tenant access keeps the one-time key separate.</td>
                         </tr>
 
@@ -238,7 +238,7 @@ PUT /api/management/tenants/:tenant_id/defaults</code></pre>
 
                     <a class="resource-related" href="/resources/tenant-secret-ai-gateway/">
                       <span>Security</span>
-                      <strong>Tenant-secret AI gateway for internal applications</strong>
+                      <strong>Tenant API key AI gateway for internal applications</strong>
                     </a>
 
             </div>

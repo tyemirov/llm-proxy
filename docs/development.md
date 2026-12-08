@@ -227,7 +227,7 @@ LLM_PROXY_LIVE_PROVIDERS=minimax \
 
 The live harness parses `LIVE_ENV_FILE` as dotenv data without executing it as
 shell code. A paid run creates a disposable management database, encryption
-key, signed local session, tenant, and client secret under its private temporary
+key, signed local session, tenant, and API key under its private temporary
 directory. It submits each candidate once to
 `PUT /api/management/tenants/:tenant_id/provider-connections/:provider`, requires the
 safe `200` tenant-profile result, and only then sends that provider's smoke
@@ -270,7 +270,7 @@ LLM_PROXY_LIVE_PROVIDERS=openai,gemini \
 ```
 
 The non-paid `--preflight` mode creates an isolated managed user, tenant, and
-client key. It saves a generated OpenAI key through the management API. It then
+API key. It saves a generated OpenAI key through the management API. It then
 reloads the encrypted provider connection and routes one prompt through a loopback
 Responses server. The `--write-config` mode writes the managed-only service
 configuration without building or starting the proxy. Inspect that config with
@@ -286,7 +286,7 @@ The production configuration does not change.
 
 `make live-test` is a separate paid production check. It calls only
 `https://llm-proxy-api.mprlab.com` and requires exactly one local credential:
-`LLM_PROXY_DEFAULT_TENANT_KEY`, the Default tenant's generated client secret. It neither
+`LLM_PROXY_API_KEY`, the Default tenant's API key. It neither
 loads a dotenv file nor reads, accepts, or sends a local upstream-provider key.
 The saved provider credentials and per-provider default models remain entirely
 on the production tenant.
@@ -294,7 +294,7 @@ on the production tenant.
 Before any paid provider call, the command checks Node.js, the installed
 TypeScript SDK, the synthetic image fixture, and the request budget. It then
 verifies the Default tenant through authenticated `GET /v2/identity`.
-A missing prerequisite, rejected client key, unreachable service, or tenant
+A missing prerequisite, rejected API key, unreachable service, or tenant
 mismatch stops the command before the provider matrix starts.
 
 The command then sends canonical `POST /v2` requests with an explicit provider.
@@ -314,7 +314,7 @@ needed. The test client never polls a provider or llm-proxy itself.
 
 Each case verifies HTTP `200`, the echoed request budget, a validated proxy
 request ID, and a completion marker. Its result line prints that request ID for
-log correlation without printing the response body or tenant secret. A
+log correlation without printing the response body or API key. A
 transport failure with no response prints no request ID.
 
 Two Jev cases call `POST /v1/systemone` through the official TypeScript SDK
@@ -329,20 +329,21 @@ Diagnostics exclude credentials and response bodies.
 The Default tenant must have a saved TypeSafe connection.
 The command attempts all eleven cases and returns nonzero if any case fails.
 
-Set the Default-tenant client secret and its exact tenant identifier before
-you invoke the target:
+Set `LLM_PROXY_API_KEY` to the Default tenant's API key and set its exact tenant
+identifier before you invoke the target. `make live-test` reads no other
+tenant-credential variable:
 
 ```shell
-export LLM_PROXY_DEFAULT_TENANT_KEY='...'
+export LLM_PROXY_API_KEY='...'
 export LLM_PROXY_EXPECTED_TENANT_ID='managed-...'
 make live-test
 ```
 
 The target first calls authenticated `GET /v2/identity`. The server returns
-the tenant identifier that it resolved from the client secret. The target
+the tenant identifier that it resolved from the API key. The target
 compares that value to `LLM_PROXY_EXPECTED_TENANT_ID`. It stops before any paid
 provider request if authentication fails or the tenant does not match. It does
-not store the client secret in a temporary file.
+not store the API key in a temporary file.
 
 This target is intentionally outside `make ci`: it has a real production cost
 and is expected to fail honestly for a disabled, rate-limited, or failing

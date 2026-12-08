@@ -52,7 +52,7 @@ func TestHostedClientIdentityAcrossLibraries(t *testing.T) {
 	}
 	t.Run("cli", func(t *testing.T) {
 		for range 2 {
-			command := exec.CommandContext(t.Context(), "go", "run", "../../llm-proxy-client", "--base-url", server.URL, "--secret", hostedIdentityFixtureKey, "--provider", "openai", "--model", "gpt-6.2-sol", "--prompt", "client prompt", "--idempotency-key", "shared-client-key")
+			command := exec.CommandContext(t.Context(), "go", "run", "../../llm-proxy-client", "--base-url", server.URL, "--api-key", hostedIdentityFixtureKey, "--provider", "openai", "--model", "gpt-6.2-sol", "--prompt", "client prompt", "--idempotency-key", "shared-client-key")
 			output, err := command.CombinedOutput()
 			if err != nil || string(output) != "client result" {
 				t.Fatalf("hosted CLI: output=%s error=%v", output, err)
@@ -161,7 +161,7 @@ assert status.state == "dispatched" and status.proxy_request_id == sys.argv[3]
 		}
 	})
 	t.Run("pending_cli", func(t *testing.T) {
-		command := exec.CommandContext(t.Context(), "go", "run", "../../llm-proxy-client", "--base-url", server.URL, "--secret", hostedIdentityFixtureKey, "--provider", "openai", "--model", "gpt-6.2-sol", "--prompt", "client prompt", "--idempotency-key", "client-pending")
+		command := exec.CommandContext(t.Context(), "go", "run", "../../llm-proxy-client", "--base-url", server.URL, "--api-key", hostedIdentityFixtureKey, "--provider", "openai", "--model", "gpt-6.2-sol", "--prompt", "client prompt", "--idempotency-key", "client-pending")
 		output, err := command.CombinedOutput()
 		if err == nil || !strings.Contains(string(output), "structured_request_pending: state=dispatched") {
 			t.Fatalf("pending CLI result: %s error=%v", output, err)

@@ -22,11 +22,12 @@ test('funding history and receipts follow verified payments and refund holds thr
   await page.getByRole('button',{name:'Sign in with Google',exact:true}).click();
   await page.getByRole('button',{name:'Set up prepaid balance',exact:true}).click();
   const payments=page.getByRole('region',{name:'Funding history',exact:true});
-  await expect(payments).toBeVisible();
+  await expect(page.locator('payment-history')).toBeAttached();
+  await expect(page.locator('payment-history')).toBeHidden();
   const billing=await (await context.request.get(`${stack.llmProxyOrigin}/api/management/billing-accounts`,{headers})).json();
   const root=`${stack.llmProxyOrigin}/api/management/billing-accounts/${billing.billing_accounts[0].id}`;
   await page.clock.fastForward(30_001);
-  await expect(payments).toContainText('No payments yet.');
+  await expect(page.locator('payment-history')).toBeHidden();
   const created=await context.request.post(root+'/funding-orders',{headers:{...headers,'Idempotency-Key':'browser-funding-history'},data:{offer_code:'five'}});
   expect(created.status()).toBe(201);
   const order=await created.json();
@@ -146,7 +147,6 @@ test('funding history and receipts follow verified payments and refund holds thr
   await page.clock.fastForward(30_001);
   await expect(payments.getByRole('alert')).toHaveText('Payments are unavailable. Try again later.');
   await expect(payments.locator('[data-payment-order]')).toHaveCount(0);
-  await expect(payments).not.toContainText('No payments yet.');
   await expect(payments).not.toContainText('private database diagnostic');
   await page.unroute(root+'/funding-orders?*');
   await page.clock.fastForward(30_001);

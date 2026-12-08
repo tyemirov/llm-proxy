@@ -26,11 +26,11 @@ usage() {
     'Usage: make live-test' \
     '' \
     'Runs paid production requests against the Default tenant at https://llm-proxy-api.mprlab.com.' \
-    'Requires LLM_PROXY_DEFAULT_TENANT_KEY, the Default-tenant client secret.' \
+    "Requires LLM_PROXY_API_KEY, the Default tenant's API key." \
     'Requires LLM_PROXY_EXPECTED_TENANT_ID, the exact Default-tenant identifier.' \
     'It never loads dotenv files or local upstream-provider credentials.' \
     '' \
-    'The command first validates managed client-key retrieval without calling a provider.' \
+    'The command first validates managed API key retrieval without calling a provider.' \
     'The command sends one echo-marker request to OpenAI, Anthropic, Meta, Gemini, and Moonshot,' \
     'then sends matching large-completion requests through OpenAI, Anthropic, Meta, and Gemini.' \
     'The Gemini long case selects gemini-3.6-flash so OpenAI and Gemini prove server-owned background polling.' \
@@ -127,7 +127,7 @@ write_curl_config() {
     "${PRODUCTION_API_ORIGIN}" \
     "${request_path}" \
     "${query}" \
-    "${LLM_PROXY_DEFAULT_TENANT_KEY}"
+    "${LLM_PROXY_API_KEY}"
 }
 
 run_tenant_identity_preflight() {
@@ -151,18 +151,18 @@ run_tenant_identity_preflight() {
       --write-out '%{http_code}' </dev/null
   )"; then
     response_bytes="$(response_size "${response_path}")"
-    builtin printf 'live test identity preflight failed: client_key=transport_error response_bytes=%s\n' "${response_bytes}" >&2
+    builtin printf 'live test identity preflight failed: api_key=transport_error response_bytes=%s\n' "${response_bytes}" >&2
     return 1
   fi
 
   response_bytes="$(response_size "${response_path}")"
   if ! response_request_id="$(validated_response_request_id "${headers_path}")"; then
-    builtin printf 'live test identity preflight failed: client_key=unconfirmed status=%s response_bytes=%s invalid_request_id_header\n' \
+    builtin printf 'live test identity preflight failed: api_key=unconfirmed status=%s response_bytes=%s invalid_request_id_header\n' \
       "${http_status}" "${response_bytes}" >&2
     return 1
   fi
   if [[ "${http_status}" != '200' ]]; then
-    builtin printf 'live test identity preflight failed: client_key=rejected status=%s response_bytes=%s request_id=%s\n' \
+    builtin printf 'live test identity preflight failed: api_key=rejected status=%s response_bytes=%s request_id=%s\n' \
       "${http_status}" "${response_bytes}" "${response_request_id}" >&2
     return 1
   fi
@@ -190,12 +190,12 @@ if payload["tenant_id"] != sys.argv[2]:
     0)
       ;;
     2)
-      builtin printf 'live test identity preflight failed: client_key=unconfirmed status=%s response_bytes=%s request_id=%s invalid_identity_response\n' \
+      builtin printf 'live test identity preflight failed: api_key=unconfirmed status=%s response_bytes=%s request_id=%s invalid_identity_response\n' \
         "${http_status}" "${response_bytes}" "${response_request_id}" >&2
       return 1
       ;;
     3)
-      builtin printf 'live test identity preflight failed: client_key=unexpected_tenant status=%s response_bytes=%s request_id=%s\n' \
+      builtin printf 'live test identity preflight failed: api_key=unexpected_tenant status=%s response_bytes=%s request_id=%s\n' \
         "${http_status}" "${response_bytes}" "${response_request_id}" >&2
       return 1
       ;;
@@ -318,8 +318,8 @@ if [[ $# -ne 0 ]]; then
   usage >&2
   fail 'make live-test accepts no arguments'
 fi
-if [[ -z "${LLM_PROXY_DEFAULT_TENANT_KEY:-}" ]]; then
-  fail 'LLM_PROXY_DEFAULT_TENANT_KEY must contain the Default-tenant client secret'
+if [[ -z "${LLM_PROXY_API_KEY:-}" ]]; then
+  fail "LLM_PROXY_API_KEY must contain the Default tenant's API key"
 fi
 if [[ -z "${LLM_PROXY_EXPECTED_TENANT_ID:-}" ]]; then
   fail 'LLM_PROXY_EXPECTED_TENANT_ID must contain the Default-tenant identifier'

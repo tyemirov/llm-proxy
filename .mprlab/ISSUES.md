@@ -44,6 +44,22 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B395] (P1) Keep the connection creation notice after assignment.
+  Creating a connection sets `Connection created. Use Connect to attach it to this tenant.` and then replaces it with `Connection saved.` after the tenant reload. The notice must state whether the new connection was connected to the selected tenant.
+  Resolved: the dashboard sets the connected notice as soon as the assignment succeeds, so a failed reload keeps it and appends the failure. Playwright covers the unattached, attached, and failed-reload cases.
+
+- [x] [B396] (P1) Show the Tokens chart empty state when requests have no token measurements.
+  The Tokens chart hides its plot when the interval has requests without a token subtotal. Its empty state depends on request count, so the panel renders blank. Show an explicit empty state for this case.
+  Resolved: the Tokens chart shows an empty state whenever the interval has no token subtotal, independent of the request count.
+
+- [x] [B397] (P1) Recover the app after a failed profile load.
+  The profile-load error panel has no recovery path. The bootstrap retries only after a rate-limited configuration read. Recover automatically from every retryable load failure on focus, visibility, and reconnection, and retry with bounded backoff while the page stays open. Show the pending state. The product policy prohibits a manual reload control.
+  Resolved: retryable load failures retry with backoff from 5 seconds to 5 minutes and at once on focus, visibility, and reconnection, and honor `Retry-After`. `Retrying automatically.` shows only while a retry is scheduled. Non-retryable failures stay terminal.
+
+- [x] [B398] (P2) Show tenant names and readable times in billing records.
+  The usage journal shows raw tenant IDs. The usage journal and payment history show raw ISO 8601 timestamps. Show tenant names and formatted times, and keep the machine-readable `datetime` attribute.
+  Resolved: the usage journal shows escaped tenant names, and both panels format times in UTC and keep the `datetime` attribute.
+
 - [x] [B394] {I341} Expose empty API reference status regions.
   The search, copy, and public catalog status regions entered the accessibility tree only when populated. The initial search status lookup found no element. The change to `resources.css` keeps all three empty regions accessible in Chromium.
 
@@ -2835,6 +2851,72 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [ ] [I351] (P2) Lead the Developers guide with one tabbed quickstart.
+  The Developers guide opens with two summary cards and then gives a separate section to each client. A reader compares five SDKs and two compatible client APIs before the first request.
+  Requirements:
+  - Start the page with one quickstart that has a tab for curl, the OpenAI SDK, the Anthropic SDK, and the Go, Python, and Node.js SDKs.
+  - In each tab, show the API origin, `LLM_PROXY_API_KEY`, text model selection through `GET /v1/models?operation=text`, and one request.
+  - Keep the detailed client sections and the recovery section after the quickstart.
+  - Keep the page readable without JavaScript. Show every tab's content in sequence when scripts do not run.
+  Validation:
+  - Update the Developers guide browser tests for tab selection, keyboard access, and the no-JavaScript sequence.
+
+- [ ] [I350] (P1) Point the public site header and landing page to the first request.
+  The public header links Capabilities, Models, API, and Resources. It has no Developers or Pricing link, and the Google sign-in button is the only sign-up control. The landing page also contains the complete capability table for 99 exact models.
+  Requirements:
+  - Show Developers, API, and Pricing links and an explicit `Get started` action that leads to sign-in in the public header.
+  - Move the Resources link to the footer.
+  - Show a short OpenAI SDK example in the landing hero. The example changes only the base URL, the API key, and the model.
+  - Move the capability table to a dedicated `/models/` page and add the page to the sitemap. Keep the route explorer on the landing page and link it to `/models/`.
+  - Keep the capability table complete without JavaScript.
+  Validation:
+  - Update the public site browser tests for the header, the hero example, the `/models/` page, and narrow widths.
+
+- [ ] [I349] (P2) Explain the MCP URL and move it to API access.
+  `Copy MCP URL` appears beside the workspace search without an explanation. The `mcpSetupHint` copy in `constants.js` explains the OAuth connection, but the app does not show it. Move the action to API access, show the hint beside it, and link to the MCP setup documentation.
+
+- [ ] [I348] (P2) Add model search and a model details panel to the Models column.
+  The workspace search filters tenants, connections, and models together. The Models column scrolls inside a fixed-height list, and model details share the selection panel with connection settings.
+  Requirements:
+  - Add a search field that filters only the Models column.
+  - Show the exact model, its provider offering, supported tasks, limits, controls, and catalog prices in one model details panel.
+  - Keep `Use as default` in the model details panel.
+  Validation:
+  - Add browser tests for model search, keyboard selection, and the details panel at desktop and mobile widths.
+
+- [ ] [I347] (P1) Split the signed-in app into task views.
+  Goal: Let users reach configuration, API access, usage, and billing without scrolling through one page.
+  One page shows the connection map, the selection details, prepaid provider access, the balance, funding, payment history, the usage journal, and usage analytics. The usage charts appear after the billing panels.
+  Requirements:
+  - Provide Overview, Models, API access, Usage, and Billing views for the selected tenant. Keep tenant selection visible in every view.
+  - Give each view its own URL so that links and browser history select it.
+  - Show setup state, API key state, the text default, and recent request counts in Overview.
+  - Show Billing only to accounts that have prepaid provider access, a balance, or payment records.
+  - Keep the automatic update and persistence contract in every view.
+  - Keep the admin view in the account menu.
+  Validation:
+  - Cover view selection and Billing visibility in unit tests.
+  - Update browser tests for navigation, direct links, tenant switching, and responsive layouts.
+
+- [ ] [I346] (P2) {F122} Persist the tenant system prompt and reasoning effort automatically.
+  The model details form saves the tenant system prompt and reasoning effort only with `Use as default`. The product policy requires automatic persistence of valid edits. Save these edits automatically for the current text default and keep `Use as default` for model selection only.
+
+- [x] [I345] (P2) Label the dashboard model task filters.
+  The task filter buttons in the Models column show icons only. Show each task label as visible text.
+  Resolved: each task filter shows its label as visible text.
+
+- [x] [I344] (P1) Hide billing panels that do not apply to the account.
+  The prepaid provider access panel appears when it reports that no access is available. Payment history and the usage journal appear before they have records. Show the prepaid setup offer only to accounts without a billing account. Show the grant panel only when the tenant has grants or an access failure. For a funded account without grants, keep one status line that explains that prepaid routes are enabled separately. Hide payment history and the usage journal until they have records or a failure, and keep their automatic updates running.
+  Resolved: the prepaid panel shows the setup offer, the grants, or one status line. Payment history and the usage journal stay hidden until a record or a failure arrives and keep their automatic updates.
+
+- [x] [I343] (P1) Use one name for the API key and one environment variable.
+  The tenant credential is called API key, secret, client key, and tenant key. Documentation uses `LLM_PROXY_DEFAULT_TENANT_KEY`, `LLM_PROXY_CLIENT_KEY`, and `LLM_PROXY_TENANT_KEY`. Use "API key" in user-facing prose and `LLM_PROXY_API_KEY` in the CLI, scripts, examples, and documentation. Rename the CLI `--secret` flag to `--api-key`. Keep dated audits and historical records unchanged. P023 owns SDK parameter names.
+  Resolved: the CLI, scripts, examples, documentation, dashboard, and error messages use "API key" and `LLM_PROXY_API_KEY`. The CLI flag is `--api-key`, client-protocol `401` messages name the API key, and the native `403` body is `unknown API key`.
+
+- [x] [I342] (P1) Link the app to the Developers guide and API reference.
+  The signed-in app has no link to `/developers/` or `/docs/`. Add both links to the app header and link the quickstarts from the API key dialog.
+  Resolved: the app header links to `/developers/` and `/docs/`, and the API key dialog links to both.
+
 - [x] [I341] {I340} Group the public API reference by client protocol.
   The API reference groups OpenAI, Anthropic, and LLM Proxy operations. It includes expandable details, request examples, search, and the exact OpenAPI YAML download.
   The public capability catalog is the live browser example. Text generation examples use sample responses. The browser checks preserve direct operation links, keyboard navigation, and the non-JavaScript reference.
@@ -5057,6 +5139,99 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   was required.
 
 ## Features
+
+- [ ] [F130] (P2) Record setup milestones for each tenant.
+  Goal: Measure how long new accounts take to make a first successful request.
+  Requirements:
+  - Record the durable time of the first sign-in, the first provider connection or hosted access grant, the first API key, and the first successful request for each tenant.
+  - Record each milestone once. Later events do not change it.
+  - Show the median time to the first successful request and the count of tenants at each milestone in the admin view.
+  - Exclude prompts, generated content, and credentials from milestone records.
+  Validation:
+  - Cover one-time recording, tenant isolation, and admin aggregation in unit tests.
+  - Add a browser test for the admin milestone summary.
+
+- [ ] [F129] (P1) Show available prepaid routes before funding.
+  The pricing page tells users to contact support to confirm available routes before they add funds, because hosted routes are enabled separately for each account.
+  Requirements:
+  - Before checkout, show the exact models and provider offerings that the account can use through prepaid provider access, with their prices.
+  - When the account has no enabled routes, state that before checkout and show the support contact.
+  - Direct signed-in users from the pricing page to this list.
+  Open decision: whether checkout stays available to an account that has no enabled routes.
+  Validation:
+  - Cover the route list and the no-route state in unit tests.
+  - Add a browser test for the pre-checkout route list.
+
+- [ ] [F128] (P2) Filter and export tenant usage.
+  The usage view selects only the interval and the tenant scope.
+  Requirements:
+  - Filter usage by provider, model, and endpoint. Apply the filters to the metrics, the charts, the breakdowns, and the request details.
+  - Download the filtered summary as CSV with one row for each time bucket, provider, and model.
+  - Use UTC times and include token coverage in the export, because operational usage does not establish complete financial history.
+  - Exclude prompts, generated content, and credentials.
+  Validation:
+  - Cover filter combinations, tenant isolation, and CSV content in unit tests.
+  - Add a browser test for filtering and download.
+
+- [ ] [F127] (P2) Show API key status in the tenant view.
+  The API access dialog states only whether the tenant has an API key.
+  Requirements:
+  - Show when the API key was created and when it was last used.
+  - Record the last-use time with a bounded write frequency for each key.
+  - Return both times from the management API. Never return the API key or its digest.
+  Validation:
+  - Cover last-use recording, the write bound, and the management response in unit tests.
+  - Add a browser test for the status display.
+
+- [ ] [F126] (P1) Show client code examples in API access at any time.
+  The app shows one curl example, and only in the dialog that creates or replaces the API key. The example disappears when that dialog closes. A tenant without a text default gets no example.
+  Requirements:
+  - Show examples for curl, the OpenAI SDK, the Anthropic SDK, and the Go, Python, and Node.js SDKs in API access.
+  - Fill in the API origin and the saved text default. Read the API key from `LLM_PROXY_API_KEY`.
+  - Keep the examples available after the key dialog closes.
+  - Add `Idempotency-Key` to examples for prepaid provider access.
+  - When the tenant has no text default, state that the request must select a model and show that form.
+  - Generate the app examples and the Developers guide examples from one source.
+  - Give each example a copy action.
+  Validation:
+  - Cover example generation for each client and access kind in unit tests.
+  - Add a browser test for example selection and copying.
+
+- [ ] [F125] (P1) Send a test request from the app.
+  Goal: Let a tenant owner confirm the saved text default before writing code.
+  Requirements:
+  - Add `Send test request` to the setup panel and to API access.
+  - Execute one short text request through the tenant's saved text default through an authenticated management endpoint. Do not require or expose the API key in the browser.
+  - State that the request can incur provider charges before the first request is sent.
+  - Show the answer, the exact model, the provider, and the latency, or the error code and message.
+  - Record the request in tenant usage like other requests.
+  - Define the endpoint in `docs/openapi.yaml`.
+  F086 can reuse this execution path for model comparison.
+  Validation:
+  - Cover authorization, tenant isolation, and error mapping in unit tests.
+  - Add a browser test with a controlled provider response.
+
+- [ ] [F124] (P1) {F126} Guide a new tenant to its first successful request.
+  Goal: A new user completes setup in one guided sequence after sign-in.
+  A tenant without connections shows empty columns and `Create a connection to add provider credentials.` The app does not state that a request needs a provider connection, a text default, and an API key.
+  Requirements:
+  - Show a setup panel while the selected tenant has no successful request. List three steps: connect a provider, confirm the text default, and create an API key.
+  - Offer prepaid provider access in the first step when the account has an active hosted access grant.
+  - Mark each step complete from the current tenant state and update the steps automatically.
+  - Show the F126 code examples in the last step.
+  - Hide the panel after the tenant records a successful request.
+  Validation:
+  - Cover step state for each combination of connection, default, key, and request in unit tests.
+  - Add browser tests for the complete sequence with a provider connection and with prepaid provider access.
+
+- [x] [F123] (P1) Filter client model discovery by operation.
+  Add `operation` to `GET /v1/models` with the values `text`, `dictation`, and `typed_decision`. Reject unknown, empty, and repeated parameters. Update the OpenAPI contract, generated SDK bindings, and quickstarts so they tell readers to call `GET /v1/models?operation=text` and use any returned `id`.
+  Resolved: `GET /v1/models?operation=` filters by tenant-authorized operation and rejects absent, empty, repeated, and unknown values. OpenAPI, generated SDK bindings, conformance fixtures, and quickstarts are updated. `OpenAIError.param` is now a string or `null`.
+
+- [x] [F122] (P1) Use a newly connected provider's default models as tenant defaults.
+  When a ready provider connection or an active prepaid grant is assigned to a tenant, set each unset tenant default for text, transcription, and speech to that provider's default model when the assignment makes the model available. Do not replace existing defaults. Rename `Save text default` to `Use as default`.
+  The server applies the defaults in the same write as the assignment, so API clients get the same behavior. This decision supersedes the P001 rule that assignment never selects a default model. Text uses the tenant's provider profile model. Prepaid grants must include the model with the matching operation. The reasoning effort stays empty and the system prompt stays unchanged. I346 owns automatic persistence of the prompt and reasoning effort.
+  Resolved: assignment sets unset defaults in the same transaction and validates them as authentication does. The dashboard reports the defaults that were set and labels the control `Use as default`. Detaching that provider afterwards needs `clear_defaults=true`.
 
 - [x] [F121] Add a public Developers guide.
   Link `/developers/` from the homepage. Document tenant client key setup, the five LLM Proxy clients, their package availability, and the supported OpenAI client configuration.
@@ -8768,6 +8943,17 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
     `timeout -k 350s -s SIGKILL 350s make ci` pair.
 
 ## Planning
+
+- [ ] [P025] Decide how to publish the SDKs to public package registries.
+  Go installs with `go get`. Python installs from a Git tag, Node.js from a locally built tarball, and Swift and Kotlin from source. The Node.js package has a prepared publication command for `llm-proxy-client`.
+  Decide the registries, package names, publishing accounts, SemVer policy, and how registry metadata states the PolyForm Noncommercial license. The decision enables `pip install`, `npm install`, Swift Package Manager versions, and Maven Central coordinates. Publication remains an operator operation under `.mprlab/AGENTS.DEPLOYMENT.md`.
+
+- [ ] [P024] Decide whether the user interface calls a tenant a project.
+  The dashboard shows "tenant" as its first column heading and does not define it. A tenant groups one API key, its model defaults, its provider assignments, and its usage.
+  Decide whether user-facing text uses "project". The decision affects the app, the public site, the documentation, management API field names, and `.mprlab/TERMINOLOGY.md`. The alternative keeps "tenant" and defines it at first use.
+
+- [ ] [P023] Decide whether SDK constructors should name the tenant credential `api_key`.
+  I343 uses "API key" in prose and `LLM_PROXY_API_KEY` in examples. The Go, Python, Node.js, Swift, and Kotlin constructors still name the parameter `Secret` or `secret`. Decide whether to rename the parameter across all five SDKs in one breaking release.
 
 - [x] [P022] Define a shared capability contract for LLM Proxy SDKs.
   The [v1.12.27 release](https://github.com/tyemirov/llm-proxy/releases/tag/v1.12.27) ships Go and Python. Both use the native messages and media APIs. Go adds public capability discovery and methods to read asset metadata, download assets, and delete assets. Its selected OpenAI Responses mode also returns typed completion measurements. F016 tracks a server-side Node.js package for native text. This release has no native iOS or Android SDK.
