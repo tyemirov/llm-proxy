@@ -455,11 +455,13 @@ func validateAssignedRoutingDefaults(database *gorm.DB, keyCipher managedProvide
 		if err := readHostedTenantAssignments(database, &tenant); err != nil {
 			return err
 		}
+		// Earlier startup steps validate each assignment, so a projection
+		// failure here reports the tenant like an invalid default.
 		settings, err := store.assignedProviderSettings(tenant)
-		if err != nil {
-			return err
+		if err == nil {
+			_, err = validatePersistedManagedRoutingDefaults(providers, settings, tenant.defaults())
 		}
-		if _, err := validatePersistedManagedRoutingDefaults(providers, settings, tenant.defaults()); err != nil {
+		if err != nil {
 			return fmt.Errorf("%w: operation=validate table=%s owner=%s tenant=%s: %w", errManagedTenantSchemaMigration, managedTenantTable, tenant.OwnerUserID, tenant.TenantID, err)
 		}
 	}

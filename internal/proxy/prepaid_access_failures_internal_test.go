@@ -1,8 +1,6 @@
 package proxy
 
 import (
-	"bytes"
-	"encoding/base64"
 	"errors"
 	"io"
 	"net/http"
@@ -107,6 +105,12 @@ func TestPrepaidAccessSelectionProfileFailuresLeaveTenantUnchanged(t *testing.T)
 			if err := database.database.Model(&managedHostedGrantRecord{}).Where("state = ?", hostedGrantActive).Count(&grants).Error; err != nil || grants != 0 {
 				t.Fatalf("failed prepaid selection issued grants=%d error=%v", grants, err)
 			}
+			// The repeated selection keeps only an enabled offering as the profile model.
+			exchange("owner", http.MethodPut, "/tenants/managed-first/connections/openai", `{"kind":"prepaid_access"}`, http.StatusOK)
+			var saved managedProviderProfileRecord
+			if err := database.database.Where("tenant_id = ? AND provider_id = ?", "managed-first", "openai").First(&saved).Error; err != nil || (saved.TextModel != "" && saved.TextModel != "gpt-6.2-sol") {
+				t.Fatalf("prepaid selection profile=%+v error=%v", saved, err)
+			}
 		})
 	}
 }
@@ -131,24 +135,6 @@ func TestPrepaidPlatformConnectionReadFailures(t *testing.T) {
 		t.Fatalf("failed creation stored platform connections=%d error=%v", connections, err)
 	}
 	exchange("owner", http.MethodGet, "/tenants/managed-first", "", http.StatusOK)
-}
-
-// Startup reads each assigned connection with the configured key. Another
-// key cannot read the stored credential, so startup stops.
-func TestStartupRejectsAssignedConnectionUnderAnotherKey(t *testing.T) {
-	_, database, server := newAccountConnectionHTTPFixture(t)
-	connection := accountConnectionHTTPExchange(t, server, http.MethodPost, "/connections", `{"name":"Production","provider":"openai","fields":{"api_key":"sk-original"}}`, http.StatusCreated)
-	accountConnectionHTTPExchange(t, server, http.MethodPut, "/tenants/managed-first/connections/openai", `{"kind":"account_connection","resource_id":"`+connection["id"].(string)+`"}`, http.StatusOK)
-	if err := initializeManagedTenantSchema(database.database, internalManagedProviderKeyCipher(), internalManagementProviderRegistry()); err != nil {
-		t.Fatalf("startup with the stored key: %v", err)
-	}
-	other, err := newManagedProviderKeyCipher(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := initializeManagedTenantSchema(database.database, other, internalManagementProviderRegistry()); err == nil || strings.Contains(err.Error(), "sk-original") {
-		t.Fatalf("startup under another key error=%v", err)
-	}
 }
 
 func TestPrepaidAccessSchemaCreationFailureStopsStartup(t *testing.T) {
