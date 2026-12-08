@@ -101,17 +101,39 @@ Service snapshots preserve rates, conditions, markup, and unknown usage under th
 Unavailable service prices retain their declared source and reason.
 Price lookup alone does not qualify a service for hosted execution. Native metering and bounded admission remain required.
 
-Text admission uses the catalog input bound and output-token limit for each authorized attempt.
+### Text Price Admission
+
+Text admission bounds the usage of each authorized attempt.
 Hosted configuration retains the resolved text offering and its validated service conditions for price admission.
 HTTP adapters validate the requested output limit before financial admission.
 Price admission uses the retained scope without repeated offering lookup or condition validation.
 
-The input bound is the smallest fixed input-token or context-token limit.
+The catalog input ceiling is the smallest fixed input-token or context-token limit.
 Input tokens are part of the total context, so both limits apply.
-The output bound includes increases that a continuation can make after an empty response.
-Each cache quantity uses the input-token limit as its upper bound.
+A scope with several attempts uses the catalog input ceiling and the model output limit for each attempt.
+That output bound includes increases that a continuation can make after an empty response.
 
-Without a fixed input or context limit, admission fails. Missing output limits also prevent admission.
+A single-attempt scope sizes the bounds from the validated request:
+
+- The input bound is the canonical request intent length in bytes plus 4,096 tokens, within the catalog input ceiling.
+  Each text token covers at least one UTF-8 byte, and the canonical intent contains every message, the tenant system prompt, the tool contract, and the structured output schema.
+  The 4,096 tokens cover the chat template and tool instructions that the provider adds.
+- A request with an attachment or provider web search uses the catalog input ceiling.
+- The output bound is the requested output limit for `openai_responses` and `anthropic_messages`, within the model output limit.
+  These protocols count reasoning and thinking tokens inside that limit.
+  Other protocols and a request without an output limit use the model output limit.
+- A separate reasoning quantity uses the model output limit.
+
+Each cache quantity uses the input bound as its upper bound. The input bound also selects the input-token tier.
+The request intent determines the bounds, so quote creation, quote execution, and replay retain the same price snapshot.
+Usage above an accepted bound becomes `limit_unresolved`, and the reservation waits for reconciliation.
+The input bound assumes that a provider counts at most one token for each UTF-8 byte of the request text and adds at most 4,096 tokens.
+The provider enforces the catalog input ceiling but not this bound. A tokenizer that expands normalized text can exceed it, after the platform has paid the provider.
+`make hosted-financial-signals` reports the held reservation and the known platform exposure. I360 tracks provider token-count evidence for the bound.
+`TestHostedTextProviderBodiesDoNotRepeatCanonicalPayload` verifies that no packaged text protocol sends a caller payload more often than the canonical intent contains it.
+`TestHostedRuntimeFundsOrdinaryRequestFromMinimumPurchase` verifies over HTTP that a USD 5 balance completes an ordinary `gpt-6.2-sol` request at catalog prices.
+
+Without a fixed input or context limit, admission fails. A missing model output limit also prevents admission.
 Provider search requires a fixed call limit, an exact call price, and a protocol that enforces the limit.
 An exhausted attempt limit returns HTTP 409 with `usage_journal_conflict` before another provider call.
 
@@ -525,9 +547,12 @@ All existing providers and supported operations remain in scope.
 The tracked configuration enables every catalog text offering whose price bounds a funds reservation. Each scope uses one attempt and the catalog service conditions of its price.
 On 2026-12-07, 26 of the 44 available priced text offerings qualify. I357 tracks the other 18.
 `TestPackagedHostedScopesCoverEveryBoundedTextOffering` keeps the packaged scopes equal to this set. A catalog change that adds or removes a qualifying offering must update `configs/config.yml` in the same change.
-Text admission reserves the maximum charge for the catalog input ceiling and the model output limit. On 2026-12-07, 13 enabled offerings reserve more than USD 5 for one attempt. I356 tracks reservations sized from each request.
+Text admission sizes each reservation from the request (see [Text Price Admission](#text-price-admission)).
+On 2026-12-07, a request with a 2,000-byte canonical intent and no output limit reserves at most USD 8.66.
+Only `claude-fable-5-1` (USD 8.66), `claude-fable-5-2` (USD 6.93), and `gpt-6.2-astra` (USD 6.73) need more than USD 5.
+An output limit of 4,096 tokens lowers each `openai` and `anthropic` reservation to at most USD 0.61. The other offerings keep the model output limit and reserve at most USD 3.45.
 Each request also requires an active hosted access grant and a qualified platform connection for its provider.
-Each scope permits one attempt. A request that needs an empty-response retry or another continuation attempt fails. I356 owns attempt sizing.
+Each scope permits one attempt. A request that needs an empty-response retry or another continuation attempt fails. I358 owns continuation attempts.
 The `gemini` prices for `gemini-3.6-flash` and `gemini-3.8-flash` end on 2027-01-01. M028 owns their refresh.
 
 ### Hosted Text Identity
