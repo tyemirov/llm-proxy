@@ -63,7 +63,7 @@ const apiDocumentationPath = "/docs/";
 const openAPIPath = "/openapi.yaml";
 const openAPISchemaViewerPath = `${apiDocumentationPath}#openapi-schema`;
 const openAPIDownloadFilename = "llm-proxy-openapi.yaml";
-const applicationModuleRevision = "20261207phase1";
+const applicationModuleRevision = "20261208f132";
 const applicationModuleFiles = Object.freeze([
   "alpineRuntime.js",
   "app.js",
@@ -1853,6 +1853,8 @@ test("paid pilot pages explain funding and link payment support at narrow width"
   await expect(page.locator("main")).toContainText("one-time");
   await expect(page.locator("main")).toContainText("tax");
   await expect(page.locator("main")).toContainText("Prepaid usage covers text requests.");
+  await expect(page.locator("main")).toContainText("Any signed-in account can add balance and use it for the hosted model routes that the app lists.");
+  await expect(page.locator("main")).not.toContainText("enabled separately");
   await expect(page.locator("main")).toContainText("Each request reserves its maximum possible charge before it runs");
   await expect(page.locator("main")).toContainText("The reserved amount depends on the request length. For some models, an output limit on the request also lowers it.");
   await expect(page.getByRole("link",{name:"Refunds and payment support",exact:true})).toHaveAttribute("href","/refunds/");
@@ -1900,8 +1902,8 @@ test("legal pages publish one repo-grounded source with static and MPR-rendered 
     expect(html, legalPage.path).toContain(`<mpr-legal-document\n        type="${legalPage.type}"`);
     expect(html, legalPage.path).toContain(`<h1 class="mpr-legal-document__title">${legalPage.title}</h1>`);
     expect(html, legalPage.path).toContain(legalPage.requiredCopy);
-    expect(html, legalPage.path).toContain('effective-date="2026-11-19"');
-    expect(html, legalPage.path).toContain('last-updated-date="2026-11-19"');
+    expect(html, legalPage.path).toContain('effective-date="2026-12-08"');
+    expect(html, legalPage.path).toContain('last-updated-date="2026-12-08"');
   }
 });
 
@@ -4057,7 +4059,7 @@ test("application startup waits for shared UI orchestration before DOMContentLoa
     await page.goto(baseURL + applicationPath, { waitUntil: "commit" });
     await expect(page.locator("html")).toHaveAttribute("data-llm-proxy-application", "ready");
     await page.evaluate(async () => {
-      const client = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261207phase1");
+      const client = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261208f132");
       await client.loadFrontendRuntimeConfig();
       await new Promise(requestAnimationFrame);
     });
@@ -4111,8 +4113,7 @@ test("I344 hides billing records until they exist and keeps one prepaid status l
   await page.goto(baseURL + applicationPath);
   const dashboard = page.locator("connection-dashboard");
   const hosted = dashboard.getByRole("region", { name: "Prepaid provider access" });
-  await expect(hosted).toHaveText("Prepaid provider routes are enabled separately for each account. Contact support@mprlab.com to enable them.");
-  await expect(hosted.getByRole("link", { name: "support@mprlab.com" })).toHaveAttribute("href", "mailto:support@mprlab.com");
+  await expect(hosted).toHaveText("No providers accept prepaid balance yet.");
   const history = page.locator("payment-history");
   await expect(history).toBeAttached();
   await expect(history).toBeHidden();
@@ -4121,6 +4122,63 @@ test("I344 hides billing records until they exist and keeps one prepaid status l
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByRole("region", { name: "Funding history", exact: true })).toContainText("Paid · $10.00 account credit");
   await expect(page.locator("usage-journal")).toBeHidden();
+});
+
+test("F132 lets an account select prepaid access and a prepaid default for each provider", async ({ page }) => {
+  const accountID = `billing-${"a".repeat(32)}`;
+  const grantID = `grant-${"c".repeat(32)}`;
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, { profile, savedProviderIDs: ["deepseek"] });
+  const openai = profile.providers.find(provider => provider.id === "openai");
+  const prepaidModel = openai.text_models[0].id;
+  expect(openai.text_models.length).toBeGreaterThan(1);
+  openai.prepaid_offerings = [{ model: prepaidModel, operations: ["text"] }];
+  let prepaidAssigned = false;
+  await page.route(`${baseURL}/api/management/billing-accounts`, route => route.fulfill({ json: { billing_accounts: [{ id: accountID, currency: "USD", created_at: "2026-12-01T10:00:00Z" }] } }));
+  await page.route(`${baseURL}/api/management/billing-accounts/${accountID}/funding-orders?*`, route => route.fulfill({ json: { orders: [], next_cursor: "" } }));
+  await page.route(`${baseURL}/api/management/billing-accounts/${accountID}/requests?*`, route => route.fulfill({ json: { requests: [], next_cursor: "" } }));
+  await page.route(`${baseURL}${managementDefaultTenantPath}/connections`, route => route.fulfill({ json: { assignments: [
+    { provider: "deepseek", kind: "account_connection", resource_id: fixtureConnectionID(profile, "deepseek") },
+    ...(prepaidAssigned ? [{ provider: "openai", kind: "prepaid_access", resource_id: grantID }] : []),
+  ] } }));
+  const selections = [];
+  await page.route(`${baseURL}${managementDefaultTenantPath}/connections/openai*`, async route => {
+    const request = route.request();
+    selections.push({ method: request.method(), body: request.method() === "PUT" ? request.postDataJSON() : null, url: request.url() });
+    if (request.method() === "PUT") {
+      prepaidAssigned = true;
+      openai.configured = true;
+      await route.fulfill({ json: profile });
+      return;
+    }
+    prepaidAssigned = false;
+    openai.configured = false;
+    if (profile.tenant.defaults.provider === "openai") Object.assign(profile.tenant.defaults, { provider: "", model: "" });
+    await route.fulfill({ status: 204, body: "" });
+  });
+  await page.goto(baseURL + applicationPath);
+  const hosted = page.locator("connection-dashboard").getByRole("region", { name: "Prepaid provider access" });
+  const card = hosted.locator('[data-prepaid-provider="openai"]');
+  await expect(hosted.locator("[data-prepaid-provider]")).toHaveCount(1);
+  await expect(card).toContainText(prepaidModel);
+  await expect(card).not.toContainText("Uses prepaid balance");
+  await expect(card.getByLabel("Prepaid text model", { exact: true })).toHaveCount(0);
+  await card.getByRole("button", { name: "Use prepaid balance", exact: true }).click();
+  await expect(card).toContainText("Uses prepaid balance");
+  expect(selections[0]).toMatchObject({ method: "PUT", body: { kind: "prepaid_access" } });
+  const selector = card.getByLabel("Prepaid text model", { exact: true });
+  await expect(selector).toHaveValue("");
+  await expect(selector.locator("option")).toHaveText(["Choose a model", prepaidModel]);
+  await selector.selectOption(prepaidModel);
+  await card.getByRole("button", { name: "Use as prepaid text default", exact: true }).click();
+  await expect(card).toContainText(`Current text default: ${prepaidModel}`);
+  expect(profile.tenant.defaults).toMatchObject({ provider: "openai", model: prepaidModel });
+  await card.getByRole("button", { name: "Stop using prepaid balance", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(card.getByRole("button", { name: "Use prepaid balance", exact: true })).toBeVisible();
+  expect(selections[1]).toMatchObject({ method: "DELETE" });
+  expect(new URL(selections[1].url).searchParams.get("clear_defaults")).toBe("true");
 });
 
 test("B395 keeps the creation notice for a connection that is not attached", async ({ page }) => {
@@ -4348,7 +4406,7 @@ test("model previews require an explicit save and preserve the other capability 
     aliases: [], configured: true, capabilities: ["speech_generation"], resources: ["voices"], services: [], model_families: [{id:"silero",label:"Silero"}],
     fields: [{id:"grpc_address",label:"gRPC address",kind:"setting",type:"grpc_target",required:true,default:"",secret:false,validation:{},configured:true,value:"localhost:50051"}],
     text_model: "", system_prompt: "", text_default_model: "", text_models: [], supports_dictation: false, transcription_models: [],
-    supports_speech: true, speech_default_model: "silero-ru", speech_models: ["silero-ru"],
+    supports_speech: true, speech_default_model: "silero-ru", speech_models: ["silero-ru"], prepaid_offerings: [],
   });
   profile.tenant.defaults.speech_provider = "dictator";
   profile.tenant.defaults.speech_model = "silero-ru";
@@ -4799,7 +4857,7 @@ test("dashboard recovers its rate-limited bootstrap after shared authentication 
     window.dispatchEvent(new Event("online"));
   });
   expect(await page.evaluate(async () => {
-    const backend = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261207phase1");
+    const backend = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261208f132");
     try { await backend.loadFrontendRuntimeConfig(); return 200; }
     catch (error) { return error.status; }
   })).toBe(429);
@@ -5878,7 +5936,6 @@ async function installUsageRejectionsResponse(page, response) {
  */
 async function installConnectionInventoryRoute(page, profiles, transform = (body) => body) {
   await page.route(`${baseURL}/api/management/billing-accounts`, route=>route.fulfill({json:{billing_accounts:[]}}));
-  await page.route(`${baseURL}/api/management/hosted-access-grants?*`, route=>route.fulfill({json:{hosted_access_grants:[],next_cursor:''}}));
   await page.route(`${baseURL}/api/management/tenants/*/connections`, async route=>{
     const tenantID=new URL(route.request().url()).pathname.split('/')[4];
     const profile=profiles().find(profile=>profile.tenant.id===tenantID);
@@ -6118,6 +6175,7 @@ async function installManagementRoutes(page, options = {}) {
       text_models: [{ id: "claude-sonnet-5" }],
       supports_dictation: false,
       transcription_models: [],
+      prepaid_offerings: [],
     });
     profile.tenant.defaults.provider = "anthropic";
   }
@@ -6734,7 +6792,7 @@ function managementProfile(isAdmin = false, hasSecret = true) {
     const identity = providerIdentities[provider.id];
     if (!identity) throw new Error(`management_fixture_provider_identity_missing:${provider.id}`);
     Object.assign(provider, identity);
-    Object.assign(provider, {supports_speech: false, speech_models: [], resources: [], services: []});
+    Object.assign(provider, {supports_speech: false, speech_models: [], resources: [], services: [], prepaid_offerings: []});
     provider.key_acquisition_url = acquisitionURLs[provider.id];
     provider.capabilities = ["text", ...(mediaCapabilities[provider.id] || []), ...(provider.supports_dictation ? ["dictation"] : []), ...(provider.id === "xai" ? ["video_generation"] : [])];
   }
