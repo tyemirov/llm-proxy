@@ -2851,6 +2851,38 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [ ] [I352] (P2) Stop retrying payment events that belong to other applications.
+  The production Paddle destination receives every transaction and adjustment event of the shared seller account, including events for PoodleScanner and Hecate transactions. The processor retains each such event as `reconciliation_required` with `checkout_unresolved` and retries it every 30 seconds without a limit or a log entry.
+  Evidence (2026-12-07 audit):
+  - The live destination delivered three events for other applications' transactions on November 22 and December 4.
+  - A local run against the Paddle sandbox reproduced the retry loop for a transaction without LLM Proxy metadata.
+  - Each one-second pass reads at most 100 due events. With more than about 3,000 retained foreign events, new funding credits wait behind them.
+  Requirements:
+  - Identify LLM Proxy transactions from the retained server metadata (`supplier_id`, `processor_account_id`, `funding_order_id`) or the configured funding prices.
+  - Retain events for other transactions in a terminal state with no funding effect.
+  - Keep retries for LLM Proxy events that arrive before their checkout record commits.
+  Validation:
+  - HTTP tests cover a foreign transaction event, a foreign adjustment event, and an LLM Proxy event that precedes its checkout record.
+
+- [ ] [I353] (P2) Record processor rejections during checkout delivery.
+  A local run used a checkout URL on a domain that the Paddle sandbox account had not approved. Paddle returned HTTP 400 `transaction_checkout_url_domain_is_not_approved`. The worker retained `creation_outcome_unknown`, then `transaction_unresolved`, and retried every 30 seconds. The funding order stayed in `created` state without a checkout. The server wrote no warning or error log entry, and the browser shows a preparing order until its status checks stop.
+  Requirements:
+  - Log and retain the processor error code and request ID for each failed checkout delivery request.
+  - Distinguish a definitive processor rejection from an uncertain transaction creation outcome.
+  - Show the operator and the customer that delivery failed after a definitive rejection.
+  Open decision: whether a definitive rejection closes the funding order or keeps it available for a later retry.
+  Validation:
+  - HTTP tests with the controlled Paddle protocol cover a 4xx rejection, a lost response, and a later successful delivery.
+
+- [ ] [I354] (P2) Update the hosted billing payment documentation for live checkout.
+  `docs/hosted-billing.md` states "Production payments remain disabled" in two sections and names utils v0.19.0 for the event receiver. The production configuration enables checkout, and the application uses utils v0.20.0.
+  Since utils v0.20.0, checkout delivery sends a per-transaction `checkout.url`. Paddle requires an approved domain for that URL in each environment. The sandbox account rejects `llm-proxy.mprlab.com` and the November 19 tunnel domain, so sandbox qualification now needs a sandbox-approved checkout domain.
+  Requirements:
+  - Correct the stale production and dependency statements.
+  - Add checkout domain approval for each environment to the sandbox qualification inputs and the operator launch checklist.
+  Validation:
+  - Review the changed prose against the current configuration, `go.mod`, and the Paddle checkout-domain evidence.
+
 - [ ] [I351] (P2) Lead the Developers guide with one tabbed quickstart.
   The Developers guide opens with two summary cards and then gives a separate section to each client. A reader compares five SDKs and two compatible client APIs before the first request.
   Requirements:
@@ -5140,6 +5172,24 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Features
 
+- [!] [F131] (P0) Enable prepaid provider access in the production configuration.
+  Production sells a USD 5 prepaid balance, but customers cannot spend it on any provider offering.
+  Evidence (2026-12-07 audit):
+  - Release `v1.12.30` deploys the tracked `configs/config.yml`. It enables `payments` with `checkout_enabled: true` and has no `hosted` block.
+  - Without `hosted`, the router omits the hosted completion runtime and hosted media admission. Each request through a hosted access grant returns `hosted_authority_denied`. `TestHostedRuntimeCLIOmittedScopesKeepHostedDisabled` covers this contract.
+  - Only operators can create hosted access grants. The pricing page tells customers to contact support, but a grant cannot authorize execution until the configuration includes the offering scope.
+  - The live Paddle account has no completed LLM Proxy funding transaction. Its only transaction for the funding price is the canceled November 22 verification draft.
+  F129 owns the pre-checkout route list and the decision whether checkout stays open for an account without enabled routes.
+  Requirements:
+  - Select the first provider offerings for prepaid provider access. Record commercial authorization and paid capacity for each.
+  - Add their exact `hosted.offerings` scopes to `configs/config.yml`.
+  - Document the platform connection and hosted access grant procedure for funded pilot accounts.
+  - Update the hosted billing activation record and the pricing disclosures to match the enabled offerings.
+  Validation:
+  - Configuration tests accept the production offering scopes against the tracked provider catalog.
+  - `make test-hosted-billing` passes for the selected source.
+  Blocked: The operator must resolve the hosted billing open decisions (tax treatment, fee allocation, exposure limit, failure charges, and retention schedule) and select the provider offerings to enable.
+
 - [ ] [F130] (P2) Record setup milestones for each tenant.
   Goal: Measure how long new accounts take to make a first successful request.
   Requirements:
@@ -5364,6 +5414,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Progress: Authenticated live UI/API confirm MPR Lab seller 287367, account `slr_01kgtaq3a0qyht2skncvt4hkem`, with all onboarding steps completed. Created product `pro_01m7tvgx960ptsks35fjqcws1e` and one-time USD 5 external-tax price `pri_01m7tvjahkr1qcax59g9cn2e7j`. After action-time approval, created the dedicated API key (expires 2027-02-17), public client token and 12-event webhook `ntfset_01m7tw0kqx1ehna0eg98b6fj7q`. The three payment inputs are stored in the manifest-selected private environment file. At setup, the live destination was paused and the checkout domain awaited approval. F102 owns authenticated continuation; utils F105 is published as v0.20.0 and adopted through normal dependency resolution. Production config, manifest wiring, and public purchase disclosures are prepared. The operator selected unrestricted authenticated funding. Independent review has no remaining actionable findings; focused payment, browser, lint, lifecycle and Governor checks pass. Final application CI passed all 15 gates in 958 seconds with 100.0% Go coverage, 190 frontend and 19 authenticated browser cases; code content was unchanged during the run. F102, B342 and B343 are complete. That preparation checkpoint preceded production deployment and live purchase validation.
   Validation: Start with relevant public-entrypoint checks, complete independent review before financial-boundary changes, validate actual live checkout/fulfillment/replay/reconciliation/isolation/backup, and run required final CI at the selected checkpoint. Preserve source publication and production rollout gates.
   Review follow-up: B344 through B351 passed final application CI. Release v1.12.17 reached production with checkout closed. Paddle approved `llm-proxy.mprlab.com`. The dedicated live destination is active, and LLM Proxy verified and durably accepted a signed `transaction.created` event for a customerless draft. Paddle confirmed the draft was canceled with zero payments. The production configuration now enables checkout for the approved authenticated funding pilot.
+  Audit update (2026-12-07): Live Paddle reads show `llm-proxy.mprlab.com` approved on November 21 and the dedicated destination active. The destination delivered all six of its events on the first attempt. The only transaction for the funding price is the canceled November 22 verification draft, so no live purchase has occurred. The production webhook route is registered. Unauthenticated probes cannot show whether the running API has checkout enabled. A local run of the current source against the Paddle sandbox created the server transaction, completed a test-card checkout, and credited 500 cents once from the actual completion evidence (USD 5.44 gross, USD 0.44 tax). Replay and out-of-order state events produced no other funding effect.
   Blocked: The operator must deploy the checkout configuration. The payer must then complete a real purchase for signed fulfillment, exact credit and receipt, replay, isolation, reconciliation, and backup validation.
 
 
