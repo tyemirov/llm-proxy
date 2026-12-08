@@ -1852,6 +1852,8 @@ test("paid pilot pages explain funding and link payment support at narrow width"
   await expect(page.locator("main")).toContainText("USD 5");
   await expect(page.locator("main")).toContainText("one-time");
   await expect(page.locator("main")).toContainText("tax");
+  await expect(page.locator("main")).toContainText("Prepaid usage covers text requests.");
+  await expect(page.locator("main")).toContainText("Each request reserves its maximum possible charge before it runs");
   await expect(page.getByRole("link",{name:"Refunds and payment support",exact:true})).toHaveAttribute("href","/refunds/");
   await page.getByRole("link",{name:"Refunds and payment support",exact:true}).click();
   await expect(page.getByRole("button",{name:"Log In",exact:true})).toBeVisible();
