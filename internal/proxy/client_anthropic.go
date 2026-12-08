@@ -25,7 +25,7 @@ const (
 func anthropicClientAdapter(configuration Configuration, schema *jsonschema.Schema, auth tenantAuthenticator, providers *providerRegistry, coordinator *providerRouter, store *managedTenantStore, logger *zap.SugaredLogger) ClientProtocolAdapter {
 	maxBytes := maximumV2RequestBytes(configuration.MaxPromptBytes, configuration.ModelCatalog)
 	messages := managedRequestTimeoutHandler(configuration.requestTimeoutPolicy, logger, store, usageEndpointV2, anthropicMessagesHandler(maxBytes, schema, providers, coordinator, store, logger))
-	authenticatedMessages := clientTenantHandler(auth, anthropicTenantCredential, writeAnthropicClientError, "tenant API key", messages)
+	authenticatedMessages := clientTenantHandler(auth, anthropicTenantCredential, writeAnthropicClientError, messages)
 	return ClientProtocolAdapter{
 		Name: "anthropic-messages",
 		Routes: []ClientProtocolRoute{{Method: http.MethodPost, Path: anthropicClientMessagesPath, Handler: func(c *gin.Context) {

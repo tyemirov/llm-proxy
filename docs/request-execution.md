@@ -64,7 +64,7 @@ A transport error after provider dispatch can produce `uncertain` because provid
 
 The [typed Go image example](../examples/image-generation/main.go) reads all image
 choices from `IMAGE_GENERATION_INPUT_JSON`. Set `LLM_PROXY_BASE_URL`,
-`LLM_PROXY_TENANT_KEY`, `MEDIA_OPERATION_IDEMPOTENCY_KEY`, and an existing
+`LLM_PROXY_API_KEY`, `MEDIA_OPERATION_IDEMPOTENCY_KEY`, and an existing
 `IMAGE_OUTPUT_DIRECTORY`. The example prints the accepted operation ID and
 saves each verified output. See the [image client examples](../examples/image-generation/README.md)
 for surface selection, previews, and follow-up edits. Reuse the same key and intent to recover the
@@ -337,7 +337,7 @@ Gemini create, poll, cancel, and delete operations use the same event. Gemini
 progress contains `provider_state` and validated `provider_error_codes` for a
 terminal fault. It does not contain a provider message or interaction ID. The
 event contains no prompt, message, generated text, provider body, credential,
-cookie, or tenant secret. Phase fields stay in structured logs. They do not
+cookie, or API key. Phase fields stay in structured logs. They do not
 extend responses, OpenAPI, bundled clients, or managed usage persistence.
 
 For managed tenants, the proxy writes and flushes the selected response before
@@ -442,10 +442,10 @@ These codes do not change public errors, strict validation, retained failure sta
 
 ## Security
 
-* Native text and dictation use a tenant secret in `key`. OpenAI client and media routes use a tenant bearer key.
+* Native text, dictation, OpenAI client, and media routes use the tenant's API key in the bearer header. The `key` query parameter is rejected.
 * Management uses the TAuth session. MCP uses an account OAuth token and an explicit tenant identifier.
 * Client requests must not include upstream provider API keys; public proxy endpoints reject provider-key-like query, JSON, and multipart form fields.
 * Request logs record only the query-free path plus method, status, latency, client IP, proxy request ID, and tenant metadata; they do not record query strings, request bodies, cookies, or authorization headers.
 * Provider credentials are accepted through TAuth-protected connection operations. Management responses show masked values.
-* Public static pages load Google Analytics and LoopAware page-view scripts. The canonical `/privacy/` policy discloses those integrations without making unsupported collection, retention, consent, or opt-out claims. Do not put tenant secrets or other sensitive values in public-page URLs.
+* Public static pages load Google Analytics and LoopAware page-view scripts. The canonical `/privacy/` policy discloses those integrations without making unsupported collection, retention, consent, or opt-out claims. Do not put API keys or other sensitive values in public-page URLs.
 * Do not expose this service to the public internet without appropriate network controls.

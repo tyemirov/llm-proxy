@@ -88,7 +88,7 @@
             <h2>How it works</h2>
             <ol class="resource-steps">
               <li>Keep upstream provider credentials out of public proxy requests.</li>
-<li>Authenticate clients only with Authorization: Bearer &lt;tenant key&gt;.</li>
+<li>Authenticate clients only with Authorization: Bearer &lt;API key&gt;.</li>
 <li>Use management APIs for provider key save/update/removal.</li>
 <li>Treat rejected provider-key fields as integration bugs to remove.</li>
             </ol>
@@ -144,7 +144,7 @@
 
                     <section class="resource-card">
                       <h3>Notebook cleanup</h3>
-                      <p>A notebook migration removes OPENAI_API_KEY from request bodies and uses the tenant secret instead.</p>
+                      <p>A notebook migration removes OPENAI_API_KEY from request bodies and uses the tenant API key instead.</p>
                     </section>
 
 
@@ -160,7 +160,7 @@
             <h2>Objections and limitations</h2>
             <ul class="resource-list">
               <li>This catches provider-key-like request fields; it does not inspect arbitrary prompt text for secrets.</li>
-<li>Tenant secrets must still be protected by client teams.</li>
+<li>Tenant API keys must still be protected by client teams.</li>
 <li>Provider credentials belong only in authenticated tenant management storage.</li>
             </ul>
           </section>
@@ -213,7 +213,7 @@
 
                     <a class="resource-related" href="/resources/tenant-secret-ai-gateway/">
                       <span>Security</span>
-                      <strong>Tenant-secret AI gateway for internal applications</strong>
+                      <strong>Tenant API key AI gateway for internal applications</strong>
                     </a>
 
 

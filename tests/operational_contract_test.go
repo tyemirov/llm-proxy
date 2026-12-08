@@ -1594,8 +1594,9 @@ func TestOperationalProductionLiveTestUsesDefaultTenantSecretOnly(testingInstanc
 	if readScriptError != nil {
 		testingInstance.Fatalf("read production live-test script: %v", readScriptError)
 	}
+	scriptWithoutTenantAPIKey := strings.ReplaceAll(string(liveTestScript), "LLM_PROXY_API_KEY", "")
 	for _, forbiddenFragment := range []string{"LIVE_ENV_FILE", "API_KEY", "SERVICE_SECRET", "configs/.env"} {
-		if strings.Contains(string(liveTestScript), forbiddenFragment) {
+		if strings.Contains(scriptWithoutTenantAPIKey, forbiddenFragment) {
 			testingInstance.Fatalf("production live-test script reads forbidden local credential source %q", forbiddenFragment)
 		}
 	}
@@ -1700,13 +1701,13 @@ builtin printf '%s' '200'
 		os.Environ(),
 		"PATH="+toolDirectory+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"CURL_CAPTURE_DIRECTORY="+captureDirectory,
-		"LLM_PROXY_DEFAULT_TENANT_KEY="+defaultTenantSecret,
+		"LLM_PROXY_API_KEY="+defaultTenantSecret,
 		"LLM_PROXY_EXPECTED_TENANT_ID="+defaultTenantID,
 		"FAKE_TENANT_ID="+defaultTenantID,
 	)
 	output := runOperationalCommand(testingInstance, fixtureRoot, environment, "make", "live-test")
 	if strings.Contains(output, defaultTenantSecret) {
-		testingInstance.Fatalf("production live-test output exposed the tenant secret: %s", output)
+		testingInstance.Fatalf("production live-test output exposed the tenant API key: %s", output)
 	}
 	if !strings.Contains(output, "live test passed: total_cases=11") {
 		testingInstance.Fatalf("production live-test did not report all cases: %s", output)
@@ -1869,9 +1870,9 @@ func TestOperationalProductionLiveTestRequiresDefaultTenantSecret(testingInstanc
 	command.Env = []string{"PATH=" + os.Getenv("PATH")}
 	output, commandError := command.CombinedOutput()
 	if commandError == nil {
-		testingInstance.Fatalf("make live-test accepted a missing Default-tenant secret: %s", output)
+		testingInstance.Fatalf("make live-test accepted a missing Default-tenant API key: %s", output)
 	}
-	if !strings.Contains(string(output), "LLM_PROXY_DEFAULT_TENANT_KEY must contain the Default-tenant client secret") {
+	if !strings.Contains(string(output), "LLM_PROXY_API_KEY must contain the Default tenant's API key") {
 		testingInstance.Fatalf("missing-secret error omitted the Default-tenant contract: %s", output)
 	}
 
@@ -1879,7 +1880,7 @@ func TestOperationalProductionLiveTestRequiresDefaultTenantSecret(testingInstanc
 	command.Dir = fixtureRoot
 	command.Env = []string{
 		"PATH=" + os.Getenv("PATH"),
-		"LLM_PROXY_DEFAULT_TENANT_KEY=default-tenant-client-secret",
+		"LLM_PROXY_API_KEY=default-tenant-client-secret",
 	}
 	output, commandError = command.CombinedOutput()
 	if commandError == nil {
@@ -1949,7 +1950,7 @@ builtin printf '%s' '403'
 		os.Environ(),
 		"PATH="+toolDirectory+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"CURL_CALL_COUNT_PATH="+callCountPath,
-		"LLM_PROXY_DEFAULT_TENANT_KEY="+rejectedTenantSecret,
+		"LLM_PROXY_API_KEY="+rejectedTenantSecret,
 		"LLM_PROXY_EXPECTED_TENANT_ID=managed-11111111111111111111111111111111",
 	)
 	output, commandError := command.CombinedOutput()
@@ -1961,7 +1962,7 @@ builtin printf '%s' '403'
 		testingInstance.Fatalf("identity failure executed paid Jev cases: calls=%s error=%v", nodeCalls, nodeCallsError)
 	}
 	outputText := string(output)
-	if !strings.Contains(outputText, "live test identity preflight failed: client_key=rejected status=403") {
+	if !strings.Contains(outputText, "live test identity preflight failed: api_key=rejected status=403") {
 		testingInstance.Fatalf("make live-test did not report the rejected client key: %s", outputText)
 	}
 	callCount, readCallCountError := os.ReadFile(callCountPath)
@@ -2033,7 +2034,7 @@ builtin printf '%s' '200'
 		os.Environ(),
 		"PATH="+toolDirectory+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"CURL_CALL_COUNT_PATH="+callCountPath,
-		"LLM_PROXY_DEFAULT_TENANT_KEY="+unexpectedTenantSecret,
+		"LLM_PROXY_API_KEY="+unexpectedTenantSecret,
 		"LLM_PROXY_EXPECTED_TENANT_ID=managed-11111111111111111111111111111111",
 	)
 	output, commandError := command.CombinedOutput()
@@ -2045,7 +2046,7 @@ builtin printf '%s' '200'
 		testingInstance.Fatalf("identity failure executed paid Jev cases: calls=%s error=%v", nodeCalls, nodeCallsError)
 	}
 	outputText := string(output)
-	if !strings.Contains(outputText, "live test identity preflight failed: client_key=unexpected_tenant status=200") {
+	if !strings.Contains(outputText, "live test identity preflight failed: api_key=unexpected_tenant status=200") {
 		testingInstance.Fatalf("make live-test did not report the unexpected tenant: %s", outputText)
 	}
 	callCount, readCallCountError := os.ReadFile(callCountPath)
@@ -2080,7 +2081,7 @@ exit 7
 	command.Env = append(
 		os.Environ(),
 		"PATH="+toolDirectory+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"LLM_PROXY_DEFAULT_TENANT_KEY="+defaultTenantSecret,
+		"LLM_PROXY_API_KEY="+defaultTenantSecret,
 		"LLM_PROXY_EXPECTED_TENANT_ID=managed-11111111111111111111111111111111",
 	)
 	output, commandError := command.CombinedOutput()
@@ -2092,7 +2093,7 @@ exit 7
 		testingInstance.Fatalf("identity failure executed paid Jev cases: calls=%s error=%v", nodeCalls, nodeCallsError)
 	}
 	outputText := string(output)
-	if strings.Count(outputText, "transport_error") != 1 || !strings.Contains(outputText, "live test identity preflight failed: client_key=transport_error") {
+	if strings.Count(outputText, "transport_error") != 1 || !strings.Contains(outputText, "live test identity preflight failed: api_key=transport_error") {
 		testingInstance.Fatalf("make live-test did not stop at the tenant identity preflight: %s", outputText)
 	}
 	for _, forbiddenValue := range []string{"request_id=", defaultTenantSecret, "LLM_PROXY_LIVE_ECHO_OK", "LLM_PROXY_LIVE_COMPLEX_OK"} {
@@ -2109,8 +2110,8 @@ func TestOperationalLiveProviderHarnessKeepsDisposableTenantKeyInternal(testingI
 		testingInstance.Fatalf("read live-provider harness: %v", readError)
 	}
 	scriptText := string(scriptBytes)
-	if strings.Contains(scriptText, "LLM_PROXY_DEFAULT_TENANT_KEY") {
-		testingInstance.Fatal("live-provider harness uses the production Default tenant key variable")
+	if strings.Contains(scriptText, "LLM_PROXY_API_KEY") {
+		testingInstance.Fatal("live-provider harness uses the production Default tenant API key variable")
 	}
 	if !strings.Contains(scriptText, `if ! live_tenant_key="$(python3`) || strings.Count(scriptText, `Authorization: Bearer ${live_tenant_key}`) != 2 {
 		testingInstance.Fatal("live-provider harness does not keep its generated tenant key internal")

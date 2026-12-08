@@ -177,8 +177,8 @@ func TestManagementStaticPagesAndUnauthenticatedAPI(t *testing.T) {
 		`src="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui-config.js"`,
 		`data-mpr-ui-bundle-src="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.js"`,
 		`<script id="llm-proxy-payment-continuation">`,
-		`src="/assets/llm-proxy/js/startupGuard.js?v=20261202reflow"`,
-		`src="/assets/llm-proxy/js/app.js?v=20261202reflow"`,
+		`src="/assets/llm-proxy/js/startupGuard.js?v=20261207phase1"`,
+		`src="/assets/llm-proxy/js/app.js?v=20261207phase1"`,
 		`data-config-url="/config-ui.yaml"`,
 		`<mpr-user`,
 		`<mpr-footer`,
@@ -420,7 +420,12 @@ func TestManagementRejectsInvalidSessionsAndRequests(t *testing.T) {
 		t.Fatalf("blank dictation defaults status=%d want=%d body=%s", blankDictationDefaultsResponse.Code, http.StatusOK, blankDictationDefaultsResponse.Body.String())
 	}
 
-	removeRequest := authenticatedJSONRequest(http.MethodDelete, tenantPath+"/connections/openai", `{}`, sessionCookie)
+	blockedRemoveResponse := httptest.NewRecorder()
+	router.ServeHTTP(blockedRemoveResponse, authenticatedJSONRequest(http.MethodDelete, tenantPath+"/connections/openai", `{}`, sessionCookie))
+	if blockedRemoveResponse.Code != http.StatusConflict {
+		t.Fatalf("remove with assigned defaults status=%d body=%s", blockedRemoveResponse.Code, blockedRemoveResponse.Body.String())
+	}
+	removeRequest := authenticatedJSONRequest(http.MethodDelete, tenantPath+"/connections/openai?clear_defaults=true", `{}`, sessionCookie)
 	removeResponse := httptest.NewRecorder()
 	router.ServeHTTP(removeResponse, removeRequest)
 	if removeResponse.Code != http.StatusNoContent {
@@ -706,7 +711,7 @@ func TestManagementRoutingDefaultsRequireCompleteCanonicalPairs(t *testing.T) {
 	}
 }
 
-func TestManagementRoutingDefaultsRequireExplicitConnectionChoices(t *testing.T) {
+func TestManagementRoutingDefaultsAfterConnectionAssignment(t *testing.T) {
 	upstreamServer := httptest.NewServer(http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
 		if authorizationHeader := request.Header.Get("Authorization"); authorizationHeader != "Bearer "+testManagementDeepSeekKey {
 			t.Fatalf("authorization=%q", authorizationHeader)
@@ -731,7 +736,7 @@ func TestManagementRoutingDefaultsRequireExplicitConnectionChoices(t *testing.T)
 		Provider: proxy.ProviderNameDeepSeek,
 		Model:    proxy.ModelNameDeepSeekFlash,
 	}
-	assertManagementProfileDefaults(t, router, sessionCookie, managementTenantDefaultsTestResponse{})
+	assertManagementProfileDefaults(t, router, sessionCookie, textOnlyDefaults)
 	selected := httptest.NewRecorder()
 	router.ServeHTTP(selected, authenticatedJSONRequest(http.MethodPut, tenantPath+"/defaults", managementDefaultsRequestBody(t, textOnlyDefaults.Provider, textOnlyDefaults.Model, "", "", ""), sessionCookie))
 	if selected.Code != http.StatusOK {
@@ -792,11 +797,14 @@ func TestManagementRoutingDefaultsRequireExplicitConnectionChoices(t *testing.T)
 	if response := saveProviderKey(proxy.ProviderNameOpenAI, testManagementOpenAIKey, "gpt-6-sol"); response.Code != http.StatusOK {
 		t.Fatalf("save dictation provider status=%d body=%s", response.Code, response.Body.String())
 	}
-	assertManagementProfileDefaults(t, router, sessionCookie, textOnlyDefaults)
+	savedTextWithAssignedTranscription := textOnlyDefaults
+	savedTextWithAssignedTranscription.TranscriptionProvider = proxy.ProviderNameOpenAI
+	savedTextWithAssignedTranscription.TranscriptionModel = proxy.DefaultTranscriptionModel
+	assertManagementProfileDefaults(t, router, sessionCookie, savedTextWithAssignedTranscription)
 	if response := saveProviderKey(proxy.ProviderNameOpenAI, "", "gpt-6-luna"); response.Code != http.StatusOK {
 		t.Fatalf("update inactive provider model status=%d body=%s", response.Code, response.Body.String())
 	}
-	assertManagementProfileDefaults(t, router, sessionCookie, textOnlyDefaults)
+	assertManagementProfileDefaults(t, router, sessionCookie, savedTextWithAssignedTranscription)
 
 	openAIDefaultsRequest := authenticatedJSONRequest(
 		http.MethodPut,

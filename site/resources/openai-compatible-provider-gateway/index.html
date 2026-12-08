@@ -4,10 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>OpenAI-compatible Chat Completions and Responses proxy</title>
-    <meta name="description" content="Use the OpenAI SDK with LLM Proxy for Chat Completions or Responses. Configure the base URL, tenant key, and model ID for your requests.">
+    <meta name="description" content="Use the OpenAI SDK with LLM Proxy for Chat Completions or Responses. Configure the base URL, tenant API key, and model ID for your requests.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/resources/openai-compatible-provider-gateway/">
     <meta property="og:title" content="OpenAI-compatible Chat Completions and Responses proxy">
-    <meta property="og:description" content="Use the OpenAI SDK with LLM Proxy for Chat Completions or Responses. Configure the base URL, tenant key, and model ID for your requests.">
+    <meta property="og:description" content="Use the OpenAI SDK with LLM Proxy for Chat Completions or Responses. Configure the base URL, tenant API key, and model ID for your requests.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/resources/openai-compatible-provider-gateway/">
     <meta name="twitter:card" content="summary">
@@ -27,9 +27,9 @@
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
     <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"OpenAI-compatible Chat Completions and Responses proxy","description":"Use the OpenAI SDK with LLM Proxy for Chat Completions or Responses. Configure the base URL, tenant key, and model ID for your requests.","url":"https://llm-proxy.mprlab.com/resources/openai-compatible-provider-gateway/","datePublished":"2026-07-06","dateModified":"2026-12-04","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/openai-compatible-provider-gateway/","about":["LLM Proxy","Provider routing","OpenAI-compatible API gateway"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"OpenAI-compatible Chat Completions and Responses proxy","description":"Use the OpenAI SDK with LLM Proxy for Chat Completions or Responses. Configure the base URL, tenant API key, and model ID for your requests.","url":"https://llm-proxy.mprlab.com/resources/openai-compatible-provider-gateway/","datePublished":"2026-07-06","dateModified":"2026-12-04","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/openai-compatible-provider-gateway/","about":["LLM Proxy","Provider routing","OpenAI-compatible API gateway"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"OpenAI-compatible Chat Completions and Responses proxy","item":"https://llm-proxy.mprlab.com/resources/openai-compatible-provider-gateway/"}]}</script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What base URL does the OpenAI SDK use?","acceptedAnswer":{"@type":"Answer","text":"Use https://llm-proxy-api.mprlab.com/v1. The SDK adds the operation path."}},{"@type":"Question","name":"Which OpenAI text operations can I call?","acceptedAnswer":{"@type":"Answer","text":"Use POST /v1/chat/completions for Chat Completions and POST /v1/responses for Responses. Consult the LLM Proxy operation reference for the accepted fields."}},{"@type":"Question","name":"Where do I find a model ID for my application?","acceptedAnswer":{"@type":"Answer","text":"Call GET /v1/models with your tenant client key. Copy the id of a record with llm_proxy_text_offering."}},{"@type":"Question","name":"When should I use an LLM Proxy SDK?","acceptedAnswer":{"@type":"Answer","text":"Use it for typed native and media operations or when you need opt-in recovery of eligible work by its original request key or operation ID."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Authenticate an LLM Proxy client with a tenant secret, which covers LLM Proxy client authentication."}}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What base URL does the OpenAI SDK use?","acceptedAnswer":{"@type":"Answer","text":"Use https://llm-proxy-api.mprlab.com/v1. The SDK adds the operation path."}},{"@type":"Question","name":"Which OpenAI text operations can I call?","acceptedAnswer":{"@type":"Answer","text":"Use POST /v1/chat/completions for Chat Completions and POST /v1/responses for Responses. Consult the LLM Proxy operation reference for the accepted fields."}},{"@type":"Question","name":"Where do I find a model ID for my application?","acceptedAnswer":{"@type":"Answer","text":"Call GET /v1/models?operation=text with your tenant API key. Use any returned id."}},{"@type":"Question","name":"When should I use an LLM Proxy SDK?","acceptedAnswer":{"@type":"Answer","text":"Use it for typed native and media operations or when you need opt-in recovery of eligible work by its original request key or operation ID."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Authenticate an LLM Proxy client with a tenant API key, which covers LLM Proxy client authentication."}}]}</script>
     <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
   </head>
   <body class="resource-page">
@@ -65,12 +65,12 @@
           <header class="resource-hero">
             <p class="eyebrow">Provider routing</p>
             <h1>OpenAI-compatible Chat Completions and Responses proxy</h1>
-            <p class="resource-deck">Use the OpenAI SDK with LLM Proxy for Chat Completions or Responses. Configure the base URL, tenant key, and model ID for your requests.</p>
+            <p class="resource-deck">Use the OpenAI SDK with LLM Proxy for Chat Completions or Responses. Configure the base URL, tenant API key, and model ID for your requests.</p>
             <p class="resource-audience">Developers moving an existing OpenAI Chat Completions or Responses integration to a multi-provider gateway.</p>
             <p class="resource-byline">Maintained by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>. Updated 2026-12-04.</p>
             <aside class="resource-verdict" aria-label="Quick verdict">
               <strong>Quick verdict</strong>
-              <p>Keep using your OpenAI SDK. Set the LLM Proxy base URL ending in /v1, use a tenant client key, and select a text model ID from the tenant model list.</p>
+              <p>Keep using your OpenAI SDK. Set the LLM Proxy base URL ending in /v1, use a tenant API key, and select a text model ID from the tenant model list.</p>
             </aside>
             <div class="resource-actions">
               <a class="resource-button" href="/developers/#openai-client">Open the OpenAI quickstart</a>
@@ -93,9 +93,9 @@
             <p><a href="https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create">OpenAI Chat Completions reference</a></p>
             <p><a href="https://developers.openai.com/api/reference/resources/responses/methods/create">OpenAI Responses reference</a></p>
             <ol class="resource-steps">
-              <li>Connect a provider to your tenant and create an LLM Proxy tenant client key.</li>
-<li>Set the OpenAI SDK base URL to https://llm-proxy-api.mprlab.com/v1 and use the tenant client key as the API key.</li>
-<li>Call GET /v1/models with the tenant client key as a bearer credential. Choose a model record with llm_proxy_text_offering and set LLM_PROXY_MODEL to its id.</li>
+              <li>Connect a provider to your tenant and create an LLM Proxy tenant API key.</li>
+<li>Set the OpenAI SDK base URL to https://llm-proxy-api.mprlab.com/v1 and use the tenant API key as the API key.</li>
+<li>Call GET /v1/models?operation=text with the tenant API key as a bearer credential. Set LLM_PROXY_MODEL to any returned id.</li>
 <li>Use chat.completions.create with messages or responses.create with input. Check the supported fields for your operation and the capabilities of the selected offering.</li>
             </ol>
           </section>
@@ -177,7 +177,7 @@
 
 const client = new OpenAI({
   baseURL: &quot;https://llm-proxy-api.mprlab.com/v1&quot;,
-  apiKey: process.env.LLM_PROXY_CLIENT_KEY,
+  apiKey: process.env.LLM_PROXY_API_KEY,
 });
 
 const result = await client.chat.completions.create({
@@ -206,7 +206,7 @@ console.log(result.choices[0].message.content);</code></pre>
 
                     <details>
                       <summary>Where do I find a model ID for my application?</summary>
-                      <p>Call GET /v1/models with your tenant client key. Copy the id of a record with llm_proxy_text_offering.</p>
+                      <p>Call GET /v1/models?operation=text with your tenant API key. Use any returned id.</p>
                     </details>
 
 
@@ -218,7 +218,7 @@ console.log(result.choices[0].message.content);</code></pre>
 
                     <details>
                       <summary>What should I read next?</summary>
-                      <p>A closely related resource is Authenticate an LLM Proxy client with a tenant secret, which covers LLM Proxy client authentication.</p>
+                      <p>A closely related resource is Authenticate an LLM Proxy client with a tenant API key, which covers LLM Proxy client authentication.</p>
                     </details>
 
             </div>
@@ -230,7 +230,7 @@ console.log(result.choices[0].message.content);</code></pre>
 
                     <a class="resource-related" href="/resources/llm-proxy-client-authentication/">
                       <span>Clients</span>
-                      <strong>Authenticate an LLM Proxy client with a tenant secret</strong>
+                      <strong>Authenticate an LLM Proxy client with a tenant API key</strong>
                     </a>
 
 
@@ -256,7 +256,7 @@ console.log(result.choices[0].message.content);</code></pre>
 
           <section class="resource-final-cta">
             <h2>Configure your OpenAI SDK</h2>
-            <p>Get your tenant key and model ID, then copy a JavaScript or Python example.</p>
+            <p>Get your tenant API key and model ID, then copy a JavaScript or Python example.</p>
             <a class="resource-button" href="/developers/#openai-client">Open the OpenAI quickstart</a>
           </section>
         </article>

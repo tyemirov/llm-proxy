@@ -1,7 +1,7 @@
 # Image Client Example
 
 The program reads `IMAGE_GENERATION_INPUT_JSON` and calls the official Go client.
-Set the connection, tenant key, idempotency key, and output directory as described in the repository README.
+Set the connection, API key, idempotency key, and output directory as described in the repository README.
 Use one explicit surface in the input.
 
 ```json

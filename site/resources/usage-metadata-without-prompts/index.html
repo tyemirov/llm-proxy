@@ -76,7 +76,7 @@
 
           <section>
             <h2>The problem</h2>
-            <p>Usage dashboards can accidentally become stores of prompts, transcripts, uploaded audio names, model responses, provider keys, or generated secrets.</p>
+            <p>Usage dashboards can accidentally become stores of prompts, transcripts, uploaded audio names, model responses, provider keys, or tenant API keys.</p>
           </section>
 
           <section>
@@ -87,9 +87,9 @@
           <section>
             <h2>How it works</h2>
             <ol class="resource-steps">
-              <li>Authenticate managed proxy requests with generated tenant secrets.</li>
+              <li>Authenticate managed proxy requests with tenant API keys.</li>
 <li>Record endpoint, resolved route, status, request disposition, canonical outcome code, latency, and token counts.</li>
-<li>Exclude prompts, audio, transcripts, responses, tenant secrets, and provider keys from usage events.</li>
+<li>Exclude prompts, audio, transcripts, responses, tenant API keys, and provider keys from usage events.</li>
 <li>Expose execution aggregates to users and admins, and separate safe failure and rejection metadata only to the owning user.</li>
             </ol>
           </section>
@@ -144,7 +144,7 @@
 
                     <section class="resource-card">
                       <h3>Admin overview</h3>
-                      <p>An admin sees tenant facts and usage summaries without generated secrets.</p>
+                      <p>An admin sees tenant facts and usage summaries without tenant API keys.</p>
                     </section>
 
 
@@ -161,7 +161,7 @@
             <ul class="resource-list">
               <li>Metadata can still be operationally sensitive and should be protected.</li>
 <li>The dashboard is not a complete audit log.</li>
-<li>Usage recording applies to managed tenants using generated-secret routing.</li>
+<li>Usage recording applies to managed tenants using tenant API key routing.</li>
             </ul>
           </section>
 

@@ -82,7 +82,7 @@ func TestBaiduManagementVerification(t *testing.T) {
 			after := requestProviderKeyVerificationProfile(t, router, cookie, tenantID)
 			provider := verificationProfileProvider(t, after, "baidu")
 			if scenario.status == 200 {
-				if !provider.Configured || provider.MaskedKey == "" || provider.TextModel != "deepseek-v4-pro" || provider.BaseURL != "https://api.baiduqianfan.ai/v1" || after.Tenant.Defaults.Provider != "" || after.Tenant.Defaults.Model != "" {
+				if !provider.Configured || provider.MaskedKey == "" || provider.TextModel != "deepseek-v4-pro" || provider.BaseURL != "https://api.baiduqianfan.ai/v1" || after.Tenant.Defaults.Provider != "baidu" || after.Tenant.Defaults.Model == "" || after.Tenant.Defaults.ReasoningEffort != "" {
 					t.Fatalf("saved profile=%+v provider=%+v", after.Tenant.Defaults, provider)
 				}
 				database := openManagedFixtureDatabase(t, databasePath)

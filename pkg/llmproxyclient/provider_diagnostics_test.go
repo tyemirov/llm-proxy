@@ -83,7 +83,7 @@ func TestProviderDiagnosticsClientUsesHTTP(t *testing.T) {
 		t.Fatal("invalid JSON accepted")
 	}
 	statusCode = http.StatusForbidden
-	body = []byte("unknown client key")
+	body = []byte("unknown API key")
 	if _, err := client.GetProviderDiagnostics(context.Background(), "dictator"); !errors.Is(err, ErrClientHTTPFailure) {
 		t.Fatal("HTTP failure accepted")
 	}

@@ -134,7 +134,7 @@ func TestHostedAssignmentExplicitChoiceIsolationAndRestart(t *testing.T) {
 	if !strings.Contains(string(ownedListing.body), `"kind":"account_connection"`) || !strings.Contains(string(ownedListing.body), connection) {
 		t.Fatalf("missing customer credential selection: %s", ownedListing.body)
 	}
-	requireHostedHTTP(t, restarted, owner, http.MethodDelete, path, "", "", http.StatusNoContent)
+	requireHostedHTTP(t, restarted, owner, http.MethodDelete, path+"?clear_defaults=true", "", "", http.StatusNoContent)
 	requireHostedHTTP(t, restarted, operator, http.MethodPatch, "/hosted-access-grants/"+grant, `{"revision":1,"state":"suspended","reason":"Stop new assignments"}`, "", http.StatusOK)
 	requireHostedHTTP(t, restarted, owner, http.MethodPut, path, hosted, "", http.StatusConflict)
 }
@@ -192,6 +192,6 @@ func TestHostedAssignmentConcurrentCredentialChoices(t *testing.T) {
 		if successes != 1 || conflicts != 1 {
 			t.Fatalf("choice arbitration: successes=%d conflicts=%d", successes, conflicts)
 		}
-		requireHostedHTTP(t, first, owner, http.MethodDelete, path, "", "", http.StatusNoContent)
+		requireHostedHTTP(t, first, owner, http.MethodDelete, path+"?clear_defaults=true", "", "", http.StatusNoContent)
 	}
 }

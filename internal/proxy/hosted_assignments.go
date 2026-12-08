@@ -72,7 +72,7 @@ func providerAssignments(record managedTenantRecord) []managedProviderAssignment
 	return assignments
 }
 
-func (database *gormManagedTenantDatabase) assignHostedGrant(ctx context.Context, owner, tenantID, provider, grantID, textModel string, now time.Time) error {
+func (database *gormManagedTenantDatabase) assignHostedGrant(ctx context.Context, owner, tenantID, provider, grantID, textModel string, planDefaults managedAssignmentDefaultsPlanner, now time.Time) error {
 	return database.database.WithContext(ctx).Transaction(func(transaction *gorm.DB) error {
 		if _, err := lockProviderAssignmentTenant(transaction, owner, tenantID); err != nil {
 			return err
@@ -115,8 +115,58 @@ func (database *gormManagedTenantDatabase) assignHostedGrant(ctx context.Context
 		if err := transaction.Clauses(clause.OnConflict{DoNothing: true}).Create(&profile).Error; err != nil {
 			return fmt.Errorf("create hosted provider profile for tenant %s: %w", tenantID, err)
 		}
-		return nil
+		return applyAssignmentRoutingDefaults(transaction, owner, tenantID, provider, planDefaults, now)
 	})
+}
+
+// managedAssignmentDefaultsPlanner returns the tenant defaults after the
+// assignment of provider. The record includes the new assignment and profile.
+type managedAssignmentDefaultsPlanner func(record managedTenantRecord, provider providerID) (managedRoutingDefaults, error)
+
+// applyAssignmentRoutingDefaults persists the planned tenant defaults inside
+// the assignment transaction. A repeated assignment of the same resource
+// returns before this step and leaves the defaults unchanged.
+func applyAssignmentRoutingDefaults(transaction *gorm.DB, owner, tenantID, provider string, planDefaults managedAssignmentDefaultsPlanner, now time.Time) error {
+	var record managedTenantRecord
+	if err := transaction.Preload("ConnectionAssignments.Connection.Fields").Preload("ProviderProfiles").
+		Where(&managedTenantRecord{OwnerUserID: owner, TenantID: tenantID}).First(&record).Error; err != nil {
+		return managedTenantQueryError(owner, tenantID, err)
+	}
+	if err := readHostedTenantAssignments(transaction, &record); err != nil {
+		return err
+	}
+	defaults, err := planDefaults(record, providerID(provider))
+	if err != nil {
+		return fmt.Errorf("plan assignment defaults for tenant %s provider %s: %w", tenantID, provider, err)
+	}
+	if defaults.value() == record.defaults() {
+		return nil
+	}
+	result := transaction.Model(&managedTenantRecord{}).Where(&managedTenantRecord{TenantID: tenantID}).
+		Updates(managedRoutingDefaultsDatabaseUpdates(defaults, now))
+	if result.Error != nil {
+		return fmt.Errorf("save assignment defaults for tenant %s: %w", tenantID, result.Error)
+	}
+	if result.RowsAffected != 1 {
+		return fmt.Errorf("save assignment defaults for tenant %s rows=%d: %w", tenantID, result.RowsAffected, errManagedTenantNotFound)
+	}
+	return nil
+}
+
+// assignmentRoutingDefaults plans tenant defaults from the record's assigned
+// provider settings and validates them as tenant authentication does.
+func (store *managedTenantStore) assignmentRoutingDefaults(providers *providerRegistry) managedAssignmentDefaultsPlanner {
+	return func(record managedTenantRecord, provider providerID) (managedRoutingDefaults, error) {
+		settings, err := store.assignedProviderSettings(record)
+		if err != nil {
+			return managedRoutingDefaults{}, err
+		}
+		defaults, err := assignmentManagedRoutingDefaults(providers, provider, settings[provider], record.defaults())
+		if err != nil {
+			return managedRoutingDefaults{}, err
+		}
+		return validatePersistedManagedRoutingDefaults(providers, settings, defaults.value())
+	}
 }
 
 func (service *managementService) listProviderAssignmentsHandler() gin.HandlerFunc {

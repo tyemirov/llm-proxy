@@ -268,7 +268,7 @@ def test_optional_plugin_starts_without_sdk_and_fails_clearly_when_enabled(tmp_p
     disabled = subprocess.run(command, cwd=tmp_path, env=environment, capture_output=True, text=True)
     assert disabled.returncode == 0, disabled.stderr
     assert json.loads(disabled.stdout) == {"enabled": False}
-    environment["LLM_PROXY_SECRET"] = "local-tenant-key"
+    environment["LLM_PROXY_API_KEY"] = "local-tenant-key"
     enabled = subprocess.run(command, cwd=tmp_path, env=environment, capture_output=True, text=True)
     assert enabled.returncode != 0
     assert "install llm-proxy-client" in enabled.stderr
@@ -315,7 +315,7 @@ def test_optional_plugin_validates_configuration_and_uses_installed_sdk(
 
     with service(Handler) as origin:
         environment.update({
-            "LLM_PROXY_SECRET": "local-tenant-key", "LLM_PROXY_BASE_URL": origin,
+            "LLM_PROXY_API_KEY": "local-tenant-key", "LLM_PROXY_BASE_URL": origin,
             "LLM_PROXY_REQUEST_TIMEOUT_SECONDS": "9", "LLM_PROXY_MODELS_CONFIG_PATH": str(catalog),
             "LLM_PROXY_PROVIDER": "selected-provider",
         })

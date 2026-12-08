@@ -267,8 +267,8 @@ type managedTenantDatabase interface {
 	saveAccountConnection(context.Context, managedAccountConnectionRecord, uint64) error
 	saveAccountConnectionStorage(context.Context, managedAccountConnectionRecord, uint64) error
 	deleteAccountConnection(context.Context, string, string) error
-	assignAccountConnection(context.Context, string, string, string, string, string, time.Time) error
-	assignHostedGrant(context.Context, string, string, string, string, string, time.Time) error
+	assignAccountConnection(context.Context, string, string, string, string, string, managedAssignmentDefaultsPlanner, time.Time) error
+	assignHostedGrant(context.Context, string, string, string, string, string, managedAssignmentDefaultsPlanner, time.Time) error
 	detachProviderAssignment(context.Context, string, string, string, bool, time.Time) error
 	checkHealth(context.Context) error
 	userByID(userID string) (managedUserRecord, error)

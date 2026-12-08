@@ -1,8 +1,8 @@
 // @ts-check
-import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261202reflow';
-import {FUNDING_CHANGED_EVENT} from '../constants.js?v=20261202reflow';
-import * as backend from '../core/backendClient.js?v=20261202reflow';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261202reflow';
+import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261207phase1';
+import {FUNDING_CHANGED_EVENT} from '../constants.js?v=20261207phase1';
+import * as backend from '../core/backendClient.js?v=20261207phase1';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261207phase1';
 
 /** @param {unknown} value */
 function escapeHTML(value) { return String(value).replace(/[&<>"']/g, character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character] || character)); }

@@ -124,7 +124,7 @@ func TestAccountConnectionEditsRequireCurrentAssignmentPreview(t *testing.T) {
 	}{
 		{http.MethodPut, "/tenants/" + tenantID + "/connections/openai", map[string]string{"kind": "account_connection", "resource_id": id}, http.StatusOK},
 		{http.MethodPut, "/tenants/" + secondTenant + "/connections/openai", map[string]string{"kind": "account_connection", "resource_id": id}, http.StatusOK},
-		{http.MethodDelete, "/tenants/" + tenantID + "/connections/openai", nil, http.StatusNoContent},
+		{http.MethodDelete, "/tenants/" + tenantID + "/connections/openai?clear_defaults=true", nil, http.StatusNoContent},
 		{http.MethodDelete, "/tenants/" + secondTenant, nil, http.StatusNoContent},
 	}
 	for index, mutation := range mutations {
@@ -360,8 +360,8 @@ func TestAccountConnectionLifecycle(t *testing.T) {
 	request(http.MethodPut, assignment, `{"kind":"account_connection","resource_id":"`+id+`"}`, owner, http.StatusOK)
 	profile := request(http.MethodGet, "/tenants/"+tenantID, "", owner, http.StatusOK)
 	defaults := profile["tenant"].(map[string]any)["defaults"].(map[string]any)
-	if defaults["provider"] != "" || defaults["model"] != "" {
-		t.Fatalf("attachment selected defaults: %v", defaults)
+	if defaults["provider"] != "openai" || defaults["model"] != proxy.DefaultModel || defaults["transcription_provider"] != "openai" || defaults["transcription_model"] != proxy.DefaultTranscriptionModel || defaults["reasoning_effort"] != "" {
+		t.Fatalf("attachment did not set unset defaults: %v", defaults)
 	}
 	request(http.MethodGet, "/connections/"+id, "", other, http.StatusNotFound)
 	request(http.MethodPut, assignment, `{"kind":"account_connection","resource_id":"`+id+`"}`, other, http.StatusNotFound)
@@ -375,12 +375,13 @@ func TestAccountConnectionLifecycle(t *testing.T) {
 	if len(shared["tenant_ids"].([]any)) != 2 {
 		t.Fatalf("assignments=%v", shared)
 	}
-	request(http.MethodDelete, assignment, `{}`, owner, http.StatusNoContent)
+	request(http.MethodDelete, assignment, `{}`, owner, http.StatusConflict)
+	request(http.MethodDelete, assignment+"?clear_defaults=true", `{}`, owner, http.StatusNoContent)
 	shared = request(http.MethodGet, "/connections/"+id, "", owner, http.StatusOK)
 	if len(shared["tenant_ids"].([]any)) != 1 {
 		t.Fatal("detach changed another tenant assignment")
 	}
-	request(http.MethodDelete, "/tenants/"+secondTenantID+"/connections/openai", `{}`, owner, http.StatusNoContent)
+	request(http.MethodDelete, "/tenants/"+secondTenantID+"/connections/openai?clear_defaults=true", `{}`, owner, http.StatusNoContent)
 	request(http.MethodDelete, "/connections/"+id, `{}`, owner, http.StatusNoContent)
 	request(http.MethodGet, "/connections/"+id, "", owner, http.StatusNotFound)
 }

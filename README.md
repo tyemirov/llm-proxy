@@ -1,7 +1,7 @@
 # LLM Proxy
 
 LLM Proxy is an HTTP service that centralizes AI provider access for applications and agents.
-It keeps provider credentials on the server and gives each tenant its own client key, model defaults, prompts, and usage view.
+It keeps provider credentials on the server and gives each tenant its own API key, model defaults, prompts, and usage view.
 It supports text generation, structured JSON output, transcription, and durable media operations through declared provider routes.
 Use an existing OpenAI or Anthropic SDK for compatible requests, or use an LLM Proxy SDK for typed operations and opt-in request recovery.
 
@@ -11,7 +11,7 @@ Use an existing OpenAI or Anthropic SDK for compatible requests, or use an LLM P
 
 - **Change models centrally.** Applications that omit provider and model selection use the tenant default. A saved default change takes effect without application redeployment.
 - **Keep provider credentials in one service.** An account can assign one named provider connection to several tenants. Each tenant retains separate defaults and usage.
-- **Keep the SDK you already use.** OpenAI Chat Completions and Responses and Anthropic Messages use their supported request and result formats. Set the matching base URL, supply a tenant client key, and choose an exact model ID. [Client protocol setup](docs/client-protocols.md)
+- **Keep the SDK you already use.** OpenAI Chat Completions and Responses and Anthropic Messages use their supported request and result formats. Set the matching base URL, supply the tenant's API key, and choose an exact model ID. [Client protocol setup](docs/client-protocols.md)
 - **Recover accepted work with an LLM Proxy SDK.** Go, Python, Node.js, Swift, and Kotlin offer bounded, opt-in recovery through the original request key or operation ID. [SDK recovery](docs/client-guide.md#application-sdks)
 - **Track accepted media work.** Durable operations retain status and output assets after a client disconnect. Idempotency keys bind repeated submissions to the accepted operation.
 
@@ -27,23 +27,23 @@ For the public service, open [LLM Proxy](https://llm-proxy.mprlab.com/) and sele
 1. Create a provider connection with your provider credentials.
 2. Select a tenant and attach the connection with **Connect**.
 3. Select a model and save its text default.
-4. Open **API access** in tenant details and create a client key.
-5. Store the displayed key in `LLM_PROXY_DEFAULT_TENANT_KEY` for your application.
+4. Open **API access** in tenant details and select **Create API key**.
+5. Store the displayed key in `LLM_PROXY_API_KEY` for your application.
 
 The new key appears once. Replacement invalidates the previous key immediately.
-The tenant client key authorizes proxy calls. The provider key stays in the saved connection.
+The tenant's API key authorizes proxy calls. The provider key stays in the saved connection.
 Connection verification can make a provider request and incur provider charges.
 
 Send a native request that uses the saved text default:
 
 ```sh
 export LLM_PROXY_BASE_URL='https://llm-proxy-api.mprlab.com'
-# Set LLM_PROXY_DEFAULT_TENANT_KEY to the generated tenant client key.
+# Set LLM_PROXY_API_KEY to the tenant's API key.
 curl --fail-with-body \
   --request POST \
   --header 'Content-Type: application/json' \
   --data '{"messages":[{"role":"user","content":"Reply with Hello."}]}' \
-  --header "Authorization: Bearer $LLM_PROXY_DEFAULT_TENANT_KEY" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   "$LLM_PROXY_BASE_URL/v2"
 ```
 
@@ -55,11 +55,11 @@ See the [client guide](docs/client-guide.md) for provider selection, media input
 
 | Interface | Authentication | Use |
 | --- | --- | --- |
-| Native `/v2` | Tenant bearer key | Messages, tenant defaults, declared image and audio inputs, provider web search, caller tools, and structured output. |
-| OpenAI `/v1` | Tenant bearer key | Supported Chat Completions, Responses, model discovery, and transcription clients. Select an exact `provider/model`. |
-| Anthropic `/v1/messages` | Tenant bearer key or tenant key in `x-api-key` | Messages and event streams through eligible text routes. Set `anthropic-version` to `2023-06-01` and select an exact `provider/model`. |
-| TypeSafe `/v1/systemone` | Tenant bearer key | The TypeSafe System One API for Jev decisions. Keep TypeSafe model names and client request syntax. |
-| Media `/model/v1` | Tenant bearer key | Asset uploads, capability discovery, durable operations, cancellation requests, and result downloads. |
+| Native `/v2` | API key in the bearer header | Messages, tenant defaults, declared image and audio inputs, provider web search, caller tools, and structured output. |
+| OpenAI `/v1` | API key in the bearer header | Supported Chat Completions, Responses, model discovery, and transcription clients. Select an exact `provider/model`. |
+| Anthropic `/v1/messages` | API key in the bearer header or `x-api-key` | Messages and event streams through eligible text routes. Set `anthropic-version` to `2023-06-01` and select an exact `provider/model`. |
+| TypeSafe `/v1/systemone` | API key in the bearer header | The TypeSafe System One API for Jev decisions. Keep TypeSafe model names and client request syntax. |
+| Media `/model/v1` | API key in the bearer header | Asset uploads, capability discovery, durable operations, cancellation requests, and result downloads. |
 | MCP `/mcp` | TAuth OAuth token | Account tenant discovery, route discovery, text generation, and media operation tools. Each operation selects an explicit tenant. |
 | Management `/api/management` | TAuth session | Accounts, tenants, connections, defaults, keys, and usage. |
 
@@ -70,7 +70,7 @@ Anthropic Messages supports declared image inputs. Native `/v2` provides declare
 Caller tools require an eligible offering, and the client executes those tools.
 
 The application SDKs share one [operation profile](docs/client-guide.md#application-sdks) across Go, Python, Node.js, iOS, and Android.
-The iOS and Android packages call an authenticated application backend. The backend holds the tenant key.
+The iOS and Android packages call an authenticated application backend. The backend holds the tenant's API key.
 The Go, Python, and Node.js packages also provide native messages helpers, and the prompt CLI uses native `/v2`.
 Build a Node.js tarball with `make node-sdk-artifacts` and install it in a Node.js 22 or later backend. [Node.js package and TypeScript example](node/README.md)
 See [MCP setup](docs/mcp.md) for OAuth and client-specific evidence.
@@ -105,7 +105,7 @@ See [request execution](docs/request-execution.md) for budgets, continuation, ca
 ## Credentials, data, and retention
 
 Provider credentials use AES-GCM encryption at rest. The backend decrypts them for provider calls.
-Tenant keys appear once. The database retains their digests.
+API keys appear once. The database retains their digests.
 Prompts and supplied media reach the selected provider under that provider's terms.
 
 Request logs and operational usage exclude prompts, generated content, and credentials.

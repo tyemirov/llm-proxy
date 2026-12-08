@@ -54,8 +54,8 @@ class Plugin:
 
 
 def load_plugin(environment: Mapping[str, str]) -> Plugin | None:
-    """Enable only when PAL's tenant secret is set; keep the SDK import optional."""
-    secret = environment.get("LLM_PROXY_SECRET", "").strip()
+    """Enable only when PAL's LLM Proxy API key is set; keep the SDK import optional."""
+    secret = environment.get("LLM_PROXY_API_KEY", "").strip()
     if not secret:
         return None
     try:

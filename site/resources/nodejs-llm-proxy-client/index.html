@@ -29,7 +29,7 @@
     <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"LLM Proxy client for Node.js and TypeScript","description":"Build the LLM Proxy Node.js source preview, install the ESM tarball, and call typed operations from a JavaScript or TypeScript backend.","url":"https://llm-proxy.mprlab.com/resources/nodejs-llm-proxy-client/","datePublished":"2026-12-03","dateModified":"2026-12-04","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/nodejs-llm-proxy-client/","about":["LLM Proxy","Clients","Node.js LLM Proxy client"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"LLM Proxy client for Node.js and TypeScript","item":"https://llm-proxy.mprlab.com/resources/nodejs-llm-proxy-client/"}]}</script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is the main job of Node.js LLM Proxy client?","acceptedAnswer":{"@type":"Answer","text":"The Node.js SDK uses built-in Fetch and generated TypeScript declarations for the same application operations as the other LLM Proxy SDKs."}},{"@type":"Question","name":"Who should read this clients resource?","acceptedAnswer":{"@type":"Answer","text":"Node.js backend developers connecting a service to LLM Proxy."}},{"@type":"Question","name":"Does this page claim provider performance or pricing advantages?","acceptedAnswer":{"@type":"Answer","text":"No. The supported claim is about LLM Proxy's documented routing, configuration, management, security, usage, and deployment contracts. Provider cost, speed, rankings, and benchmark claims are not made here."}},{"@type":"Question","name":"Where should setup details come from?","acceptedAnswer":{"@type":"Answer","text":"Use the main README and implementation notes for current command, config, and endpoint details. This page summarizes the workflow without replacing LLM Proxy documentation."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Authenticate an LLM Proxy client with a tenant secret, which covers LLM Proxy client authentication."}}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is the main job of Node.js LLM Proxy client?","acceptedAnswer":{"@type":"Answer","text":"The Node.js SDK uses built-in Fetch and generated TypeScript declarations for the same application operations as the other LLM Proxy SDKs."}},{"@type":"Question","name":"Who should read this clients resource?","acceptedAnswer":{"@type":"Answer","text":"Node.js backend developers connecting a service to LLM Proxy."}},{"@type":"Question","name":"Does this page claim provider performance or pricing advantages?","acceptedAnswer":{"@type":"Answer","text":"No. The supported claim is about LLM Proxy's documented routing, configuration, management, security, usage, and deployment contracts. Provider cost, speed, rankings, and benchmark claims are not made here."}},{"@type":"Question","name":"Where should setup details come from?","acceptedAnswer":{"@type":"Answer","text":"Use the main README and implementation notes for current command, config, and endpoint details. This page summarizes the workflow without replacing LLM Proxy documentation."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Authenticate an LLM Proxy client with a tenant API key, which covers LLM Proxy client authentication."}}]}</script>
     <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
   </head>
   <body class="resource-page">
@@ -88,7 +88,7 @@
             <h2>How it works</h2>
             <ol class="resource-steps">
               <li>Use the tagged source and run make node-sdk-artifacts. Install the resulting ESM tarball from node/dist in the backend.</li>
-<li>Construct Client with the proxy origin and tenant client key from backend configuration.</li>
+<li>Construct Client with the proxy origin and tenant API key from backend configuration.</li>
 <li>Call the selected operation and handle its typed status and content type.</li>
             </ol>
           </section>
@@ -145,7 +145,7 @@
           <section>
             <h2>Objections and limitations</h2>
             <ul class="resource-list">
-              <li>Use Node.js 22 or later in a backend that owns the tenant key.</li>
+              <li>Use Node.js 22 or later in a backend that owns the tenant API key.</li>
             </ul>
           </section>
 
@@ -155,7 +155,7 @@
 
 const client = new Client(new ClientConfig({
   baseURL: configuration.baseURL,
-  secret: configuration.tenantKey,
+  secret: configuration.apiKey,
 }));
 const result = await client.callTyped(Operation.PostV2Messages, {
   query: { format: &quot;text/plain&quot; },
@@ -194,7 +194,7 @@ const result = await client.callTyped(Operation.PostV2Messages, {
 
                     <details>
                       <summary>What should I read next?</summary>
-                      <p>A closely related resource is Authenticate an LLM Proxy client with a tenant secret, which covers LLM Proxy client authentication.</p>
+                      <p>A closely related resource is Authenticate an LLM Proxy client with a tenant API key, which covers LLM Proxy client authentication.</p>
                     </details>
 
             </div>
@@ -206,7 +206,7 @@ const result = await client.callTyped(Operation.PostV2Messages, {
 
                     <a class="resource-related" href="/resources/llm-proxy-client-authentication/">
                       <span>Clients</span>
-                      <strong>Authenticate an LLM Proxy client with a tenant secret</strong>
+                      <strong>Authenticate an LLM Proxy client with a tenant API key</strong>
                     </a>
 
 

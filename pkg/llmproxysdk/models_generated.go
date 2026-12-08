@@ -820,11 +820,11 @@ type OpenAIChatUsage struct {
 // OpenAIError is the OpenAPI OpenAIError schema.
 type OpenAIError struct {
 	Error struct {
-		Message   string                 `json:"message"`
-		Type      string                 `json:"type"`
-		Param     Field[json.RawMessage] `json:"param"`
-		Code      string                 `json:"code"`
-		RequestID string                 `json:"request_id"`
+		Message   string        `json:"message"`
+		Type      string        `json:"type"`
+		Param     Field[string] `json:"param"`
+		Code      string        `json:"code"`
+		RequestID string        `json:"request_id"`
 	} `json:"error"`
 }
 
@@ -2245,14 +2245,19 @@ type GetV2StructuredRequestResult = TypedResult[json.RawMessage, StructuredReque
 // TypedGetV2StructuredRequest executes getV2StructuredRequest with its declared input and result types.
 var TypedGetV2StructuredRequest = typedOperation[NoFields, NoFields, GetV2StructuredRequestHeadersFields, NoBody, json.RawMessage, StructuredRequestStatus]{id: GetV2StructuredRequest}
 
+// ListClientModelsQueryFields contains the declared query fields.
+type ListClientModelsQueryFields struct {
+	Operation Field[string] `json:"operation,omitzero"`
+}
+
 // ListClientModelsInput contains the request fields for listClientModels.
-type ListClientModelsInput = TypedRequest[NoFields, NoFields, NoFields, NoBody]
+type ListClientModelsInput = TypedRequest[NoFields, ListClientModelsQueryFields, NoFields, NoBody]
 
 // ListClientModelsResult contains the typed response representations of listClientModels.
 type ListClientModelsResult = TypedResult[OpenAIModels, NoBody]
 
 // TypedListClientModels executes listClientModels with its declared input and result types.
-var TypedListClientModels = typedOperation[NoFields, NoFields, NoFields, NoBody, OpenAIModels, NoBody]{id: ListClientModels}
+var TypedListClientModels = typedOperation[NoFields, ListClientModelsQueryFields, NoFields, NoBody, OpenAIModels, NoBody]{id: ListClientModels}
 
 // ListTenantMediaVoicesQueryFields contains the declared query fields.
 type ListTenantMediaVoicesQueryFields struct {

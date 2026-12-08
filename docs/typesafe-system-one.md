@@ -3,7 +3,7 @@
 LLM Proxy exposes the TypeSafe API at `POST /v1/systemone`.
 The request and response use the TypeSafe wire contract.
 The proxy selects the upstream connection from the tenant configuration.
-The client supplies a tenant bearer key and the original TypeSafe model name.
+The client supplies the tenant's API key in the bearer header and the original TypeSafe model name.
 
 The [OpenAPI contract](openapi.yaml) owns the public schemas.
 The runtime schema file is generated from that contract with `make generate-api-docs`.
@@ -16,7 +16,7 @@ The [TypeSafe API reference](https://docs.typesafe.ai/api/system-one) defines th
 3. Create a TypeSafe provider connection in LLM Proxy.
 4. Supply the provider key.
 5. Assign the connection to the tenant.
-6. Create a tenant client key for the application.
+6. Create the tenant's API key for the application.
 
 Connection verification uses authenticated `GET /v1/models` through the `system_one_models` protocol.
 The verifier checks the model list and its required metadata.
@@ -30,7 +30,7 @@ The proxy rejects an ambiguous provider selection before an upstream request.
 
 ## TypeScript SDK
 
-Use the official `@typesafe-ai/sdk` package with the proxy API origin and tenant key.
+Use the official `@typesafe-ai/sdk` package with the proxy API origin and the tenant's API key.
 The SDK adds `/v1/systemone` to its base URL.
 
 ```typescript
@@ -38,7 +38,7 @@ import { noul, TypeSafeClient } from "@typesafe-ai/sdk";
 
 const client = new TypeSafeClient({
   baseURL: process.env.LLM_PROXY_BASE_URL,
-  apiKey: process.env.LLM_PROXY_TENANT_KEY,
+  apiKey: process.env.LLM_PROXY_API_KEY,
   defaultModel: "jev-latest",
 });
 const result = await client.systemOne({
@@ -118,7 +118,7 @@ The SDK consumer version is `0.7.0`.
 Run `make live-test` for the repeatable paid production suite.
 It includes Jev text and image cases through the official TypeScript SDK.
 The command verifies the Default tenant identity before provider requests.
-It uses the tenant client key and the saved TypeSafe connection.
+It uses the tenant's API key and the saved TypeSafe connection.
 See [production live test guidance](development.md#production-default-tenant-live-test) for inputs and checks.
 
 The [operational acceptance record](typesafe-live-acceptance.md) records successful production Jev qualification on November 12, 2026.

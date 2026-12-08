@@ -17,7 +17,7 @@ const (
 	commandShort = "Send a v2 JSON POST request through llm-proxy"
 
 	flagBaseURL               = "base-url"
-	flagSecret                = "secret"
+	flagAPIKey                = "api-key"
 	flagProvider              = "provider"
 	flagModel                 = "model"
 	flagModelProfile          = "model-profile"
@@ -30,13 +30,13 @@ const (
 	flagRequestTimeoutSeconds = "request-timeout-seconds"
 	flagIdempotencyKey        = "idempotency-key"
 
-	envNameBaseURL          = "LLM_PROXY_BASE_URL"
-	envNameDefaultTenantKey = "LLM_PROXY_DEFAULT_TENANT_KEY"
+	envNameBaseURL = "LLM_PROXY_BASE_URL"
+	envNameAPIKey  = "LLM_PROXY_API_KEY"
 )
 
 type commandOptions struct {
 	baseURL               string
-	secret                string
+	apiKey                string
 	provider              string
 	model                 string
 	modelProfilePath      string
@@ -103,7 +103,7 @@ func newRootCommand(
 			}
 			configInput := llmproxyclient.ConfigInput{
 				BaseURL:          configuredString(command, flagBaseURL, envNameBaseURL, options.baseURL),
-				Secret:           configuredString(command, flagSecret, envNameDefaultTenantKey, options.secret),
+				Secret:           configuredString(command, flagAPIKey, envNameAPIKey, options.apiKey),
 				Provider:         options.provider,
 				ModelProfilePath: options.modelProfilePath,
 			}
@@ -156,7 +156,7 @@ func newRootCommand(
 
 	flagSet := rootCommand.Flags()
 	flagSet.StringVar(&options.baseURL, flagBaseURL, "", "llm-proxy base URL")
-	flagSet.StringVar(&options.secret, flagSecret, "", "llm-proxy shared secret")
+	flagSet.StringVar(&options.apiKey, flagAPIKey, "", "LLM Proxy API key")
 	flagSet.StringVar(&options.provider, flagProvider, "", "provider query override")
 	flagSet.StringVar(&options.model, flagModel, "", "v2 model body field")
 	flagSet.StringVar(&options.modelProfilePath, flagModelProfile, "", "path to application-owned JSON provider/model profile")

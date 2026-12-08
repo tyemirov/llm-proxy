@@ -23,7 +23,7 @@ func main() {
 }
 
 func run() error {
-	configuration, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{BaseURL: os.Getenv("LLM_PROXY_BASE_URL"), Secret: os.Getenv("LLM_PROXY_TENANT_KEY")})
+	configuration, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{BaseURL: os.Getenv("LLM_PROXY_BASE_URL"), Secret: os.Getenv("LLM_PROXY_API_KEY")})
 	if err != nil {
 		return err
 	}

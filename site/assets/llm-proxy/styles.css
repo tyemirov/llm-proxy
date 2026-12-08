@@ -2076,15 +2076,18 @@ connection-dashboard button:focus-visible,connection-dashboard input:focus-visib
 .cw-column header button { font-size: var(--llm-dashboard-meta-size); }
 .cw-column header button { padding: 2px 4px; }
 .cw-model-header h3 { flex: none; }
-.cw-model-header .task-filter{flex:1;min-width:0;justify-content:safe flex-end;gap:2px;margin:0;padding:2px}
+.cw-model-header .task-filter{flex:1 1 100%;min-width:0;flex-wrap:wrap;overflow-x:visible;justify-content:flex-start;gap:2px;margin:0;padding:2px}
 .cw-model-header .task-filter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   min-height: 1.5rem;
   min-width: 1.5rem;
-  padding: 2px;
+  padding: 2px 5px 2px 3px;
   line-height: 1.2;
   border-radius: 2px;
 }
-.cw-model-header .task-filter button svg { width: 0.8rem; height: 0.8rem; }
+.cw-model-header .task-filter button svg { flex: none; width: 0.8rem; height: 0.8rem; }
 .cw-list {
   display: grid;
   gap: 4px;
@@ -2192,6 +2195,7 @@ connection-dashboard *,connection-dashboard *::before,connection-dashboard *::af
 .cw-list>.cw-node{min-width:0}
 
 prepaid-balance,payment-history,funding-checkout,usage-journal{display:block;min-width:0}
+:is(payment-history,usage-journal)[hidden]{display:none}
 .prepaid-balance,.usage-journal{overflow-wrap:anywhere}
 :is(.prepaid-balance,.usage-journal) p{margin:3px 0}
 :is(.prepaid-balance,.usage-journal) .cw-facts p{margin:0}

@@ -149,7 +149,7 @@ func TestMCPDictatorWorkflow(t *testing.T) {
 	secret := generateManagementTenantSecret(t, fixture.router, owner, tenantID)
 	cliCall := func(input string, args ...string) []byte {
 		t.Helper()
-		command := exec.CommandContext(t.Context(), binary, append([]string{"media", "--base-url", fixture.server.URL, "--secret", secret}, args...)...)
+		command := exec.CommandContext(t.Context(), binary, append([]string{"media", "--base-url", fixture.server.URL, "--api-key", secret}, args...)...)
 		command.Stdin = strings.NewReader(input)
 		var stderr bytes.Buffer
 		command.Stderr = &stderr

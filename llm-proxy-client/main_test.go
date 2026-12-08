@@ -92,7 +92,7 @@ func TestCommandPostsPromptAsV2UserMessage(t *testing.T) {
 	exitCode := run(
 		[]string{
 			"--base-url", server.URL + "/review?prompt=old&model=old&max_tokens=9&reasoning_effort=old&web_search=true&provider=gemini&keep=1",
-			"--secret", "test-secret",
+			"--api-key", "test-secret",
 			"--model", " 5.5 ",
 			"--prompt", "Проверить текст",
 		},
@@ -211,7 +211,7 @@ func TestCommandV2ExchangeConformsToCanonicalOpenAPI(t *testing.T) {
 	exitCode := run(
 		[]string{
 			"--base-url", server.URL,
-			"--secret", "test-secret",
+			"--api-key", "test-secret",
 			"--provider", "openai",
 			"--model", "gpt-5.5",
 			"--prompt", "Check the canonical contract.",
@@ -252,7 +252,7 @@ func TestCommandReadsEnvironmentAndStdin(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 	t.Setenv(envNameBaseURL, server.URL)
-	t.Setenv(envNameDefaultTenantKey, "env-secret")
+	t.Setenv("LLM_PROXY_API_KEY", "env-secret")
 
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
@@ -307,7 +307,7 @@ func TestCommandReadsPromptFileAndOptionalBodyFields(t *testing.T) {
 	exitCode := run(
 		[]string{
 			"--base-url", server.URL + "?provider=openai",
-			"--secret", "test-secret",
+			"--api-key", "test-secret",
 			"--provider", "deepseek",
 			"--prompt-file", promptPath,
 			"--web-search",
@@ -378,7 +378,7 @@ func TestCommandReadsCurrentModelProfile(t *testing.T) {
 
 	arguments := []string{
 		"--base-url", server.URL,
-		"--secret", "test-secret",
+		"--api-key", "test-secret",
 		"--model-profile", profilePath,
 		"--prompt", "Use the selected model",
 	}
@@ -445,7 +445,7 @@ func TestCommandRejectsCompetingModelProfileSourcesBeforeHTTP(t *testing.T) {
 			name: "request model",
 			arguments: []string{
 				"--base-url", server.URL,
-				"--secret", "test-secret",
+				"--api-key", "test-secret",
 				"--model-profile", profilePath,
 				"--model", "gpt-5-mini",
 				"--prompt", "Do not compete",
@@ -456,7 +456,7 @@ func TestCommandRejectsCompetingModelProfileSourcesBeforeHTTP(t *testing.T) {
 			name: "configured provider",
 			arguments: []string{
 				"--base-url", server.URL,
-				"--secret", "test-secret",
+				"--api-key", "test-secret",
 				"--model-profile", profilePath,
 				"--provider", "openai",
 				"--prompt", "Do not compete",
@@ -467,7 +467,7 @@ func TestCommandRejectsCompetingModelProfileSourcesBeforeHTTP(t *testing.T) {
 			name: "base URL provider",
 			arguments: []string{
 				"--base-url", server.URL + "?provider=openai",
-				"--secret", "test-secret",
+				"--api-key", "test-secret",
 				"--model-profile", profilePath,
 				"--prompt", "Do not compete",
 			},
@@ -477,7 +477,7 @@ func TestCommandRejectsCompetingModelProfileSourcesBeforeHTTP(t *testing.T) {
 			name: "base URL model",
 			arguments: []string{
 				"--base-url", server.URL + "?model=gpt-5-mini",
-				"--secret", "test-secret",
+				"--api-key", "test-secret",
 				"--model-profile", profilePath,
 				"--prompt", "Do not compete",
 			},
@@ -504,7 +504,7 @@ func TestCommandRejectsCompetingModelProfileSourcesBeforeHTTP(t *testing.T) {
 
 func TestCommandRejectsInvalidInputs(t *testing.T) {
 	t.Setenv(envNameBaseURL, "")
-	t.Setenv(envNameDefaultTenantKey, "")
+	t.Setenv("LLM_PROXY_API_KEY", "")
 
 	testCases := []struct {
 		name        string
@@ -514,31 +514,31 @@ func TestCommandRejectsInvalidInputs(t *testing.T) {
 	}{
 		{
 			name:        "conflicting prompt sources",
-			arguments:   []string{"--base-url", "http://example.test", "--secret", "sekret", "--prompt", "a", "--prompt-file", "b"},
+			arguments:   []string{"--base-url", "http://example.test", "--api-key", "sekret", "--prompt", "a", "--prompt-file", "b"},
 			stdin:       strings.NewReader(""),
 			errorString: "llm_proxy_client_prompt_source_conflict",
 		},
 		{
 			name:        "missing base url",
-			arguments:   []string{"--secret", "sekret", "--prompt", "prompt"},
+			arguments:   []string{"--api-key", "sekret", "--prompt", "prompt"},
 			stdin:       strings.NewReader(""),
 			errorString: "missing base_url",
 		},
 		{
 			name:        "invalid base scheme",
-			arguments:   []string{"--base-url", "ftp://example.test", "--secret", "sekret", "--prompt", "prompt"},
+			arguments:   []string{"--base-url", "ftp://example.test", "--api-key", "sekret", "--prompt", "prompt"},
 			stdin:       strings.NewReader(""),
 			errorString: "base_url must use http or https",
 		},
 		{
 			name:        "malformed base url",
-			arguments:   []string{"--base-url", "http://[::1", "--secret", "sekret", "--prompt", "prompt"},
+			arguments:   []string{"--base-url", "http://[::1", "--api-key", "sekret", "--prompt", "prompt"},
 			stdin:       strings.NewReader(""),
 			errorString: "parse base_url",
 		},
 		{
 			name:        "missing base host",
-			arguments:   []string{"--base-url", "http:///proxy", "--secret", "sekret", "--prompt", "prompt"},
+			arguments:   []string{"--base-url", "http:///proxy", "--api-key", "sekret", "--prompt", "prompt"},
 			stdin:       strings.NewReader(""),
 			errorString: "base_url must include host",
 		},
@@ -550,43 +550,43 @@ func TestCommandRejectsInvalidInputs(t *testing.T) {
 		},
 		{
 			name:        "invalid request timeout",
-			arguments:   []string{"--base-url", "http://example.test", "--secret", "sekret", "--prompt", "prompt", "--request-timeout-seconds", "0"},
+			arguments:   []string{"--base-url", "http://example.test", "--api-key", "sekret", "--prompt", "prompt", "--request-timeout-seconds", "0"},
 			stdin:       strings.NewReader(""),
 			errorString: "request_timeout_seconds must be positive",
 		},
 		{
 			name:        "obsolete timeout flag",
-			arguments:   []string{"--base-url", "http://example.test", "--secret", "sekret", "--prompt", "prompt", "--timeout", "1s"},
+			arguments:   []string{"--base-url", "http://example.test", "--api-key", "sekret", "--prompt", "prompt", "--timeout", "1s"},
 			stdin:       strings.NewReader(""),
 			errorString: "unknown flag: --timeout",
 		},
 		{
 			name:        "missing prompt",
-			arguments:   []string{"--base-url", "http://example.test", "--secret", "sekret"},
+			arguments:   []string{"--base-url", "http://example.test", "--api-key", "sekret"},
 			stdin:       strings.NewReader(""),
 			errorString: "missing prompt",
 		},
 		{
 			name:        "negative max tokens",
-			arguments:   []string{"--base-url", "http://example.test", "--secret", "sekret", "--prompt", "prompt", "--max-tokens", "-1"},
+			arguments:   []string{"--base-url", "http://example.test", "--api-key", "sekret", "--prompt", "prompt", "--max-tokens", "-1"},
 			stdin:       strings.NewReader(""),
 			errorString: "max_tokens must be positive",
 		},
 		{
 			name:        "blank reasoning effort",
-			arguments:   []string{"--base-url", "http://example.test", "--secret", "sekret", "--prompt", "prompt", "--reasoning-effort", ""},
+			arguments:   []string{"--base-url", "http://example.test", "--api-key", "sekret", "--prompt", "prompt", "--reasoning-effort", ""},
 			stdin:       strings.NewReader(""),
 			errorString: "reasoning_effort must be nonblank",
 		},
 		{
 			name:        "missing prompt file",
-			arguments:   []string{"--base-url", "http://example.test", "--secret", "sekret", "--prompt-file", "/missing/prompt.txt"},
+			arguments:   []string{"--base-url", "http://example.test", "--api-key", "sekret", "--prompt-file", "/missing/prompt.txt"},
 			stdin:       strings.NewReader(""),
 			errorString: "llm_proxy_client_prompt_file_read_failed",
 		},
 		{
 			name:        "stdin read failure",
-			arguments:   []string{"--base-url", "http://example.test", "--secret", "sekret"},
+			arguments:   []string{"--base-url", "http://example.test", "--api-key", "sekret"},
 			stdin:       failingReader{},
 			errorString: "llm_proxy_client_stdin_read_failed",
 		},
@@ -640,7 +640,7 @@ func TestCommandReportsProxyAndIOErrors(t *testing.T) {
 		var stdout bytes.Buffer
 		var stderr bytes.Buffer
 		exitCode := run(
-			[]string{"--base-url", server.URL, "--secret", "sekret", "--prompt", "prompt"},
+			[]string{"--base-url", server.URL, "--api-key", "sekret", "--prompt", "prompt"},
 			strings.NewReader(""),
 			&stdout,
 			&stderr,
@@ -657,7 +657,7 @@ func TestCommandReportsProxyAndIOErrors(t *testing.T) {
 		var stdout bytes.Buffer
 		var stderr bytes.Buffer
 		exitCode := run(
-			[]string{"--base-url", "http://example.test", "--secret", "sekret", "--prompt", "prompt"},
+			[]string{"--base-url", "http://example.test", "--api-key", "sekret", "--prompt", "prompt"},
 			strings.NewReader(""),
 			&stdout,
 			&stderr,
@@ -676,7 +676,7 @@ func TestCommandReportsProxyAndIOErrors(t *testing.T) {
 		var stdout bytes.Buffer
 		var stderr bytes.Buffer
 		exitCode := run(
-			[]string{"--base-url", "http://example.test", "--secret", "sekret", "--prompt", "prompt"},
+			[]string{"--base-url", "http://example.test", "--api-key", "sekret", "--prompt", "prompt"},
 			strings.NewReader(""),
 			&stdout,
 			&stderr,
@@ -695,7 +695,7 @@ func TestCommandReportsProxyAndIOErrors(t *testing.T) {
 		var stdout bytes.Buffer
 		var stderr bytes.Buffer
 		exitCode := run(
-			[]string{"--base-url", "http://example.test", "--secret", "sekret", "--prompt", "prompt"},
+			[]string{"--base-url", "http://example.test", "--api-key", "sekret", "--prompt", "prompt"},
 			strings.NewReader(""),
 			&stdout,
 			&stderr,
@@ -719,7 +719,7 @@ func TestCommandReportsProxyAndIOErrors(t *testing.T) {
 
 		var stderr bytes.Buffer
 		exitCode := run(
-			[]string{"--base-url", server.URL, "--secret", "sekret", "--prompt", "prompt"},
+			[]string{"--base-url", server.URL, "--api-key", "sekret", "--prompt", "prompt"},
 			strings.NewReader(""),
 			failingWriter{},
 			&stderr,

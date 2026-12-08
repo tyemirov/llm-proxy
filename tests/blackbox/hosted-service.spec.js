@@ -51,6 +51,8 @@ test('a customer funds hosted access and reads the real settled charge',async({p
   const totals = funds.locator('.funds-totals dd');
   const metrics = page.locator('usage-metrics > usage-card');
   await expect(limitInput).toBeVisible();
+  await expect(page.locator('usage-journal')).toBeAttached();
+  await expect(page.locator('usage-journal')).toBeHidden();
   await expect(totals).toHaveCount(5);
   await expect(metrics).toHaveCount(4);
   for (const [width, metricColumns] of [[467, 3], [320, 2], [1280, 4]]) {
@@ -58,7 +60,6 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     const controlLayout = width === 320 ? 'wrap' : 'row';
     await expectControlLayout(controlLayout, limitInput, saveLimit, viewFinancialHistory);
     await expectControlLayout(controlLayout, funding.getByRole('heading',{name:'Add funds',exact:true}), funding.getByRole('button',{name:'Choose funding amount',exact:true}));
-    await expectControlLayout(controlLayout, journal.getByRole('heading',{name:'Usage journal',exact:true}), journal.getByRole('button',{name:'Load charges',exact:true}));
     await expectControlLayout(controlLayout, ...await totals.all());
     const metricLayout = await metrics.evaluateAll(cards => {
       const bounds = cards.map(card => card.getBoundingClientRect());
@@ -100,15 +101,15 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     await card.getByRole('button',{name:'Use provider access',exact:true}).click();
     await expect(card).toContainText('Assigned');
     const defaultSelector = card.getByLabel('Prepaid text model',{exact:true});
-    const saveDefault = card.getByRole('button',{name:'Save prepaid text default',exact:true});
+    const saveDefault = card.getByRole('button',{name:'Use as prepaid text default',exact:true});
     await expect(defaultSelector).toBeVisible();
     await expectControlLayout('wrap', defaultSelector, saveDefault);
     await defaultSelector.selectOption('gpt-6.2-sol');
     await saveDefault.click();
-    await expect(card).toContainText('Saved text default: gpt-6.2-sol');
+    await expect(card).toContainText('Current text default: gpt-6.2-sol');
     await page.reload();
     await expect(card.getByLabel('Prepaid text model',{exact:true})).toHaveValue('gpt-6.2-sol');
-    await expect(card).toContainText('Saved text default: gpt-6.2-sol');
+    await expect(card).toContainText('Current text default: gpt-6.2-sol');
     await page.getByRole('button',{name:'API access',exact:true}).click();
     await page.getByRole('dialog').getByRole('button',{name:'Create API key',exact:true}).click();
     const key=await page.getByRole('dialog').getByLabel('Tenant API key').inputValue();
@@ -156,6 +157,10 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     await expect(page.locator('[data-funds-value="available_cents"]')).toHaveText('$4.99');
     await page.clock.fastForward(30_001);
     await expect(journal.locator('[data-journal-request]')).toHaveCount(1);
+    for (const [width, controlLayout] of [[320, 'wrap'], [1280, 'row'], [467, 'row']]) {
+      await page.setViewportSize({width,height:554});
+      await expectControlLayout(controlLayout, journal.getByRole('heading',{name:'Usage journal',exact:true}), journal.getByRole('button',{name:'Load charges',exact:true}));
+    }
     const viewRequest = journal.getByRole('button',{name:'View request',exact:true});
     await expectControlLayout('row', viewRequest.locator('..').locator('.cw-facts'), viewRequest);
     await viewRequest.click();

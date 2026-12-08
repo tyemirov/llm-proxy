@@ -10,13 +10,13 @@ Status: configuration path confirmed by a Goose maintainer. Execution qualificat
 ### Product description
 
 Connect Goose to LLM Proxy through Goose's OpenAI custom provider.
-Use one tenant client key and an exact model identifier.
+Use one tenant API key and an exact model identifier.
 LLM Proxy keeps provider credentials on the server and gives Goose a shared model access point.
 See the [configuration guide](../integrations/goose.md) and its current qualification status.
 
 ### Social post
 
-Goose can connect to LLM Proxy through its OpenAI custom provider. Use a tenant key and an exact model identifier. Provider credentials stay on the proxy. A Goose maintainer confirmed the setup path. Execution qualification remains open.
+Goose can connect to LLM Proxy through its OpenAI custom provider. Use a tenant API key and an exact model identifier. Provider credentials stay on the proxy. A Goose maintainer confirmed the setup path. Execution qualification remains open.
 
 ### Claim updates
 

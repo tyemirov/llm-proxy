@@ -3,11 +3,11 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Authenticate an LLM Proxy client with a tenant secret</title>
-    <meta name="description" content="Configure a client with a tenant secret, send canonical /v2 requests, and keep management sessions and provider keys on separate boundaries.">
+    <title>Authenticate an LLM Proxy client with a tenant API key</title>
+    <meta name="description" content="Configure a client with a tenant API key, send canonical /v2 requests, and keep management sessions and provider keys on separate boundaries.">
     <link rel="canonical" href="https://llm-proxy.mprlab.com/resources/llm-proxy-client-authentication/">
-    <meta property="og:title" content="Authenticate an LLM Proxy client with a tenant secret">
-    <meta property="og:description" content="Configure a client with a tenant secret, send canonical /v2 requests, and keep management sessions and provider keys on separate boundaries.">
+    <meta property="og:title" content="Authenticate an LLM Proxy client with a tenant API key">
+    <meta property="og:description" content="Configure a client with a tenant API key, send canonical /v2 requests, and keep management sessions and provider keys on separate boundaries.">
     <meta property="og:type" content="article">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/resources/llm-proxy-client-authentication/">
     <meta name="twitter:card" content="summary">
@@ -27,9 +27,9 @@
     <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css">
     <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Authenticate an LLM Proxy client with a tenant secret","description":"Configure a client with a tenant secret, send canonical /v2 requests, and keep management sessions and provider keys on separate boundaries.","url":"https://llm-proxy.mprlab.com/resources/llm-proxy-client-authentication/","datePublished":"2026-08-08","dateModified":"2026-09-10","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/llm-proxy-client-authentication/","about":["LLM Proxy","Clients","LLM Proxy client authentication"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"Authenticate an LLM Proxy client with a tenant secret","item":"https://llm-proxy.mprlab.com/resources/llm-proxy-client-authentication/"}]}</script>
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Does the LLM Proxy client load user-level or system-level YAML?","acceptedAnswer":{"@type":"Answer","text":"No. The client uses explicit flags or LLM_PROXY_BASE_URL and LLM_PROXY_DEFAULT_TENANT_KEY. Its optional file input is an application-owned JSON model profile. config.yml and providers.yml belong to the service runtime."}},{"@type":"Question","name":"What authenticates a public text request?","acceptedAnswer":{"@type":"Answer","text":"GET, POST, and POST /v2 requests authenticate with the tenant key in the Authorization bearer header. The bundled text clients add that header while sending the request body to canonical /v2."}},{"@type":"Question","name":"What authenticates management operations?","acceptedAnswer":{"@type":"Answer","text":"The management UI relies on the configured MPR UI and TAuth session for management APIs. That browser session is separate from the tenant secret used by public proxy requests."}},{"@type":"Question","name":"Where do provider API keys belong?","acceptedAnswer":{"@type":"Answer","text":"Provider API keys belong only in authenticated tenant management storage. Public proxy requests reject provider-key-like fields instead of forwarding them upstream."}},{"@type":"Question","name":"What happens when the client key is missing, invalid, or replaced?","acceptedAnswer":{"@type":"Answer","text":"The public proxy request returns 403 before it reaches an upstream provider."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Tenant-secret AI gateway for internal applications, which covers tenant secret AI gateway."}}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"Authenticate an LLM Proxy client with a tenant API key","description":"Configure a client with a tenant API key, send canonical /v2 requests, and keep management sessions and provider keys on separate boundaries.","url":"https://llm-proxy.mprlab.com/resources/llm-proxy-client-authentication/","datePublished":"2026-08-08","dateModified":"2026-09-10","mainEntityOfPage":"https://llm-proxy.mprlab.com/resources/llm-proxy-client-authentication/","about":["LLM Proxy","Clients","LLM Proxy client authentication"],"author":{"@type":"Person","name":"Tyemirov","url":"https://github.com/tyemirov"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://llm-proxy.mprlab.com/"},{"@type":"ListItem","position":2,"name":"Resources","item":"https://llm-proxy.mprlab.com/resources/"},{"@type":"ListItem","position":3,"name":"Authenticate an LLM Proxy client with a tenant API key","item":"https://llm-proxy.mprlab.com/resources/llm-proxy-client-authentication/"}]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Does the LLM Proxy client load user-level or system-level YAML?","acceptedAnswer":{"@type":"Answer","text":"No. The client uses explicit flags or LLM_PROXY_BASE_URL and LLM_PROXY_API_KEY. Its optional file input is an application-owned JSON model profile. config.yml and providers.yml belong to the service runtime."}},{"@type":"Question","name":"What authenticates a public text request?","acceptedAnswer":{"@type":"Answer","text":"GET, POST, and POST /v2 requests authenticate with the tenant API key in the Authorization bearer header. The bundled text clients add that header while sending the request body to canonical /v2."}},{"@type":"Question","name":"What authenticates management operations?","acceptedAnswer":{"@type":"Answer","text":"The management UI relies on the configured MPR UI and TAuth session for management APIs. That browser session is separate from the tenant API key used by public proxy requests."}},{"@type":"Question","name":"Where do provider API keys belong?","acceptedAnswer":{"@type":"Answer","text":"Provider API keys belong only in authenticated tenant management storage. Public proxy requests reject provider-key-like fields instead of forwarding them upstream."}},{"@type":"Question","name":"What happens when the API key is missing, invalid, or replaced?","acceptedAnswer":{"@type":"Answer","text":"The public proxy request returns 403 before it reaches an upstream provider."}},{"@type":"Question","name":"What should I read next?","acceptedAnswer":{"@type":"Answer","text":"A closely related resource is Tenant API key AI gateway for internal applications, which covers tenant API key AI gateway."}}]}</script>
     <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
   </head>
   <body class="resource-page">
@@ -59,18 +59,18 @@
           <span>/</span>
           <a href="/resources/">Resources</a>
           <span>/</span>
-          <span>Authenticate an LLM Proxy client with a tenant secret</span>
+          <span>Authenticate an LLM Proxy client with a tenant API key</span>
         </nav>
         <article>
           <header class="resource-hero">
             <p class="eyebrow">Clients</p>
-            <h1>Authenticate an LLM Proxy client with a tenant secret</h1>
-            <p class="resource-deck">Configure a client with a tenant secret, send canonical /v2 requests, and keep management sessions and provider keys on separate boundaries.</p>
+            <h1>Authenticate an LLM Proxy client with a tenant API key</h1>
+            <p class="resource-deck">Configure a client with a tenant API key, send canonical /v2 requests, and keep management sessions and provider keys on separate boundaries.</p>
             <p class="resource-audience">Developers connecting an application, script, or command-line workflow to LLM Proxy.</p>
             <p class="resource-byline">Reviewed 2026-09-10 by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a>.</p>
             <aside class="resource-verdict" aria-label="Quick verdict">
               <strong>Quick verdict</strong>
-              <p>Use the tenant secret on client-to-proxy calls; use the TAuth management session only to obtain or manage access, and never substitute an upstream provider API key for either one.</p>
+              <p>Use the tenant API key on client-to-proxy calls; use the TAuth management session only to obtain or manage access, and never substitute an upstream provider API key for either one.</p>
             </aside>
             <div class="resource-actions">
               <a class="resource-button" href="/docs/">Open API reference</a>
@@ -80,22 +80,22 @@
 
           <section>
             <h2>The problem</h2>
-            <p>A client integration can confuse three different credentials: the tenant secret that authorizes proxy requests, the TAuth session that authorizes management actions, and upstream provider API keys that must stay server-side.</p>
+            <p>A client integration can confuse three different credentials: the tenant API key that authorizes proxy requests, the TAuth session that authorizes management actions, and upstream provider API keys that must stay server-side.</p>
           </section>
 
           <section>
             <h2>How LLM Proxy helps</h2>
-            <p>LLM Proxy authenticates public client requests with Authorization: Bearer &lt;tenant key&gt;. The bundled text clients send canonical POST /v2 messages, while the TAuth-protected management UI creates or manages client access and provider settings separately.</p>
+            <p>LLM Proxy authenticates public client requests with Authorization: Bearer &lt;API key&gt;. The bundled text clients send canonical POST /v2 messages, while the TAuth-protected management UI creates or manages client access and provider settings separately.</p>
           </section>
 
           <section>
             <h2>How it works</h2>
             <ol class="resource-steps">
-              <li>A signed-in management user creates or replaces the tenant client key and receives its value once.</li>
-<li>Give the client a proxy base URL and tenant secret through its application configuration; the installable CLI accepts flags or LLM_PROXY_BASE_URL and LLM_PROXY_DEFAULT_TENANT_KEY.</li>
-<li>Send canonical POST /v2 messages with the tenant key in the Authorization bearer header.</li>
+              <li>A signed-in management user creates or replaces the tenant API key and receives its value once.</li>
+<li>Give the client a proxy base URL and tenant API key through its application configuration; the installable CLI accepts flags or LLM_PROXY_BASE_URL and LLM_PROXY_API_KEY.</li>
+<li>Send canonical POST /v2 messages with the tenant API key in the Authorization bearer header.</li>
 <li>Omit provider and model to use the authenticated tenant default, or select a configured provider when the request needs an override.</li>
-<li>Confirm replacement when the client key must change; future proxy requests with the prior, missing, or invalid key return 403.</li>
+<li>Confirm replacement when the API key must change; future proxy requests with the prior, missing, or invalid key return 403.</li>
             </ol>
           </section>
 
@@ -114,15 +114,15 @@
 
                         <tr>
                           <td>One public client credential</td>
-                          <td>The client authenticates to LLM Proxy with a tenant secret instead of an upstream provider key.</td>
-                          <td>A script sends Authorization: Bearer mysecret to /v2 while OpenAI, Gemini, or other provider credentials remain on the server.</td>
+                          <td>The client authenticates to LLM Proxy with a tenant API key instead of an upstream provider key.</td>
+                          <td>A script sends Authorization: Bearer $LLM_PROXY_API_KEY to /v2 while OpenAI, Gemini, or other provider credentials remain on the server.</td>
                         </tr>
 
 
                         <tr>
                           <td>Separate management authentication</td>
                           <td>TAuth/MPR UI sessions authorize management APIs. Public proxy requests use the tenant API key.</td>
-                          <td>A signed-in user can create or replace a client key, then the application uses that key on its own proxy calls.</td>
+                          <td>A signed-in user can create or replace an API key, then the application uses that key on its own proxy calls.</td>
                         </tr>
 
 
@@ -143,13 +143,13 @@
 
                     <section class="resource-card">
                       <h3>Backend integration</h3>
-                      <p>A service stores its tenant secret in its deployment-owned configuration and sends messages through /v2.</p>
+                      <p>A service stores its tenant API key in its deployment-owned configuration and sends messages through /v2.</p>
                     </section>
 
 
                     <section class="resource-card">
                       <h3>Management onboarding</h3>
-                      <p>A user signs in through the shared MPR UI, copies the one-time client key, and saves a provider key before using generated request examples.</p>
+                      <p>A user signs in through the shared MPR UI, copies the one-time API key, and saves a provider key before using generated request examples.</p>
                     </section>
 
 
@@ -164,8 +164,8 @@
           <section>
             <h2>Objections and limitations</h2>
             <ul class="resource-list">
-              <li>Backend SDKs send the tenant key. Swift and Kotlin send an application access token to the app backend.</li>
-<li>A tenant secret is still sensitive application access material and is not an upstream provider API key.</li>
+              <li>Backend SDKs send the tenant API key. Swift and Kotlin send an application access token to the app backend.</li>
+<li>A tenant API key is still sensitive application access material and is not an upstream provider API key.</li>
 <li>The optional application-owned model profile is JSON only and cannot be combined with competing provider or model inputs.</li>
             </ul>
           </section>
@@ -175,7 +175,7 @@
             <pre class="usage-snippet"><code>curl -X POST \
   -H &quot;Content-Type: application/json&quot; \
   --data '{&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Summarize this&quot;,&quot;order&quot;:2},{&quot;role&quot;:&quot;system&quot;,&quot;content&quot;:&quot;Be concise.&quot;,&quot;order&quot;:1}],&quot;model&quot;:&quot;deepseek-flash&quot;,&quot;max_tokens&quot;:4096}' \
-  --header &quot;Authorization: Bearer mysecret&quot;   &quot;http://localhost:8080/v2?provider=deepseek&quot;</code></pre>
+  --header &quot;Authorization: Bearer $LLM_PROXY_API_KEY&quot;   &quot;http://localhost:8080/v2?provider=deepseek&quot;</code></pre>
             <p>Verified 2026-09-10 by <a href="https://github.com/tyemirov" rel="author">Tyemirov on GitHub</a> against <code>README.md</code>.</p>
           </section>
 
@@ -185,19 +185,19 @@
 
                     <details>
                       <summary>Does the LLM Proxy client load user-level or system-level YAML?</summary>
-                      <p>No. The client uses explicit flags or LLM_PROXY_BASE_URL and LLM_PROXY_DEFAULT_TENANT_KEY. Its optional file input is an application-owned JSON model profile. config.yml and providers.yml belong to the service runtime.</p>
+                      <p>No. The client uses explicit flags or LLM_PROXY_BASE_URL and LLM_PROXY_API_KEY. Its optional file input is an application-owned JSON model profile. config.yml and providers.yml belong to the service runtime.</p>
                     </details>
 
 
                     <details>
                       <summary>What authenticates a public text request?</summary>
-                      <p>GET, POST, and POST /v2 requests authenticate with the tenant key in the Authorization bearer header. The bundled text clients add that header while sending the request body to canonical /v2.</p>
+                      <p>GET, POST, and POST /v2 requests authenticate with the tenant API key in the Authorization bearer header. The bundled text clients add that header while sending the request body to canonical /v2.</p>
                     </details>
 
 
                     <details>
                       <summary>What authenticates management operations?</summary>
-                      <p>The management UI relies on the configured MPR UI and TAuth session for management APIs. That browser session is separate from the tenant secret used by public proxy requests.</p>
+                      <p>The management UI relies on the configured MPR UI and TAuth session for management APIs. That browser session is separate from the tenant API key used by public proxy requests.</p>
                     </details>
 
 
@@ -208,14 +208,14 @@
 
 
                     <details>
-                      <summary>What happens when the client key is missing, invalid, or replaced?</summary>
+                      <summary>What happens when the API key is missing, invalid, or replaced?</summary>
                       <p>The public proxy request returns 403 before it reaches an upstream provider.</p>
                     </details>
 
 
                     <details>
                       <summary>What should I read next?</summary>
-                      <p>A closely related resource is Tenant-secret AI gateway for internal applications, which covers tenant secret AI gateway.</p>
+                      <p>A closely related resource is Tenant API key AI gateway for internal applications, which covers tenant API key AI gateway.</p>
                     </details>
 
             </div>
@@ -227,7 +227,7 @@
 
                     <a class="resource-related" href="/resources/tenant-secret-ai-gateway/">
                       <span>Security</span>
-                      <strong>Tenant-secret AI gateway for internal applications</strong>
+                      <strong>Tenant API key AI gateway for internal applications</strong>
                     </a>
 
 

@@ -2266,15 +2266,15 @@ public extension Client {
 }
 
 public struct ListClientModelsRequest: Sendable {
-
-    public init() {
-
+    public var `operation`: ListClientModelsOperation?
+    public init(`operation`: ListClientModelsOperation? = nil) {
+        self.`operation` = `operation`
     }
     func wire() throws -> SDKRequest {
         let path: [String: String] = [:]
-        let query: [String: String] = [:]
+        var query: [String: String] = [:]
         let headers: [String: String] = [:]
-
+        if let value = `operation` { query["operation"] = try wireParameter(value) }
         return SDKRequest(path: path, query: query, headers: headers)
     }
 }

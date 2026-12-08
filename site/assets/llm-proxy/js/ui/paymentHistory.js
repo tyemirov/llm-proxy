@@ -1,8 +1,10 @@
 // @ts-check
-import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261202reflow';
-import {FUNDING_CHANGED_EVENT,FUNDING_RESUME_EVENT} from '../constants.js?v=20261202reflow';
-import * as backend from '../core/backendClient.js?v=20261202reflow';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261202reflow';
+import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261207phase1';
+import {FUNDING_CHANGED_EVENT,FUNDING_RESUME_EVENT} from '../constants.js?v=20261207phase1';
+import * as backend from '../core/backendClient.js?v=20261207phase1';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261207phase1';
+import {formatUTCTimestamp} from '../core/timestamps.js?v=20261207phase1';
+import {showsRecordPanel} from '../core/billingVisibility.js?v=20261207phase1';
 
 /** @param {unknown} value */
 function escapeHTML(value) { return String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character] || character)); }
@@ -15,7 +17,6 @@ class PaymentHistory extends HTMLElement {
   accountID='';
   controller=new AbortController();
   busy=false;
-  loaded=false;
   refreshRequested=false;
   failure='';
   /** @type {import('../types.d.js').FundingOrderPage} */ page={orders:[],next_cursor:''};
@@ -70,8 +71,8 @@ class PaymentHistory extends HTMLElement {
         reloadVisibleCollection(async cursor=>{const value=await backend.fetchFundingOrders(this.accountID,cursor,this.controller.signal);return {items:value.orders,next_cursor:value.next_cursor};},this.page.orders.length),
         this.receipt?backend.fetchPaymentReceipt(this.accountID,this.receipt.funding_order_id,this.controller.signal):Promise.resolve(null),
       ]);
-      this.page={orders:page.items,next_cursor:page.next_cursor};this.receipt=receipt;this.loaded=true;this.failure='';
-    },()=>this.render(),error=>{this.page={orders:[],next_cursor:''};this.receipt=null;this.loaded=false;this.failure=error instanceof backend.BackendClientError?backend.managementFailureMessage(error):profileFailureMessage(error);});
+      this.page={orders:page.items,next_cursor:page.next_cursor};this.receipt=receipt;this.failure='';
+    },()=>this.render(),error=>{this.page={orders:[],next_cursor:''};this.receipt=null;this.failure=error instanceof backend.BackendClientError?backend.managementFailureMessage(error):profileFailureMessage(error);});
     this.renderBusyState();
     await updating;
     this.renderBusyState();
@@ -102,10 +103,10 @@ class PaymentHistory extends HTMLElement {
   }
   render() {
     const disabled=this.busy?'disabled':'';
+    this.hidden=!showsRecordPanel(this.page.orders.length,this.failure);
     this.innerHTML=`<section class="prepaid-balance cw-details" aria-label="Funding history" aria-busy="${this.busy}">
       <header class="cw-row"><h3>Funding history</h3>
         <div class="cw-actions">
-          ${this.loaded&&!this.page.orders.length?'<span>No payments yet.</span>':''}
           ${this.page.orders.some(order=>order.state!=='created')?`<button data-payment-action="portal" ${disabled}>Paddle invoices</button>`:''}
         </div>
       </header>
@@ -116,7 +117,7 @@ class PaymentHistory extends HTMLElement {
         <div class="cw-facts">
           <strong>${escapeHTML(title(order.state))} · ${dollars(order.funding_cents)} account credit</strong>
           <span>${escapeHTML(title(order.environment))}</span><code>${escapeHTML(order.id)}</code>
-          <time datetime="${escapeHTML(order.created_at)}">${escapeHTML(order.created_at)}</time>
+          <time datetime="${escapeHTML(order.created_at)}">${escapeHTML(formatUTCTimestamp(order.created_at))}</time>
         </div>
         ${['created','pending'].includes(order.state)?`<button class="cw-trailing" data-payment-action="resume" data-order-id="${escapeHTML(order.id)}" ${disabled}>Continue payment</button>`:''}
         ${['paid','partially_refunded','refunded','disputed'].includes(order.state)?`<button class="cw-trailing" data-payment-action="receipt" data-order-id="${escapeHTML(order.id)}" ${disabled}>View receipt</button>`:''}
@@ -130,7 +131,7 @@ class PaymentHistory extends HTMLElement {
     return `<section aria-label="Payment receipt"><h4>Payment receipt</h4>
       <div class="cw-facts">
         <p>${escapeHTML(receipt.invoice_number || 'Invoice number not assigned')} · ${escapeHTML(title(receipt.state))} · ${escapeHTML(title(receipt.environment))}</p>
-        <code>${escapeHTML(receipt.funding_order_id)}</code><time datetime="${escapeHTML(receipt.paid_at)}">${escapeHTML(receipt.paid_at)}</time>
+        <code>${escapeHTML(receipt.funding_order_id)}</code><time datetime="${escapeHTML(receipt.paid_at)}">${escapeHTML(formatUTCTimestamp(receipt.paid_at))}</time>
       </div>
       <div class="cw-facts">
         <p>Original payment: ${dollars(receipt.gross_cents)}</p><p>Original tax: ${dollars(receipt.tax_cents)}</p>

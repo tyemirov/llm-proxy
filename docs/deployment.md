@@ -116,6 +116,11 @@ traffic outside the manifest's trusted networks.
 An exhausted handler returns an empty `429` with `Retry-After`. The browser
 origin receives credentialed CORS headers that expose `Retry-After`. A dashboard
 limit leaves the health and model submission limits available to the same IP.
+When the app cannot load because of a network failure or an HTTP `408`, `429`,
+or `5xx` response, it shows that a retry is pending. It retries after 5 seconds
+and doubles the delay after each failure up to 5 minutes. Window focus, page
+visibility, and network reconnection retry at once. No retry starts before the
+`Retry-After` deadline. Other load failures stay on the error panel.
 
 The System One handler uses Caddy's default HTTP transport and connect timeout.
 It waits for the upstream response until completion or caller cancellation.

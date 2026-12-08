@@ -10,7 +10,7 @@ import (
 
 const (
 	// missingKeyErrorBody is the expected response when the tenant bearer header is absent.
-	missingKeyErrorBody = "unknown client key"
+	missingKeyErrorBody = "unknown API key"
 	// testCaseWithoutKeyName identifies the scenario lacking the tenant bearer header.
 	testCaseWithoutKeyName = "without_bearer_header"
 	// testCaseWithKeyName identifies the scenario including the tenant bearer header.

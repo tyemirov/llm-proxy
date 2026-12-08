@@ -18,7 +18,7 @@ const mediaPollInterval = 250 * time.Millisecond
 type mediaCommandOptions struct {
 	voiceQuery                                                            llmproxyclient.MediaVoiceQuery
 	voiceIncludeTotal                                                     bool
-	baseURL, secret, operationID, assetID, file, mimeType, idempotencyKey string
+	baseURL, apiKey, operationID, assetID, file, mimeType, idempotencyKey string
 	timeout                                                               time.Duration
 }
 
@@ -26,7 +26,7 @@ func newMediaCommand(stdin io.Reader, stdout io.Writer, factory httpClientFactor
 	options := mediaCommandOptions{}
 	parent := &cobra.Command{Use: "media", Short: "Use tenant-owned speech operations and assets"}
 	parent.PersistentFlags().StringVar(&options.baseURL, flagBaseURL, "", "LLM Proxy API URL")
-	parent.PersistentFlags().StringVar(&options.secret, flagSecret, "", "Tenant bearer key")
+	parent.PersistentFlags().StringVar(&options.apiKey, flagAPIKey, "", "LLM Proxy API key")
 	parent.PersistentFlags().DurationVar(&options.timeout, "timeout", 5*time.Minute, "Client request or wait limit; expiry does not cancel the operation")
 	commands := []struct {
 		name, description string
@@ -113,7 +113,7 @@ func newMediaCommand(stdin io.Reader, stdout io.Writer, factory httpClientFactor
 			if options.timeout <= 0 {
 				return fmt.Errorf("media timeout must be positive")
 			}
-			config, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{BaseURL: configuredString(command, flagBaseURL, envNameBaseURL, options.baseURL), Secret: configuredString(command, flagSecret, envNameDefaultTenantKey, options.secret)})
+			config, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{BaseURL: configuredString(command, flagBaseURL, envNameBaseURL, options.baseURL), Secret: configuredString(command, flagAPIKey, envNameAPIKey, options.apiKey)})
 			if err != nil {
 				return fmt.Errorf("configure media client: %w", err)
 			}

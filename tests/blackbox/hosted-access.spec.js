@@ -43,7 +43,7 @@ test('hosted onboarding creates tenant access without provider credentials at de
   await page.setViewportSize({width:803,height:956});
   await hosted.screenshot({path:'/tmp/llm-proxy-new-annotations/prepaid-access-803.png'});
   await hosted.getByRole('button',{name:'Set up prepaid balance'}).click();
-  await expect(hosted).toContainText('USD prepaid account');
+  await expect(hosted).toHaveText('Prepaid provider routes are enabled separately for each account. Contact support@mprlab.com to enable them.');
   await expect(dashboard.getByRole('button',{name:/Refresh/i})).toHaveCount(0);
   const funds=dashboard.getByRole('region',{name:'Prepaid balance',exact:true});
   await expect(funds).toBeVisible();
@@ -65,10 +65,11 @@ test('hosted onboarding creates tenant access without provider credentials at de
   await funds.getByRole('button',{name:'View financial history',exact:true}).click();
   await expect(funds).toContainText('No reservations yet.');
   await expect(funds).toContainText('No ledger entries yet.');
-  const journalView=dashboard.getByRole('region',{name:'Usage journal',exact:true});
-  await expect(journalView).toBeVisible();
+  const journalView=dashboard.locator('usage-journal');
+  await expect(journalView).toBeAttached();
+  await expect(journalView).toBeHidden();
   await page.clock.fastForward(30_001);
-  await expect(journalView).toContainText('No provider requests yet.');
+  await expect(journalView).toBeHidden();
   await expect(page.getByLabel('API key',{exact:false})).toHaveCount(0);
   const base=`${stack.llmProxyOrigin}/api/management`;
   const account=await (await context.request.get(`${base}/account`,{headers})).json();

@@ -1,6 +1,6 @@
 # LLM Proxy Android SDK
 
-The Kotlin SDK exposes the generated application operation inventory through suspending calls. An application backend authenticates the application token and holds the gateway tenant key.
+The Kotlin SDK exposes the generated application operation inventory through suspending calls. An application backend authenticates the application token and holds the tenant API key.
 
 ```kotlin
 val client = Client(ClientConfig("https://app.example") { session.accessToken() })

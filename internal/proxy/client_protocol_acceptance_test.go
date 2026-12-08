@@ -296,27 +296,38 @@ func TestClientProtocolsQualificationFaults(t *testing.T) {
 	server, _ := newProtocolFixtureTextClient(t, catalog, fixture, upstream.URL)
 	defer server.Close()
 	for _, scenario := range []struct {
-		name, credential, body string
-		status                 int
+		name, credential, body, message string
+		status                          int
 	}{
 		{name: "unsupported field", credential: protocolFixtureTenantSecret(fixture), body: `{"model":"` + fixture.Provider + `/` + fixture.Model + `","input":"fixture request","temperature":0.5}`, status: http.StatusBadRequest},
-		{name: "invalid credential", credential: "invalid", body: `{"model":"` + fixture.Provider + `/` + fixture.Model + `","input":"fixture request"}`, status: http.StatusUnauthorized},
+		{name: "invalid credential", credential: "invalid", body: `{"model":"` + fixture.Provider + `/` + fixture.Model + `","input":"fixture request"}`, message: "The API key is invalid.", status: http.StatusUnauthorized},
+		{name: "missing credential", body: `{"model":"` + fixture.Provider + `/` + fixture.Model + `","input":"fixture request"}`, message: "An API key is required.", status: http.StatusUnauthorized},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			request, requestError := http.NewRequest(http.MethodPost, server.URL+"/v1/responses", strings.NewReader(scenario.body))
 			if requestError != nil {
 				t.Fatal(requestError)
 			}
-			request.Header.Set("Authorization", "Bearer "+scenario.credential)
+			if scenario.credential != "" {
+				request.Header.Set("Authorization", "Bearer "+scenario.credential)
+			}
 			request.Header.Set("Content-Type", "application/json")
 			response, responseError := server.Client().Do(request)
 			if responseError != nil {
 				t.Fatal(responseError)
 			}
-			_, _ = io.Copy(io.Discard, response.Body)
+			var envelope struct {
+				Error struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			decodeError := json.NewDecoder(response.Body).Decode(&envelope)
 			response.Body.Close()
 			if response.StatusCode != scenario.status {
 				t.Fatalf("status=%d want=%d", response.StatusCode, scenario.status)
+			}
+			if scenario.message != "" && (decodeError != nil || envelope.Error.Message != scenario.message) {
+				t.Fatalf("message=%q decode=%v want=%q", envelope.Error.Message, decodeError, scenario.message)
 			}
 		})
 	}

@@ -7,7 +7,7 @@
       "name": "LLM Proxy",
       "options": {
         "baseURL": "https://llm-proxy-api.mprlab.com/v1",
-        "apiKey": "{env:LLM_PROXY_CLIENT_KEY}",
+        "apiKey": "{env:LLM_PROXY_API_KEY}",
         "setCacheKey": false
       },
       "models": {

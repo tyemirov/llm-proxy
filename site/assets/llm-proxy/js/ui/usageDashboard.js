@@ -9,7 +9,7 @@ import {
   NOTICE_KINDS,
   USAGE_DETAIL_KINDS,
   USAGE_DETAIL_PAGE_LIMIT,
-} from "../constants.js?v=20261202reflow";
+} from "../constants.js?v=20261207phase1";
 import {
   fetchAccountUsageFailures,
   fetchAccountUsageRejections,
@@ -18,15 +18,15 @@ import {
   fetchUsageFailures,
   fetchUsageRejections,
   fetchUsageSummary,
-} from "../core/backendClient.js?v=20261202reflow";
-import { isAbortError } from "../core/managementProfile.js?v=20261202reflow";
-import { trapDialogFocus } from "./dialogFocus.js?v=20261202reflow";
+} from "../core/backendClient.js?v=20261207phase1";
+import { isAbortError } from "../core/managementProfile.js?v=20261207phase1";
+import { trapDialogFocus } from "./dialogFocus.js?v=20261207phase1";
 import {
   formatNumber,
   normalizedUsageDetailPage,
   usageDetailPresentation,
   usageStatusLabel,
-} from "./usageFailurePresentation.js?v=20261202reflow";
+} from "./usageFailurePresentation.js?v=20261207phase1";
 import {
   emptyUsageSummary,
   modelDistribution,
@@ -39,7 +39,7 @@ import {
   usageTimeSeriesChart,
   USAGE_BREAKDOWN_VIEWS,
   USAGE_METRICS,
-} from "./usagePresentation.js?v=20261202reflow";
+} from "./usagePresentation.js?v=20261207phase1";
 
 const EMPTY_STRING = "";
 const HTTP_ERROR_STATUS_MINIMUM = 400;
@@ -99,6 +99,10 @@ export function createUsageDashboardResponsibility() {
 
     get hasTokenUsage() {
       return this.hasUsage && hasTokenSubtotal(this.usage.totals);
+    },
+
+    get usageTokenChartEmptyCopy() {
+      return this.hasUsage ? COPY.usageTokensEmpty : COPY.usageEmpty;
     },
 
     get usageSuccessRate() {

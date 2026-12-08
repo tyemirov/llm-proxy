@@ -44,6 +44,22 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B395] (P1) Keep the connection creation notice after assignment.
+  Creating a connection sets `Connection created. Use Connect to attach it to this tenant.` and then replaces it with `Connection saved.` after the tenant reload. The notice must state whether the new connection was connected to the selected tenant.
+  Resolved: the dashboard sets the connected notice as soon as the assignment succeeds, so a failed reload keeps it and appends the failure. Playwright covers the unattached, attached, and failed-reload cases.
+
+- [x] [B396] (P1) Show the Tokens chart empty state when requests have no token measurements.
+  The Tokens chart hides its plot when the interval has requests without a token subtotal. Its empty state depends on request count, so the panel renders blank. Show an explicit empty state for this case.
+  Resolved: the Tokens chart shows an empty state whenever the interval has no token subtotal, independent of the request count.
+
+- [x] [B397] (P1) Recover the app after a failed profile load.
+  The profile-load error panel has no recovery path. The bootstrap retries only after a rate-limited configuration read. Recover automatically from every retryable load failure on focus, visibility, and reconnection, and retry with bounded backoff while the page stays open. Show the pending state. The product policy prohibits a manual reload control.
+  Resolved: retryable load failures retry with backoff from 5 seconds to 5 minutes and at once on focus, visibility, and reconnection, and honor `Retry-After`. `Retrying automatically.` shows only while a retry is scheduled. Non-retryable failures stay terminal.
+
+- [x] [B398] (P2) Show tenant names and readable times in billing records.
+  The usage journal shows raw tenant IDs. The usage journal and payment history show raw ISO 8601 timestamps. Show tenant names and formatted times, and keep the machine-readable `datetime` attribute.
+  Resolved: the usage journal shows escaped tenant names, and both panels format times in UTC and keep the `datetime` attribute.
+
 - [x] [B394] {I341} Expose empty API reference status regions.
   The search, copy, and public catalog status regions entered the accessibility tree only when populated. The initial search status lookup found no element. The change to `resources.css` keeps all three empty regions accessible in Chromium.
 
@@ -2835,6 +2851,25 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [ ] [I346] (P2) {F122} Persist the tenant system prompt and reasoning effort automatically.
+  The model details form saves the tenant system prompt and reasoning effort only with `Use as default`. The product policy requires automatic persistence of valid edits. Save these edits automatically for the current text default and keep `Use as default` for model selection only.
+
+- [x] [I345] (P2) Label the dashboard model task filters.
+  The task filter buttons in the Models column show icons only. Show each task label as visible text.
+  Resolved: each task filter shows its label as visible text.
+
+- [x] [I344] (P1) Hide billing panels that do not apply to the account.
+  The prepaid provider access panel appears when it reports that no access is available. Payment history and the usage journal appear before they have records. Show the prepaid setup offer only to accounts without a billing account. Show the grant panel only when the tenant has grants or an access failure. For a funded account without grants, keep one status line that explains that prepaid routes are enabled separately. Hide payment history and the usage journal until they have records or a failure, and keep their automatic updates running.
+  Resolved: the prepaid panel shows the setup offer, the grants, or one status line. Payment history and the usage journal stay hidden until a record or a failure arrives and keep their automatic updates.
+
+- [x] [I343] (P1) Use one name for the API key and one environment variable.
+  The tenant credential is called API key, secret, client key, and tenant key. Documentation uses `LLM_PROXY_DEFAULT_TENANT_KEY`, `LLM_PROXY_CLIENT_KEY`, and `LLM_PROXY_TENANT_KEY`. Use "API key" in user-facing prose and `LLM_PROXY_API_KEY` in the CLI, scripts, examples, and documentation. Rename the CLI `--secret` flag to `--api-key`. Keep dated audits and historical records unchanged. P023 owns SDK parameter names.
+  Resolved: the CLI, scripts, examples, documentation, dashboard, and error messages use "API key" and `LLM_PROXY_API_KEY`. The CLI flag is `--api-key`, client-protocol `401` messages name the API key, and the native `403` body is `unknown API key`.
+
+- [x] [I342] (P1) Link the app to the Developers guide and API reference.
+  The signed-in app has no link to `/developers/` or `/docs/`. Add both links to the app header and link the quickstarts from the API key dialog.
+  Resolved: the app header links to `/developers/` and `/docs/`, and the API key dialog links to both.
+
 - [x] [I341] {I340} Group the public API reference by client protocol.
   The API reference groups OpenAI, Anthropic, and LLM Proxy operations. It includes expandable details, request examples, search, and the exact OpenAPI YAML download.
   The public capability catalog is the live browser example. Text generation examples use sample responses. The browser checks preserve direct operation links, keyboard navigation, and the non-JavaScript reference.
@@ -5057,6 +5092,15 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   was required.
 
 ## Features
+
+- [x] [F123] (P1) Filter client model discovery by operation.
+  Add `operation` to `GET /v1/models` with the values `text`, `dictation`, and `typed_decision`. Reject unknown, empty, and repeated parameters. Update the OpenAPI contract, generated SDK bindings, and quickstarts so they tell readers to call `GET /v1/models?operation=text` and use any returned `id`.
+  Resolved: `GET /v1/models?operation=` filters by tenant-authorized operation and rejects absent, empty, repeated, and unknown values. OpenAPI, generated SDK bindings, conformance fixtures, and quickstarts are updated. `OpenAIError.param` is now a string or `null`.
+
+- [x] [F122] (P1) Use a newly connected provider's default models as tenant defaults.
+  When a ready provider connection or an active prepaid grant is assigned to a tenant, set each unset tenant default for text, transcription, and speech to that provider's default model when the assignment makes the model available. Do not replace existing defaults. Rename `Save text default` to `Use as default`.
+  The server applies the defaults in the same write as the assignment, so API clients get the same behavior. This decision supersedes the P001 rule that assignment never selects a default model. Text uses the tenant's provider profile model. Prepaid grants must include the model with the matching operation. The reasoning effort stays empty and the system prompt stays unchanged. I346 owns automatic persistence of the prompt and reasoning effort.
+  Resolved: assignment sets unset defaults in the same transaction and validates them as authentication does. The dashboard reports the defaults that were set and labels the control `Use as default`. Detaching that provider afterwards needs `clear_defaults=true`.
 
 - [x] [F121] Add a public Developers guide.
   Link `/developers/` from the homepage. Document tenant client key setup, the five LLM Proxy clients, their package availability, and the supported OpenAI client configuration.
@@ -8768,6 +8812,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
     `timeout -k 350s -s SIGKILL 350s make ci` pair.
 
 ## Planning
+
+- [ ] [P023] Decide whether SDK constructors should name the tenant credential `api_key`.
+  I343 uses "API key" in prose and `LLM_PROXY_API_KEY` in examples. The Go, Python, Node.js, Swift, and Kotlin constructors still name the parameter `Secret` or `secret`. Decide whether to rename the parameter across all five SDKs in one breaking release.
 
 - [x] [P022] Define a shared capability contract for LLM Proxy SDKs.
   The [v1.12.27 release](https://github.com/tyemirov/llm-proxy/releases/tag/v1.12.27) ships Go and Python. Both use the native messages and media APIs. Go adds public capability discovery and methods to read asset metadata, download assets, and delete assets. Its selected OpenAI Responses mode also returns typed completion measurements. F016 tracks a server-side Node.js package for native text. This release has no native iOS or Android SDK.

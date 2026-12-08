@@ -1,17 +1,19 @@
 // @ts-check
 
-import * as backend from '../core/backendClient.js?v=20261202reflow';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261202reflow';
-import './usageJournal.js?v=20261202reflow';
-import './prepaidBalance.js?v=20261202reflow';
-import './paymentHistory.js?v=20261202reflow';
-import './fundingCheckout.js?v=20261202reflow';
+import * as backend from '../core/backendClient.js?v=20261207phase1';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261207phase1';
+import {UsageJournal} from './usageJournal.js?v=20261207phase1';
+import './prepaidBalance.js?v=20261207phase1';
+import './paymentHistory.js?v=20261207phase1';
+import './fundingCheckout.js?v=20261207phase1';
 
-import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS} from '../constants.js?v=20261202reflow';
+import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS, DEVELOPERS_PATH, API_REFERENCE_PATH, API_KEY_ENVIRONMENT_VARIABLE} from '../constants.js?v=20261207phase1';
 
-import {MODEL_TASKS, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261202reflow';
+import {MODEL_TASKS, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261207phase1';
 
-import {startAutomaticUpdates, updateManagementData} from '../core/automaticUpdates.js?v=20261202reflow';
+import {startAutomaticUpdates, updateManagementData} from '../core/automaticUpdates.js?v=20261207phase1';
+import {assignedDefaultsNotice} from '../core/assignmentDefaults.js?v=20261207phase1';
+import {PREPAID_ACCESS_VIEWS, prepaidAccessView} from '../core/billingVisibility.js?v=20261207phase1';
 
 const MCP_PATH = '/mcp';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
@@ -310,7 +312,10 @@ export class ConnectionDashboard extends HTMLElement {
         revealListRow(connectionRow);
       }
     }
-    this.renderDetails(promptDisclosures); this.renderHostedAccess(); this.updateNotice();
+    this.renderDetails(promptDisclosures); this.renderHostedAccess(); this.syncBillingWidgets(); this.updateNotice();
+  }
+  syncBillingWidgets() {
+    for (const journal of this.querySelectorAll('usage-journal')) if (journal instanceof UsageJournal) journal.tenants=this.tenants;
   }
   updateNotice() {
     this.querySelectorAll('[data-notice]').forEach(notice => { notice.textContent = this.failure || (this.busy ? 'Saving…' : this.message); notice.setAttribute('role',this.failure ? 'alert':'status'); });
@@ -347,7 +352,7 @@ export class ConnectionDashboard extends HTMLElement {
       }).join('') || `<p class="cw-empty">${this.attached ? this.ready ? (this.provider?.capabilities.length===0 && this.provider.resources.length ? 'This connection provides account resources.' : 'No models for the selected tasks.') : 'Add credentials to choose models. Edit this connection to complete its setup.' : 'Connect to choose models. Use Connect in the Connections list.'}</p>`}</div></section>`;
     this.updateProviderDefaultBadges();
     const footer=this.querySelector('[data-route]');
-    if (footer) footer.textContent=this.connection ? `${this.tenantName} ${this.attached?'→':'· Viewing'} ${this.connection.name}${this.attached?'':' · Not connected'}${this.modelID?(this.isTenantDefaultModel(this.modelID)?' · Saved default: ':' · Preview: ')+this.modelID:''}` : `${this.tenantName} · Select a connection`;
+    if (footer) footer.textContent=this.connection ? `${this.tenantName} ${this.attached?'→':'· Viewing'} ${this.connection.name}${this.attached?'':' · Not connected'}${this.modelID?(this.isTenantDefaultModel(this.modelID)?' · Default: ':' · Preview: ')+this.modelID:''}` : `${this.tenantName} · Select a connection`;
     for (const list of map.querySelectorAll('.cw-list')) {
       list.scrollTop = scrollPositions.get(list.getAttribute('data-scroll-context')) ?? 0;
       list.addEventListener('scroll', () => this.scheduleDraw(), {passive:true});
@@ -487,6 +492,7 @@ export class ConnectionDashboard extends HTMLElement {
       if (accountID!==this.billingAccount?.id) {
         const widgets=this.querySelector('[data-billing-widgets]');
         if (widgets) widgets.innerHTML=this.billingWidgets();
+        this.syncBillingWidgets();
       }
     },error=>{if(revision===this.revision && tenantID===this.tenantID){this.hostedGrants=[];this.accessFailure=profileFailureMessage(error);}});
     if (!signal.aborted && refreshedConnection && this.connection === refreshedConnection) {
@@ -497,6 +503,10 @@ export class ConnectionDashboard extends HTMLElement {
     const section=this.querySelector('[data-hosted-access]');if(!section)return;
     const disabled=this.busy?'disabled':'';
     const grants=this.hostedGrants.filter(grant=>grant.tenant_id===this.tenantID);
+    if(prepaidAccessView(Boolean(this.billingAccount),grants.length,this.accessFailure)===PREPAID_ACCESS_VIEWS.STATUS) {
+      section.innerHTML=`<p class="cw-muted">${COPY.prepaidRoutesEnabledSeparately}</p>`;
+      return;
+    }
     section.innerHTML=`<header class="cw-detail-header"><h3>Prepaid provider access</h3><div class="cw-actions">${this.billingAccount ? '<span class="cw-muted">USD prepaid account</span>' : `<button data-action="create-billing" ${disabled}>Set up prepaid balance</button>`}</div></header>
       <p class="cw-muted">Use LLM Proxy provider connections with your prepaid balance. No provider API key is required. Available providers depend on your account.</p>
       ${this.accessFailure?`<p role="alert">${escapeHTML(this.accessFailure)}</p>`:''}
@@ -512,7 +522,7 @@ export class ConnectionDashboard extends HTMLElement {
           <ul class="cw-facts cw-inline-list">${grant.offerings.map(offering=>`<li><code>${escapeHTML(offering.model === undefined ? 'Provider services' : offering.model)}</code> · ${escapeHTML(offering.operations.join(', '))}</li>`).join('')}</ul>
           ${assignment&&!assigned?'<p>Detach the current provider assignment to use this grant.</p>':''}
           ${assigned&&grant.state==='active'?this.hostedDefaultForms(grant):''}</article>`;
-      }).join('') || '<p>No prepaid provider access is available for this tenant.</p>'}`;
+      }).join('')}`;
   }
   /** @param {import('../types.d.js').HostedAccessGrant} grant */
   hostedDefaultForms(grant) {
@@ -531,9 +541,9 @@ export class ConnectionDashboard extends HTMLElement {
       return `<form data-hosted-default="${escapeHTML(grant.id)}">
         <div class="cw-row">
           <label class="cw-inline-field">Prepaid ${selection.domain} model<select name="model" aria-label="Prepaid ${selection.domain} model"><option value="">Choose a model</option>${models.map(model=>`<option value="${escapeHTML(model)}" ${model===saved?'selected':''}>${escapeHTML(model)}</option>`).join('')}</select></label>
-          <button class="cw-trailing" type="button" data-save-hosted-default="${selection.domain}" ${this.busy?'disabled':''}>Save prepaid ${selection.domain} default</button>
+          <button class="cw-trailing" type="button" data-save-hosted-default="${selection.domain}" ${this.busy?'disabled':''}>Use as prepaid ${selection.domain} default</button>
         </div>
-        ${saved?`<p>Saved ${selection.domain} default: ${escapeHTML(saved)}</p>`:''}
+        ${saved?`<p>Current ${selection.domain} default: ${escapeHTML(saved)}</p>`:''}
       </form>`;
     }).join('');
   }
@@ -544,10 +554,10 @@ export class ConnectionDashboard extends HTMLElement {
     const model=this.provider?.text_models.find(m=>m.id===this.modelID);
     const efforts=this.capability==='text'?(model?.reasoning_effort?.efforts||[]):[];
     const defaults=this.profile?.tenant.defaults;
-    return `${offeringDetails}<form data-default-form><header class="cw-row"><h4>${escapeHTML(this.modelID)}</h4><p class="cw-muted">${this.isTenantDefaultModel(this.modelID,this.capability)?'Saved default':'Preview'} · Save to change ${escapeHTML(this.tenantName)}’s ${this.capability} default.</p></header>
+    return `${offeringDetails}<form data-default-form><header class="cw-row"><h4>${escapeHTML(this.modelID)}</h4><p class="cw-muted">${this.isTenantDefaultModel(this.modelID,this.capability)?`Current ${this.capability} default for ${escapeHTML(this.tenantName)}.`:`Preview. Use as default to route ${escapeHTML(this.tenantName)}’s ${this.capability} requests here.`}</p></header>
     ${efforts.length?`<label class="cw-inline-field">Reasoning effort<select aria-label="Reasoning effort" name="reasoning_effort"><option value="">Provider default</option>${efforts.map(e=>`<option ${e===defaults?.reasoning_effort?'selected':''}>${escapeHTML(e)}</option>`).join('')}</select></label>`:''}
     ${this.capability==='text'?`<details class="cw-prompt" data-prompt-scope="tenant" data-prompt-context="${escapeHTML(this.promptContext)}"><summary>Tenant system prompt</summary><label><span class="visually-hidden">Tenant system prompt</span><textarea name="system_prompt">${escapeHTML(defaults?.system_prompt||'')}</textarea></label></details>`:''}
-    <button class="cw-primary" data-action="save-default" type="button" ${this.busy?'disabled':''}>Save ${this.capability} default</button></form>`;
+    <button class="cw-primary" data-action="save-default" type="button" ${this.busy?'disabled':''}>Use as default</button></form>`;
   }
   /** @param {MouseEvent} event */
   handleClick(event) {
@@ -558,12 +568,12 @@ export class ConnectionDashboard extends HTMLElement {
       void this.run(async () => {
         const c = this.connections.find(c => c.id === id);
         if (!c) return;
-        await backend.assignConnection(this.tenantID, c.provider, c.id, this.controller.signal);
+        const defaultsNotice = await this.assignProvider(() => backend.assignConnection(this.tenantID, c.provider, c.id, this.controller.signal));
+        this.message = `Connected ${this.tenantName} to ${c.name}. ${defaultsNotice || 'Choose a model.'}`;
         this.connectionID = id;
         this.modelID = '';
         await this.reload();
         this.adaptCapabilityForConnection();
-        this.message = `Connected ${this.tenantName} to ${c.name}. Choose a model.`;
       });
       return;
     }
@@ -590,7 +600,7 @@ export class ConnectionDashboard extends HTMLElement {
     if(hostedID) {
       const grant=this.hostedGrants.find(grant=>grant.id===hostedID);
       if(!grant)return;
-      if(button.dataset.useHosted) void this.run(async()=>{await backend.assignHostedAccess(this.tenantID,grant,this.controller.signal);await this.reload();this.message='Prepaid provider access assigned.';});
+      if(button.dataset.useHosted) void this.run(async()=>{const defaultsNotice=await this.assignProvider(()=>backend.assignHostedAccess(this.tenantID,grant,this.controller.signal));this.message=`Prepaid provider access assigned.${defaultsNotice?` ${defaultsNotice}`:''}`;await this.reload();});
       else this.confirm('Detach provider access',`Detach provider access from ${this.tenantName}? Saved defaults for this provider will be cleared.`,async()=>{await backend.detachConnection(this.tenantID,grant.provider,true,this.controller.signal);await this.reload();this.message='Prepaid provider access detached.';});
       return;
     }
@@ -696,6 +706,16 @@ export class ConnectionDashboard extends HTMLElement {
     await backend.saveTenantProviderProfile(this.tenantID,c.provider,{text_model:provider.text_model,system_prompt:String(new FormData(form).get('provider_prompt')||'')},this.controller.signal);
     await this.reload();this.message='Provider prompt saved for this tenant.';
   }
+  /**
+   * Assign a provider to the selected tenant and describe the tenant defaults the assignment set.
+   * @param {() => Promise<import('../types.d.js').ManagementTenantProfile>} assign
+   * @returns {Promise<string>}
+   */
+  async assignProvider(assign) {
+    const before=this.profile?.tenant.defaults;
+    const assigned=await assign();
+    return before?assignedDefaultsNotice(before,assigned.tenant.defaults):'';
+  }
   async saveDefault() {
     if(!this.profile || !this.connection || !this.attached || !this.canSaveDefault)return;
     const form=this.querySelector('[data-default-form]');if(!(form instanceof HTMLFormElement))return;
@@ -770,9 +790,13 @@ export class ConnectionDashboard extends HTMLElement {
       this.connectionID=result.id;
       this.connections=[...this.connections.filter(connection=>connection.id!==result.id),result];
       this.closeDialog();
+      const attach=!edit && data.get('attach')==='on';
       this.message=edit?'Connection saved.':'Connection created. Use Connect to attach it to this tenant.';
-      if(!edit && data.get('attach'))await backend.assignConnection(this.tenantID,result.provider,result.id,this.controller.signal);
-      await this.reload();this.adaptCapabilityForConnection();this.message='Connection saved.';
+      if(attach){
+        const defaultsNotice=await this.assignProvider(()=>backend.assignConnection(this.tenantID,result.provider,result.id,this.controller.signal));
+        this.message=`Connection created and connected to ${this.tenantName}.${defaultsNotice?` ${defaultsNotice}`:''}`;
+      }
+      await this.reload();this.adaptCapabilityForConnection();
     });
     const renderFields=()=>{
       const host=this.querySelector('[data-credential-fields]');if(!host)return;
@@ -793,9 +817,9 @@ export class ConnectionDashboard extends HTMLElement {
       url.searchParams.set('provider',defaults.provider);
       const body=JSON.stringify({model:defaults.model,messages:[{role:'user',content:'Hello'}]});
       const hosted=this.assignments.some(assignment=>assignment.provider===defaults.provider&&assignment.kind==='hosted_access_grant');
-      this.requestExample=`curl '${url}' -H 'Authorization: Bearer <generated-secret>' -H 'Content-Type: application/json'${hosted?" -H 'Idempotency-Key: <unique-request-id>'":''} -d '${body}'`;
+      this.requestExample=`curl '${url}' -H "Authorization: Bearer $${API_KEY_ENVIRONMENT_VARIABLE}" -H 'Content-Type: application/json'${hosted?" -H 'Idempotency-Key: <unique-request-id>'":''} -d '${body}'`;
     } else this.requestExample='';
-    this.dialog('Save your tenant API key',`<p>This key is shown once. Copy it before closing.</p><input readonly aria-label="Tenant API key"><button type="button" data-action="copy-secret">Copy API key</button>${this.requestExample?`<pre>${escapeHTML(this.requestExample)}</pre><button type="button" data-action="copy-example">Copy request example</button>`:'<p>Save a text default to get a request example for this tenant.</p>'}`);
+    this.dialog('Save your tenant API key',`<p>This key is shown once. Copy it before closing and store it as <code>${API_KEY_ENVIRONMENT_VARIABLE}</code>.</p><input readonly aria-label="Tenant API key"><button type="button" data-action="copy-secret">Copy API key</button>${this.requestExample?`<pre>${escapeHTML(this.requestExample)}</pre><button type="button" data-action="copy-example">Copy request example</button>`:'<p>Choose a text default to get a request example for this tenant.</p>'}<p>Next steps: <a href="${DEVELOPERS_PATH}">Developers guide</a> · <a href="${API_REFERENCE_PATH}">API reference</a></p>`);
     const keyInput=this.querySelector('input[aria-label="Tenant API key"]');
     if(keyInput instanceof HTMLInputElement)keyInput.value=this.secret;
   }

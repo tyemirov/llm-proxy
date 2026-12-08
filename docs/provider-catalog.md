@@ -965,7 +965,7 @@ See the [operator procedure](deepseek-retirement.md) for acceptance, migration c
 ### Exact models and controls
 
 Use [the catalog](../configs/providers.yml) for exact models, provider defaults, prices, and limits.
-Use `/api/public/capabilities` for enabled catalog routes and `/v1/models` for usable routes under a tenant bearer key.
+Use `/api/public/capabilities` for enabled catalog routes and `/v1/models` for usable routes under the tenant's API key.
 The [route explorer](https://llm-proxy.mprlab.com/) presents capability tasks for each offering.
 The catalog validates disabled candidates but excludes them from runtime discovery.
 

@@ -9,7 +9,7 @@ A tenant can select Gemini and `gemini-3.5-transcribe` as its dictation default 
 
 ## Public requests
 
-Use `POST /dictate?provider=gemini&model=gemini-3.5-transcribe` with the multipart `audio` field and a tenant secret.
+Use `POST /dictate?provider=gemini&model=gemini-3.5-transcribe` with the multipart `audio` field and the tenant's API key.
 If an explicit Gemini provider omits the model, it selects `gemini-3.5-transcribe`.
 The client API accepts `POST /v1/audio/transcriptions` with a multipart `file` field and `model=gemini/gemini-3.5-transcribe`.
 Both return the existing JSON `text` field.

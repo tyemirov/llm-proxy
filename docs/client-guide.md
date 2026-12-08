@@ -15,13 +15,13 @@ Go, Python, Node.js, Swift, and Kotlin expose the same application operations an
 | iOS | Await `client.getTenantAsset` with `GetTenantAssetRequest`. Provide the application origin and access-token callback. [Swift package](../sdk/swift/README.md) |
 | Android | Call `client.getTenantAsset` with the generated request in a coroutine. Provide the application origin and access-token callback. [Android package](../sdk/android/README.md) |
 
-Backend clients take a tenant key from application configuration. Mobile clients route each operation through the application backend under `/api/llm`. Use the Go application adapter with the app's session validator, route and budget authorization, and ORM connection. The adapter resolves the gateway client from the authenticated scope and binds request identities and private resources before returning them. [Go application adapter](../pkg/llmproxyapp/adapter.go).
+Backend clients take the tenant's API key from application configuration. Mobile clients route each operation through the application backend under `/api/llm`. Use the Go application adapter with the app's session validator, route and budget authorization, and ORM connection. The adapter resolves the gateway client from the authenticated scope and binds request identities and private resources before returning them. [Go application adapter](../pkg/llmproxyapp/adapter.go).
 
 The adapter authorizes resource-bearing JSON using the documented field names. A provider-specific `video.generate` input can reference a gateway asset through the exact top-level `asset_id` field. Its other input fields and controls carry provider data.
 
 When the application adapter rejects a request, Swift and Kotlin decode an `ApplicationErrorEnvelope` with a stable code, message, and request ID. For `HEAD`, the adapter sends those fields in response headers. The typed result preserves the observed status, headers, and bytes. Gateway errors keep the representations declared for the operation.
 
-Read `llm_proxy_text_offering` on the typed `listClientModels` result for tenant-authorized text offerings, exact model IDs, controls, reasoning values, and limits. Native completion metadata includes the resolved provider and model, request ID, completion state, and measured token counts when available.
+Call `GET /v1/models?operation=text` through the typed `listClientModels` operation for tenant-authorized text offerings, and use any returned `id` as the exact model ID. Each record's `llm_proxy_text_offering` describes its controls, reasoning values, and limits. Native completion metadata includes the resolved provider and model, request ID, completion state, and measured token counts when available.
 
 Go, Python, Node.js, Swift, and Kotlin support opt-in, bounded recovery for eligible operations. Use the original request key or resource ID to check accepted work. Status reads honor `Retry-After` and keep the last complete response on deadline or cancellation. An explicit option permits one repeat of the same native request when the status read returns `X-LLM-Proxy-Retry-Allowed: same-intent`. Media cancellation uses the cancellation operation. [Request execution](request-execution.md)
 
@@ -32,8 +32,8 @@ Run `make test-sdk-conformance` for the clean Go, Python, and Node consumers. Ru
 ### Client authentication and configuration boundary
 
 The installable `llm-proxy-client` command does not discover a user-level or
-system-level YAML configuration file. It accepts `--base-url` and `--secret`,
-with `LLM_PROXY_BASE_URL` and `LLM_PROXY_DEFAULT_TENANT_KEY` as their environment
+system-level YAML configuration file. It accepts `--base-url` and `--api-key`,
+with `LLM_PROXY_BASE_URL` and `LLM_PROXY_API_KEY` as their environment
 counterparts; the Go and Python libraries accept the same values through
 application-supplied configuration. The only optional file-based client
 configuration input is an application-owned JSON model profile for per-user
@@ -41,14 +41,14 @@ provider/model selection. Service `config.yml` remains server-side operator
 configuration and is never loaded by a bundled client.
 
 Native text, dictation, asset, media, and OpenAI client calls authenticate with
-`Authorization: Bearer <tenant key>`. The obsolete `key` query parameter is rejected,
+`Authorization: Bearer <API key>`. The obsolete `key` query parameter is rejected,
 including when a valid bearer header is present.
-The dashboard's copyable request places `<generated-secret>` in the bearer
-header. Copy the one-time tenant key separately and substitute it locally.
+The dashboard's copyable request reads the key from `$LLM_PROXY_API_KEY` in the
+bearer header. Copy the one-time API key separately and store it in that variable.
 MCP uses account OAuth authorization.
 
 The MPR UI/TAuth session instead authorizes management actions such as
-creating a client key or saving a provider key. It does not authenticate a
+creating an API key or saving a provider key. It does not authenticate a
 direct `POST /v2` request. Upstream provider API keys stay only in
 authenticated tenant management storage. A client must never send them.
 
@@ -68,7 +68,7 @@ Use it with explicit flags:
 ```shell
 llm-proxy-client \
   --base-url "http://localhost:8080/?provider=gemini" \
-  --secret "$LLM_PROXY_DEFAULT_TENANT_KEY" \
+  --api-key "$LLM_PROXY_API_KEY" \
   --prompt "Summarize this"
 ```
 
@@ -76,7 +76,7 @@ Or read configuration and prompt text from environment/stdin:
 
 ```shell
 export LLM_PROXY_BASE_URL="http://localhost:8080/"
-export LLM_PROXY_DEFAULT_TENANT_KEY="..."
+export LLM_PROXY_API_KEY="..."
 printf 'large prompt...\n' | llm-proxy-client --max-tokens 4096
 ```
 
@@ -86,7 +86,7 @@ one request with `--reasoning-effort`:
 ```shell
 llm-proxy-client \
   --base-url "http://localhost:8080/?provider=openai" \
-  --secret "$LLM_PROXY_DEFAULT_TENANT_KEY" \
+  --api-key "$LLM_PROXY_API_KEY" \
   --model gpt-6.2-sol \
   --reasoning-effort high \
   --request-timeout-seconds 900 \
@@ -243,7 +243,7 @@ cancellation and deadline errors, including on the final read.
 const maxReadRetries = 3
 config, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{
     BaseURL:             baseURL,
-    Secret:              tenantSecret,
+    Secret:              apiKey,
     StructuredReadRetry: llmproxyclient.RetryPolicy{MaxRetries: maxReadRetries},
 })
 if err != nil {
@@ -295,7 +295,7 @@ schema for its output.
 from llm_proxy_client import Client, ClientConfig, ClientMessage, ClientMessagesRequest, ClientStructuredOutput
 
 client = Client(ClientConfig(
-    base_url=base_url, secret=tenant_secret, structured_request_retries=3,
+    base_url=base_url, secret=api_key, structured_request_retries=3,
 ))
 request = ClientMessagesRequest(
     messages=(ClientMessage(role="user", content=review_prompt),),
@@ -414,7 +414,7 @@ Use the profile directly from the installable CLI:
 ```shell
 llm-proxy-client \
   --base-url "http://localhost:8080/" \
-  --secret "$LLM_PROXY_DEFAULT_TENANT_KEY" \
+  --api-key "$LLM_PROXY_API_KEY" \
   --model-profile "/var/lib/my-app/users/42/model.json" \
   --prompt "Summarize this"
 ```
@@ -425,7 +425,7 @@ validated config once:
 ```go
 config, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{
     BaseURL:            "http://localhost:8080/",
-    Secret:             serviceSecret,
+    Secret:             apiKey,
     ModelProfilePath:   userModelProfilePath,
     ModelProfileReader: os.ReadFile,
 })
@@ -466,6 +466,8 @@ Select the wheel or source distribution for the approved `v1.X.X` repository rel
 Build both artifacts locally with `make python-sdk-artifacts`. Test the backend and plugin configuration models with the packaged consumers. [Go application example](../examples/sdk-parity/goapp/service.go), [Python plugin example](../examples/sdk-parity/python_plugin.py)
 
 ```python
+import os
+
 from llm_proxy_client import (
     Client,
     ClientConfig,
@@ -477,7 +479,7 @@ from llm_proxy_client import (
 client = Client(
     ClientConfig(
         base_url="http://localhost:8080/?provider=gemini",
-        secret="mysecret",
+        secret=os.environ["LLM_PROXY_API_KEY"],
     )
 )
 
@@ -543,6 +545,7 @@ To give one application user a reloadable model choice, configure that user's
 profile path and reader once. The client does not cache its parsed contents:
 
 ```python
+import os
 from pathlib import Path
 
 
@@ -553,7 +556,7 @@ def read_model_profile(path: str) -> str:
 user_client = Client(
     ClientConfig(
         base_url="http://localhost:8080/",
-        secret="mysecret",
+        secret=os.environ["LLM_PROXY_API_KEY"],
         model_profile_path="/var/lib/my-app/users/42/model.json",
         model_profile_reader=read_model_profile,
     )
@@ -583,7 +586,7 @@ make python-lint
 ```shell
 curl --get \
   --data-urlencode "prompt=Hello, how are you?" \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   "http://localhost:8080/"
 ```
 
@@ -592,7 +595,7 @@ curl --get \
 ```shell
 curl --get \
   --data-urlencode "prompt=Summarize this cheaply" \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   --data-urlencode "provider=deepseek" \
   --data-urlencode "model=deepseek-flash" \
   "http://localhost:8080/"
@@ -603,7 +606,7 @@ Current Qwen text generation through the tenant's saved Alibaba Cloud workspace:
 ```shell
 curl --get \
   --data-urlencode "prompt=Summarize this with Qwen" \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   --data-urlencode "provider=dashscope" \
   --data-urlencode "model=qwen3.7-plus" \
   --data-urlencode "max_tokens=512" \
@@ -615,7 +618,7 @@ Gemini text generation:
 ```shell
 curl --get \
   --data-urlencode "prompt=Summarize this with Gemini" \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   --data-urlencode "provider=gemini" \
   --data-urlencode "model=gemini-3.6-flash" \
   --data-urlencode "max_tokens=512" \
@@ -627,7 +630,7 @@ Anthropic Claude text generation:
 ```shell
 curl --get \
   --data-urlencode "prompt=Summarize this with Claude" \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   --data-urlencode "provider=anthropic" \
   --data-urlencode "model=claude-sonnet-4-6" \
   --data-urlencode "max_tokens=512" \
@@ -639,7 +642,7 @@ xAI Grok text generation:
 ```shell
 curl --get \
   --data-urlencode "prompt=Summarize this with Grok" \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   --data-urlencode "provider=xai" \
   --data-urlencode "model=grok-4.3" \
   --data-urlencode "max_tokens=512" \
@@ -651,7 +654,7 @@ Meta Muse Spark 1.2 text generation:
 ```shell
 curl --get \
   --data-urlencode "prompt=Summarize this with Muse Spark" \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   --data-urlencode "provider=meta" \
   --data-urlencode "model=muse-spark-1.2" \
   --data-urlencode "max_tokens=512" \
@@ -662,7 +665,7 @@ curl --get \
 
 Use `POST /` with a JSON body when the prompt is too large for a URL query
 parameter or when the caller already has a chat transcript. Authentication
-uses `Authorization: Bearer <tenant key>` with the configured tenant secret.
+uses `Authorization: Bearer <API key>` with the tenant's API key.
 Provider selection also stays in the query parameter. Do not send upstream
 provider secrets in the request body; the proxy reads them from server-side
 configuration. The JSON body is capped by `server.max_prompt_bytes`.
@@ -671,7 +674,7 @@ configuration. The JSON body is capped by `server.max_prompt_bytes`.
 curl -X POST \
   -H "Content-Type: application/json" \
   --data '{"prompt":"large text...","model":"gpt-6.2-sol","web_search":false,"system_prompt":"optional","max_tokens":4096,"reasoning_effort":"high"}' \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   "http://localhost:8080/"
 ```
 
@@ -681,7 +684,7 @@ Chat transcript on `POST /`:
 curl -X POST \
   -H "Content-Type: application/json" \
   --data '{"messages":[{"role":"user","content":"Summarize this","order":2},{"role":"system","content":"Be concise.","order":1}],"model":"deepseek-flash","max_tokens":4096}' \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   "http://localhost:8080/?provider=deepseek"
 ```
 
@@ -691,7 +694,7 @@ Canonical v2 chat transcript:
 curl -X POST \
   -H "Content-Type: application/json" \
   --data '{"messages":[{"role":"user","content":"Summarize this","order":2},{"role":"system","content":"Be concise.","order":1}],"model":"deepseek-flash","max_tokens":4096}' \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   "http://localhost:8080/v2?provider=deepseek"
 ```
 
@@ -742,7 +745,7 @@ curl -X POST \
   -H "Content-Type: image/png" \
   --data-binary @./frame.png \
   "http://localhost:8080/model/v1/assets" \
-  -H "Authorization: Bearer $LLM_PROXY_DEFAULT_TENANT_KEY"
+  -H "Authorization: Bearer $LLM_PROXY_API_KEY"
 ```
 
 Use the returned asset record in the canonical message:
@@ -774,7 +777,7 @@ default store retains an available asset for 48 hours.
 ```shell
 curl --get \
   --data-urlencode "prompt=Summarize quantum error correction" \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   --data-urlencode "model=gpt-6.2-sol" \
   "http://localhost:8080/"
 ```
@@ -784,7 +787,7 @@ curl --get \
 ```shell
 curl --get \
   --data-urlencode "prompt=What changed in the 2025 child tax credit?" \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   --data-urlencode "web_search=true" \
   "http://localhost:8080/"
 ```
@@ -794,7 +797,7 @@ You can enable web search with GPT-6.2 Sol by specifying the model:
 ```shell
 curl --get \
   --data-urlencode "prompt=Latest research on quantum gravity" \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   --data-urlencode "model=gpt-6.2-sol" \
   --data-urlencode "web_search=true" \
   "http://localhost:8080/"
@@ -805,7 +808,7 @@ curl --get \
 ```shell
 curl -X POST \
   -F "audio=@./recording.webm" \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   "http://localhost:8080/dictate"
 ```
 
@@ -814,7 +817,7 @@ SiliconFlow dictation:
 ```shell
 curl -X POST \
   -F "audio=@./recording.webm" \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   "http://localhost:8080/dictate?provider=siliconflow"
 ```
 
@@ -823,7 +826,7 @@ Optional model override:
 ```shell
 curl -X POST \
   -F "audio=@./recording.webm" \
-  --header "Authorization: Bearer mysecret" \
+  --header "Authorization: Bearer $LLM_PROXY_API_KEY" \
   "http://localhost:8080/dictate?model=gpt-transcribe"
 ```
 

@@ -86,7 +86,9 @@ Give each term one meaning. Use the same term for the same concept in all docume
 
 - `caller tool`: A function that the client declares and executes after a model returns its call.
 - `function call`: A typed model result with an identifier, a function name, and JSON argument text.
-- `bearer key`: A tenant client key supplied in the HTTP Authorization header.
+- `API key`: The tenant credential that a client sends to LLM Proxy. Store it in `LLM_PROXY_API_KEY`. Do not call it a client key, tenant key, or secret.
+- `bearer key`: An API key supplied in the HTTP Authorization header.
+- `provider API key`: A credential that a provider issues and that a provider connection stores.
 - `server-sent event`: One event in the HTTP event-stream representation of a result.
 
 - `model activation`: An explicit catalog state that controls whether an exact model is available through runtime routing and discovery.

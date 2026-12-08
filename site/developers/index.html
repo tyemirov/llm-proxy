@@ -53,7 +53,7 @@
     <main id="main-content" class="develop-doc">
       <header class="develop-hero">
         <h1>OpenAI, Anthropic, and LLM Proxy quickstarts</h1>
-        <p>Route text and media requests through LLM Proxy with one tenant client key.</p>
+        <p>Route text and media requests through LLM Proxy with one tenant API key.</p>
         <div class="develop-paths">
           <section class="develop-path develop-path--primary" aria-labelledby="native-path">
             <h2 id="native-path">Use an LLM Proxy client</h2>
@@ -62,7 +62,7 @@
           </section>
           <section class="develop-path" aria-labelledby="openai-path">
             <h2 id="openai-path">Keep your OpenAI or Anthropic SDK</h2>
-            <p>Set the base URL and tenant key for your SDK. Use Chat Completions, Responses, or Anthropic Messages with a supported model ID.</p>
+            <p>Set the base URL and the tenant's API key for your SDK. Use Chat Completions, Responses, or Anthropic Messages with a supported model ID.</p>
             <a class="develop-action" href="#openai-client">Configure an OpenAI client</a>
             <a class="develop-action" href="#anthropic-client">Configure an Anthropic client</a>
           </section>
@@ -73,7 +73,7 @@
         <nav class="develop-toc" aria-label="On this page">
           <p>On this page</p>
           <ul>
-            <li><a href="#client-key">Get a client key</a></li>
+            <li><a href="#api-key">Get an API key</a></li>
             <li><a href="#clients">LLM Proxy clients</a></li>
             <li><a href="#openai-client">OpenAI compatibility</a></li>
             <li><a href="#anthropic-client">Anthropic Messages</a></li>
@@ -84,24 +84,24 @@
         </nav>
 
         <div class="develop-sections">
-          <section id="client-key" aria-labelledby="key-heading">
-            <h2 id="key-heading">Get a client key</h2>
+          <section id="api-key" aria-labelledby="key-heading">
+            <h2 id="key-heading">Get an API key</h2>
             <ol class="develop-steps">
               <li>Sign in to LLM Proxy. Select a tenant, connect a provider, and choose a default text model.</li>
-              <li>Open <strong>API access</strong> on the tenant and create a client key. Store it as <code>LLM_PROXY_CLIENT_KEY</code> in your server's secret configuration.</li>
+              <li>Open <strong>API access</strong> on the tenant and select <strong>Create API key</strong>. Store it as <code>LLM_PROXY_API_KEY</code> in your server's secret configuration.</li>
               <li>Verify your key and discover the model IDs available to your tenant.</li>
             </ol>
             <pre class="develop-code" tabindex="0" aria-label="Verify your key and list models"><code>curl --fail-with-body \
-  -H "Authorization: Bearer $LLM_PROXY_CLIENT_KEY" \
-  https://llm-proxy-api.mprlab.com/v1/models</code></pre>
-            <p>Use the tenant's default route for the LLM Proxy client examples. For the OpenAI and Anthropic text examples, choose a model record with <code>llm_proxy_text_offering</code> and set <code>LLM_PROXY_MODEL</code> to its <code>id</code>.</p>
+  -H "Authorization: Bearer $LLM_PROXY_API_KEY" \
+  "https://llm-proxy-api.mprlab.com/v1/models?operation=text"</code></pre>
+            <p>Use the tenant's default route for the LLM Proxy client examples. For the OpenAI and Anthropic text examples, call <code>GET /v1/models?operation=text</code> and set <code>LLM_PROXY_MODEL</code> to any returned <code>id</code>.</p>
             <p>The examples use an account-owned provider connection. For hosted text, send a stable <code>Idempotency-Key</code> for each request intent. <a href="/docs/#operation-getV2StructuredRequest">Hosted request identity and status</a></p>
             <a href="/resources/llm-proxy-client-authentication/">Tenant and key setup guide</a>
           </section>
 
           <section id="clients" aria-labelledby="clients-heading">
             <h2 id="clients-heading">LLM Proxy clients</h2>
-            <p>Send a message using the tenant's default model. Backend clients use the API origin and a <a href="#client-key">tenant client key</a>. Mobile clients use your <a href="#mobile-backend">application origin and app access token</a>.</p>
+            <p>Send a message using the tenant's default model. Backend clients use the API origin and a <a href="#api-key">tenant API key</a>. Mobile clients use your <a href="#mobile-backend">application origin and app access token</a>.</p>
             <p>Use the <a href="https://github.com/tyemirov/llm-proxy/tree/v1.12.28">v1.12.28 source tree</a> to build the Node.js and Kotlin previews.</p>
             <div class="develop-client-list">
               <details id="go" class="develop-disclosure">
@@ -125,7 +125,7 @@ import (
 func main() {
 	config, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{
 		BaseURL: "https://llm-proxy-api.mprlab.com",
-		Secret:  os.Getenv("LLM_PROXY_CLIENT_KEY"),
+		Secret:  os.Getenv("LLM_PROXY_API_KEY"),
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -163,7 +163,7 @@ from llm_proxy_client import Client, ClientConfig, ClientMessage, ClientMessages
 
 client = Client(ClientConfig(
     base_url="https://llm-proxy-api.mprlab.com",
-    secret=os.environ["LLM_PROXY_CLIENT_KEY"],
+    secret=os.environ["LLM_PROXY_API_KEY"],
 ))
 request = ClientMessagesRequest(
     messages=(ClientMessage(role="user", content="Reply with Hello."),),
@@ -182,7 +182,7 @@ print(client.post_messages(request))</code></pre>
 
 const client = new Client(new ClientConfig({
   baseURL: "https://llm-proxy-api.mprlab.com",
-  secret: process.env.LLM_PROXY_CLIENT_KEY,
+  secret: process.env.LLM_PROXY_API_KEY,
 }));
 const response = await client.call(Operation.PostV2Messages, {
   query: { format: "text/plain" },
@@ -253,8 +253,8 @@ suspend fun greet(origin: String, accessToken: suspend () -&gt; String): String 
             <h2 id="openai-heading">Use an existing OpenAI client</h2>
             <dl class="develop-config">
               <div><dt>Base URL</dt><dd><code>https://llm-proxy-api.mprlab.com/v1</code></dd></div>
-              <div><dt>API key</dt><dd>Your <a href="#client-key">LLM Proxy tenant client key</a></dd></div>
-              <div><dt>Text model</dt><dd>The <code>id</code> of a record with <code>llm_proxy_text_offering</code> in the <a href="/docs/#operation-listClientModels">Tenant model list</a></dd></div>
+              <div><dt>API key</dt><dd>Your <a href="#api-key">LLM Proxy tenant API key</a></dd></div>
+              <div><dt>Text model</dt><dd>Any <code>id</code> returned by <code>GET /v1/models?operation=text</code> in the <a href="/docs/#operation-listClientModels">Tenant model list</a></dd></div>
             </dl>
             <p>Set <code>LLM_PROXY_MODEL</code> to the ID you selected. Keep your existing SDK calls for operations and fields covered by the compatibility API.</p>
             <div class="develop-client-list">
@@ -265,7 +265,7 @@ suspend fun greet(origin: String, accessToken: suspend () -&gt; String): String 
 
 const client = new OpenAI({
   baseURL: "https://llm-proxy-api.mprlab.com/v1",
-  apiKey: process.env.LLM_PROXY_CLIENT_KEY,
+  apiKey: process.env.LLM_PROXY_API_KEY,
 });
 
 const result = await client.chat.completions.create({
@@ -283,7 +283,7 @@ from openai import OpenAI
 
 client = OpenAI(
     base_url="https://llm-proxy-api.mprlab.com/v1",
-    api_key=os.environ["LLM_PROXY_CLIENT_KEY"],
+    api_key=os.environ["LLM_PROXY_API_KEY"],
 )
 
 result = client.chat.completions.create(
@@ -310,16 +310,16 @@ print(result.choices[0].message.content)</code></pre>
             <h2 id="anthropic-heading">Use an existing Anthropic client</h2>
             <dl class="develop-config">
               <div><dt>Base URL</dt><dd><code>https://llm-proxy-api.mprlab.com</code></dd></div>
-              <div><dt>API key</dt><dd>Your <a href="#client-key">LLM Proxy tenant client key</a></dd></div>
+              <div><dt>API key</dt><dd>Your <a href="#api-key">LLM Proxy tenant API key</a></dd></div>
               <div><dt>API version</dt><dd><code>anthropic-version: 2023-06-01</code></dd></div>
-              <div><dt>Text model</dt><dd>The <code>id</code> of a record with <code>llm_proxy_text_offering</code> in the <a href="/docs/#operation-listClientModels">Tenant model list</a></dd></div>
+              <div><dt>Text model</dt><dd>Any <code>id</code> returned by <code>GET /v1/models?operation=text</code> in the <a href="/docs/#operation-listClientModels">Tenant model list</a></dd></div>
             </dl>
             <p>Set <code>LLM_PROXY_MODEL</code> to the ID you selected. Use <code>@anthropic-ai/sdk</code> and keep calling <code>messages.create</code> for supported requests. The SDK adds <code>/v1/messages</code> to the base URL. Include <code>max_tokens</code> and the conversation history.</p>
             <pre class="develop-code" tabindex="0" aria-label="Anthropic JavaScript configuration"><code>import Anthropic from "@anthropic-ai/sdk";
 
 const client = new Anthropic({
   baseURL: "https://llm-proxy-api.mprlab.com",
-  apiKey: process.env.LLM_PROXY_CLIENT_KEY,
+  apiKey: process.env.LLM_PROXY_API_KEY,
   defaultHeaders: { "anthropic-version": "2023-06-01" },
 });
 
@@ -340,7 +340,7 @@ console.log(message.content);</code></pre>
 
           <section id="mobile-backend" aria-labelledby="mobile-heading">
             <h2 id="mobile-heading">Connect a mobile app</h2>
-            <p>Swift and Kotlin call your application backend with an app access token. Your backend holds the LLM Proxy tenant key.</p>
+            <p>Swift and Kotlin call your application backend with an app access token. Your backend holds the tenant's LLM Proxy API key.</p>
             <ol class="develop-steps">
               <li>In the Go backend, initialize <code>llmproxyapp.NewStore</code> with your GORM connection. Create an <code>llmproxyapp.NewAdapter</code> with that store, a request body limit, and the operations your app exposes.</li>
               <li>Supply <code>Authenticate</code> to validate the session and resolve the application, user, tenant, and gateway client. Supply <code>Authorize</code> to check the user's access to the requested operation and route.</li>

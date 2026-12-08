@@ -28,7 +28,7 @@ func runSystemOneLiveAcceptance(testingInstance *testing.T, origin, timeout, cas
 	defer cancel()
 	command := exec.CommandContext(ctx, "node", "--experimental-strip-types", "scripts/system_one_live_acceptance.ts", origin, timeout, caseName)
 	command.Dir = operationalRepositoryRoot(testingInstance)
-	command.Env = append(os.Environ(), "LLM_PROXY_DEFAULT_TENANT_KEY="+systemOneLiveFixtureKey)
+	command.Env = append(os.Environ(), "LLM_PROXY_API_KEY="+systemOneLiveFixtureKey)
 	output, commandError := command.CombinedOutput()
 	if strings.Contains(string(output), systemOneLiveFixtureKey) {
 		testingInstance.Fatal("helper exposed proxy credential")

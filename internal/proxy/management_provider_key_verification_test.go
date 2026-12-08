@@ -168,8 +168,8 @@ func TestManagementProviderKeyVerificationUsesEveryCanonicalTransportBeforePersi
 			if savedProvider.BaseURL != expectedBaseURL {
 				subTest.Fatalf("saved provider base URL=%q want=%q", savedProvider.BaseURL, expectedBaseURL)
 			}
-			if profile.Tenant.Defaults.Provider != "" || profile.Tenant.Defaults.Model != "" {
-				subTest.Fatalf("defaults=%+v", profile.Tenant.Defaults)
+			if profile.Tenant.Defaults.Provider != transportCase.provider || profile.Tenant.Defaults.Model == "" || profile.Tenant.Defaults.ReasoningEffort != "" {
+				subTest.Fatalf("assignment did not set the unset text default: %+v", profile.Tenant.Defaults)
 			}
 			if upstreamRequests.Load() != 1 {
 				subTest.Fatalf("verification requests=%d want=1", upstreamRequests.Load())
@@ -1128,8 +1128,8 @@ func TestManagementProviderKeyVerificationPreservesVerifiedReplacementAndCoversT
 		if !retainedProvider.HasKey ||
 			retainedProvider.TextModel != proxy.ModelNameDeepSeekFlash ||
 			retainedProvider.SystemPrompt != retainedText ||
-			profile.Tenant.Defaults.Provider != "" ||
-			profile.Tenant.Defaults.Model != "" {
+			profile.Tenant.Defaults.Provider != proxy.ProviderNameDeepSeek ||
+			profile.Tenant.Defaults.Model != proxy.ModelNameDeepSeekFlash {
 			subTest.Fatalf("retained provider=%+v defaults=%+v", retainedProvider, profile.Tenant.Defaults)
 		}
 		revealRequest := authenticatedProviderKeyRevealRequest(

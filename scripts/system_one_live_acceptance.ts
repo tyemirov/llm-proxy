@@ -65,7 +65,7 @@ async function run(): Promise<void> {
   assert.equal(endpoint.pathname, "/");
   const timeoutSeconds = Number(rawTimeout);
   assert(Number.isSafeInteger(timeoutSeconds) && timeoutSeconds >= 1 && timeoutSeconds <= 3600);
-  tenantKey = process.env.LLM_PROXY_DEFAULT_TENANT_KEY ?? "";
+  tenantKey = process.env.LLM_PROXY_API_KEY ?? "";
   assert(tenantKey && tenantKey.trim() === tenantKey);
   sdk = await import("@typesafe-ai/sdk");
   const png = await readFile(FIXTURE);

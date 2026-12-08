@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Assigning a provider connection or prepaid access to a tenant now sets each unset text, transcription, and speech default to that provider's default model.
+  Existing defaults are never replaced. The dashboard reports the defaults that the assignment set and labels the default control `Use as default`.
+  Breaking for API callers: because the assignment now saves defaults for the provider, `DELETE /api/management/tenants/{tenant_id}/connections/{provider}` returns `409` unless the request adds `clear_defaults=true` or another provider supplies those defaults first.
+- Added `GET /v1/models?operation=text|dictation|typed_decision` to list only the models that support an operation for the tenant.
+  Quickstarts now say to call `GET /v1/models?operation=text` and use any returned `id`.
+  Breaking for SDK callers: `OpenAIError.param` is a string or `null`. The Go `OpenAIError.Param` field is now `Field[string]`, and the Swift field is now `Nullable<String>`.
+- Operator note: `make live-test`, `llm-proxy-client`, the examples, and the documentation read the tenant API key only from `LLM_PROXY_API_KEY`.
+  Rename `LLM_PROXY_DEFAULT_TENANT_KEY`, `LLM_PROXY_CLIENT_KEY`, and `LLM_PROXY_TENANT_KEY` in your environments. The CLI flag `--secret` is now `--api-key`.
+  User-facing text calls the tenant credential "API key", and copied request examples read it from `$LLM_PROXY_API_KEY`.
+  Error text now matches: client protocols return `An API key is required.` or `The API key is invalid.`, and native routes return the plain-text `403` body `unknown API key` instead of `unknown client key`.
+- The app header links to the Developers guide and the API reference, and the new API key dialog links to both.
+- The app recovers automatically from a retryable load failure on focus, visibility, reconnection, and with bounded backoff, and shows that a retry is pending.
+- Billing panels appear only when they apply: the prepaid setup offer without a billing account, grants only when the tenant has them, and payment history and the usage journal after their first record.
+- Fixed the connection creation notice, the Tokens chart empty state for requests without token measurements, and tenant names and readable times in billing records.
+  Model task filters now show text labels.
+
 - Added the shared application SDK profile for Go, Python, Node.js, Swift, and Kotlin.
   Generated operation-specific inputs and results for 32 operations and 17 media variants.
   Added bounded reconciliation and typed native completion metadata. Unified authenticated SDK calls on tenant bearer credentials.

@@ -277,7 +277,7 @@ paths:
       tags:
         - Client protocols
       description: >-
-        Authenticate with a tenant bearer key. Select one exact provider/model route. Reject unsupported fields
+        Authenticate with an API key in the Authorization bearer header. Select one exact provider/model route. Reject unsupported fields
         before provider dispatch.
       security:
         - TenantBearerKey: []
@@ -478,7 +478,7 @@ paths:
       tags:
         - Client protocols
       description: >-
-        Authenticate with a tenant bearer key. Select one exact provider/model route. Reject unsupported fields
+        Authenticate with an API key in the Authorization bearer header. Select one exact provider/model route. Reject unsupported fields
         before provider dispatch.
       security:
         - TenantBearerKey: []
@@ -679,9 +679,9 @@ paths:
         - Client protocols
       summary: Create an Anthropic Message
       description: >-
-        Use an Anthropic SDK with the proxy API origin and a tenant client key.
+        Use an Anthropic SDK with the proxy API origin and an API key.
         Send the key in one Authorization bearer header or one x-api-key header. Requests with both headers are rejected.
-        Select an exact provider/model from GET /v1/models using tenant bearer authentication.
+        Call GET /v1/models?operation=text with the API key and use any returned id as the model.
         The selected offering determines the available input blocks, tools, and controls.
         The proxy returns Anthropic JSON or buffered server-sent events after generation.
         The route rejects beta headers, query parameters, and unsupported input fields.
@@ -798,7 +798,7 @@ paths:
       tags:
         - Client protocols
       description: >-
-        Authenticate with a tenant bearer key. Select one exact provider/model route. Reject unsupported fields
+        Authenticate with an API key in the Authorization bearer header. Select one exact provider/model route. Reject unsupported fields
         before provider dispatch. Hosted requests require Idempotency-Key.
         Identical audio and format use the same request identity across both transcription interfaces.
       security:
@@ -987,7 +987,7 @@ paths:
     post:
       summary: System One
       description: >-
-        The TypeSafe System One wire interface. The tenant bearer key selects a configured upstream
+        The TypeSafe System One wire interface. The API key selects a configured upstream
         connection. Request and response shapes follow TypeSafe. SDK-specific validation does not
         restrict this endpoint. Without a timeout header, execution follows caller cancellation
         and has no default work deadline.
@@ -1208,7 +1208,7 @@ paths:
               schema:
                 type: string
         '401':
-          description: Missing or invalid tenant bearer key.
+          description: Missing or invalid API key.
           content:
             application/json:
               schema:
@@ -1395,9 +1395,24 @@ paths:
         - Client protocols
       description: >-
         Return only catalog routes available to the authenticated tenant. The created value records catalog
-        entry creation from repository history.
+        entry creation from repository history. To select a text model, call GET /v1/models?operation=text and
+        use any returned id. Unknown query parameters, an empty or unknown operation, and a repeated operation
+        parameter return 400.
       security:
         - TenantBearerKey: []
+      parameters:
+        - name: operation
+          in: query
+          required: false
+          description: >-
+            Return only records that support this operation for the authenticated tenant. Omit the parameter to
+            return records for every operation. Records returned for text include llm_proxy_text_offering.
+          schema:
+            type: string
+            enum:
+              - text
+              - dictation
+              - typed_decision
       responses:
         '200':
           description: Completed result.
@@ -1626,8 +1641,8 @@ paths:
       x-llm-proxy-sdk-audience: application
       summary: Read the authenticated tenant identity
       description: >-
-        Returns the server-resolved tenant identifier for the supplied tenant
-        client key. This operation never dispatches provider work. A successful
+        Returns the server-resolved tenant identifier for the supplied API
+        key. This operation never dispatches provider work. A successful
         response sets Cache-Control to no-store.
       tags:
         - Proxy
@@ -4471,6 +4486,14 @@ paths:
       description: >-
         The resource must belong to the tenant's account. A hosted grant must also name this tenant and provider.
         Detach the current assignment before selecting a different resource. The service does not substitute credential sources.
+        In the same transaction, each unset tenant default for text, transcription, and speech becomes this provider's
+        default model for that domain when the assignment makes the model available. Saved defaults are never replaced.
+        Text uses the tenant's provider profile model. An account connection makes models available only when every
+        required connection field has a value. A hosted grant makes a model available only when its offerings include
+        the model with the text, dictation, or speech_generation operation. A new text default has no reasoning effort,
+        and the system prompt does not change. A repeated request for the current assignment does not change defaults.
+        This behavior supersedes the P001 rule that an assignment never selects a default. The response contains the
+        resulting tenant profile.
       tags:
         - Management
       security:
@@ -4714,7 +4737,7 @@ paths:
     post:
       operationId: postManagementTenantSecret
       x-llm-proxy-sdk-audience: management
-      summary: Generate and replace the tenant client secret
+      summary: Generate and replace the API key
       tags:
         - Management
       security:
@@ -4759,7 +4782,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ApplicationFinancialRequest'}
         '400': {description: Invalid request identity or unsupported query.}
-        '403': {description: Missing or invalid tenant bearer key.}
+        '403': {description: Missing or invalid API key.}
         '404': {description: No hosted financial request belongs to this tenant and intent.}
         '405': {description: Method unavailable. Allow contains GET.}
         '503': {description: Retained financial evidence is unavailable or inconsistent.}
@@ -4784,7 +4807,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ApplicationFinancialRequest'}
         '400': {description: Invalid request identity or unsupported header or query.}
-        '403': {description: Missing or invalid tenant bearer key.}
+        '403': {description: Missing or invalid API key.}
         '404': {description: Request absent or owned by another tenant.}
         '405': {description: Method unavailable. Allow contains GET.}
         '503': {description: Retained financial evidence is unavailable or inconsistent.}
@@ -4873,7 +4896,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FinancialQuoteError'
         '403':
-          description: The tenant key or current execution authority is unavailable.
+          description: The API key or current execution authority is unavailable.
           headers: *id001
           content:
             text/plain:
@@ -4958,7 +4981,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FinancialQuoteError'
         '403':
-          description: The tenant key or current execution authority is unavailable.
+          description: The API key or current execution authority is unavailable.
           headers: *id003
           content:
             text/plain:
@@ -5037,7 +5060,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FinancialQuoteError'
         '403':
-          description: The tenant key or current execution authority is unavailable.
+          description: The API key or current execution authority is unavailable.
           headers: *id005
           content:
             text/plain:
@@ -5121,7 +5144,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FinancialQuoteError'
         '403':
-          description: The tenant key or current execution authority is unavailable.
+          description: The API key or current execution authority is unavailable.
           headers: *id006
           content:
             text/plain:
@@ -5247,7 +5270,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FinancialQuoteError'
         '403':
-          description: The tenant key or current execution authority is unavailable.
+          description: The API key or current execution authority is unavailable.
           headers: *id010
           content:
             text/plain:
@@ -5343,7 +5366,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FinancialQuoteError'
         '403':
-          description: The tenant key or current execution authority is unavailable.
+          description: The API key or current execution authority is unavailable.
           headers: *id011
           content:
             text/plain:
@@ -5360,7 +5383,7 @@ components:
       type: apiKey
       in: header
       name: x-api-key
-      description: Send one LLM Proxy tenant client key in this header or Authorization. Provider credentials stay in the provider connection.
+      description: Send one LLM Proxy API key in this header or Authorization. Provider credentials stay in the provider connection.
     PaddleSignature:
       type: apiKey
       in: header
@@ -5917,22 +5940,22 @@ components:
               - $ref: '#/components/schemas/ProxyErrorEnvelope'
               - $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
     MediaOperationForbidden:
-      description: The tenant key is unknown or the financial account is suspended.
+      description: The API key is unknown or the financial account is suspended.
       content:
         text/plain:
           schema:
             type: string
-            const: unknown client key
+            const: unknown API key
         application/json:
           schema:
             $ref: '#/components/schemas/MediaOperationErrorEnvelope'
     ProxyForbidden:
-      description: The tenant client key is absent or unknown, or hosted admission is denied.
+      description: The API key is absent or unknown, or hosted admission is denied.
       content:
         text/plain:
           schema:
             type: string
-            const: unknown client key
+            const: unknown API key
         application/json:
           schema:
             $ref: '#/components/schemas/ProviderErrorEnvelope'
@@ -6549,7 +6572,7 @@ components:
           schema:
             $ref: '#/components/schemas/AdminUsersSummary'
     TenantSecretSuccess:
-      description: The newly generated tenant client secret and current profile. The secret is returned only by this response.
+      description: The newly generated API key and current profile. The key is returned only by this response.
       headers:
         Cache-Control:
           $ref: '#/components/headers/NoStore'
@@ -8407,7 +8430,8 @@ components:
                 - rate_limit_error
                 - server_error
             param:
-              type: 'null'
+              type: [string, 'null']
+              description: The rejected request parameter, or null when the error does not name one.
             code:
               type: string
             request_id:

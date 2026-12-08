@@ -89,7 +89,7 @@
             <ol class="resource-steps">
               <li>Choose POST / for a prompt field or compatibility messages[] body.</li>
 <li>Choose POST /v2 for the canonical messages-only contract.</li>
-<li>Send the tenant key in the Authorization bearer header and provider in the query.</li>
+<li>Send the tenant API key in the Authorization bearer header and provider in the query.</li>
 <li>Let max_prompt_bytes enforce request size before provider routing.</li>
             </ol>
           </section>
@@ -110,7 +110,7 @@
                         <tr>
                           <td>JSON body support</td>
                           <td>Large prompts can move out of the URL without changing authentication.</td>
-                          <td>The tenant key is carried in the Authorization bearer header.</td>
+                          <td>The tenant API key is carried in the Authorization bearer header.</td>
                         </tr>
 
 
@@ -160,7 +160,7 @@
             <h2>Objections and limitations</h2>
             <ul class="resource-list">
               <li>POST /v2 does not accept prompt or body system_prompt.</li>
-<li>JSON bodies still need the tenant secret in the Authorization header.</li>
+<li>JSON bodies still need the tenant API key in the Authorization header.</li>
 <li>The proxy validates request size, but callers must still handle provider errors and timeouts.</li>
             </ul>
           </section>
@@ -219,7 +219,7 @@
 
                     <a class="resource-related" href="/resources/audio-transcription-proxy-api/">
                       <span>Dictation</span>
-                      <strong>Audio transcription proxy API behind tenant secrets</strong>
+                      <strong>Audio transcription proxy API behind tenant API keys</strong>
                     </a>
 
             </div>
