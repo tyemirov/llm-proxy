@@ -124,8 +124,9 @@ func (database *gormManagedTenantDatabase) assignHostedGrant(ctx context.Context
 type managedAssignmentDefaultsPlanner func(record managedTenantRecord, provider providerID) (managedRoutingDefaults, error)
 
 // applyAssignmentRoutingDefaults persists the planned tenant defaults inside
-// the assignment transaction. A repeated assignment of the same resource
-// returns before this step and leaves the defaults unchanged.
+// the assignment transaction, which already holds the tenant row lock. A
+// repeated assignment of the same resource returns before this step and leaves
+// the defaults unchanged.
 func applyAssignmentRoutingDefaults(transaction *gorm.DB, owner, tenantID, provider string, planDefaults managedAssignmentDefaultsPlanner, now time.Time) error {
 	var record managedTenantRecord
 	if err := transaction.Preload("ConnectionAssignments.Connection.Fields").Preload("ProviderProfiles").
@@ -142,13 +143,9 @@ func applyAssignmentRoutingDefaults(transaction *gorm.DB, owner, tenantID, provi
 	if defaults.value() == record.defaults() {
 		return nil
 	}
-	result := transaction.Model(&managedTenantRecord{}).Where(&managedTenantRecord{TenantID: tenantID}).
-		Updates(managedRoutingDefaultsDatabaseUpdates(defaults, now))
-	if result.Error != nil {
-		return fmt.Errorf("save assignment defaults for tenant %s: %w", tenantID, result.Error)
-	}
-	if result.RowsAffected != 1 {
-		return fmt.Errorf("save assignment defaults for tenant %s rows=%d: %w", tenantID, result.RowsAffected, errManagedTenantNotFound)
+	if err := transaction.Model(&managedTenantRecord{}).Where(&managedTenantRecord{TenantID: tenantID}).
+		Updates(managedRoutingDefaultsDatabaseUpdates(defaults, now)).Error; err != nil {
+		return fmt.Errorf("save assignment defaults for tenant %s: %w", tenantID, err)
 	}
 	return nil
 }

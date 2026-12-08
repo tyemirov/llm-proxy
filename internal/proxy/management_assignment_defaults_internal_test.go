@@ -1,7 +1,13 @@
 package proxy
 
 import (
+	"errors"
+	"fmt"
+	"net/http"
 	"testing"
+	"time"
+
+	"gorm.io/gorm"
 )
 
 func TestAssignmentManagedRoutingDefaults(t *testing.T) {
@@ -82,5 +88,77 @@ func TestAssignmentManagedRoutingDefaults(t *testing.T) {
 				t.Fatalf("defaults=%+v want=%+v", defaults.value(), scenario.want)
 			}
 		})
+	}
+	for _, scenario := range []struct {
+		name     string
+		provider string
+		settings managedProviderSettings
+	}{
+		{name: "unknown provider", provider: "unknown-provider", settings: readyOpenAI},
+		{name: "profile text model outside the catalog", provider: ProviderNameOpenAI, settings: managedProviderSettings{connectionValues: map[string]string{"api_key": "sk-ready"}, textModel: "missing-model"}},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			if _, err := assignmentManagedRoutingDefaults(registry, providerID(scenario.provider), scenario.settings, TenantDefaults{}); !errors.Is(err, errManagedRoutingDefaultsInvalid) {
+				t.Fatalf("error=%v want=%v", err, errManagedRoutingDefaultsInvalid)
+			}
+		})
+	}
+}
+
+func TestAssignmentRoutingDefaultsPlannerRejectsInvalidSettings(t *testing.T) {
+	service, _, _ := newAccountConnectionHTTPFixture(t)
+	plan := service.store.assignmentRoutingDefaults(service.providers)
+	missingProfile := managedTenantRecord{TenantID: "managed-first", ConnectionAssignments: []managedTenantConnectionRecord{{ProviderID: ProviderNameOpenAI}}}
+	if _, err := plan(missingProfile, providerID(ProviderNameOpenAI)); !errors.Is(err, errManagedConnectionInvalid) {
+		t.Fatalf("unreadable connection error=%v", err)
+	}
+	if _, err := plan(managedTenantRecord{TenantID: "managed-first"}, providerID("unknown-provider")); !errors.Is(err, errManagedRoutingDefaultsInvalid) {
+		t.Fatalf("unknown provider error=%v", err)
+	}
+}
+
+func TestApplyAssignmentRoutingDefaultsReportsFailures(t *testing.T) {
+	now := time.Date(2026, 9, 10, 16, 0, 0, 0, time.UTC)
+	changed := func(managedTenantRecord, providerID) (managedRoutingDefaults, error) {
+		return managedRoutingDefaults{tenantDefaults: TenantDefaults{SystemPrompt: "Changed prompt"}}, nil
+	}
+	failing := func(managedTenantRecord, providerID) (managedRoutingDefaults, error) {
+		return managedRoutingDefaults{}, errInternalTestDatabase
+	}
+	for _, scenario := range []struct {
+		name      string
+		operation string
+		table     string
+		plan      managedAssignmentDefaultsPlanner
+	}{
+		{name: "hosted assignment read", operation: "query", table: "managed_hosted_tenant_assignment_records", plan: changed},
+		{name: "defaults plan", plan: failing},
+		{name: "defaults update", operation: "update", table: managedTenantTable, plan: changed},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			database := newCanonicalGORMFixture(t, now)
+			if scenario.operation != "" {
+				registerManagedGORMError(t, database.database, "assignment-defaults-failure", scenario.operation, scenario.table, errInternalTestDatabase)
+			}
+			if err := applyAssignmentRoutingDefaults(database.database, "owner", "managed-first", ProviderNameOpenAI, scenario.plan, now); !errors.Is(err, errInternalTestDatabase) {
+				t.Fatalf("error=%v want=%v", err, errInternalTestDatabase)
+			}
+		})
+	}
+}
+
+func TestAccountConnectionAssignmentCommitsBeforeProfileReadFailure(t *testing.T) {
+	_, database, server := newAccountConnectionHTTPFixture(t)
+	created := accountConnectionHTTPExchange(t, server, http.MethodPost, managementConnectionsPath, `{"name":"Committed","provider":"openai","fields":{"api_key":"sk-original"}}`, http.StatusCreated)
+	registerManagedGORMQueryError(t, database.database, "connection-failure", managedProviderProfileTable, errInternalTestDatabase, func(statement *gorm.Statement) bool {
+		_, inTransaction := statement.ConnPool.(gorm.TxCommitter)
+		return !inTransaction
+	})
+	accountConnectionHTTPExchange(t, server, http.MethodPut, "/tenants/managed-first/connections/openai", fmt.Sprintf(`{"kind":"account_connection","resource_id":%q}`, created["id"]), http.StatusInternalServerError)
+	removeAccountConnectionFailure(t, database.database, "query")
+	inventory := accountConnectionHTTPExchange(t, server, http.MethodGet, managementConnectionsPath, "", http.StatusOK)
+	connection := inventory["connections"].([]any)[0].(map[string]any)
+	if tenants := connection["tenant_ids"].([]any); len(tenants) != 1 || tenants[0] != "managed-first" {
+		t.Fatalf("committed assignment tenants=%v", tenants)
 	}
 }
