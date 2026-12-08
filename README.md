@@ -123,7 +123,7 @@ See [Privacy](https://llm-proxy.mprlab.com/privacy/), [request storage](docs/req
 ## Project status and operation
 
 F065 through F070 completed controlled development acceptance for prepaid hosted access, exact charges, funds, and payments.
-The tracked configuration omits `hosted`.
+The tracked configuration enables prepaid provider access for the text offerings listed in the [billing runbook](docs/hosted-billing.md#normal-hosted-runtime).
 Production activation, actual processor qualification under F087, and provider financial qualification remain separate.
 The [billing runbook](docs/hosted-billing.md#development-acceptance) records acceptance and launch prerequisites.
 
