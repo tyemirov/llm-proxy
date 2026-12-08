@@ -110,7 +110,7 @@ Give each term one meaning. Use the same term for the same concept in all docume
 
 - `Google credential profile`: An operator declaration that binds a Google identity, credential file, project, and location to one tenant.
 
-- `tenant assignment`: The saved relation between a tenant and one provider connection.
+- `tenant assignment`: The saved relation between a tenant and one provider connection, or prepaid provider access for one provider.
 
 - `versionless schema`: A database contract whose current tables and records define acceptance without a numeric schema-version requirement.
 
@@ -123,7 +123,9 @@ Give each term one meaning. Use the same term for the same concept in all docume
 ## Hosted Billing Technical Nouns
 
 - `billing account`: The account resource that owns customer funds, charges, and payment references across its tenants.
-- `hosted access grant`: An explicit authorization for a tenant to use specified provider offerings through platform credentials.
+- `hosted access grant`: A system-issued authorization for one tenant to spend its billing account's prepaid balance on the enabled offerings of one provider through its platform connection.
+- `enabled offering`: A model operation or provider service operation that `hosted.offerings` enables for prepaid provider access.
+- `prepaid access state`: The `active` or `suspended` state of prepaid provider access for one billing account.
 - `platform connection`: An operator-owned provider credential resource used for hosted customer requests.
 - `billable attempt`: One recorded attempt to execute a customer request through an external provider.
 - `usage journal`: The durable record of requests, attempts, measured quantities, and provider evidence used for billing.

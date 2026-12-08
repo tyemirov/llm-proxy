@@ -2900,6 +2900,13 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Validation:
   - Recorded provider evidence for each packaged provider, and rating tests for any changed bound.
 
+- [ ] [I361] (P2) {F132} Remove the released grant migration after production runs it.
+  F132 adds a one-off startup step, `migratePrepaidAccessGrants`, that replaces operator grants with system-issued prepaid grants.
+  Requirements:
+  - After the production database has run the step, delete `migratePrepaidAccessGrants`, `clearProviderDefaults`, and their tests.
+  Validation:
+  - Schema tests pass without the step.
+
 - [ ] [I357] (P2) Bound the prices of the remaining available text offerings.
   On 2026-12-07, 18 available priced text offerings cannot bound a funds reservation, so F131 does not enable them.
   - No fixed catalog input or output ceiling: `baidu` `ernie-5.0`, `deepseek-v4-pro`, `deepseek-v4-flash`, and `deepseek-v3.2`; `meta` `muse-spark-1.3` and `muse-wonder-1.0`; `xai` `grok-4.7`.
@@ -5243,13 +5250,16 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 - [ ] [F132] (P0) {F131} Give every signed-in account prepaid provider access to the enabled offerings.
   An operator must create a hosted access grant for each tenant and provider before the tenant can spend its balance.
   On 2026-12-07, the operator decided that every signed-in account receives prepaid provider access to the offerings that `hosted.offerings` enables.
+  Decisions (2026-12-08):
+  - The tenant selects prepaid access for each provider. A provider without a selection never uses the prepaid balance.
+  - A tenant can mix own-key and prepaid connections across providers. The tenant chooses the default text model for each connection, as the current logic does.
   Requirements:
   - A tenant of any signed-in account can send requests for an enabled offering through the operator's platform connection. No operator action for that account is necessary.
   - Keep funds admission, tenant spending limits, and account isolation in force for each request.
   - Keep the operator's ability to suspend prepaid provider access for one account.
   - Keep customer-owned provider connections separate from prepaid provider access.
   - Keep access in force across catalog revisions. Each hosted access grant now authorizes requests only under the catalog revision that created it.
-  - Select an enabled default text model for each provider. The `anthropic`, `dashscope`, `moonshot`, and `meta` default text models are not enabled offerings.
+  - Let the tenant choose the default text model of a prepaid connection from the enabled offerings. Do not preselect a catalog default that is not an enabled offering; the `anthropic`, `dashscope`, `moonshot`, and `meta` catalog defaults are not enabled offerings.
   - Update the pricing page, the Terms of Service, and `docs/hosted-billing.md`.
   Review: This change moves an authorization boundary. Obtain an independent architect review of the design before implementation.
   Validation:
