@@ -2861,17 +2861,44 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Validation:
   - HTTP tests cover a provider failure with a known cost, a customer cancellation with measured usage, and balance conservation.
 
-- [ ] [I356] (P1) Size text funds reservations from each request.
+- [x] [I356] (P1) Size text funds reservations from each request.
   Text admission reserves the cost of the full catalog input ceiling and the model output limit for each attempt.
   On 2026-12-07, 13 of the 26 enabled text offerings reserve more than the USD 5 funding amount for one attempt. Examples: USD 7.54 for `openai` `gpt-6.2-sol`, USD 12.85 for `anthropic` `claude-sonnet-5-5`, and USD 63.90 for `anthropic` `claude-fable-5-1`.
   A customer with one USD 5 purchase receives `insufficient_funds` for these offerings.
   Requirements:
   - Bound each text reservation by the request input and the requested output limit, within the catalog ceilings.
   - Never reserve less than the maximum chargeable usage of the request.
-  - Permit the continuation attempts that a request needs. Each packaged scope now permits one attempt, so an empty-response retry or another continuation attempt fails.
   Validation:
-  - Rating tests cover the request input bound, a requested output limit, the catalog ceilings, and continuations.
+  - Rating tests cover the request input bound, a requested output limit, the catalog ceilings, and a scope with several attempts.
   - HTTP acceptance covers a USD 5 balance that completes an ordinary `gpt-6.2-sol` request.
+  Resolution (2026-12-07): A single-attempt text scope bounds input by the canonical intent length in bytes plus 4,096 tokens, within the catalog input ceiling. Requests with an attachment or provider web search keep the ceiling. A requested output limit bounds output for `openai_responses` and `anthropic_messages`; other protocols keep the model output limit. Scopes with several attempts keep the catalog ceilings, and I358 owns continuation bounds. Quote creation and request execution build the same limits from the request. At 2026-12-07 catalog prices, an ordinary `gpt-6.2-sol` request reserves USD 1.69 instead of USD 7.54; a request with a 2,000-byte canonical intent and no output limit reserves more than USD 5 only for `claude-fable-5-1`, `claude-fable-5-2`, and `gpt-6.2-astra`. `docs/hosted-billing.md` documents the bounds and their residual exposure; the pricing page states that the reservation depends on the request. A quote accepted with ceiling-sized bounds conflicts at execution after this change and keeps its hold until release or expiry. On 2026-12-07, production had no hosted configuration, so a deployment of F131 with this change creates no such quote. I359 owns Anthropic tier selection and I360 owns provider token-count evidence.
+  Validation: The new rating, request-limit, and HTTP acceptance tests failed before the implementation; the HTTP test returned `402 insufficient_funds`. They pass after it, with output-limit and over-bound HTTP cases. `TestHostedTextProviderBodiesDoNotRepeatCanonicalPayload` shows that no packaged protocol sends a caller payload more often than the canonical intent contains it. The pricing browser test, `make test-hosted-billing`, and the `internal/proxy` and `cmd/cli` packages pass. Independent review found no path that charges a single-attempt request above its reservation without `limit_unresolved`; its documentation and coverage findings are fixed. Final `make ci` passed.
+
+- [ ] [I358] (P2) {I356} Permit continuation attempts for prepaid text requests.
+  Each packaged scope permits one attempt. An empty-response retry, an OpenAI synthesis continuation, or an output-limit continuation therefore fails, and I355 owns the held reservation.
+  Requirements:
+  - Select an attempt limit for each scope.
+  - Bound each continuation attempt, including the prior attempt output that it sends as input.
+  Validation:
+  - HTTP tests cover a continuation within the reservation and a continuation beyond the attempt limit.
+
+- [ ] [I359] (P2) Select Anthropic input-token price tiers from the total prompt input.
+  Settlement selects an input-token tier from the metered `input_tokens` quantity. Anthropic Messages reports cache reads and cache writes apart from `input_tokens`, so a request with mostly cached input can select the short-context tier.
+  On 2026-12-07, `anthropic` `claude-haiku-5-5` has an input-token tier boundary at 100,001 tokens. The I356 architect review found this path; no test reproduces it yet.
+  Requirements:
+  - Confirm from the provider pricing source which input quantity selects the tier.
+  - Select the tier from that quantity at admission and at settlement.
+  Validation:
+  - Rating tests cover an Anthropic request whose cached input crosses the tier boundary.
+
+- [ ] [I360] (P2) {I356} Verify the prepaid text input bound with provider token counts.
+  I356 bounds the input of a single-attempt text request by the canonical intent length in bytes plus 4,096 tokens. The bound assumes that each provider counts at most one token for each UTF-8 byte and adds at most 4,096 tokens. Providers enforce only the catalog input ceiling, so a tokenizer that expands normalized text can exceed the bound after the platform pays the provider.
+  Requirements:
+  - Measure the input token counts of each packaged provider with its token-counting interface or a qualified request.
+  - Cover text that Unicode normalization expands, many short messages, and many tool declarations.
+  - Increase the overhead or add a byte multiplier for a provider whose count exceeds the bound.
+  Validation:
+  - Recorded provider evidence for each packaged provider, and rating tests for any changed bound.
 
 - [ ] [I357] (P2) Bound the prices of the remaining available text offerings.
   On 2026-12-07, 18 available priced text offerings cannot bound a funds reservation, so F131 does not enable them.
