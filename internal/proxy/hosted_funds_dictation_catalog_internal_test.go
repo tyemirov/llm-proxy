@@ -101,15 +101,6 @@ func TestHostedFundsDictationCatalogFinancialAcceptance(t *testing.T) {
 				server := newHostedDictationProviderServer(t, database, upstream.URL, t.TempDir(), offering.Provider, offering.Model, func(dependencies *hostedTextRequestDependencies) {
 					dependencies.authorize = settings.authorizeCompletion
 				})
-				if offering.Provider == "openai" {
-					scope, err := json.Marshal([]hostedGrantOffering{{Model: offering.Model, Operations: []string{ModelOperationDictation}}})
-					if err != nil {
-						t.Fatal(err)
-					}
-					if err := database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", hostedJournalFixtureGrantID).Update("offerings", scope).Error; err != nil {
-						t.Fatal(err)
-					}
-				}
 				audio := []byte("RIFF\x00\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80\x3e\x00\x00\x00\x7d\x00\x00\x02\x00\x10\x00data\x02\x00\x00\x00\x00\x00")
 				binary.LittleEndian.PutUint32(audio[4:], uint32(len(audio)-8))
 				paths := []string{dictatePath, transcriptionsPath}

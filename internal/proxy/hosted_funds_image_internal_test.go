@@ -3,7 +3,6 @@ package proxy
 import (
 	"bytes"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"image"
 	"io"
@@ -82,13 +81,6 @@ func TestHostedFundsImageGenerationAndEditing(t *testing.T) {
 				server, worker := newHostedMediaAdmissionHTTPServer(t, database, hostedMediaWorkerProvider(upstream.URL))
 				worker.catalog = settings.catalog
 				worker.hostedAdmission = settings.mediaAdmission(worker.providers)
-				scope, err := json.Marshal([]hostedGrantOffering{{Model: "gpt-image-2", Operations: []string{operation}}})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", hostedJournalFixtureGrantID).Update("offerings", scope).Error; err != nil {
-					t.Fatal(err)
-				}
 				capability := llmproxycontract.MediaCapabilityImageGenerate
 				input := `{"prompt":"funded image"}`
 				if operation == ModelOperationImageEditing {

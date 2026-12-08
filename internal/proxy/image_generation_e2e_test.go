@@ -5,9 +5,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/tyemirov/llm-proxy/internal/testhttp"
-	"gopkg.in/yaml.v3"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -24,6 +21,10 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
+	"gopkg.in/yaml.v3"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"

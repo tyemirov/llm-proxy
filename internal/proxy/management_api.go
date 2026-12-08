@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -124,6 +125,10 @@ type managementProviderResponse struct {
 	SupportsSpeech            bool                                    `json:"supports_speech"`
 	SpeechDefaultModel        string                                  `json:"speech_default_model,omitempty"`
 	SpeechModels              []string                                `json:"speech_models"`
+	// PrepaidOfferings lists the enabled offerings a tenant can use through
+	// prepaid access. It is empty when the provider has no qualified platform
+	// connection or no enabled offering.
+	PrepaidOfferings []prepaidOffering `json:"prepaid_offerings"`
 }
 
 type managementCatalogIdentityResponse struct {
@@ -368,9 +373,9 @@ func (service *managementService) registerRoutes(router *gin.Engine) {
 	managementGroup.GET(managementPlatformConnectionPath, service.getPlatformConnectionHandler())
 	managementGroup.PUT(managementPlatformConnectionPath, service.rotatePlatformConnectionHandler())
 	managementGroup.GET(managementHostedGrantsPath, service.listHostedGrantsHandler())
-	managementGroup.POST(managementHostedGrantsPath, service.createHostedGrantHandler())
 	managementGroup.GET(managementHostedGrantPath, service.getHostedGrantHandler())
-	managementGroup.PATCH(managementHostedGrantPath, service.changeHostedGrantHandler())
+	managementGroup.GET(managementPrepaidAccessPath, service.prepaidAccessHandler())
+	managementGroup.PATCH(managementPrepaidAccessPath, service.prepaidAccessHandler())
 	managementGroup.GET(managementHostedGrantRevisionsPath, service.listHostedGrantRevisionsHandler())
 	managementGroup.GET(managementUsagePath, service.accountUsageHandler())
 	managementGroup.GET(managementUsageFailuresPath, service.accountUsageDetailsHandler(managedUsageDispositionFailed))
@@ -737,9 +742,9 @@ func (service *managementService) generateSecretHandler() gin.HandlerFunc {
 			writeManagementStoreError(ginContext, generationError)
 			return
 		}
-		profile, profileError := service.tenantProfileResponse(snapshot)
+		profile, profileError := service.tenantProfileResponse(ginContext.Request.Context(), snapshot)
 		if profileError != nil {
-			ginContext.String(http.StatusInternalServerError, profileError.Error())
+			writeTenantProfileError(ginContext, profileError)
 			return
 		}
 		ginContext.Header(headerCacheControl, cacheControlNoStore)
@@ -751,19 +756,41 @@ func (service *managementService) generateSecretHandler() gin.HandlerFunc {
 }
 
 func (service *managementService) writeTenantProfileResponse(ginContext *gin.Context, snapshot managedTenantSnapshot, statusCode int) {
-	profile, profileError := service.tenantProfileResponse(snapshot)
+	profile, profileError := service.tenantProfileResponse(ginContext.Request.Context(), snapshot)
 	if profileError != nil {
-		ginContext.String(http.StatusInternalServerError, profileError.Error())
+		writeTenantProfileError(ginContext, profileError)
 		return
 	}
 	ginContext.Header(headerCacheControl, cacheControlNoStore)
 	ginContext.JSON(statusCode, profile)
 }
 
-func (service *managementService) tenantProfileResponse(snapshot managedTenantSnapshot) (managementTenantProfileResponse, error) {
+// writeTenantProfileError reports invalid stored defaults by their reason and
+// a storage failure by its code only.
+func writeTenantProfileError(ginContext *gin.Context, err error) {
+	if !errors.Is(err, errManagedRoutingDefaultsInvalid) {
+		writeConnectionError(ginContext, err)
+		return
+	}
+	ginContext.String(http.StatusInternalServerError, err.Error())
+}
+
+func (service *managementService) tenantProfileResponse(ctx context.Context, snapshot managedTenantSnapshot) (managementTenantProfileResponse, error) {
 	defaults, defaultsError := validatePersistedManagedRoutingDefaults(service.providers, snapshot.providerSettings, snapshot.defaults)
 	if defaultsError != nil {
 		return managementTenantProfileResponse{}, fmt.Errorf("%w: tenant=%s: %w", errManagedRoutingDefaultsInvalid, snapshot.tenantID, defaultsError)
+	}
+	prepaid := map[providerID][]prepaidOffering{}
+	if len(service.store.prepaid) != 0 {
+		available, err := service.store.database.prepaidProviders(ctx)
+		if err != nil {
+			return managementTenantProfileResponse{}, err
+		}
+		for provider, offerings := range service.store.prepaid {
+			if available[provider] {
+				prepaid[provider] = offerings
+			}
+		}
 	}
 	return managementTenantProfileResponse{
 		Tenant: managementTenantResponse{
@@ -774,7 +801,7 @@ func (service *managementService) tenantProfileResponse(snapshot managedTenantSn
 			CreatedAt: snapshot.createdAt.Format(time.RFC3339),
 			UpdatedAt: snapshot.updatedAt.Format(time.RFC3339),
 		},
-		Providers: service.providerResponses(snapshot.providerSettings),
+		Providers: service.providerResponses(snapshot.providerSettings, prepaid),
 		Proxy: managementProxyResponse{
 			TextPath:      rootPath,
 			V2Path:        v2Path,
@@ -822,7 +849,7 @@ func writeProviderKeyVerificationError(ginContext *gin.Context, verificationErro
 	}
 }
 
-func (service *managementService) providerResponses(providerSettings map[providerID]managedProviderSettings) []managementProviderResponse {
+func (service *managementService) providerResponses(providerSettings map[providerID]managedProviderSettings, prepaid map[providerID][]prepaidOffering) []managementProviderResponse {
 	summaries := service.providers.providerSummaries()
 	responses := make([]managementProviderResponse, 0, len(summaries))
 	for _, summary := range summaries {
@@ -865,6 +892,7 @@ func (service *managementService) providerResponses(providerSettings map[provide
 			SupportsSpeech:            summary.supportsSpeech,
 			SpeechDefaultModel:        summary.speechDefaultModel,
 			SpeechModels:              summary.speechModels,
+			PrepaidOfferings:          append([]prepaidOffering{}, prepaid[providerIdentifier]...),
 		}
 		for _, fieldIdentifier := range definition.fieldOrder {
 			field := definition.fields[fieldIdentifier]

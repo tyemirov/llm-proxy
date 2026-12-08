@@ -296,11 +296,7 @@ func newHostedMediaAdmissionHTTPServer(t *testing.T, database *gormManagedTenant
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", hostedJournalFixtureGrantID).Updates(map[string]any{
-		"catalog_revision": catalog.Revision(), "offerings": []byte(`[{"model":"gpt-image-2","operations":["image_generation"]}]`),
-	}).Error; err != nil {
-		t.Fatal(err)
-	}
+	management.store.prepaid = prepaidOfferings{"openai": {{Model: "gpt-image-2", Operations: []string{ModelOperationImageEditing, ModelOperationImageGeneration}}}}
 	store, err := newMediaOperationStore(management.store)
 	if err != nil {
 		t.Fatal(err)

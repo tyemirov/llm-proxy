@@ -24,7 +24,6 @@ import (
 
 func TestHostedDictationIdentityAndDuration(t *testing.T) {
 	database, _, read := newJournalTransactionFixture(t)
-	grantHostedDictation(t, database)
 	var calls atomic.Int64
 	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls.Add(1)
@@ -84,7 +83,6 @@ func TestHostedDictationIdentityAndDuration(t *testing.T) {
 
 func TestHostedDictationConcurrencyRevocationAndExpiry(t *testing.T) {
 	database, _, _ := newJournalTransactionFixture(t)
-	grantHostedDictation(t, database)
 	started, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	unblock := func() { once.Do(func() { close(release) }) }
@@ -154,7 +152,6 @@ func TestHostedDictationUsageEvidence(t *testing.T) {
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			database, _, read := newJournalTransactionFixture(t)
-			grantHostedDictation(t, database)
 			upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 				writer.Header().Set("Content-Type", "application/json")
 				fmt.Fprintf(writer, `{"text":"private transcript","usage":%s}`, scenario.usage)
@@ -195,18 +192,10 @@ func TestHostedDictationUsageEvidence(t *testing.T) {
 	}
 }
 
-func grantHostedDictation(t *testing.T, database *gormManagedTenantDatabase) {
-	t.Helper()
-	if err := database.database.Model(&managedHostedGrantRecord{}).Where(clause.Eq{Column: "id", Value: hostedJournalFixtureGrantID}).Update("offerings", []byte(`[{"model":"gpt-6.2-sol","operations":["text"]},{"model":"gpt-transcribe","operations":["dictation"]}]`)).Error; err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestHostedDictationFailureDoesNotRepeatPaidWork(t *testing.T) {
 	for _, failure := range []string{"response lost", "evidence write"} {
 		t.Run(failure, func(t *testing.T) {
 			database, _, read := newJournalTransactionFixture(t)
-			grantHostedDictation(t, database)
 			var calls atomic.Int64
 			upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 				calls.Add(1)
@@ -282,15 +271,12 @@ func newHostedDictationProviderServerWithRegistry(t *testing.T, database *gormMa
 		if err != nil {
 			t.Fatal(err)
 		}
-		offerings, err := json.Marshal([]map[string]any{{"model": model, "operations": []string{ModelOperationDictation}}})
-		if err != nil {
-			t.Fatal(err)
-		}
+		service.store.prepaid = prepaidOfferings{providerID(providerName): {{Model: model, Operations: []string{ModelOperationDictation}}}}
 		now := time.Now().UTC()
 		for _, record := range []any{
 			&managedPlatformConnectionRecord{ID: "platform-dictation", Provider: providerName, Name: "Dictation", Version: 1, CreatedAt: now, UpdatedAt: now},
 			&managedPlatformCredentialRecord{ConnectionID: "platform-dictation", Version: 1, Fields: fields, QualifiedAt: now, CreatedAt: now},
-			&managedHostedGrantRecord{ID: "grant-dictation", BillingAccountID: "billing-journal", TenantID: "managed-first", PlatformConnectionID: "platform-dictation", Provider: providerName, CatalogRevision: "journal-catalog", Offerings: offerings, State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
+			&managedHostedGrantRecord{ID: "grant-dictation", BillingAccountID: "billing-journal", TenantID: "managed-first", PlatformConnectionID: "platform-dictation", Provider: providerName, State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
 			&managedHostedGrantRevisionRecord{GrantID: "grant-dictation", Revision: 1, State: hostedGrantActive, ActorUserID: "operator", Reason: "Dictation fixture", CreatedAt: now},
 			&managedHostedTenantAssignmentRecord{TenantID: "managed-first", ProviderID: providerName, GrantID: "grant-dictation", CreatedAt: now},
 			&managedProviderProfileRecord{TenantID: "managed-first", ProviderID: providerName, CreatedAt: now, UpdatedAt: now},
@@ -383,7 +369,6 @@ func TestHostedDictationUsesEveryCatalogProvider(t *testing.T) {
 			model := selected.identifier.string()
 			t.Run(name.string()+"/"+model, func(t *testing.T) {
 				database, _, read := newJournalTransactionFixture(t)
-				grantHostedDictation(t, database)
 				transport := provider.transports[selected.transportIdentifier]
 				var calls atomic.Int64
 				upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {

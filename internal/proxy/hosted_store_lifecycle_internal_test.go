@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 
 	"github.com/glebarez/sqlite"
 	"go.uber.org/zap"

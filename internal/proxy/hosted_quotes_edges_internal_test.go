@@ -573,9 +573,6 @@ func TestHostedQuoteImageEditPinsExactAssetAndRejectsMetadataLoss(t *testing.T) 
 	settings := hostedImageFinancialSettings(t, ModelOperationImageEditing)
 	worker.catalog = settings.catalog
 	worker.hostedAdmission = settings.mediaAdmission(worker.providers)
-	if err := fixture.database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", hostedJournalFixtureGrantID).Update("offerings", []byte(`[{"model":"gpt-image-2","operations":["image_editing"]}]`)).Error; err != nil {
-		t.Fatal(err)
-	}
 	sourceKey := mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, "openai", "gpt-image-2")
 	key := mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageEdit, "openai", "gpt-image-2")
 	worker.adapters[key] = worker.adapters[sourceKey]

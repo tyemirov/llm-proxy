@@ -50,6 +50,11 @@ func TestHostedPlatformConnectionOperatorBoundaryAndRotation(t *testing.T) {
 	}
 	changedIntent := strings.Replace(intent, "Platform OpenAI", "Another connection", 1)
 	requireHostedHTTP(t, server, admin, http.MethodPost, collection, changedIntent, "platform-key", http.StatusConflict)
+	// Each provider has at most one platform connection.
+	duplicate := requireHostedHTTP(t, server, admin, http.MethodPost, collection, changedIntent, "second-platform-key", http.StatusConflict)
+	if strings.TrimSpace(string(duplicate.body)) != `{"error":{"code":"hosted_access_conflict"}}` {
+		t.Fatalf("second platform connection for a provider: %s", duplicate.body)
+	}
 	requireHostedHTTP(t, server, admin, http.MethodPut, path, `{"name":"Rotated","provider":"openai","version":0,"fields":{"api_key":"sk-user-rotated"}}`, "", http.StatusConflict)
 	requireHostedHTTP(t, server, customer, http.MethodPut, path, `{"name":"Rotated","provider":"openai","version":1,"fields":{"api_key":"sk-user-rotated"}}`, "", http.StatusForbidden)
 	rotated := requireHostedHTTP(t, server, admin, http.MethodPut, path, `{"name":"Rotated","provider":"openai","version":1,"fields":{"api_key":"sk-user-rotated"}}`, "", http.StatusOK)
@@ -146,12 +151,12 @@ func TestHostedPlatformConnectionDisabledVerificationPreservesCredentials(t *tes
 			t.Fatal("disabled verification changed qualified credentials or creation receipts")
 		}
 	}
-	fixture.server.Close()
-	fixture.server = httptest.NewServer(newManagementRouterWithDatabasePath(t, fixture.configuration, fixture.databasePath))
-	t.Cleanup(fixture.server.Close)
-	created := requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodPost, authorityConnectionsPath, authorityConnectionBody, "disabled-verification", http.StatusCreated)
+	fixture.restart(t)
+	// The provider already has its platform connection; a new connection names another provider.
+	requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodPost, authorityConnectionsPath, authorityConnectionBody, "disabled-verification", http.StatusConflict)
+	created := requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodPost, authorityConnectionsPath, authorityAdditionalConnectionBody, "restored-verification", http.StatusCreated)
 	for range 2 {
-		replay := requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodPost, authorityConnectionsPath, authorityConnectionBody, "disabled-verification", http.StatusCreated)
+		replay := requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodPost, authorityConnectionsPath, authorityAdditionalConnectionBody, "restored-verification", http.StatusCreated)
 		if string(replay.body) != string(created.body) {
 			t.Fatal("restored verification changed the creation receipt")
 		}

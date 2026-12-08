@@ -13,7 +13,6 @@ import (
 func TestHostedDictationRejectsUnsupportedPriceConditionsAndRecovers(t *testing.T) {
 	database, _, management, _ := newHostedRatingFixture(t)
 	seedHostedFunds(t, database, 500)
-	grantHostedDictation(t, database)
 	var calls atomic.Int64
 	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		calls.Add(1)

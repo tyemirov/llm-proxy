@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -15,6 +14,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"

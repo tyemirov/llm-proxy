@@ -30,7 +30,6 @@ func TestHostedDictationCancellationBeforeAdmissionPreservesRequestKey(t *testin
 	for _, path := range []string{dictatePath, transcriptionsPath} {
 		t.Run(path, func(t *testing.T) {
 			database, _, read := newJournalTransactionFixture(t)
-			grantHostedDictation(t, database)
 			var calls atomic.Int64
 			upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 				calls.Add(1)

@@ -59,7 +59,10 @@ func TestAccountConnectionStorageFailuresAreAtomic(t *testing.T) {
 		{"prompt", "update", managedProviderProfileTable},
 		{"delete-tenant", "update", connectionTable},
 		{"delete-tenant", "delete", assignmentTable},
-		{"delete-tenant", "query", "managed_hosted_grant_records"},
+		{"delete-tenant", "query", "managed_journal_request_records"},
+		{"delete-tenant", "delete", "managed_hosted_tenant_assignment_records"},
+		{"delete-tenant", "delete", "managed_hosted_grant_revision_records"},
+		{"delete-tenant", "delete", "managed_hosted_grant_records"},
 	} {
 		t.Run(scenario.action+"/"+scenario.operation+"/"+scenario.table, func(t *testing.T) {
 			_, database, server := newAccountConnectionHTTPFixture(t)

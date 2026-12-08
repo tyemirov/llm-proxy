@@ -3,9 +3,6 @@ package proxy_test
 import (
 	"database/sql"
 	"encoding/json"
-	_ "github.com/glebarez/go-sqlite"
-	"github.com/tyemirov/llm-proxy/internal/testhttp"
-	"go.uber.org/zap"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +10,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	_ "github.com/glebarez/go-sqlite"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
+	"go.uber.org/zap"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 )

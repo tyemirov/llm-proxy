@@ -2,10 +2,11 @@ package proxy
 
 import (
 	"errors"
-	"github.com/glebarez/sqlite"
-	"gorm.io/gorm"
 	"path/filepath"
 	"testing"
+
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
 )
 
 func TestDashScopeResponsesDiagnosticMigrationRollback(t *testing.T) {

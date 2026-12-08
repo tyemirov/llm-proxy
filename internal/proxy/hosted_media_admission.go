@@ -20,6 +20,11 @@ func (service *mediaOperationService) hostedMediaValidationContext(ctx context.C
 		TenantID: requestTenant.identifier.string(), Provider: payload.Provider, Model: payload.Model,
 		Operation: catalogOperationForMediaCapability(payload.Capability), CatalogRevision: service.catalog.Revision(), CreatedAt: service.store.now(),
 	}
+	// Validation can read provider state with the platform credential, so the
+	// enabled offerings are checked first.
+	if !prepaidOffers(requestTenant.providerSettings[providerID(payload.Provider)].hostedOfferings, request.Model, request.Operation) {
+		return ctx, "", fmt.Errorf("%w: resolve media grant: %w", errMediaOperationUnavailable, errHostedAuthorityDenied)
+	}
 	if err := bindJournalAuthority(service.store.database.WithContext(ctx), requestTenant.userID, &request); err != nil {
 		return ctx, "", fmt.Errorf("%w: resolve media grant: %w", errMediaOperationUnavailable, err)
 	}

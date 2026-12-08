@@ -583,6 +583,7 @@ func newQuotedImageFixture(t *testing.T) (quotedFixture, map[string]any, *mediaO
 	worker.hostedAdmission = settings.mediaAdmission(worker.providers)
 	manager := newInternalManagementService(t, newFakeManagedTenantDatabase(), worker.providers)
 	manager.store.database = database
+	manager.store.prepaid = worker.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, "openai", "gpt-image-2")].(*imageGenerationAdapter).tenants.prepaid
 	policy, err := newRequestTimeoutPolicy(30, 30)
 	if err != nil {
 		t.Fatal(err)

@@ -38,7 +38,6 @@ func TestHostedFundsMCPRejectsUnfundedWorkAndReusesSettlement(t *testing.T) {
 
 func TestHostedFundsDictationUsesOneHoldAcrossProtocols(t *testing.T) {
 	database, _, _, _ := newHostedRatingFixture(t)
-	grantHostedDictation(t, database)
 	catalog := internalTestModelCatalog(internalTestOffering("openai", "gpt-transcribe", []string{ModelOperationDictation}, []string{ModelOperationDictation}))
 	catalog.Revision = "journal-catalog"
 	seconds := 60

@@ -2,13 +2,8 @@ package proxy
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
 	"slices"
 	"strconv"
-
-	"gorm.io/gorm"
 )
 
 type hostedVoiceReadContextKey struct{}
@@ -21,27 +16,15 @@ type hostedVoiceRead struct {
 // Voice metadata uses current speech authority without admitting paid work.
 // The same credential resolver serves discovery and accepted media operations.
 func (service *mediaOperationService) voiceReadContext(ctx context.Context, requestTenant tenant, provider string) (context.Context, error) {
-	grantID := requestTenant.providerSettings[providerID(provider)].hostedGrantID
-	if grantID == "" {
+	settings := requestTenant.providerSettings[providerID(provider)]
+	if settings.hostedGrantID == "" {
 		return ctx, nil
 	}
 	if service.hostedAdmission == nil {
 		return ctx, errHostedAuthorityDenied
 	}
-	var grant managedHostedGrantRecord
-	err := service.store.database.WithContext(ctx).Where("id = ? AND tenant_id = ? AND provider = ?", grantID, requestTenant.identifier.string(), provider).First(&grant).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return ctx, errHostedAuthorityDenied
-	}
-	if err != nil {
-		return ctx, fmt.Errorf("read voice grant: %w", err)
-	}
-	var offerings []hostedGrantOffering
-	if err := json.Unmarshal(grant.Offerings, &offerings); err != nil {
-		return ctx, fmt.Errorf("decode voice grant: %w", err)
-	}
 	request := managedJournalRequestRecord{TenantID: requestTenant.identifier.string(), Provider: provider, CatalogRevision: service.catalog.Revision(), CreatedAt: service.store.now()}
-	for _, offering := range offerings {
+	for _, offering := range settings.hostedOfferings {
 		for _, operation := range []string{ModelOperationSpeechGeneration, ModelOperationSpeechConversion} {
 			if slices.Contains(offering.Operations, operation) {
 				request.Model, request.Operation = offering.Model, operation

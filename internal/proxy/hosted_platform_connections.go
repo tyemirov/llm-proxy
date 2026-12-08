@@ -34,8 +34,10 @@ var (
 )
 
 type managedPlatformConnectionRecord struct {
-	ID        string `gorm:"primaryKey"`
-	Provider  string `gorm:"not null"`
+	ID string `gorm:"primaryKey"`
+	// Each provider has at most one platform connection. Prepaid access
+	// issues grants for that connection.
+	Provider  string `gorm:"not null;uniqueIndex"`
 	Name      string `gorm:"not null"`
 	Version   uint64 `gorm:"not null;check:version > 0"`
 	CreatedAt time.Time
@@ -131,17 +133,13 @@ func platformConnectionResponse(record managedPlatformConnectionRecord) manageme
 	}
 }
 
-type hostedCreationRequest interface {
-	managementPlatformConnectionRequest | managementHostedGrantRequest
-}
-
-func newHostedCreationIntent[Request hostedCreationRequest](service *managementService, ctx *gin.Context, kind string, request Request) (managedHostedCreationRecord, error) {
+func newHostedCreationIntent(service *managementService, ctx *gin.Context, kind string, request managementPlatformConnectionRequest) (managedHostedCreationRecord, error) {
 	key, err := hostedCreationKey(ctx)
 	if err != nil {
 		return managedHostedCreationRecord{}, errHostedAccessInvalid
 	}
-	// Both closed request shapes contain only strings, integers, string maps,
-	// and slices of those values. Their JSON encoding cannot fail.
+	// The closed request shape contains only strings, integers, and string
+	// maps. Its JSON encoding cannot fail.
 	payload, _ := json.Marshal(request)
 	mac := hmac.New(sha256.New, []byte(service.configuration.ProviderKeyEncryptionKey))
 	_, _ = mac.Write(payload)
@@ -213,6 +211,13 @@ func (database *gormManagedTenantDatabase) createPlatformConnection(ctx context.
 		receipt, created, err = insertHostedCreation(transaction, intent)
 		if err != nil || !created {
 			return err
+		}
+		var existing int64
+		if err := transaction.Model(&managedPlatformConnectionRecord{}).Where("provider = ?", record.Provider).Count(&existing).Error; err != nil {
+			return fmt.Errorf("read platform connection for %s: %w", record.Provider, err)
+		}
+		if existing != 0 {
+			return errHostedAccessConflict
 		}
 		if err := transaction.Create(&record).Error; err != nil {
 			return fmt.Errorf("create platform connection: %w", err)

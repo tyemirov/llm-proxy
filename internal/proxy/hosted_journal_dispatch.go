@@ -31,7 +31,7 @@ func requireJournalAuthority(transaction *gorm.DB, request managedJournalRequest
 	if count != 1 {
 		return errHostedAuthorityDenied
 	}
-	return nil
+	return requirePrepaidAccountActive(transaction, request.BillingAccountID)
 }
 
 func (database *gormManagedTenantDatabase) prepareJournalAttempt(ctx context.Context, claim journalWorkerClaim, attemptID string, reserve journalReservation) (managedJournalAttemptRecord, error) {

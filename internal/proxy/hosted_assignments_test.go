@@ -3,7 +3,6 @@ package proxy_test
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
@@ -25,7 +26,7 @@ func TestHostedAssignmentExplicitChoiceIsolationAndRestart(t *testing.T) {
 	}))
 	defer upstream.Close()
 	catalog := testfixtures.ProviderCatalog(t)
-	configuration := proxy.Configuration{ProviderCatalog: catalog, Endpoints: providerEndpoints(upstream.URL, proxy.ProviderNameOpenAI)}
+	configuration := withHostedTextOfferings(proxy.Configuration{ProviderCatalog: catalog, Endpoints: providerEndpoints(upstream.URL, proxy.ProviderNameOpenAI)}, proxy.ProviderNameOpenAI, "gpt-6-astra")
 	databasePath := filepath.Join(t.TempDir(), "assignments.db")
 	router := newManagementRouterWithDatabasePath(t, configuration, databasePath)
 	server := httptest.NewServer(router)
@@ -35,31 +36,34 @@ func TestHostedAssignmentExplicitChoiceIsolationAndRestart(t *testing.T) {
 	other := managementSessionCookie(t, "assignment-other")
 	tenant := requestManagementAccount(t, router, owner).Tenants[0].ID
 	otherTenant := requestManagementAccount(t, router, other).Tenants[0].ID
-	account := hostedResourceID(t, requireHostedHTTP(t, server, owner, http.MethodPost, "/billing-accounts", `{"currency":"USD"}`, "billing", http.StatusCreated))
-	platform := hostedResourceID(t, requireHostedHTTP(t, server, operator, http.MethodPost, "/platform-connections", `{"name":"Hosted","provider":"openai","fields":{"api_key":"sk-user-openai"}}`, "platform", http.StatusCreated))
-	grantIntent := fmt.Sprintf(`{"billing_account_id":%q,"tenant_id":%q,"platform_connection_id":%q,"catalog_revision":%q,"offerings":[{"model":"gpt-6-astra","operations":["text"]}],"reason":"Assignment test"}`, account, tenant, platform, catalog.ModelCatalog().Revision)
-	grant := hostedResourceID(t, requireHostedHTTP(t, server, operator, http.MethodPost, "/hosted-access-grants", grantIntent, "grant", http.StatusCreated))
-	connection := hostedResourceID(t, requireHostedHTTP(t, server, owner, http.MethodPost, "/connections", `{"name":"Customer","provider":"openai","version":0,"fields":{"api_key":"sk-user-customer"}}`, "connection", http.StatusCreated))
 	collection := "/tenants/" + tenant + "/connections"
 	path := collection + "/openai"
+	requireHostedHTTP(t, server, owner, http.MethodPut, path, prepaidAccessIntent, "", http.StatusConflict)
+	requireHostedHTTP(t, server, owner, http.MethodPost, "/billing-accounts", `{"currency":"USD"}`, "billing", http.StatusCreated)
+	requireHostedHTTP(t, server, owner, http.MethodPut, path, prepaidAccessIntent, "", http.StatusConflict)
+	platform := hostedResourceID(t, requireHostedHTTP(t, server, operator, http.MethodPost, "/platform-connections", `{"name":"Hosted","provider":"openai","fields":{"api_key":"sk-user-openai"}}`, "platform", http.StatusCreated))
+	connection := hostedResourceID(t, requireHostedHTTP(t, server, owner, http.MethodPost, "/connections", `{"name":"Customer","provider":"openai","version":0,"fields":{"api_key":"sk-user-customer"}}`, "connection", http.StatusCreated))
 	before := requireHostedHTTP(t, server, owner, http.MethodGet, collection, "", "", http.StatusOK)
 	if string(before.body) != `{"assignments":[]}` {
 		t.Fatalf("unexpected initial assignments: %s", before.body)
 	}
-	for _, invalid := range []string{fmt.Sprintf(`{"connection_id":%q}`, connection), `{"kind":"automatic","resource_id":"unknown"}`, `{"kind":"hosted_access_grant","resource_id":""}`} {
+	for _, invalid := range []string{fmt.Sprintf(`{"connection_id":%q}`, connection), `{"kind":"automatic","resource_id":"unknown"}`, `{"kind":"prepaid_access","resource_id":"grant-chosen"}`, `{"kind":"hosted_access_grant","resource_id":"grant-chosen"}`, `{}`} {
 		requireHostedHTTP(t, server, owner, http.MethodPut, path, invalid, "", http.StatusBadRequest)
 	}
-	hosted := fmt.Sprintf(`{"kind":"hosted_access_grant","resource_id":%q}`, grant)
 	owned := fmt.Sprintf(`{"kind":"account_connection","resource_id":%q}`, connection)
-	requireHostedHTTP(t, server, other, http.MethodPut, path, hosted, "", http.StatusNotFound)
+	requireHostedHTTP(t, server, other, http.MethodPut, path, prepaidAccessIntent, "", http.StatusNotFound)
 	requireHostedHTTP(t, server, other, http.MethodGet, collection, "", "", http.StatusNotFound)
-	requireHostedHTTP(t, server, other, http.MethodPut, "/tenants/"+otherTenant+"/connections/openai", hosted, "", http.StatusNotFound)
-	requireHostedHTTP(t, server, owner, http.MethodPut, collection+"/gemini", hosted, "", http.StatusNotFound)
-	assigned := requireHostedHTTP(t, server, owner, http.MethodPut, path, hosted, "", http.StatusOK)
+	// The other owner has no billing account; the selection never spends another owner's balance.
+	requireHostedHTTP(t, server, other, http.MethodPut, "/tenants/"+otherTenant+"/connections/openai", prepaidAccessIntent, "", http.StatusConflict)
+	requireHostedHTTP(t, server, owner, http.MethodPut, collection+"/gemini", prepaidAccessIntent, "", http.StatusConflict)
+	assigned := requireHostedHTTP(t, server, owner, http.MethodPut, path, prepaidAccessIntent, "", http.StatusOK)
 	if strings.Contains(string(assigned.body), platform) || strings.Contains(string(assigned.body), "sk-user-") {
-		t.Fatalf("hosted assignment exposed private fields: %s", assigned.body)
+		t.Fatalf("prepaid assignment exposed private fields: %s", assigned.body)
 	}
-	requireHostedHTTP(t, server, owner, http.MethodPut, path, hosted, "", http.StatusOK)
+	grant := prepaidGrantID(t, server, owner, tenant, "openai")
+	if selected := selectPrepaidAccess(t, server, owner, tenant, "openai"); selected != grant {
+		t.Fatalf("repeated selection issued grant %s instead of %s", selected, grant)
+	}
 	profilePath := "/tenants/" + tenant + "/provider-profiles/openai"
 	profile := `{"text_model":"gpt-6-astra","system_prompt":"Customer instructions"}`
 	requireHostedHTTP(t, server, other, http.MethodPut, profilePath, profile, "", http.StatusNotFound)
@@ -87,7 +91,7 @@ func TestHostedAssignmentExplicitChoiceIsolationAndRestart(t *testing.T) {
 	if err := json.Unmarshal(listing.body, &assignments); err != nil {
 		t.Fatal(err)
 	}
-	if len(assignments.Assignments) != 1 || assignments.Assignments[0].Kind != "hosted_access_grant" || assignments.Assignments[0].ResourceID != grant || assignments.Assignments[0].Provider != "openai" {
+	if len(assignments.Assignments) != 1 || assignments.Assignments[0].Kind != "prepaid_access" || assignments.Assignments[0].ResourceID != grant || assignments.Assignments[0].Provider != "openai" {
 		t.Fatalf("invalid assignment representation: %s", listing.body)
 	}
 	secret := generateManagementTenantSecret(t, router, owner, tenant)
@@ -95,7 +99,7 @@ func TestHostedAssignmentExplicitChoiceIsolationAndRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request.Header.Set("Idempotency-Key", "disabled-hosted-execution")
+	request.Header.Set("Idempotency-Key", "unfunded-prepaid-execution")
 	response, err := server.Client().Do(request)
 	if err != nil {
 		t.Fatal(err)
@@ -105,8 +109,8 @@ func TestHostedAssignmentExplicitChoiceIsolationAndRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if response.StatusCode != http.StatusForbidden || dispatches.Load() != 0 {
-		t.Fatalf("hosted execution bypassed admission: status=%d body=%s calls=%d", response.StatusCode, body, dispatches.Load())
+	if response.StatusCode != http.StatusServiceUnavailable || !strings.Contains(string(body), `"code":"financial_admission_unavailable"`) || dispatches.Load() != 0 {
+		t.Fatalf("unfunded prepaid execution bypassed admission: status=%d body=%s calls=%d", response.StatusCode, body, dispatches.Load())
 	}
 	server.Close()
 	restarted := httptest.NewServer(newManagementRouterWithDatabasePath(t, configuration, databasePath))
@@ -129,19 +133,24 @@ func TestHostedAssignmentExplicitChoiceIsolationAndRestart(t *testing.T) {
 	if err := database.Exec("INSERT INTO managed_hosted_tenant_assignment_records (tenant_id,provider_id,grant_id) VALUES (?,?,?)", tenant, "openai", grant).Error; err == nil {
 		t.Fatal("database allowed a hosted grant beside account credentials")
 	}
-	requireHostedHTTP(t, restarted, owner, http.MethodPut, path, hosted, "", http.StatusConflict)
+	requireHostedHTTP(t, restarted, owner, http.MethodPut, path, prepaidAccessIntent, "", http.StatusConflict)
 	ownedListing := requireHostedHTTP(t, restarted, owner, http.MethodGet, collection, "", "", http.StatusOK)
 	if !strings.Contains(string(ownedListing.body), `"kind":"account_connection"`) || !strings.Contains(string(ownedListing.body), connection) {
 		t.Fatalf("missing customer credential selection: %s", ownedListing.body)
 	}
 	requireHostedHTTP(t, restarted, owner, http.MethodDelete, path+"?clear_defaults=true", "", "", http.StatusNoContent)
-	requireHostedHTTP(t, restarted, operator, http.MethodPatch, "/hosted-access-grants/"+grant, `{"revision":1,"state":"suspended","reason":"Stop new assignments"}`, "", http.StatusOK)
-	requireHostedHTTP(t, restarted, owner, http.MethodPut, path, hosted, "", http.StatusConflict)
+	revoked := requireHostedHTTP(t, restarted, owner, http.MethodGet, "/hosted-access-grants/"+grant, "", "", http.StatusOK)
+	if !strings.Contains(string(revoked.body), `"state":"revoked","revision":2`) {
+		t.Fatalf("detach did not revoke the grant: %s", revoked.body)
+	}
+	if reselected := selectPrepaidAccess(t, restarted, owner, tenant, "openai"); reselected == grant {
+		t.Fatal("reselection reused the revoked grant")
+	}
 }
 
 func TestHostedAssignmentConcurrentCredentialChoices(t *testing.T) {
 	catalog := testfixtures.ProviderCatalog(t)
-	configuration := proxy.Configuration{ProviderCatalog: catalog}
+	configuration := withHostedTextOfferings(proxy.Configuration{ProviderCatalog: catalog}, proxy.ProviderNameOpenAI, "gpt-6-astra")
 	databasePath := filepath.Join(t.TempDir(), "assignments.db") + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
 	router := newManagementRouterWithDatabasePath(t, configuration, databasePath)
 	first := httptest.NewServer(router)
@@ -149,15 +158,13 @@ func TestHostedAssignmentConcurrentCredentialChoices(t *testing.T) {
 	operator := managementSessionCookieWithEmail(t, "choices-operator", testManagementAdminEmail)
 	owner := managementSessionCookie(t, "choices-owner")
 	tenant := requestManagementAccount(t, router, owner).Tenants[0].ID
-	account := hostedResourceID(t, requireHostedHTTP(t, first, owner, http.MethodPost, "/billing-accounts", `{"currency":"USD"}`, "billing", http.StatusCreated))
-	platform := hostedResourceID(t, requireHostedHTTP(t, first, operator, http.MethodPost, "/platform-connections", `{"name":"Hosted","provider":"openai","fields":{"api_key":"sk-user-openai"}}`, "platform", http.StatusCreated))
-	grantIntent := fmt.Sprintf(`{"billing_account_id":%q,"tenant_id":%q,"platform_connection_id":%q,"catalog_revision":%q,"offerings":[{"model":"gpt-6-astra","operations":["text"]}],"reason":"Concurrent choice"}`, account, tenant, platform, catalog.ModelCatalog().Revision)
-	grant := hostedResourceID(t, requireHostedHTTP(t, first, operator, http.MethodPost, "/hosted-access-grants", grantIntent, "grant", http.StatusCreated))
+	requireHostedHTTP(t, first, owner, http.MethodPost, "/billing-accounts", `{"currency":"USD"}`, "billing", http.StatusCreated)
+	requireHostedHTTP(t, first, operator, http.MethodPost, "/platform-connections", `{"name":"Hosted","provider":"openai","fields":{"api_key":"sk-user-openai"}}`, "platform", http.StatusCreated)
 	connection := hostedResourceID(t, requireHostedHTTP(t, first, owner, http.MethodPost, "/connections", `{"name":"Customer","provider":"openai","version":0,"fields":{"api_key":"sk-user-customer"}}`, "connection", http.StatusCreated))
 	second := httptest.NewServer(newManagementRouterWithDatabasePath(t, configuration, databasePath))
 	defer second.Close()
 	servers := []*httptest.Server{first, second}
-	choices := []string{fmt.Sprintf(`{"kind":"account_connection","resource_id":%q}`, connection), fmt.Sprintf(`{"kind":"hosted_access_grant","resource_id":%q}`, grant)}
+	choices := []string{fmt.Sprintf(`{"kind":"account_connection","resource_id":%q}`, connection), prepaidAccessIntent}
 	path := "/tenants/" + tenant + "/connections/openai"
 	for attempt := 0; attempt < 6; attempt++ {
 		responses := make([]hostedHTTPResponse, 2)

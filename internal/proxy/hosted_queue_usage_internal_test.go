@@ -178,9 +178,7 @@ func TestHostedQueueUsageRetainsBilledUnits(t *testing.T) {
 func newHostedQueueUsageFixture(t *testing.T, database *gormManagedTenantDatabase, endpoint string) (*httptest.Server, *mediaOperationService, string) {
 	t.Helper()
 	server, service := newHostedVoiceHTTPFixture(t, database, "fal", "reve-2.1", map[string]string{CatalogCredentialAPIKey: "hosted-queue-secret"})
-	if err := database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", "grant-voices").Update("offerings", []byte(`[{"model":"reve-2.1","operations":["image_generation"]}]`)).Error; err != nil {
-		t.Fatal(err)
-	}
+	service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, "openai", "gpt-image-2")].(*imageGenerationAdapter).tenants.prepaid["fal"] = []prepaidOffering{{Model: "reve-2.1", Operations: []string{ModelOperationImageGeneration}}}
 	if err := database.database.Create(&managedHostedGrantRevisionRecord{GrantID: "grant-voices", Revision: 1, State: hostedGrantActive, ActorUserID: "operator", Reason: "Queue acceptance", CreatedAt: service.store.now()}).Error; err != nil {
 		t.Fatal(err)
 	}

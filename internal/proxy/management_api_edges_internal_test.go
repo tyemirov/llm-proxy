@@ -254,11 +254,12 @@ func TestManagementResponseErrorMappings(t *testing.T) {
 	}
 	recorder := httptest.NewRecorder()
 	ginContext, _ := gin.CreateTestContext(recorder)
+	ginContext.Request = httptest.NewRequest(http.MethodGet, "/", nil)
 	service.writeTenantProfileResponse(ginContext, invalidSnapshot, http.StatusOK)
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("profile response status=%d", recorder.Code)
 	}
-	if _, profileError := service.tenantProfileResponse(invalidSnapshot); profileError == nil {
+	if _, profileError := service.tenantProfileResponse(t.Context(), invalidSnapshot); profileError == nil {
 		t.Fatal("invalid profile response succeeded")
 	}
 }

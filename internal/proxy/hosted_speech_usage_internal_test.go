@@ -283,10 +283,7 @@ func newHostedSpeechUsageFixture(t *testing.T, database *gormManagedTenantDataba
 		t.Fatal(err)
 	}
 	if offeringSupportsOperation(offering, ModelOperationSpeechConversion) {
-		offerings, _ := json.Marshal([]hostedGrantOffering{{Model: model, Operations: []string{ModelOperationSpeechConversion}}})
-		if err := database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", "grant-voices").Update("offerings", offerings).Error; err != nil {
-			t.Fatal(err)
-		}
+		imageAdapter.tenants.prepaid[providerID(provider)] = []prepaidOffering{{Model: model, Operations: []string{ModelOperationSpeechConversion}}}
 		service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechConvert, provider, model)] = newProviderConversionAdapter(offering, definition, imageAdapter.tenants, service.store, service.assets, service.catalog.Revision())
 		asset, err := service.assets.upload(tenant{identifier: tenantID("managed-first")}, "application/octet-stream", strings.NewReader("1234"))
 		if err != nil {

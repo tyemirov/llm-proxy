@@ -66,11 +66,6 @@ func TestHostedRuntimeMediaFundsAdmissionAndSettlementThroughNormalHTTP(t *testi
 			}
 		}
 	}
-	if err := database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", hostedJournalFixtureGrantID).Updates(map[string]any{
-		"catalog_revision": catalog.modelCatalog.Revision, "offerings": []byte(`[{"model":"gpt-image-2","operations":["image_generation"]}]`),
-	}).Error; err != nil {
-		t.Fatal(err)
-	}
 	configuration := withInternalUpstreamCapacity(t, Configuration{Management: management.configuration, ProviderCatalog: catalog, AssetStorePath: root,
 		Hosted: &HostedConfiguration{Offerings: []HostedOfferingConfiguration{{Provider: "openai", Model: "gpt-image-2", Operation: ModelOperationImageGeneration, MaximumAttempts: 1, Conditions: CatalogPriceConditions{Quality: "low", Resolution: "1024x1024"}}}}})
 	application, err := buildProxyApplicationForTest(t, configuration, zap.NewNop().Sugar(), func(ManagementConfiguration, *providerRegistry) (*managedTenantStore, error) {

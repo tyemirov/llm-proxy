@@ -131,6 +131,7 @@ type managedTenantStore struct {
 	database          managedTenantDatabase
 	providerKeyCipher managedProviderKeyCipher
 	routingDefaults   *providerRegistry
+	prepaid           prepaidOfferings
 	randomReader      io.Reader
 	now               func() time.Time
 	usageWriter       *managedUsageWriter
@@ -246,10 +247,8 @@ type managedTenantDatabase interface {
 	journalAttempts(context.Context, string, managedConnectionPage) ([]managedJournalAttemptRecord, error)
 	journalObservations(context.Context, string, managedConnectionPage) ([]managedJournalObservationRecord, error)
 	journalCases(context.Context, string, managedConnectionPage) ([]managedJournalCaseRecord, error)
-	hostedGrant(context.Context, managementPrincipal, string) (hostedGrant, error)
-	hostedGrants(context.Context, managementPrincipal, managedConnectionPage) ([]hostedGrant, error)
-	createHostedGrant(context.Context, managedHostedGrantRecord, managedHostedGrantRevisionRecord, managedHostedCreationRecord) (managedHostedCreationRecord, error)
-	changeHostedGrant(context.Context, string, managementHostedGrantChange, string, time.Time) (hostedGrant, error)
+	hostedGrant(context.Context, managementPrincipal, string) (managedHostedGrantRecord, error)
+	hostedGrants(context.Context, managementPrincipal, managedConnectionPage) ([]managedHostedGrantRecord, error)
 	hostedGrantRevisions(context.Context, string, managedConnectionPage) ([]managedHostedGrantRevisionRecord, error)
 	billingAccount(context.Context, string) (managedBillingAccountRecord, error)
 	createBillingAccount(context.Context, managedBillingAccountRecord) (managedBillingAccountRecord, error)
@@ -259,7 +258,7 @@ type managedTenantDatabase interface {
 	createPlatformConnection(context.Context, managedPlatformConnectionRecord, managedPlatformCredentialRecord, managedHostedCreationRecord) (managedHostedCreationRecord, error)
 	rotatePlatformConnection(context.Context, managedPlatformConnectionRecord, managedPlatformCredentialRecord, uint64) error
 	streamAccountConnections(context.Context, func(managedAccountConnectionRecord) error) error
-	saveTenantProviderProfile(context.Context, string, managedProviderProfileRecord) error
+	saveTenantProviderProfile(context.Context, string, managedProviderProfileRecord, []prepaidOffering) error
 	accountConnections(context.Context, string, managedConnectionPage) ([]managedAccountConnectionRecord, error)
 	accountConnection(context.Context, string, string) (managedAccountConnectionRecord, error)
 	connectionCreation(context.Context, string, string) (managedConnectionCreationRecord, error)
@@ -268,7 +267,10 @@ type managedTenantDatabase interface {
 	saveAccountConnectionStorage(context.Context, managedAccountConnectionRecord, uint64) error
 	deleteAccountConnection(context.Context, string, string) error
 	assignAccountConnection(context.Context, string, string, string, string, string, managedAssignmentDefaultsPlanner, time.Time) error
-	assignHostedGrant(context.Context, string, string, string, string, string, managedAssignmentDefaultsPlanner, time.Time) error
+	selectPrepaidAccess(context.Context, prepaidAccessSelection) error
+	prepaidProviders(context.Context) (map[providerID]bool, error)
+	prepaidAccess(context.Context, managementPrincipal, string) (managementPrepaidAccessResponse, error)
+	changePrepaidAccess(context.Context, string, managementPrepaidAccessChange, string, time.Time) (managementPrepaidAccessResponse, error)
 	detachProviderAssignment(context.Context, string, string, string, bool, time.Time) error
 	checkHealth(context.Context) error
 	userByID(userID string) (managedUserRecord, error)
@@ -3158,12 +3160,23 @@ func (database *gormManagedTenantDatabase) deleteTenant(ownerUserID string, tena
 		if tenantCount <= 1 {
 			return errManagedFinalTenantDeletion
 		}
-		var grantCount int64
-		if err := transaction.Model(&managedHostedGrantRecord{}).Where("tenant_id = ?", tenantID).Count(&grantCount).Error; err != nil {
+		var requestCount int64
+		if err := transaction.Model(&managedJournalRequestRecord{}).Where("tenant_id = ?", tenantID).Count(&requestCount).Error; err != nil {
 			return fmt.Errorf("read hosted history for tenant %s before deletion: %w", tenantID, err)
 		}
-		if grantCount != 0 {
+		if requestCount != 0 {
 			return errManagedTenantHostedHistory
+		}
+		// Grants without requests carry no financial history.
+		grants := transaction.Model(&managedHostedGrantRecord{}).Select("id").Where("tenant_id = ?", tenantID)
+		if err := transaction.Where("tenant_id = ?", tenantID).Delete(&managedHostedTenantAssignmentRecord{}).Error; err != nil {
+			return fmt.Errorf("delete hosted assignments for tenant %s: %w", tenantID, err)
+		}
+		if err := transaction.Where("grant_id IN (?)", grants).Delete(&managedHostedGrantRevisionRecord{}).Error; err != nil {
+			return fmt.Errorf("delete hosted grant revisions for tenant %s: %w", tenantID, err)
+		}
+		if err := transaction.Where("tenant_id = ?", tenantID).Delete(&managedHostedGrantRecord{}).Error; err != nil {
+			return fmt.Errorf("delete hosted grants for tenant %s: %w", tenantID, err)
 		}
 		assignments := transaction.Model(&managedTenantConnectionRecord{}).Select("connection_id").Where("tenant_id = ?", tenantID)
 		if updateError := transaction.Model(&managedAccountConnectionRecord{}).Where("id IN (?)", assignments).
@@ -3531,6 +3544,9 @@ func (store *managedTenantStore) updateDefaults(principal managementPrincipal, t
 	}
 	if _, validationError := validatePersistedManagedRoutingDefaults(store.routingDefaults, providerSettings, defaults.value()); validationError != nil {
 		return managedTenantSnapshot{}, fmt.Errorf("%w: tenant=%s: %w", errManagementDefaults, tenantIdentifier.string(), validationError)
+	}
+	if scopeError := validatePrepaidRoutingScope(providerSettings, defaults.value()); scopeError != nil {
+		return managedTenantSnapshot{}, fmt.Errorf("%w: tenant=%s: %w", errManagementDefaults, tenantIdentifier.string(), scopeError)
 	}
 	record.applyRoutingDefaults(defaults)
 	record.UpdatedAt = store.now()

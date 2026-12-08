@@ -129,9 +129,6 @@ func reserveHostedFunds(transaction *gorm.DB, request managedJournalRequestRecor
 	if err := transaction.Where("billing_account_id = ?", request.BillingAccountID).First(&financial).Error; err != nil {
 		return fmt.Errorf("read financial account %s: %w", request.BillingAccountID, err)
 	}
-	if financial.State != fundsAccountActive {
-		return errFinancialAccountSuspended
-	}
 	if _, err := parseUSDCentRemainder(ExactMoney{Numerator: financial.RemainderNumerator, Denominator: financial.RemainderDenominator}); err != nil {
 		return fmt.Errorf("read retained remainder for financial account %s: %w", request.BillingAccountID, err)
 	}

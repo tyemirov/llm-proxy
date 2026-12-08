@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -246,11 +245,11 @@ func (database *gormManagedTenantDatabase) detachProviderAssignment(ctx context.
 			return err
 		}
 		var assignment managedTenantConnectionRecord
+		var hosted managedHostedTenantAssignmentRecord
 		if err := tx.Where("tenant_id = ? AND provider_id = ?", tenantID, providerID).First(&assignment).Error; err != nil {
 			if !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
-			var hosted managedHostedTenantAssignmentRecord
 			if hostedError := tx.Where("tenant_id = ? AND provider_id = ?", tenantID, providerID).First(&hosted).Error; hostedError != nil {
 				if errors.Is(hostedError, gorm.ErrRecordNotFound) {
 					return nil
@@ -280,6 +279,11 @@ func (database *gormManagedTenantDatabase) detachProviderAssignment(ctx context.
 		}
 		if err := tx.Where("tenant_id = ? AND provider_id = ?", tenantID, providerID).Delete(&managedHostedTenantAssignmentRecord{}).Error; err != nil {
 			return fmt.Errorf("detach hosted assignment for tenant %s: %w", tenantID, err)
+		}
+		if hosted.GrantID != "" {
+			if err := revokeAssignedGrant(tx, hosted, owner, now); err != nil {
+				return err
+			}
 		}
 		if assignment.ConnectionID != "" {
 			if err := advanceManagedConnectionVersion(tx, assignment.ConnectionID, now); err != nil {
@@ -345,33 +349,32 @@ func (store *managedTenantStore) assignedProviderSettings(record managedTenantRe
 		if !exists {
 			return nil, fmt.Errorf("tenant=%s provider=%s hosted profile missing: %w", record.TenantID, assignment.ProviderID, errManagedConnectionInvalid)
 		}
-		var offerings []hostedGrantOffering
-		if err := json.Unmarshal(assignment.Grant.Offerings, &offerings); err != nil {
-			return nil, fmt.Errorf("read grant scope for tenant %s provider %s: %w", record.TenantID, assignment.ProviderID, err)
-		}
 		settings[providerID(assignment.ProviderID)] = managedProviderSettings{
-			hostedGrantID: assignment.GrantID, hostedGrantState: assignment.Grant.State, hostedOfferings: offerings,
+			hostedGrantID: assignment.GrantID, hostedOfferings: store.prepaid[providerID(assignment.ProviderID)],
 			textModel: profile.TextModel, systemPrompt: profile.SystemPrompt,
 		}
 	}
 	return settings, nil
 }
 
-func (database *gormManagedTenantDatabase) saveTenantProviderProfile(ctx context.Context, owner string, profile managedProviderProfileRecord) error {
+// saveTenantProviderProfile saves the profile of an assigned provider. A
+// prepaid provider accepts only a text model that prepaid offers enables.
+func (database *gormManagedTenantDatabase) saveTenantProviderProfile(ctx context.Context, owner string, profile managedProviderProfileRecord, prepaid []prepaidOffering) error {
 	return database.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if _, err := lockProviderAssignmentTenant(tx, owner, profile.TenantID); err != nil {
 			return err
 		}
-		var count int64
-		for _, model := range []any{&managedTenantConnectionRecord{}, &managedHostedTenantAssignmentRecord{}} {
-			var assigned int64
-			if err := tx.Model(model).Where("tenant_id = ? AND provider_id = ?", profile.TenantID, profile.ProviderID).Count(&assigned).Error; err != nil {
+		assignments := make([]int64, 2)
+		for index, model := range []any{&managedTenantConnectionRecord{}, &managedHostedTenantAssignmentRecord{}} {
+			if err := tx.Model(model).Where("tenant_id = ? AND provider_id = ?", profile.TenantID, profile.ProviderID).Count(&assignments[index]).Error; err != nil {
 				return fmt.Errorf("read provider assignment for tenant %s: %w", profile.TenantID, err)
 			}
-			count += assigned
 		}
-		if count != 1 {
+		if assignments[0]+assignments[1] != 1 {
 			return errManagedConnectionNotFound
+		}
+		if assignments[1] == 1 && !prepaidOffers(prepaid, profile.TextModel, ModelOperationText) {
+			return errManagedConnectionInvalid
 		}
 		result := tx.Model(&managedProviderProfileRecord{}).Where("tenant_id = ? AND provider_id = ?", profile.TenantID, profile.ProviderID).Updates(map[string]any{"text_model": profile.TextModel, "system_prompt": profile.SystemPrompt, "updated_at": profile.UpdatedAt})
 		if result.Error != nil {

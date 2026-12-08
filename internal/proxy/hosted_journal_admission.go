@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 	"time"
 
@@ -117,7 +116,7 @@ func admitJournalRequest(transaction *gorm.DB, intent journalAdmissionIntent, re
 
 func bindJournalAuthority(transaction *gorm.DB, owner string, request *managedJournalRequestRecord) error {
 	var grant managedHostedGrantRecord
-	err := transaction.Where("tenant_id = ? AND provider = ? AND state = ? AND catalog_revision = ?", request.TenantID, request.Provider, hostedGrantActive, request.CatalogRevision).
+	err := transaction.Where("tenant_id = ? AND provider = ? AND state = ?", request.TenantID, request.Provider, hostedGrantActive).
 		Where("id IN (?)", transaction.Model(&managedHostedTenantAssignmentRecord{}).Select("grant_id").Where("tenant_id = ? AND provider_id = ?", request.TenantID, request.Provider)).
 		Where("billing_account_id IN (?)", transaction.Model(&managedBillingAccountRecord{}).Select("id").Where("owner_user_id = ?", owner)).First(&grant).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -126,15 +125,8 @@ func bindJournalAuthority(transaction *gorm.DB, owner string, request *managedJo
 	if err != nil {
 		return fmt.Errorf("read request authority for tenant %s: %w", request.TenantID, err)
 	}
-	var offerings []hostedGrantOffering
-	if err := json.Unmarshal(grant.Offerings, &offerings); err != nil {
-		return fmt.Errorf("decode offerings for grant %s: %w", grant.ID, err)
-	}
-	permitted := slices.ContainsFunc(offerings, func(offering hostedGrantOffering) bool {
-		return offering.Model == request.Model && slices.Contains(offering.Operations, request.Operation)
-	})
-	if !permitted {
-		return errHostedAuthorityDenied
+	if err := requirePrepaidAccountActive(transaction, grant.BillingAccountID); err != nil {
+		return err
 	}
 	var connection managedPlatformConnectionRecord
 	if err := transaction.Where("id = ? AND provider = ?", grant.PlatformConnectionID, request.Provider).First(&connection).Error; err != nil {

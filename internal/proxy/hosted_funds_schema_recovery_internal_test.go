@@ -291,25 +291,3 @@ func TestHostedFundsStartupRoutingReadFailuresPreserveFundedAccounts(t *testing.
 		})
 	}
 }
-
-func TestHostedFundsStartupRejectsMalformedGrantScopeWithoutFinancialChanges(t *testing.T) {
-	fixture := newPaymentStartupFixture(t)
-	var retained managedHostedGrantRecord
-	if err := fixture.database.database.Where("id = ?", hostedJournalFixtureGrantID).First(&retained).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := fixture.database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", retained.ID).UpdateColumn("offerings", []byte(`{"invalid":`)).Error; err != nil {
-		t.Fatal(err)
-	}
-	before := financialSchemaSnapshot(t, fixture.database.database)
-	for range 2 {
-		fixture.reject(t, fixture.configuration, "read grant scope for tenant managed-first provider openai")
-		if !reflect.DeepEqual(before, financialSchemaSnapshot(t, fixture.database.database)) || !reflect.DeepEqual(fixture.before, paymentAdjustmentResources(t, fixture.paymentAuditFixture)) {
-			t.Fatal("malformed grant scope changed schema or financial resources")
-		}
-	}
-	if err := fixture.database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", retained.ID).UpdateColumn("offerings", retained.Offerings).Error; err != nil {
-		t.Fatal(err)
-	}
-	fixture.recover(t)
-}

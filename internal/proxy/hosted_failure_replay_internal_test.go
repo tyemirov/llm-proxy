@@ -22,7 +22,6 @@ func TestHostedFailedCompletionReplayContract(t *testing.T) {
 			}))
 			t.Cleanup(upstream.Close)
 			if kind == "dictation" {
-				grantHostedDictation(t, database)
 				server := newHostedDictationServer(t, database, upstream.URL, t.TempDir())
 				hostedDictationHTTP(t, server, dictatePath, "failed-replay", "private audio", http.StatusBadGateway)
 				for _, path := range []string{dictatePath, transcriptionsPath} {

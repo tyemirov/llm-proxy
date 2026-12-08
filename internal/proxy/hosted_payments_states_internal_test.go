@@ -3,10 +3,11 @@ package proxy
 import (
 	"context"
 	"encoding/json"
-	"github.com/tyemirov/utils/billing"
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/tyemirov/utils/billing"
 )
 
 func paymentStateFixture(t *testing.T, processor *checkoutProtocolFixture, status, updated string) map[string]any {

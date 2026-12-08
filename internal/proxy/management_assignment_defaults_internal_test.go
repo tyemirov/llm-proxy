@@ -20,8 +20,8 @@ func TestAssignmentManagedRoutingDefaults(t *testing.T) {
 		SpeechProvider: "elevenlabs", SpeechModel: "eleven_multilingual_v2",
 		SystemPrompt: "Saved prompt",
 	}
-	hostedOpenAI := func(offerings ...hostedGrantOffering) managedProviderSettings {
-		return managedProviderSettings{hostedGrantID: "grant-openai", hostedGrantState: hostedGrantActive, hostedOfferings: offerings, textModel: DefaultModel}
+	hostedOpenAI := func(offerings ...prepaidOffering) managedProviderSettings {
+		return managedProviderSettings{hostedGrantID: "grant-openai", hostedOfferings: offerings, textModel: DefaultModel}
 	}
 	for _, scenario := range []struct {
 		name     string
@@ -60,23 +60,18 @@ func TestAssignmentManagedRoutingDefaults(t *testing.T) {
 		},
 		{
 			name: "grant with the text and dictation operations sets both", provider: ProviderNameOpenAI,
-			settings: hostedOpenAI(hostedGrantOffering{Model: DefaultModel, Operations: []string{ModelOperationText}}, hostedGrantOffering{Model: DefaultTranscriptionModel, Operations: []string{ModelOperationDictation}}),
+			settings: hostedOpenAI(prepaidOffering{Model: DefaultModel, Operations: []string{ModelOperationText}}, prepaidOffering{Model: DefaultTranscriptionModel, Operations: []string{ModelOperationDictation}}),
 			want:     TenantDefaults{Provider: ProviderNameOpenAI, Model: DefaultModel, TranscriptionProvider: ProviderNameOpenAI, TranscriptionModel: DefaultTranscriptionModel},
 		},
 		{
 			name: "grant without the profile text model skips text", provider: ProviderNameOpenAI,
-			settings: hostedOpenAI(hostedGrantOffering{Model: "gpt-6-astra", Operations: []string{ModelOperationText}}, hostedGrantOffering{Model: DefaultTranscriptionModel, Operations: []string{ModelOperationDictation}}),
+			settings: hostedOpenAI(prepaidOffering{Model: "gpt-6-astra", Operations: []string{ModelOperationText}}, prepaidOffering{Model: DefaultTranscriptionModel, Operations: []string{ModelOperationDictation}}),
 			want:     TenantDefaults{TranscriptionProvider: ProviderNameOpenAI, TranscriptionModel: DefaultTranscriptionModel},
 		},
 		{
 			name: "grant without the matching operation skips the domain", provider: ProviderNameOpenAI,
-			settings: hostedOpenAI(hostedGrantOffering{Model: DefaultModel, Operations: []string{ModelOperationText}}, hostedGrantOffering{Model: DefaultTranscriptionModel, Operations: []string{ModelOperationText}}),
+			settings: hostedOpenAI(prepaidOffering{Model: DefaultModel, Operations: []string{ModelOperationText}}, prepaidOffering{Model: DefaultTranscriptionModel, Operations: []string{ModelOperationText}}),
 			want:     TenantDefaults{Provider: ProviderNameOpenAI, Model: DefaultModel},
-		},
-		{
-			name: "inactive grant sets nothing", provider: ProviderNameOpenAI,
-			settings: managedProviderSettings{hostedGrantID: "grant-suspended", hostedGrantState: hostedGrantSuspended, hostedOfferings: []hostedGrantOffering{{Model: DefaultModel, Operations: []string{ModelOperationText}}}, textModel: DefaultModel},
-			want:     TenantDefaults{},
 		},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {

@@ -91,13 +91,6 @@ func TestHostedFundsResponsesImageAdvertisedCombinedPrice(t *testing.T) {
 				server, worker := newHostedMediaAdmissionHTTPServer(t, database, hostedMediaWorkerProvider(upstream.URL))
 				worker.catalog = settings.catalog
 				worker.hostedAdmission = settings.mediaAdmission(worker.providers)
-				grant, err := json.Marshal([]hostedGrantOffering{{Model: "gpt-image-2", Operations: []string{operation}}})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", hostedJournalFixtureGrantID).Update("offerings", grant).Error; err != nil {
-					t.Fatal(err)
-				}
 				capability := llmproxycontract.MediaCapabilityImageGenerate
 				input := `{"prompt":"advertised image"}`
 				if operation == ModelOperationImageEditing {

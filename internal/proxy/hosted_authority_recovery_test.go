@@ -22,8 +22,12 @@ const (
 	authorityConnectionsPath = "/platform-connections"
 	authorityGrantsPath      = "/hosted-access-grants"
 	authorityConnectionBody  = `{"name":"Authority provider","provider":"openai","fields":{"api_key":"sk-user-openai"}}`
-	authorityRotationBody    = `{"name":"Rotated authority","provider":"openai","version":1,"fields":{"api_key":"sk-user-rotated"}}`
-	authoritySuspensionBody  = `{"state":"suspended","revision":1,"reason":"Operator review"}`
+	// Each provider has one platform connection, so new connections name another provider.
+	authorityAdditionalConnectionBody = `{"name":"Additional provider","provider":"anthropic","fields":{"api_key":"sk-user-anthropic"}}`
+	authorityRotationBody             = `{"name":"Rotated authority","provider":"openai","version":1,"fields":{"api_key":"sk-user-rotated"}}`
+	authoritySuspensionBody           = `{"state":"suspended","revision":1,"reason":"Operator review"}`
+	authorityHostedStoreFailure       = `{"error":{"code":"hosted_access_store_failed"}}`
+	authorityConnectionStoreFailure   = `{"error":{"code":"managed_connection_store_failed"}}`
 )
 
 type authorityRecoveryFixture struct {
@@ -32,15 +36,17 @@ type authorityRecoveryFixture struct {
 	databasePath  string
 	configuration proxy.Configuration
 	operator      *http.Cookie
+	owner         *http.Cookie
+	tenant        string
+	account       string
 	connection    string
 	grant         string
-	grantIntent   string
 }
 
 func newAuthorityRecoveryFixture(t *testing.T) authorityRecoveryFixture {
 	t.Helper()
 	catalog := testfixtures.ProviderCatalog(t)
-	configuration := proxy.Configuration{ProviderCatalog: catalog}
+	configuration := withHostedTextOfferings(proxy.Configuration{ProviderCatalog: catalog}, proxy.ProviderNameOpenAI, "gpt-6-astra")
 	databasePath := filepath.Join(t.TempDir(), "authority.db")
 	router := newManagementRouterWithDatabasePath(t, configuration, databasePath)
 	server := httptest.NewServer(router)
@@ -50,24 +56,40 @@ func newAuthorityRecoveryFixture(t *testing.T) authorityRecoveryFixture {
 	tenant := requestManagementAccount(t, router, owner).Tenants[0].ID
 	account := hostedResourceID(t, requireHostedHTTP(t, server, owner, http.MethodPost, "/billing-accounts", `{"currency":"USD"}`, "billing", http.StatusCreated))
 	connection := hostedResourceID(t, requireHostedHTTP(t, server, operator, http.MethodPost, authorityConnectionsPath, authorityConnectionBody, "platform", http.StatusCreated))
-	intent := fmt.Sprintf(`{"billing_account_id":%q,"tenant_id":%q,"platform_connection_id":%q,"catalog_revision":%q,"offerings":[{"model":"gpt-6-astra","operations":["text"]}],"reason":"Customer enrollment"}`, account, tenant, connection, catalog.ModelCatalog().Revision)
-	grant := hostedResourceID(t, requireHostedHTTP(t, server, operator, http.MethodPost, authorityGrantsPath, intent, "grant", http.StatusCreated))
-	return authorityRecoveryFixture{server, openManagedFixtureDatabase(t, databasePath), databasePath, configuration, operator, connection, grant, intent}
+	grant := selectPrepaidAccess(t, server, owner, tenant, proxy.ProviderNameOpenAI)
+	return authorityRecoveryFixture{server, openManagedFixtureDatabase(t, databasePath), databasePath, configuration, operator, owner, tenant, account, connection, grant}
+}
+
+func (fixture authorityRecoveryFixture) assignmentPath() string {
+	return "/tenants/" + fixture.tenant + "/connections/openai"
+}
+
+func (fixture authorityRecoveryFixture) prepaidAccessPath() string {
+	return "/billing-accounts/" + fixture.account + "/prepaid-access"
+}
+
+// restart replaces the fixture server with a new server on the same database.
+func (fixture *authorityRecoveryFixture) restart(t *testing.T) {
+	t.Helper()
+	fixture.server.Close()
+	fixture.server = httptest.NewServer(newManagementRouterWithDatabasePath(t, fixture.configuration, fixture.databasePath))
+	t.Cleanup(fixture.server.Close)
 }
 
 func (fixture authorityRecoveryFixture) publicSnapshot(t *testing.T) map[string]string {
 	t.Helper()
 	result := make(map[string]string)
-	for _, path := range []string{authorityConnectionsPath, authorityConnectionsPath + "/" + fixture.connection, authorityGrantsPath, authorityGrantsPath + "/" + fixture.grant, authorityGrantsPath + "/" + fixture.grant + "/revisions"} {
+	for _, path := range []string{authorityConnectionsPath, authorityConnectionsPath + "/" + fixture.connection, authorityGrantsPath, authorityGrantsPath + "/" + fixture.grant, authorityGrantsPath + "/" + fixture.grant + "/revisions", fixture.prepaidAccessPath()} {
 		result[path] = string(requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodGet, path, "", "", http.StatusOK).body)
 	}
+	result["assignments"] = string(requireHostedHTTP(t, fixture.server, fixture.owner, http.MethodGet, "/tenants/"+fixture.tenant+"/connections", "", "", http.StatusOK).body)
 	return result
 }
 
 func (fixture authorityRecoveryFixture) recordCounts(t *testing.T) map[string]int64 {
 	t.Helper()
 	counts := make(map[string]int64)
-	for _, table := range []string{"managed_hosted_creation_records", "managed_platform_connection_records", "managed_platform_credential_records", "managed_hosted_grant_records", "managed_hosted_grant_revision_records"} {
+	for _, table := range []string{"managed_hosted_creation_records", "managed_platform_connection_records", "managed_platform_credential_records", "managed_hosted_grant_records", "managed_hosted_grant_revision_records", "managed_hosted_tenant_assignment_records", "managed_funds_account_records", "managed_prepaid_access_revision_records"} {
 		var count int64
 		if err := fixture.database.Table(table).Count(&count).Error; err != nil {
 			t.Fatal(err)
@@ -77,36 +99,50 @@ func (fixture authorityRecoveryFixture) recordCounts(t *testing.T) map[string]in
 	return counts
 }
 
+// detach removes the fixture's prepaid assignment and revokes its grant.
+func (fixture authorityRecoveryFixture) detach(t *testing.T) {
+	t.Helper()
+	requireHostedHTTP(t, fixture.server, fixture.owner, http.MethodDelete, fixture.assignmentPath()+"?clear_defaults=true", "", "", http.StatusNoContent)
+}
+
 func TestHostedAuthorityWritesRollbackAndRecover(t *testing.T) {
 	for _, scenario := range []struct{ name, operation, statement string }{
 		{"connection-receipt", "create-connection", "BEFORE INSERT ON managed_hosted_creation_records"},
 		{"connection-resource", "create-connection", "BEFORE INSERT ON managed_platform_connection_records"},
 		{"connection-credential", "create-connection", "BEFORE INSERT ON managed_platform_credential_records"},
-		{"grant-receipt", "create-grant", "BEFORE INSERT ON managed_hosted_creation_records"},
-		{"grant-resource", "create-grant", "BEFORE INSERT ON managed_hosted_grant_records"},
-		{"grant-audit", "create-grant", "BEFORE INSERT ON managed_hosted_grant_revision_records"},
+		{"selection-grant", "select", "BEFORE INSERT ON managed_hosted_grant_records"},
+		{"selection-audit", "select", "BEFORE INSERT ON managed_hosted_grant_revision_records"},
+		{"selection-assignment", "select", "BEFORE INSERT ON managed_hosted_tenant_assignment_records"},
 		{"rotation-resource", "rotate", "BEFORE UPDATE ON managed_platform_connection_records"},
 		{"rotation-credential", "rotate", "BEFORE INSERT ON managed_platform_credential_records"},
-		{"transition-resource", "suspend", "BEFORE UPDATE ON managed_hosted_grant_records"},
-		{"transition-audit", "suspend", "BEFORE INSERT ON managed_hosted_grant_revision_records"},
+		{"revocation-resource", "detach", "BEFORE UPDATE ON managed_hosted_grant_records"},
+		{"revocation-audit", "detach", "BEFORE INSERT ON managed_hosted_grant_revision_records"},
+		{"suspension-account", "suspend", "BEFORE UPDATE ON managed_funds_account_records"},
+		{"suspension-audit", "suspend", "BEFORE INSERT ON managed_prepaid_access_revision_records"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			fixture := newAuthorityRecoveryFixture(t)
-			method, path, body, key, status := http.MethodPost, authorityConnectionsPath, authorityConnectionBody, "recover-creation", http.StatusCreated
+			cookie, failure := fixture.operator, authorityHostedStoreFailure
+			method, path, body, key, status, replayed := http.MethodPost, authorityConnectionsPath, authorityAdditionalConnectionBody, "recover-creation", http.StatusCreated, http.StatusCreated
 			switch scenario.operation {
-			case "create-grant":
-				path, body = authorityGrantsPath, fixture.grantIntent
+			case "select":
+				fixture.detach(t)
+				cookie, failure = fixture.owner, authorityConnectionStoreFailure
+				method, path, body, key, status, replayed = http.MethodPut, fixture.assignmentPath(), prepaidAccessIntent, "", http.StatusOK, http.StatusOK
+			case "detach":
+				cookie, failure = fixture.owner, authorityConnectionStoreFailure
+				method, path, body, key, status, replayed = http.MethodDelete, fixture.assignmentPath()+"?clear_defaults=true", "", "", http.StatusNoContent, http.StatusNoContent
 			case "rotate":
-				method, path, body, key, status = http.MethodPut, authorityConnectionsPath+"/"+fixture.connection, authorityRotationBody, "", http.StatusOK
+				method, path, body, key, status, replayed = http.MethodPut, authorityConnectionsPath+"/"+fixture.connection, authorityRotationBody, "", http.StatusOK, http.StatusConflict
 			case "suspend":
-				method, path, body, key, status = http.MethodPatch, authorityGrantsPath+"/"+fixture.grant, authoritySuspensionBody, "", http.StatusOK
+				method, path, body, key, status, replayed = http.MethodPatch, fixture.prepaidAccessPath(), authoritySuspensionBody, "", http.StatusOK, http.StatusConflict
 			}
 			before, counts := fixture.publicSnapshot(t), fixture.recordCounts(t)
 			if err := fixture.database.Exec("CREATE TRIGGER reject_authority_write " + scenario.statement + " BEGIN SELECT RAISE(ABORT, 'controlled_private_authority_failure'); END").Error; err != nil {
 				t.Fatal(err)
 			}
-			response := requireHostedHTTP(t, fixture.server, fixture.operator, method, path, body, key, http.StatusInternalServerError)
-			if strings.TrimSpace(string(response.body)) != `{"error":{"code":"hosted_access_store_failed"}}` {
+			response := requireHostedHTTP(t, fixture.server, cookie, method, path, body, key, http.StatusInternalServerError)
+			if strings.TrimSpace(string(response.body)) != failure {
 				t.Fatalf("write failure exposed partial or private data: %s", response.body)
 			}
 			if !reflect.DeepEqual(before, fixture.publicSnapshot(t)) || !reflect.DeepEqual(counts, fixture.recordCounts(t)) {
@@ -115,10 +151,8 @@ func TestHostedAuthorityWritesRollbackAndRecover(t *testing.T) {
 			if err := fixture.database.Exec("DROP TRIGGER reject_authority_write").Error; err != nil {
 				t.Fatal(err)
 			}
-			fixture.server.Close()
-			fixture.server = httptest.NewServer(newManagementRouterWithDatabasePath(t, fixture.configuration, fixture.databasePath))
-			t.Cleanup(fixture.server.Close)
-			accepted := requireHostedHTTP(t, fixture.server, fixture.operator, method, path, body, key, status)
+			fixture.restart(t)
+			accepted := requireHostedHTTP(t, fixture.server, cookie, method, path, body, key, status)
 			if strings.Contains(string(accepted.body), "sk-user-") {
 				t.Fatal("authority recovery exposed credentials")
 			}
@@ -126,13 +160,9 @@ func TestHostedAuthorityWritesRollbackAndRecover(t *testing.T) {
 			if reflect.DeepEqual(before, after) {
 				t.Fatal("authority recovery did not apply the requested change")
 			}
-			if method == http.MethodPost {
-				replay := requireHostedHTTP(t, fixture.server, fixture.operator, method, path, body, key, status)
-				if string(accepted.body) != string(replay.body) {
-					t.Fatal("creation recovery changed the retained response")
-				}
-			} else {
-				requireHostedHTTP(t, fixture.server, fixture.operator, method, path, body, key, http.StatusConflict)
+			replay := requireHostedHTTP(t, fixture.server, cookie, method, path, body, key, replayed)
+			if method == http.MethodPost && string(accepted.body) != string(replay.body) {
+				t.Fatal("creation recovery changed the retained response")
 			}
 			if !reflect.DeepEqual(after, fixture.publicSnapshot(t)) || !reflect.DeepEqual(recoveredCounts, fixture.recordCounts(t)) {
 				t.Fatal("authority replay created another effect")
@@ -143,30 +173,44 @@ func TestHostedAuthorityWritesRollbackAndRecover(t *testing.T) {
 
 func TestHostedAuthorityUnavailableTablesNeverReturnPartialResources(t *testing.T) {
 	fixture := newAuthorityRecoveryFixture(t)
-	for _, scenario := range []struct{ name, method, path, body, key, table string }{
-		{"connection-list", http.MethodGet, authorityConnectionsPath, "", "", "managed_platform_connection_records"},
-		{"connection-read", http.MethodGet, authorityConnectionsPath + "/" + fixture.connection, "", "", "managed_platform_connection_records"},
-		{"connection-replay", http.MethodPost, authorityConnectionsPath, authorityConnectionBody, "platform", "managed_hosted_creation_records"},
-		{"connection-rotation", http.MethodPut, authorityConnectionsPath + "/" + fixture.connection, authorityRotationBody, "", "managed_platform_connection_records"},
-		{"grant-list", http.MethodGet, authorityGrantsPath, "", "", "managed_hosted_grant_records"},
-		{"grant-read", http.MethodGet, authorityGrantsPath + "/" + fixture.grant, "", "", "managed_hosted_grant_records"},
-		{"grant-replay", http.MethodPost, authorityGrantsPath, fixture.grantIntent, "grant", "managed_hosted_creation_records"},
-		{"grant-connection", http.MethodPost, authorityGrantsPath, fixture.grantIntent, "new-grant", "managed_platform_connection_records"},
-		{"grant-owner", http.MethodPost, authorityGrantsPath, fixture.grantIntent, "new-grant", "managed_billing_account_records"},
-		{"grant-transition", http.MethodPatch, authorityGrantsPath + "/" + fixture.grant, authoritySuspensionBody, "", "managed_hosted_grant_records"},
-		{"grant-revisions", http.MethodGet, authorityGrantsPath + "/" + fixture.grant + "/revisions", "", "", "managed_hosted_grant_revision_records"},
-		{"grant-revision-owner", http.MethodGet, authorityGrantsPath + "/" + fixture.grant + "/revisions", "", "", "managed_hosted_grant_records"},
+	// Scenarios after the first detached one run without a prepaid assignment.
+	for _, scenario := range []struct {
+		name, method, path, body, key, table string
+		owner, detached                      bool
+	}{
+		{"connection-list", http.MethodGet, authorityConnectionsPath, "", "", "managed_platform_connection_records", false, false},
+		{"connection-read", http.MethodGet, authorityConnectionsPath + "/" + fixture.connection, "", "", "managed_platform_connection_records", false, false},
+		{"connection-replay", http.MethodPost, authorityConnectionsPath, authorityConnectionBody, "platform", "managed_hosted_creation_records", false, false},
+		{"connection-rotation", http.MethodPut, authorityConnectionsPath + "/" + fixture.connection, authorityRotationBody, "", "managed_platform_connection_records", false, false},
+		{"grant-list", http.MethodGet, authorityGrantsPath, "", "", "managed_hosted_grant_records", false, false},
+		{"grant-read", http.MethodGet, authorityGrantsPath + "/" + fixture.grant, "", "", "managed_hosted_grant_records", false, false},
+		{"grant-revisions", http.MethodGet, authorityGrantsPath + "/" + fixture.grant + "/revisions", "", "", "managed_hosted_grant_revision_records", false, false},
+		{"grant-revision-owner", http.MethodGet, authorityGrantsPath + "/" + fixture.grant + "/revisions", "", "", "managed_hosted_grant_records", false, false},
+		{"prepaid-access-read", http.MethodGet, fixture.prepaidAccessPath(), "", "", "managed_prepaid_access_revision_records", false, false},
+		{"prepaid-access-change", http.MethodPatch, fixture.prepaidAccessPath(), authoritySuspensionBody, "", "managed_prepaid_access_revision_records", false, false},
+		{"revocation-grant", http.MethodDelete, fixture.assignmentPath() + "?clear_defaults=true", "", "", "managed_hosted_grant_records", true, false},
+		{"selection-assignment", http.MethodPut, fixture.assignmentPath(), prepaidAccessIntent, "", "managed_hosted_tenant_assignment_records", true, true},
+		{"selection-connection", http.MethodPut, fixture.assignmentPath(), prepaidAccessIntent, "", "managed_platform_connection_records", true, true},
+		{"selection-owner", http.MethodPut, fixture.assignmentPath(), prepaidAccessIntent, "", "managed_billing_account_records", true, true},
+		{"selection-grant", http.MethodPut, fixture.assignmentPath(), prepaidAccessIntent, "", "managed_hosted_grant_records", true, true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
+			if scenario.detached {
+				fixture.detach(t)
+			}
+			cookie, failure := fixture.operator, authorityHostedStoreFailure
+			if scenario.owner {
+				cookie, failure = fixture.owner, authorityConnectionStoreFailure
+			}
 			before, counts := fixture.publicSnapshot(t), fixture.recordCounts(t)
 			if err := fixture.database.Exec("ALTER TABLE " + scenario.table + " RENAME TO unavailable_authority_table").Error; err != nil {
 				t.Fatal(err)
 			}
-			response := requireHostedHTTP(t, fixture.server, fixture.operator, scenario.method, scenario.path, scenario.body, scenario.key, http.StatusInternalServerError)
+			response := requireHostedHTTP(t, fixture.server, cookie, scenario.method, scenario.path, scenario.body, scenario.key, http.StatusInternalServerError)
 			if err := fixture.database.Exec("ALTER TABLE unavailable_authority_table RENAME TO " + scenario.table).Error; err != nil {
 				t.Fatal(err)
 			}
-			if strings.TrimSpace(string(response.body)) != `{"error":{"code":"hosted_access_store_failed"}}` {
+			if strings.TrimSpace(string(response.body)) != failure {
 				t.Fatalf("unavailable authority read exposed private or partial data: %s", response.body)
 			}
 			if !reflect.DeepEqual(before, fixture.publicSnapshot(t)) || !reflect.DeepEqual(counts, fixture.recordCounts(t)) {
@@ -178,23 +222,32 @@ func TestHostedAuthorityUnavailableTablesNeverReturnPartialResources(t *testing.
 
 func TestHostedAuthorityRejectsInvalidRequestsWithoutEffects(t *testing.T) {
 	fixture := newAuthorityRecoveryFixture(t)
-	for _, scenario := range []struct{ name, method, path, body, key string }{
-		{"connection-json", http.MethodPost, authorityConnectionsPath, `{`, "invalid"},
-		{"connection-name", http.MethodPost, authorityConnectionsPath, strings.Replace(authorityConnectionBody, "Authority provider", " ", 1), "invalid"},
-		{"connection-provider", http.MethodPost, authorityConnectionsPath, strings.Replace(authorityConnectionBody, `"openai"`, `"unknown"`, 1), "invalid"},
-		{"connection-fields", http.MethodPost, authorityConnectionsPath, strings.Replace(authorityConnectionBody, `"api_key"`, `"unknown_field"`, 1), "invalid"},
-		{"connection-version", http.MethodPost, authorityConnectionsPath, authorityRotationBody, "invalid"},
-		{"connection-key", http.MethodPost, authorityConnectionsPath, authorityConnectionBody, ""},
-		{"rotation-json", http.MethodPut, authorityConnectionsPath + "/" + fixture.connection, `{`, ""},
-		{"grant-key", http.MethodPost, authorityGrantsPath, fixture.grantIntent, ""},
-		{"grant-offerings", http.MethodPost, authorityGrantsPath, strings.Replace(fixture.grantIntent, `[{"model":"gpt-6-astra","operations":["text"]}]`, `[]`, 1), "invalid"},
-		{"grant-offering-schema", http.MethodPost, authorityGrantsPath, strings.Replace(fixture.grantIntent, `"model":`, `"unknown":`, 1), "invalid"},
-		{"grant-transition-json", http.MethodPatch, authorityGrantsPath + "/" + fixture.grant, `{`, ""},
-		{"grant-transition-state", http.MethodPatch, authorityGrantsPath + "/" + fixture.grant, strings.Replace(authoritySuspensionBody, "suspended", "unknown", 1), ""},
+	for _, scenario := range []struct {
+		name, method, path, body, key string
+		owner                         bool
+	}{
+		{"connection-json", http.MethodPost, authorityConnectionsPath, `{`, "invalid", false},
+		{"connection-name", http.MethodPost, authorityConnectionsPath, strings.Replace(authorityAdditionalConnectionBody, "Additional provider", " ", 1), "invalid", false},
+		{"connection-provider", http.MethodPost, authorityConnectionsPath, strings.Replace(authorityAdditionalConnectionBody, `"anthropic"`, `"unknown"`, 1), "invalid", false},
+		{"connection-fields", http.MethodPost, authorityConnectionsPath, strings.Replace(authorityAdditionalConnectionBody, `"api_key"`, `"unknown_field"`, 1), "invalid", false},
+		{"connection-version", http.MethodPost, authorityConnectionsPath, authorityRotationBody, "invalid", false},
+		{"connection-key", http.MethodPost, authorityConnectionsPath, authorityAdditionalConnectionBody, "", false},
+		{"rotation-json", http.MethodPut, authorityConnectionsPath + "/" + fixture.connection, `{`, "", false},
+		{"selection-json", http.MethodPut, fixture.assignmentPath(), `{`, "", true},
+		{"selection-resource", http.MethodPut, fixture.assignmentPath(), `{"kind":"prepaid_access","resource_id":"` + fixture.grant + `"}`, "", true},
+		{"selection-kind", http.MethodPut, fixture.assignmentPath(), `{"kind":"hosted_access_grant","resource_id":"` + fixture.grant + `"}`, "", true},
+		{"prepaid-access-json", http.MethodPatch, fixture.prepaidAccessPath(), `{`, "", false},
+		{"prepaid-access-state", http.MethodPatch, fixture.prepaidAccessPath(), strings.Replace(authoritySuspensionBody, "suspended", "revoked", 1), "", false},
+		{"prepaid-access-revision", http.MethodPatch, fixture.prepaidAccessPath(), strings.Replace(authoritySuspensionBody, `"revision":1`, `"revision":0`, 1), "", false},
+		{"prepaid-access-reason", http.MethodPatch, fixture.prepaidAccessPath(), strings.Replace(authoritySuspensionBody, "Operator review", " ", 1), "", false},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
+			cookie := fixture.operator
+			if scenario.owner {
+				cookie = fixture.owner
+			}
 			before, counts := fixture.publicSnapshot(t), fixture.recordCounts(t)
-			requireHostedHTTP(t, fixture.server, fixture.operator, scenario.method, scenario.path, scenario.body, scenario.key, http.StatusBadRequest)
+			requireHostedHTTP(t, fixture.server, cookie, scenario.method, scenario.path, scenario.body, scenario.key, http.StatusBadRequest)
 			if !reflect.DeepEqual(before, fixture.publicSnapshot(t)) || !reflect.DeepEqual(counts, fixture.recordCounts(t)) {
 				t.Fatal("invalid authority request changed accepted state")
 			}
@@ -208,8 +261,10 @@ func TestHostedAuthorityRejectsInvalidRequestsWithoutEffects(t *testing.T) {
 	for _, request := range []struct{ method, path, body string }{
 		{http.MethodGet, authorityConnectionsPath + "/missing", ""},
 		{http.MethodPut, authorityConnectionsPath + "/missing", authorityRotationBody},
-		{http.MethodPatch, authorityGrantsPath + "/missing", authoritySuspensionBody},
+		{http.MethodGet, authorityGrantsPath + "/missing", ""},
 		{http.MethodGet, authorityGrantsPath + "/missing/revisions", ""},
+		{http.MethodGet, "/billing-accounts/missing/prepaid-access", ""},
+		{http.MethodPatch, "/billing-accounts/missing/prepaid-access", authoritySuspensionBody},
 	} {
 		requireHostedHTTP(t, fixture.server, fixture.operator, request.method, request.path, request.body, "", http.StatusNotFound)
 	}
@@ -217,8 +272,9 @@ func TestHostedAuthorityRejectsInvalidRequestsWithoutEffects(t *testing.T) {
 
 func TestHostedAuthorityConnectionPaginationPreservesEveryResource(t *testing.T) {
 	fixture := newAuthorityRecoveryFixture(t)
-	for index := range 2 {
-		requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodPost, authorityConnectionsPath, authorityConnectionBody, fmt.Sprintf("additional-%d", index), http.StatusCreated)
+	for index, provider := range []string{"anthropic", "deepseek"} {
+		body := fmt.Sprintf(`{"name":"Additional %s","provider":%q,"fields":{"api_key":"sk-user-%s"}}`, provider, provider, provider)
+		requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodPost, authorityConnectionsPath, body, fmt.Sprintf("additional-%d", index), http.StatusCreated)
 	}
 	seen := make(map[string]bool)
 	cursor := ""
@@ -401,62 +457,64 @@ func TestHostedAuthorityConcurrentQualificationCommitsOneIntent(t *testing.T) {
 	}
 }
 
+// makeGrantUnreadable stores a grant timestamp that the store cannot decode and
+// returns a function that restores the original value.
+func (fixture authorityRecoveryFixture) makeGrantUnreadable(t *testing.T) func() {
+	t.Helper()
+	var original struct{ CreatedAt string }
+	if err := fixture.database.Raw("SELECT CAST(created_at AS TEXT) AS created_at FROM managed_hosted_grant_records WHERE id = ?", fixture.grant).Scan(&original).Error; err != nil || original.CreatedAt == "" {
+		t.Fatalf("read grant timestamp: %v", err)
+	}
+	if err := fixture.database.Exec("UPDATE managed_hosted_grant_records SET created_at = ? WHERE id = ?", "private unreadable stored grant", fixture.grant).Error; err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := fixture.database.Exec("UPDATE managed_hosted_grant_records SET created_at = ? WHERE id = ?", original.CreatedAt, fixture.grant).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestHostedAuthorityUnreadableGrantDoesNotExposePartialLists(t *testing.T) {
 	fixture := newAuthorityRecoveryFixture(t)
 	before := fixture.publicSnapshot(t)
-	var original struct{ Offerings []byte }
-	if err := fixture.database.Table("managed_hosted_grant_records").Where("id = ?", fixture.grant).First(&original).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := fixture.database.Table("managed_hosted_grant_records").Where("id = ?", fixture.grant).Update("offerings", []byte(`{"private":"unreadable stored grant"}`)).Error; err != nil {
-		t.Fatal(err)
-	}
+	restore := fixture.makeGrantUnreadable(t)
 	for _, path := range []string{authorityGrantsPath, authorityGrantsPath + "/" + fixture.grant} {
 		response := requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodGet, path, "", "", http.StatusInternalServerError)
-		if strings.TrimSpace(string(response.body)) != `{"error":{"code":"hosted_access_store_failed"}}` {
+		if strings.TrimSpace(string(response.body)) != authorityHostedStoreFailure {
 			t.Fatalf("unreadable grant exposed partial or private data: %s", response.body)
 		}
 	}
-	if err := fixture.database.Table("managed_hosted_grant_records").Where("id = ?", fixture.grant).Update("offerings", original.Offerings).Error; err != nil {
-		t.Fatal(err)
-	}
+	restore()
 	if !reflect.DeepEqual(before, fixture.publicSnapshot(t)) {
 		t.Fatal("grant read failure changed accepted authority")
 	}
 }
 
-func TestHostedAuthorityUnreadableGrantPreservesTransition(t *testing.T) {
+func TestHostedAuthorityUnreadableGrantPreservesRevocation(t *testing.T) {
 	fixture := newAuthorityRecoveryFixture(t)
 	before, counts := fixture.publicSnapshot(t), fixture.recordCounts(t)
-	var original struct{ Offerings []byte }
-	if err := fixture.database.Table("managed_hosted_grant_records").Where("id = ?", fixture.grant).First(&original).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := fixture.database.Table("managed_hosted_grant_records").Where("id = ?", fixture.grant).Update("offerings", []byte(`{"private":"unreadable stored grant"}`)).Error; err != nil {
-		t.Fatal(err)
-	}
-	response := requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodPatch, authorityGrantsPath+"/"+fixture.grant, authoritySuspensionBody, "", http.StatusInternalServerError)
-	if strings.TrimSpace(string(response.body)) != `{"error":{"code":"hosted_access_store_failed"}}` {
+	restore := fixture.makeGrantUnreadable(t)
+	detach := fixture.assignmentPath() + "?clear_defaults=true"
+	response := requireHostedHTTP(t, fixture.server, fixture.owner, http.MethodDelete, detach, "", "", http.StatusInternalServerError)
+	if strings.TrimSpace(string(response.body)) != authorityConnectionStoreFailure {
 		t.Fatalf("unreadable grant exposed partial or private data: %s", response.body)
 	}
-	if err := fixture.database.Table("managed_hosted_grant_records").Where("id = ?", fixture.grant).Update("offerings", original.Offerings).Error; err != nil {
-		t.Fatal(err)
-	}
+	restore()
 	if !reflect.DeepEqual(before, fixture.publicSnapshot(t)) || !reflect.DeepEqual(counts, fixture.recordCounts(t)) {
-		t.Fatal("failed transition on unreadable scope changed accepted authority or audit history")
+		t.Fatal("failed revocation of an unreadable grant changed accepted authority or audit history")
 	}
-	fixture.server.Close()
-	fixture.server = httptest.NewServer(newManagementRouterWithDatabasePath(t, fixture.configuration, fixture.databasePath))
-	t.Cleanup(fixture.server.Close)
-	requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodPatch, authorityGrantsPath+"/"+fixture.grant, authoritySuspensionBody, "", http.StatusOK)
+	fixture.restart(t)
+	requireHostedHTTP(t, fixture.server, fixture.owner, http.MethodDelete, detach, "", "", http.StatusNoContent)
 	after, recoveredCounts := fixture.publicSnapshot(t), fixture.recordCounts(t)
+	if !strings.Contains(after[authorityGrantsPath+"/"+fixture.grant], `"state":"revoked","revision":2`) {
+		t.Fatalf("recovered detach did not revoke the grant: %s", after[authorityGrantsPath+"/"+fixture.grant])
+	}
 	for range 2 {
-		fixture.server.Close()
-		fixture.server = httptest.NewServer(newManagementRouterWithDatabasePath(t, fixture.configuration, fixture.databasePath))
-		t.Cleanup(fixture.server.Close)
-		requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodPatch, authorityGrantsPath+"/"+fixture.grant, authoritySuspensionBody, "", http.StatusConflict)
+		fixture.restart(t)
+		requireHostedHTTP(t, fixture.server, fixture.owner, http.MethodDelete, detach, "", "", http.StatusNoContent)
 		if !reflect.DeepEqual(after, fixture.publicSnapshot(t)) || !reflect.DeepEqual(recoveredCounts, fixture.recordCounts(t)) {
-			t.Fatal("recovered grant transition repeated authority or audit effects")
+			t.Fatal("recovered revocation repeated authority or audit effects")
 		}
 	}
 }
@@ -470,8 +528,8 @@ func TestHostedAuthorityIgnoredCreationReceiptPreservesInventory(t *testing.T) {
 	}
 	const key = "ignored-creation-receipt"
 	for range 2 {
-		response := requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodPost, authorityConnectionsPath, authorityConnectionBody, key, http.StatusInternalServerError)
-		if strings.TrimSpace(string(response.body)) != `{"error":{"code":"hosted_access_store_failed"}}` || !reflect.DeepEqual(before, fixture.publicSnapshot(t)) || !reflect.DeepEqual(counts, fixture.recordCounts(t)) {
+		response := requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodPost, authorityConnectionsPath, authorityAdditionalConnectionBody, key, http.StatusInternalServerError)
+		if strings.TrimSpace(string(response.body)) != authorityHostedStoreFailure || !reflect.DeepEqual(before, fixture.publicSnapshot(t)) || !reflect.DeepEqual(counts, fixture.recordCounts(t)) {
 			t.Fatalf("ignored creation receipt changed inventory: body=%s", response.body)
 		}
 	}
@@ -481,10 +539,8 @@ func TestHostedAuthorityIgnoredCreationReceiptPreservesInventory(t *testing.T) {
 	var accepted string
 	var recoveredCounts map[string]int64
 	for iteration := range 3 {
-		fixture.server.Close()
-		fixture.server = httptest.NewServer(newManagementRouterWithDatabasePath(t, fixture.configuration, fixture.databasePath))
-		t.Cleanup(fixture.server.Close)
-		response := requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodPost, authorityConnectionsPath, authorityConnectionBody, key, http.StatusCreated)
+		fixture.restart(t)
+		response := requireHostedHTTP(t, fixture.server, fixture.operator, http.MethodPost, authorityConnectionsPath, authorityAdditionalConnectionBody, key, http.StatusCreated)
 		if iteration == 0 {
 			accepted, recoveredCounts = string(response.body), fixture.recordCounts(t)
 		} else if string(response.body) != accepted || !reflect.DeepEqual(recoveredCounts, fixture.recordCounts(t)) {

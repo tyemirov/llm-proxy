@@ -14,26 +14,14 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func catalogRefreshHostedFixture(t *testing.T, source string, scope []byte) (*gorm.DB, managedTenantRecord) {
-	t.Helper()
-	database, tenants, _, _ := textRetirementDatabase(t, ProviderNameAnthropic, []textRetirementMapping{{source: source, target: "claude-sonnet-5"}}, managedOpenAIGPT56CutoverVersion, false)
-	tenant := tenants[0]
-	assignment := managedTenantConnectionRecord{TenantID: tenant.TenantID, ProviderID: ProviderNameAnthropic}
-	if err := database.Where(&assignment).Delete(&managedTenantConnectionRecord{}).Error; err != nil {
-		t.Fatal(err)
-	}
-	seedCatalogRefreshHostedGrant(t, database, tenant, ProviderNameAnthropic, scope)
-	return database, tenant
-}
-
-func seedCatalogRefreshHostedGrant(t *testing.T, database *gorm.DB, tenant managedTenantRecord, provider string, scope []byte) {
+func seedCatalogRefreshHostedGrant(t *testing.T, database *gorm.DB, tenant managedTenantRecord, provider string) {
 	t.Helper()
 	now := tenant.CreatedAt
 	for _, record := range []any{
 		&managedBillingAccountRecord{ID: "billing-sonnet", OwnerUserID: tenant.OwnerUserID, Currency: "USD", CreationKeyDigest: strings.Repeat("b", 64), CreatedAt: now},
 		&managedPlatformConnectionRecord{ID: "platform-sonnet", Provider: provider, Name: "Cutover fixture", Version: 1, CreatedAt: now, UpdatedAt: now},
 		&managedPlatformCredentialRecord{ConnectionID: "platform-sonnet", Version: 1, Fields: []byte(`{}`), QualifiedAt: now, CreatedAt: now},
-		&managedHostedGrantRecord{ID: "grant-sonnet", BillingAccountID: "billing-sonnet", TenantID: tenant.TenantID, PlatformConnectionID: "platform-sonnet", Provider: provider, CatalogRevision: "retained-sonnet-catalog", Offerings: scope, State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		&managedHostedGrantRecord{ID: "grant-sonnet", BillingAccountID: "billing-sonnet", TenantID: tenant.TenantID, PlatformConnectionID: "platform-sonnet", Provider: provider, State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
 		&managedHostedGrantRevisionRecord{GrantID: "grant-sonnet", Revision: 1, State: hostedGrantActive, ActorUserID: "operator", Reason: "Retained model authorization", CreatedAt: now},
 		&managedHostedTenantAssignmentRecord{TenantID: tenant.TenantID, ProviderID: provider, GrantID: "grant-sonnet", CreatedAt: now},
 	} {
@@ -63,113 +51,61 @@ func catalogRefreshHostedState(t *testing.T, database *gorm.DB) string {
 	return string(encoded)
 }
 
+// requireCatalogRefreshGrantUnchanged checks that a model cutover leaves
+// prepaid access in force: the enabled offerings come from configuration, and
+// hosted admission checks each request against them.
+func requireCatalogRefreshGrantUnchanged(t *testing.T, database *gorm.DB) {
+	t.Helper()
+	var grant managedHostedGrantRecord
+	if err := database.Where(&managedHostedGrantRecord{ID: "grant-sonnet"}).First(&grant).Error; err != nil {
+		t.Fatal(err)
+	}
+	if grant.Revision != 1 || grant.State != hostedGrantActive {
+		t.Fatal("model cutover changed hosted authorization")
+	}
+}
+
 func TestClaudeRetirementCatalogHostedAuthorization(t *testing.T) {
 	for _, source := range []string{"claude-sonnet-4-5", "claude-sonnet-4-5-20250929"} {
-		for _, scenario := range []struct {
-			name, scope, failure string
-		}{
-			{name: "authorized target", scope: `[{"model":"claude-sonnet-5","operations":["text"]}]`},
-			{name: "source only", scope: fmt.Sprintf(`[{"model":%q,"operations":["text"]}]`, source), failure: "reason=hosted_scope_ineligible"},
-			{name: "different operation", scope: `[{"model":"claude-sonnet-5","operations":["dictation"]}]`, failure: "reason=hosted_scope_ineligible"},
-			{name: "malformed scope", scope: `{"invalid":`, failure: "read grant grant-sonnet offerings"},
-			{name: "assignment read failure", scope: `[{"model":"claude-sonnet-5","operations":["text"]}]`, failure: "controlled_sonnet_assignment_read"},
-		} {
-			t.Run(source+"/"+scenario.name, func(t *testing.T) {
-				database, tenant := catalogRefreshHostedFixture(t, source, []byte(scenario.scope))
-				before := catalogRefreshHostedState(t, database)
-				writes := openAIRetirementObserveWrites(t, database)
-				if scenario.name == "assignment read failure" {
-					if err := database.Callback().Query().Before("gorm:query").Register("sonnet-assignment-read", func(tx *gorm.DB) {
-						if tx.Statement.Schema != nil && tx.Statement.Schema.ModelType == reflect.TypeFor[managedHostedTenantAssignmentRecord]() && len(tx.Statement.Preloads) != 0 {
-							tx.AddError(errors.New(scenario.failure))
-						}
-					}); err != nil {
-						t.Fatal(err)
-					}
-				}
-				err := initializeManagedTenantSchema(database, internalManagedProviderKeyCipher(), internalManagementProviderRegistry())
-				if scenario.name == "assignment read failure" {
-					if removeError := database.Callback().Query().Remove("sonnet-assignment-read"); removeError != nil {
-						t.Fatal(removeError)
-					}
-				}
-				if scenario.failure != "" {
-					if !errors.Is(err, errManagedTenantSchemaMigration) || !strings.Contains(err.Error(), scenario.failure) || *writes != 0 {
-						t.Fatalf("preflight error=%v writes=%d", err, *writes)
-					}
-					if strings.Contains(scenario.failure, "hosted_scope_ineligible") {
-						for _, context := range []string{tenant.TenantID, "grant-sonnet", source, "claude-sonnet-5"} {
-							if !strings.Contains(err.Error(), context) {
-								t.Fatalf("preflight diagnostic lacks %q: %v", context, err)
-							}
-						}
-					}
-					if after := catalogRefreshHostedState(t, database); after != before {
-						t.Fatal("failed hosted cutover changed retained state")
-					}
-					return
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
-				var current managedTenantRecord
-				if err := database.Where(&managedTenantRecord{TenantID: tenant.TenantID}).First(&current).Error; err != nil {
-					t.Fatal(err)
-				}
-				want := tenant
-				want.DefaultModel = "claude-sonnet-5"
-				if !reflect.DeepEqual(current, want) {
-					t.Fatal("hosted cutover changed values outside the selected model")
-				}
-				var grant managedHostedGrantRecord
-				if err := database.Where(&managedHostedGrantRecord{ID: "grant-sonnet"}).First(&grant).Error; err != nil {
-					t.Fatal(err)
-				}
-				if string(grant.Offerings) != scenario.scope || grant.CatalogRevision != "retained-sonnet-catalog" || grant.Revision != 1 {
-					t.Fatal("model cutover changed hosted authorization")
-				}
-				if err := initializeManagedTenantSchema(database, internalManagedProviderKeyCipher(), internalManagementProviderRegistry()); err != nil {
-					t.Fatalf("repeated hosted startup: %v", err)
-				}
-			})
-		}
+		t.Run(source, func(t *testing.T) {
+			database, tenants, _, _ := textRetirementDatabase(t, ProviderNameAnthropic, []textRetirementMapping{{source: source, target: "claude-sonnet-5"}}, managedOpenAIGPT56CutoverVersion, false)
+			tenant := tenants[0]
+			if err := database.Where(&managedTenantConnectionRecord{TenantID: tenant.TenantID, ProviderID: ProviderNameAnthropic}).Delete(&managedTenantConnectionRecord{}).Error; err != nil {
+				t.Fatal(err)
+			}
+			seedCatalogRefreshHostedGrant(t, database, tenant, ProviderNameAnthropic)
+			if err := initializeManagedTenantSchema(database, internalManagedProviderKeyCipher(), internalManagementProviderRegistry()); err != nil {
+				t.Fatal(err)
+			}
+			var current managedTenantRecord
+			if err := database.Where(&managedTenantRecord{TenantID: tenant.TenantID}).First(&current).Error; err != nil {
+				t.Fatal(err)
+			}
+			want := tenant
+			want.DefaultModel = "claude-sonnet-5"
+			if !reflect.DeepEqual(current, want) {
+				t.Fatal("hosted cutover changed values outside the selected model")
+			}
+			requireCatalogRefreshGrantUnchanged(t, database)
+			if err := initializeManagedTenantSchema(database, internalManagedProviderKeyCipher(), internalManagementProviderRegistry()); err != nil {
+				t.Fatalf("repeated hosted startup: %v", err)
+			}
+		})
 	}
 }
 
 func TestGeminiExactRouteMigrationHostedProfileAuthorization(t *testing.T) {
 	const source, target = "gemini-3.7-flash", "gemini-3.8-flash"
-	for _, scenario := range []struct {
-		name, selector, scope string
-		blocked               bool
-	}{
-		{"source only", source, `[{"model":"gemini-3.7-flash","operations":["text"]}]`, true},
-		{"normalized source only", " Gemini-3.7-FLASH\t", `[{"model":"gemini-3.7-flash","operations":["text"]}]`, true},
-		{"replacement text scope", source, `[{"model":"gemini-3.7-flash","operations":["text"]},{"model":"gemini-3.8-flash","operations":["text"]}]`, false},
-		{"replacement different operation", source, `[{"model":"gemini-3.7-flash","operations":["text"]},{"model":"gemini-3.8-flash","operations":["dictation"]}]`, true},
-		{"source different operation", source, `[{"model":"gemini-3.7-flash","operations":["dictation"]}]`, false},
-		{"unrelated scope", source, `[{"model":"gemini-3.6-flash","operations":["text"]}]`, false},
-	} {
-		t.Run(scenario.name, func(t *testing.T) {
+	for _, selector := range []string{source, " Gemini-3.7-FLASH\t"} {
+		t.Run(selector, func(t *testing.T) {
 			database, tenants, _, _ := textRetirementDatabase(t, ProviderNameDeepSeek, []textRetirementMapping{{source: "deepseek-v4-pro", effort: "high"}}, managedOpenAIGPT56CutoverVersion, false)
 			tenant := tenants[0]
-			profile := managedProviderProfileRecord{TenantID: tenant.TenantID, ProviderID: ProviderNameGemini, TextModel: scenario.selector, SystemPrompt: "Retain Gemini prompt", CreatedAt: tenant.CreatedAt, UpdatedAt: tenant.UpdatedAt}
+			profile := managedProviderProfileRecord{TenantID: tenant.TenantID, ProviderID: ProviderNameGemini, TextModel: selector, SystemPrompt: "Retain Gemini prompt", CreatedAt: tenant.CreatedAt, UpdatedAt: tenant.UpdatedAt}
 			if err := database.Create(&profile).Error; err != nil {
 				t.Fatal(err)
 			}
-			seedCatalogRefreshHostedGrant(t, database, tenant, ProviderNameGemini, []byte(scenario.scope))
-			before := catalogRefreshHostedState(t, database)
-			writes := openAIRetirementObserveWrites(t, database)
-			err := initializeManagedTenantSchema(database, internalManagedProviderKeyCipher(), internalManagementProviderRegistry())
-			if scenario.blocked {
-				if !errors.Is(err, errManagedTenantSchemaMigration) || !strings.Contains(err.Error(), "reason=hosted_scope_ineligible") || *writes != 0 {
-					t.Fatalf("hosted profile preflight: error=%v writes=%d", err, *writes)
-				}
-				if after := catalogRefreshHostedState(t, database); after != before {
-					t.Fatal("failed hosted cutover changed retained state")
-				}
-				return
-			}
-			if err != nil {
+			seedCatalogRefreshHostedGrant(t, database, tenant, ProviderNameGemini)
+			if err := initializeManagedTenantSchema(database, internalManagedProviderKeyCipher(), internalManagementProviderRegistry()); err != nil {
 				t.Fatal(err)
 			}
 			var gotProfile managedProviderProfileRecord
@@ -180,13 +116,7 @@ func TestGeminiExactRouteMigrationHostedProfileAuthorization(t *testing.T) {
 			if gotProfile != profile {
 				t.Fatalf("hosted profile = %+v, want %+v", gotProfile, profile)
 			}
-			var grant managedHostedGrantRecord
-			if err := database.Where(&managedHostedGrantRecord{ID: "grant-sonnet"}).First(&grant).Error; err != nil {
-				t.Fatal(err)
-			}
-			if string(grant.Offerings) != scenario.scope || grant.Revision != 1 {
-				t.Fatal("model cutover changed hosted authorization")
-			}
+			requireCatalogRefreshGrantUnchanged(t, database)
 		})
 	}
 }
@@ -247,7 +177,7 @@ func TestClaudeRetirementCatalogConflictingHostedProfileEffort(t *testing.T) {
 	if err := database.Create(&profile).Error; err != nil {
 		t.Fatal(err)
 	}
-	seedCatalogRefreshHostedGrant(t, database, tenant, ProviderNameAnthropic, []byte(`[{"model":"claude-sonnet-4-5","operations":["text"]},{"model":"claude-sonnet-5","operations":["text"]}]`))
+	seedCatalogRefreshHostedGrant(t, database, tenant, ProviderNameAnthropic)
 	before := catalogRefreshHostedState(t, database)
 	writes := openAIRetirementObserveWrites(t, database)
 	err := initializeManagedTenantSchema(database, internalManagedProviderKeyCipher(), internalManagementProviderRegistry())
