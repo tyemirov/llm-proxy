@@ -14,7 +14,7 @@ export const PREPAID_ACCESS_VIEWS = Object.freeze({
  * Select the prepaid provider access view that applies to the account and tenant.
  *
  * @param {boolean} hasBillingAccount
- * @param {number} prepaidProviderCount Providers with enabled prepaid offerings.
+ * @param {number} prepaidProviderCount Providers that accept prepaid balance or that the tenant uses prepaid balance for.
  * @param {string} failure Access failure message, or an empty string.
  * @returns {string}
  */

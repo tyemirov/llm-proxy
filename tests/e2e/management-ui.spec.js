@@ -4181,6 +4181,45 @@ test("F132 lets an account select prepaid access and a prepaid default for each 
   expect(new URL(selections[1].url).searchParams.get("clear_defaults")).toBe("true");
 });
 
+test("F132 keeps an assigned prepaid provider after its offerings are disabled", async ({ page }) => {
+  const accountID = `billing-${"a".repeat(32)}`;
+  const grantID = `grant-${"c".repeat(32)}`;
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, { profile, savedProviderIDs: ["deepseek"] });
+  const openai = profile.providers.find(provider => provider.id === "openai");
+  openai.prepaid_offerings = [];
+  openai.configured = true;
+  let prepaidAssigned = true;
+  await page.route(`${baseURL}/api/management/billing-accounts`, route => route.fulfill({ json: { billing_accounts: [{ id: accountID, currency: "USD", created_at: "2026-12-01T10:00:00Z" }] } }));
+  await page.route(`${baseURL}/api/management/billing-accounts/${accountID}/funding-orders?*`, route => route.fulfill({ json: { orders: [], next_cursor: "" } }));
+  await page.route(`${baseURL}/api/management/billing-accounts/${accountID}/requests?*`, route => route.fulfill({ json: { requests: [], next_cursor: "" } }));
+  await page.route(`${baseURL}${managementDefaultTenantPath}/connections`, route => route.fulfill({ json: { assignments: [
+    { provider: "deepseek", kind: "account_connection", resource_id: fixtureConnectionID(profile, "deepseek") },
+    ...(prepaidAssigned ? [{ provider: "openai", kind: "prepaid_access", resource_id: grantID }] : []),
+  ] } }));
+  const methods = [];
+  await page.route(`${baseURL}${managementDefaultTenantPath}/connections/openai*`, async route => {
+    methods.push(route.request().method());
+    prepaidAssigned = false;
+    openai.configured = false;
+    await route.fulfill({ status: 204, body: "" });
+  });
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const hosted = dashboard.getByRole("region", { name: "Prepaid provider access" });
+  const card = hosted.locator('[data-prepaid-provider="openai"]');
+  await expect(card).toContainText("Uses prepaid balance");
+  await expect(card.getByRole("button", { name: "Use prepaid balance", exact: true })).toHaveCount(0);
+  await card.getByRole("button", { name: "Stop using prepaid balance", exact: true }).click();
+  await page.route(`${baseURL}${managementDefaultTenantPath}`, route => route.fulfill({ status: 500, json: { error: { code: "internal_error", message: "Reload failed." } } }));
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
+  const alert = dashboard.locator("p.cw-notice[data-notice]");
+  await expect(alert).toContainText(`${openai.label} no longer uses your prepaid balance.`);
+  await expect(alert).toContainText("The change failed (500).");
+  expect(methods).toEqual(["DELETE"]);
+});
+
 test("B395 keeps the creation notice for a connection that is not attached", async ({ page }) => {
   const profile = managementProfile();
   await installAssetRoutes(page);

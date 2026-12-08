@@ -494,7 +494,8 @@ func (service *managementService) saveTenantProviderProfileHandler() gin.Handler
 			writeConnectionError(ctx, errManagedConnectionInvalid)
 			return
 		}
-		if _, _, err := service.providers.resolveTextModel(providerID.string(), request.TextModel, providerID.string(), request.TextModel, false); err != nil {
+		_, textModel, err := service.providers.resolveTextModel(providerID.string(), request.TextModel, providerID.string(), request.TextModel, false)
+		if err != nil {
 			writeConnectionError(ctx, errManagedConnectionInvalid)
 			return
 		}
@@ -503,7 +504,7 @@ func (service *managementService) saveTenantProviderProfileHandler() gin.Handler
 			writeConnectionError(ctx, err)
 			return
 		}
-		err = service.store.database.saveTenantProviderProfile(ctx.Request.Context(), principal.userID, managedProviderProfileRecord{TenantID: tenantID.string(), ProviderID: providerID.string(), TextModel: request.TextModel, SystemPrompt: request.SystemPrompt, UpdatedAt: service.store.now()}, service.store.prepaid[providerID])
+		err = service.store.database.saveTenantProviderProfile(ctx.Request.Context(), principal.userID, managedProviderProfileRecord{TenantID: tenantID.string(), ProviderID: providerID.string(), TextModel: textModel.string(), SystemPrompt: request.SystemPrompt, UpdatedAt: service.store.now()}, service.store.prepaid[providerID])
 		service.store.mutex.Unlock()
 		if err != nil {
 			writeConnectionError(ctx, err)

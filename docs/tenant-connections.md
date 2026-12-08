@@ -135,6 +135,7 @@ The canonical [OpenAPI contract](openapi.yaml) defines each management operation
 
 F065 adds prepaid provider access to the dashboard. F132 lets each tenant owner select it without operator action.
 The Prepaid provider access section lists each provider that accepts prepaid balance and its enabled offerings.
+It also lists each provider that the tenant uses prepaid balance for after the operator disables its offerings, so the owner can stop using prepaid balance for that provider.
 A provider accepts prepaid balance when `hosted.offerings` enables its offerings and the operator created its platform connection.
 The tenant owner selects prepaid access or an account connection for each provider.
 The service does not expose platform credentials in customer responses.
@@ -143,7 +144,7 @@ F070 development acceptance passed. The tracked configuration enables the offeri
 Production activation and actual processor qualification remain separate.
 
 The section header puts Set up prepaid balance beside its title. The section shows this setup offer only when the account has no billing account.
-With a billing account, the section shows the provider panel when a provider accepts prepaid balance or the access read fails.
+With a billing account, the section shows the provider panel when a provider accepts prepaid balance, the tenant uses prepaid balance for a provider, or the access read fails.
 Otherwise it shows one status line: `No providers accept prepaid balance yet.`
 The account label replaces the creation action when the account exists.
 Funding history and the Usage journal stay hidden until they have a record or a read failure. Their automatic updates continue while they are hidden.

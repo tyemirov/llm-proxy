@@ -497,9 +497,9 @@ export class ConnectionDashboard extends HTMLElement {
       await this.saveStorageChange(refreshedConnection);
     }
   }
-  /** Providers whose enabled offerings the tenant can use with the account's prepaid balance. */
+  /** Providers that accept prepaid balance, and providers the tenant uses prepaid balance for after their offerings are disabled. */
   get prepaidProviders() {
-    return (this.profile?.providers||[]).filter(provider=>provider.prepaid_offerings.length>0);
+    return (this.profile?.providers||[]).filter(provider=>provider.prepaid_offerings.length>0||this.assignments.some(assignment=>assignment.provider===provider.id&&assignment.kind==='prepaid_access'));
   }
   renderHostedAccess() {
     const section=this.querySelector('[data-hosted-access]');if(!section)return;
@@ -604,7 +604,7 @@ export class ConnectionDashboard extends HTMLElement {
       const provider=this.prepaidProviders.find(provider=>provider.id===prepaidID);
       if(!provider)return;
       if(button.dataset.usePrepaid) void this.run(async()=>{const defaultsNotice=await this.assignProvider(()=>backend.assignPrepaidAccess(this.tenantID,provider.id,this.controller.signal));this.message=`${provider.label} uses your prepaid balance.${defaultsNotice?` ${defaultsNotice}`:''}`;await this.reload();});
-      else this.confirm('Stop using prepaid balance',`Stop using prepaid balance for ${provider.label} in ${this.tenantName}? Saved defaults for this provider will be cleared.`,async()=>{await backend.detachConnection(this.tenantID,provider.id,true,this.controller.signal);await this.reload();this.message=`${provider.label} no longer uses your prepaid balance.`;});
+      else this.confirm('Stop using prepaid balance',`Stop using prepaid balance for ${provider.label} in ${this.tenantName}? Saved defaults for this provider will be cleared.`,async()=>{await backend.detachConnection(this.tenantID,provider.id,true,this.controller.signal);this.message=`${provider.label} no longer uses your prepaid balance.`;await this.reload();});
       return;
     }
     if (button.dataset.tenant) { void this.run(() => this.selectTenant(button.dataset.tenant || '')); return; }
@@ -769,7 +769,7 @@ export class ConnectionDashboard extends HTMLElement {
   confirmDetach() {
     const c=this.connection;if(!c)return;
     const d=this.profile?.tenant.defaults;const affected=d?.provider===c.provider || d?.transcription_provider===c.provider || d?.speech_provider===c.provider;
-    this.confirm('Detach connection',`Detach ${c.name} from ${this.tenantName}? ${affected?'Its saved default routes will be cleared. ':''}Other tenants keep their assignments.`,async()=>{await backend.detachConnection(this.tenantID,c.provider,affected,this.controller.signal);this.connectionID='';this.modelID='';await this.reload();this.message='Connection detached.';});
+    this.confirm('Detach connection',`Detach ${c.name} from ${this.tenantName}? ${affected?'Its saved default routes will be cleared. ':''}Other tenants keep their assignments.`,async()=>{await backend.detachConnection(this.tenantID,c.provider,affected,this.controller.signal);this.connectionID='';this.modelID='';this.message='Connection detached.';await this.reload();});
   }
   /** @param {boolean} rename */
   tenantForm(rename) {

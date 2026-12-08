@@ -68,6 +68,11 @@ func TestHostedAssignmentExplicitChoiceIsolationAndRestart(t *testing.T) {
 	profile := `{"text_model":"gpt-6-astra","system_prompt":"Customer instructions"}`
 	requireHostedHTTP(t, server, other, http.MethodPut, profilePath, profile, "", http.StatusNotFound)
 	requireHostedHTTP(t, server, owner, http.MethodPut, profilePath, profile, "", http.StatusOK)
+	// The catalog resolves model names without case; the profile stores the canonical identifier.
+	canonical := requireHostedHTTP(t, server, owner, http.MethodPut, profilePath, strings.Replace(profile, "gpt-6-astra", "GPT-6-ASTRA", 1), "", http.StatusOK)
+	if strings.Contains(string(canonical.body), "GPT-6-ASTRA") {
+		t.Fatalf("prepaid profile kept a noncanonical model: %s", canonical.body)
+	}
 	defaultsPath := "/tenants/" + tenant + "/defaults"
 	defaults := `{"provider":"openai","model":"gpt-6-astra","transcription_provider":"","transcription_model":"","speech_provider":"","speech_model":"","system_prompt":"Hosted default","reasoning_effort":""}`
 	requireHostedHTTP(t, server, other, http.MethodPut, defaultsPath, defaults, "", http.StatusNotFound)

@@ -217,9 +217,8 @@ func newManagedRoutingProvider(providers *providerRegistry, providerIdentifier p
 // reasoning effort.
 //
 // An account connection makes models available only when every required
-// connection field has a value. A hosted grant makes a model available only
-// while the grant is active and its scope includes the model with the domain
-// operation.
+// connection field has a value. Prepaid access makes a model available only
+// when hosted.offerings enables the model with the domain operation.
 func assignmentManagedRoutingDefaults(providers *providerRegistry, providerIdentifier providerID, settings managedProviderSettings, current TenantDefaults) (managedRoutingDefaults, error) {
 	definition, known := providers.definitions[providerIdentifier]
 	if !known {
