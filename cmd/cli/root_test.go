@@ -507,6 +507,9 @@ PADDLE_WEBHOOK_SECRET=packaged-paddle-webhook-fixture
 		capturedConfiguration.Payments.Offers[0].FundingCents != 500 {
 		t.Fatal("packaged production payment configuration did not resolve the selected inputs")
 	}
+	if capturedConfiguration.Hosted == nil || len(capturedConfiguration.Hosted.Offerings) == 0 {
+		t.Fatal("the packaged configuration did not enable hosted offering scopes")
+	}
 	metaOfferings := configuredProviderOfferings(capturedConfiguration.ModelCatalog, proxy.ProviderNameMeta)
 	metaDefault, metaDefaultFound := configuredDefaultOffering(capturedConfiguration.ModelCatalog, proxy.ProviderNameMeta, proxy.ModelOperationText)
 	if !metaDefaultFound || metaDefault.Model != proxy.ModelNameMuseSpark11 || len(metaOfferings) != 5 ||
