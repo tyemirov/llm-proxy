@@ -916,7 +916,7 @@ See the [xAI Responses contract and live acceptance procedure](xai-responses.md)
 
 Tenant access keys, defaults, prompts, and usage belong to the tenant.
 Customer provider credentials and fields belong to named account connections.
-A tenant selects one account connection or one hosted access grant per provider.
+A tenant selects one account connection or prepaid access per provider.
 Multiple tenants in the same account can use the same connection.
 A customer-credential request requires an assigned connection with its required fields.
 Otherwise, the native proxy returns `409 provider_not_configured` before dispatch.

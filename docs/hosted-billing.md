@@ -24,7 +24,7 @@ The operator selected Paddle for payments. The service must obey the applicable 
 On 2026-12-07, the operator made these launch decisions for prepaid provider access:
 
 - Enable every catalog text offering whose price bounds a funds reservation.
-- Give every signed-in account prepaid provider access to the enabled offerings. F132 owns this change. Until F132 is complete, each tenant needs a hosted access grant.
+- Give every signed-in account prepaid provider access to the enabled offerings. F132 implements this decision. The tenant owner selects prepaid access for each provider. See [F065 Resource State](#f065-resource-state).
 - The platform absorbs the provider cost of failed provider work. A customer cancellation is charged for measured usage. I355 owns the settlement change.
 - Absorbed cost has no per-account limit. The [operational financial signals](#operational-financial-signals) alert the operator.
 - Retain platform financial records for seven years.
@@ -338,42 +338,57 @@ See [entity retention](https://developer.paddle.com/api-reference/about/delete-e
 
 ### F065 Resource State
 
-The development API has billing account, platform connection, hosted access grant, and tenant assignment resources.
-The browser supports account creation, grant selection, and tenant API access without customer provider credentials.
+The development API has billing account, platform connection, hosted access grant, prepaid access, and tenant assignment resources.
+The browser supports account creation, prepaid provider selection, and tenant API access without customer provider credentials.
 The tracked configuration connects the offerings in [Normal Hosted Runtime](#normal-hosted-runtime) to financial admission.
-Complete service acceptance remains incomplete.
 
-Each grant binds one tenant to its billing account and one platform connection.
-The grant names exact models or explicit provider services and their permitted operations.
-Each service entry omits `model`. This omission does not grant access to all models.
-The API rejects empty, null, blank, or non-string model values.
+`hosted.offerings` in the service configuration is the only source of enabled offerings.
+Each enabled offering names an exact model or a provider service and its permitted operation.
+A service entry omits `model`. This omission does not enable all models.
 The current provider catalog controls which operations belong to a model or a service.
-Grant creation requires the current catalog revision and an idempotency key.
-The retained creation response remains available after catalog changes and grant changes.
+A provider accepts prepaid balance when it has enabled offerings and a platform connection.
+Each provider has at most one platform connection. A second creation request returns HTTP `409`.
+Each tenant profile lists the enabled offerings of these providers in `prepaid_offerings`.
+A catalog revision does not change an assignment or its grant. Admission checks each request against the current enabled offerings.
 
-Only operators can create grants or change their state.
-Each state change requires the current revision and an operator reason.
-The grant state and audit record change in one database transaction.
-The database boundary decodes stored grant scope before it returns a grant or commits a transition.
-A failed scope decode preserves grant state and audit history. Response code consumes the decoded scope without another read.
-Grant creation responses reuse the validated request scope.
-A suspended grant can return to active state. A revoked grant cannot return to another state.
+The tenant owner selects prepaid access for one provider with `PUT /api/management/tenants/{tenant_id}/connections/{provider}` and the body `{"kind": "prepaid_access"}`.
+The selection requires the owner's billing account, enabled offerings, and the provider's platform connection. Otherwise it returns HTTP `409`.
+The selection issues an active hosted access grant and assigns it to the tenant in one database transaction.
+A repeated selection keeps the current assignment.
+Detachment revokes the grant. The grant revision and its audit record change in the same transaction.
+A revoked grant cannot return to active state. A new selection issues a new grant.
 Customers can read only their own grants. Their responses omit platform connection identifiers and operator audit details.
 Tenant deletion returns a conflict when the tenant has hosted grant history, including revoked grants.
 This conflict preserves tenant identity and its audit records.
 
-The grant does not authorize execution by itself.
-Admission must also check credential qualification, pricing, metering, funds, and the hosted activation gate.
+Each billing account has one prepaid access state: `active` or `suspended`.
+The account owner and operators read it with `GET /api/management/billing-accounts/{billing_account_id}/prepaid-access`.
+Only operators change it with `PATCH` on the same path. The request requires `state`, the current `revision`, and a `reason`.
+The state and its audit record change in one database transaction.
+A suspended account keeps its assignments and defaults. Admission rejects its new work with HTTP `403`.
+Suspension does not change customer connections.
 
-Each tenant assignment selects `account_connection` or `hosted_access_grant` with its `resource_id`.
+The grant does not authorize execution by itself.
+Admission also checks the enabled offerings, the prepaid access state, credential qualification, pricing, metering, funds, tenant limits, and the hosted activation gate.
+
+Each tenant assignment selects `account_connection` with a connection `resource_id`, or `prepaid_access`.
+The assignment list reports the grant identifier as the `resource_id` of a `prepaid_access` assignment.
 Database constraints reject simultaneous assignments for the same tenant and provider.
 The customer must detach the current resource before selecting another resource.
+A tenant can use customer connections for some providers and prepaid access for other providers.
 Hosted profiles retain customer model and prompt settings without platform credentials.
-The browser shows grant state, permitted offerings, and the saved assignment.
-Suspension and revocation do not erase the assignment or its history.
-Customers can save text, transcription, and speech defaults within the assigned grant scope.
-The server validates each model and operation against that scope without exposing platform credentials.
-The same validation runs at startup. Suspension preserves the saved selection but prevents new execution.
+Selection keeps a saved text model that is an enabled offering. Otherwise the profile receives the catalog default text model when it is enabled, or no model.
+The browser lists each provider that accepts prepaid balance, its enabled offerings, and the saved assignment.
+Customers save text, transcription, and speech defaults from the enabled offerings of an assigned provider.
+Selection sets an unset tenant default only to an enabled offering. See [Defaults after assignment](tenant-connections.md#defaults-after-assignment).
+The server validates each written default against the enabled offerings without exposing platform credentials.
+Startup accepts a saved prepaid default that the current configuration no longer enables. Admission rejects requests outside the enabled offerings.
+
+The F132 startup step replaces operator-created grants with system-issued grants once.
+It runs only when the grant table has the `catalog_revision` column.
+It requires zero journal requests and at most one platform connection for each provider. Otherwise startup stops without changes.
+It clears tenant defaults that name a provider with a hosted assignment. It deletes hosted assignments, grants, grant audit records, and retained grant creation responses.
+Each affected tenant owner selects prepaid access again. I361 removes this step after the production database runs it.
 
 ### F066 Journal State
 
@@ -2029,7 +2044,7 @@ Sandbox completion does not authorize production activation or establish provide
 
 | Issue | Resources and responsibilities |
 | --- | --- |
-| F065 | Billing accounts, platform connections, hosted access grants, tenant assignments, and customer onboarding |
+| F065 | Billing accounts, platform connections, hosted access grants, prepaid access, tenant assignments, and customer onboarding |
 | F066 | Request identities, billable attempts, usage observations, usage journal, and recovery |
 | F067 | Price snapshots, provider costs, customer charges, and maximum authorized costs |
 | F068 | Credit ledger, funds reservations, admission, settlement, and account holds |
@@ -2112,7 +2127,7 @@ The current administrator boundary can restrict platform connection mutations.
 
 `management_store.go` owns the managed database and encrypted provider credentials.
 `account_connections_store.go` owns customer connections and tenant assignments.
-Current assignments select either a customer connection or a hosted access grant.
+Current assignments select either a customer connection or prepaid access through a system-issued hosted access grant.
 The service must not substitute platform credentials when a customer connection fails.
 
 `catalog_service.go` owns exact provider price selection.
@@ -2203,7 +2218,7 @@ Development completion does not establish deployment, real payment acceptance, o
 ## Operator Launch Checklist
 
 This checklist controls production readiness and activation evidence. It does not authorize deployment or financial operations.
-The tracked configuration enables hosted admission for the selected offerings. An operator activates prepaid provider access with platform connections and hosted access grants. Create none until the applicable prerequisites pass.
+The tracked configuration enables hosted admission for the selected offerings. An operator activates prepaid provider access for a provider with its platform connection. Create none until the applicable prerequisites pass.
 Record the source revision, configuration identity, date, and result for each check.
 
 - [ ] Complete F065 through F070 development acceptance. Attach successful `make ci` and `make test-hosted-billing` results for the selected source.
@@ -2217,7 +2232,7 @@ Record the source revision, configuration identity, date, and result for each ch
 - [ ] Keep credentials in the configured private input. Make sure reports and customer responses contain no secret values.
 - [ ] Restore a [consistent financial backup](#financial-backup-and-restore). Compare funds, exact remainders, reservations, payment receipts, and reconciliation records together.
 - [ ] Configure [financial signals](#operational-financial-signals) and assign an operator for unresolved attempts, settlement delays, and reconciliation differences.
-- [ ] Examine explicit platform credentials, tenant grants, and provider assignments. Keep customer-owned provider access separate.
+- [ ] Examine platform credentials, system-issued grants, prepaid access states, and provider assignments. Keep customer-owned provider access separate.
 - [ ] Record explicit operator authorization before deployment, hosted activation, or actual payment acceptance.
 - [ ] Verify signed delivery on the active Paddle destination with checkout closed before enabling live funding.
 - [ ] At authorized activation, test funding, exact usage charges, receipts, idempotent replay, account isolation, and financial recovery through public interfaces.
@@ -2227,18 +2242,15 @@ An unsuccessful check leaves its offering or financial operation unqualified. Ke
 
 ### Prepaid Provider Access Procedure
 
-Until F132 is complete, an operator enables prepaid provider access for each tenant and provider:
+An operator enables prepaid provider access once for each provider. Tenant owners then select it without operator action.
 
-1. Sign in with an address in `management.admin_emails`.
-2. Create a platform connection with `POST /api/management/platform-connections`. Send an `Idempotency-Key` header and the `name`, `provider`, and `fields` values. The server verifies the credential with the provider before it stores the encrypted value. To rotate the credential, send `PUT /api/management/platform-connections/{platform_connection_id}` with `name`, `provider`, `fields`, and the current `version`.
-3. Read the current catalog revision from the `revision` field of `GET /api/public/capabilities`.
-4. Create a grant with `POST /api/management/hosted-access-grants`. Send an `Idempotency-Key` header and the `billing_account_id`, `tenant_id`, `platform_connection_id`, `catalog_revision`, `offerings`, and `reason` values. List only offerings that the tracked configuration enables.
-5. The account owner assigns the grant in the browser, or with `PUT /api/management/tenants/{tenant_id}/connections/{provider}` and the body `{"kind": "hosted_access_grant", "resource_id": "<grant ID>"}`.
-6. To suspend or revoke a grant, send `PATCH /api/management/hosted-access-grants/{grant_id}` with `state`, the current `revision`, and `reason`.
+1. Before the first deployment of F132, read the production database. Count the rows of `managed_journal_request_records`, and count the rows of `managed_platform_connection_records` for each provider. The [F065 startup step](#f065-resource-state) requires zero journal requests and at most one platform connection for each provider.
+2. Sign in with an address in `management.admin_emails`.
+3. Create the provider's platform connection with `POST /api/management/platform-connections`. Send an `Idempotency-Key` header and the `name`, `provider`, and `fields` values. The server verifies the credential with the provider before it stores the encrypted value. To rotate the credential, send `PUT /api/management/platform-connections/{platform_connection_id}` with `name`, `provider`, `fields`, and the current `version`.
+4. The account owner funds the billing account and selects **Use prepaid balance** for the provider in the browser. The API equivalent is `PUT /api/management/tenants/{tenant_id}/connections/{provider}` with the body `{"kind": "prepaid_access"}`.
+5. To suspend an account, send `PATCH /api/management/billing-accounts/{billing_account_id}/prepaid-access` with `state` set to `suspended`, the current `revision`, and `reason`. Send `state` set to `active` to restore it.
 
-A grant authorizes requests only under its catalog revision. The revision is the digest of `configs/providers.yml`, so each catalog change stops every existing grant with `hosted_authority_denied`.
-After a catalog change, create a grant with the new revision for each tenant and provider. The account owner then detaches the old grant with `DELETE /api/management/tenants/{tenant_id}/connections/{provider}` and assigns the new grant.
-The `anthropic`, `dashscope`, `moonshot`, and `meta` default text models are not enabled offerings. After assignment, tenants of these providers must select an enabled model or name it in each request.
+The `anthropic`, `dashscope`, `moonshot`, and `meta` default text models are not enabled offerings. After selection, tenants of these providers choose an enabled model or name it in each request.
 
 ## Application financial evidence
 

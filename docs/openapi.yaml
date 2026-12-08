@@ -3240,6 +3240,88 @@ paths:
           $ref: '#/components/responses/HostedResourceError'
         '500':
           $ref: '#/components/responses/HostedResourceError'
+  /api/management/billing-accounts/{billing_account_id}/prepaid-access:
+    parameters:
+      - $ref: '#/components/parameters/BillingAccountID'
+    get:
+      operationId: getPrepaidAccess
+      x-llm-proxy-sdk-audience: management
+      summary: Read whether an owned billing account can start hosted work
+      tags: [Management]
+      security:
+        - TAuthSession: []
+      responses:
+        '200':
+          description: The prepaid access state. Operators can read every billing account.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrepaidAccess'
+        '400':
+          $ref: '#/components/responses/HostedResourceError'
+        '401':
+          $ref: '#/components/responses/ManagementUnauthorized'
+        '404':
+          $ref: '#/components/responses/HostedResourceError'
+        '500':
+          $ref: '#/components/responses/HostedResourceError'
+    patch:
+      operationId: changePrepaidAccess
+      x-llm-proxy-sdk-audience: management
+      summary: Suspend or restore prepaid access as an operator
+      description: >-
+        Only operators can change prepaid access. Each change records its actor and reason in the same transaction.
+        A stale revision or an unchanged state returns a conflict. Read the current resource before another change.
+      tags: [Management]
+      security:
+        - TAuthSession: []
+      x-llm-proxy-required-request-content-type: application/json
+      parameters:
+        - $ref: '#/components/parameters/OptionalOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [state, revision, reason]
+              properties:
+                state:
+                  $ref: '#/components/schemas/PrepaidAccessState'
+                revision:
+                  type: integer
+                  minimum: 1
+                  maximum: 9223372036854775806
+                reason:
+                  $ref: '#/components/schemas/HostedGrantReason'
+      responses:
+        '200':
+          description: The changed prepaid access state.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrepaidAccess'
+        '400':
+          $ref: '#/components/responses/HostedResourceError'
+        '401':
+          $ref: '#/components/responses/ManagementUnauthorized'
+        '403':
+          $ref: '#/components/responses/ManagementForbidden'
+        '404':
+          $ref: '#/components/responses/HostedResourceError'
+        '409':
+          $ref: '#/components/responses/HostedResourceError'
+        '415':
+          $ref: '#/components/responses/ManagementUnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/HostedResourceError'
   /api/management/billing-accounts/{billing_account_id}/balance:
     get:
       operationId: getFundsBalance
@@ -3812,7 +3894,9 @@ paths:
       operationId: listHostedAccessGrants
       x-llm-proxy-sdk-audience: management
       summary: Read hosted access grants for the authenticated account
-      description: Operators can read all grants. Results use ascending ID order and an exclusive cursor.
+      description: >-
+        The system issues a grant when a tenant owner selects prepaid access for a provider and revokes it when the owner detaches that provider.
+        Operators can read all grants. Results use ascending ID order and an exclusive cursor.
       tags: [Management]
       security:
         - TAuthSession: []
@@ -3825,7 +3909,7 @@ paths:
             pattern: '^grant-[a-f0-9]{32}$'
       responses:
         '200':
-          description: The account grants without platform credentials or private provider handles.
+          description: The account grants without platform connections, credentials, or private provider handles.
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
@@ -3848,54 +3932,6 @@ paths:
           $ref: '#/components/responses/ManagementUnauthorized'
         '500':
           $ref: '#/components/responses/HostedResourceError'
-    post:
-      operationId: createHostedAccessGrant
-      x-llm-proxy-sdk-audience: management
-      summary: Create a hosted access grant as an operator
-      description: >-
-        Creation binds one tenant to its billing account and explicit provider offerings.
-        A grant does not bypass pricing, metering, funds admission, or the hosted activation gate.
-        The original creation response remains available after grant changes and catalog changes.
-      tags: [Management]
-      security:
-        - TAuthSession: []
-      x-llm-proxy-required-request-content-type: application/json
-      parameters:
-        - $ref: '#/components/parameters/OptionalOrigin'
-        - $ref: '#/components/parameters/HostedCreationKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/HostedAccessGrantCreate'
-      responses:
-        '201':
-          description: The retained creation response. Read the resource for its current state.
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-            Location:
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HostedAccessGrant'
-        '400':
-          $ref: '#/components/responses/HostedResourceError'
-        '401':
-          $ref: '#/components/responses/ManagementUnauthorized'
-        '403':
-          $ref: '#/components/responses/ManagementForbidden'
-        '404':
-          $ref: '#/components/responses/HostedResourceError'
-        '409':
-          $ref: '#/components/responses/HostedResourceError'
-        '415':
-          $ref: '#/components/responses/ManagementUnsupportedMediaType'
-        '500':
-          $ref: '#/components/responses/HostedResourceError'
   /api/management/hosted-access-grants/{grant_id}:
     get:
       operationId: getHostedAccessGrant
@@ -3913,55 +3949,6 @@ paths:
           $ref: '#/components/responses/ManagementUnauthorized'
         '404':
           $ref: '#/components/responses/HostedResourceError'
-        '500':
-          $ref: '#/components/responses/HostedResourceError'
-    patch:
-      operationId: changeHostedAccessGrant
-      x-llm-proxy-sdk-audience: management
-      summary: Change grant state with a revision precondition
-      description: >-
-        Only operators can change grants. Each change records its actor and reason in the same transaction.
-        Suspended grants can return to active state. Revoked grants cannot return to another state.
-        A stale revision or an unchanged state returns a conflict. Read the current resource before another change.
-      tags: [Management]
-      security:
-        - TAuthSession: []
-      x-llm-proxy-required-request-content-type: application/json
-      parameters:
-        - $ref: '#/components/parameters/OptionalOrigin'
-        - $ref: '#/components/parameters/HostedGrantID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [state, revision, reason]
-              properties:
-                state:
-                  $ref: '#/components/schemas/HostedGrantState'
-                revision:
-                  type: integer
-                  minimum: 1
-                  maximum: 9223372036854775806
-                reason:
-                  $ref: '#/components/schemas/HostedGrantReason'
-      responses:
-        '200':
-          $ref: '#/components/responses/HostedAccessGrantSuccess'
-        '400':
-          $ref: '#/components/responses/HostedResourceError'
-        '401':
-          $ref: '#/components/responses/ManagementUnauthorized'
-        '403':
-          $ref: '#/components/responses/ManagementForbidden'
-        '404':
-          $ref: '#/components/responses/HostedResourceError'
-        '409':
-          $ref: '#/components/responses/HostedResourceError'
-        '415':
-          $ref: '#/components/responses/ManagementUnsupportedMediaType'
         '500':
           $ref: '#/components/responses/HostedResourceError'
   /api/management/hosted-access-grants/{grant_id}/revisions:
@@ -6476,7 +6463,7 @@ components:
                       - usage_journal_conflict
                       - usage_journal_unavailable
     HostedAccessGrantSuccess:
-      description: The grant state. Only operators receive the platform connection identifier.
+      description: The grant state without platform connections or credentials.
       headers:
         Cache-Control:
           $ref: '#/components/headers/NoStore'
@@ -7759,9 +7746,11 @@ components:
     TenantConnectionAssignment:
       type: object
       additionalProperties: false
+      description: >-
+        An account_connection assignment names the customer-owned connection in resource_id.
+        A prepaid_access assignment has no resource_id: the system issues a grant from the owner's billing account.
       required:
         - kind
-        - resource_id
       properties:
         kind:
           $ref: '#/components/schemas/ProviderAssignmentKind'
@@ -7770,7 +7759,7 @@ components:
           minLength: 1
     ProviderAssignmentKind:
       type: string
-      enum: [account_connection, hosted_access_grant]
+      enum: [account_connection, prepaid_access]
     TenantProviderAssignment:
       type: object
       additionalProperties: false
@@ -7784,6 +7773,7 @@ components:
         resource_id:
           type: string
           minLength: 1
+          description: The account connection ID, or the issued grant ID for prepaid access.
     TenantProviderProfileWrite:
       type: object
       additionalProperties: false
@@ -12727,16 +12717,17 @@ components:
           minimum: 0
     HostedGrantState:
       type: string
-      enum: [active, suspended, revoked]
+      enum: [active, revoked]
     HostedGrantReason:
       type: string
       minLength: 1
       maxLength: 500
-      description: Operator reason without leading or trailing whitespace. Customer responses omit this field.
-    HostedGrantOfferings:
+      description: Reason without leading or trailing whitespace. Customer responses omit this field.
+    PrepaidOfferings:
       type: array
-      minItems: 1
-      description: Exact models or explicit services from one provider. An omitted model selects services, never all models.
+      description: >-
+        Offerings of one provider that a tenant can use with its prepaid balance. The deployment configuration enables them.
+        An omitted model identifies provider services, never all models. The list is empty when the provider does not accept prepaid balance.
       items:
         type: object
         additionalProperties: false
@@ -12752,31 +12743,10 @@ components:
             items:
               type: string
               minLength: 1
-    HostedAccessGrantCreate:
-      type: object
-      additionalProperties: false
-      required: [billing_account_id, tenant_id, platform_connection_id, catalog_revision, offerings, reason]
-      properties:
-        billing_account_id:
-          type: string
-          pattern: '^billing-[a-f0-9]{32}$'
-        tenant_id:
-          type: string
-          minLength: 1
-        platform_connection_id:
-          type: string
-          pattern: '^platform-[a-f0-9]{32}$'
-        catalog_revision:
-          type: string
-          minLength: 1
-        offerings:
-          $ref: '#/components/schemas/HostedGrantOfferings'
-        reason:
-          $ref: '#/components/schemas/HostedGrantReason'
     HostedAccessGrant:
       type: object
       additionalProperties: false
-      required: [id, billing_account_id, tenant_id, provider, catalog_revision, offerings, state, revision, created_at, updated_at]
+      required: [id, billing_account_id, tenant_id, provider, state, revision, created_at, updated_at]
       properties:
         id:
           type: string
@@ -12787,18 +12757,9 @@ components:
         tenant_id:
           type: string
           minLength: 1
-        platform_connection_id:
-          type: string
-          pattern: '^platform-[a-f0-9]{32}$'
-          description: Operator responses only.
         provider:
           type: string
           minLength: 1
-        catalog_revision:
-          type: string
-          minLength: 1
-        offerings:
-          $ref: '#/components/schemas/HostedGrantOfferings'
         state:
           $ref: '#/components/schemas/HostedGrantState'
         revision:
@@ -12989,7 +12950,10 @@ components:
         - transcription_models
         - supports_speech
         - speech_models
+        - prepaid_offerings
       properties:
+        prepaid_offerings:
+          $ref: '#/components/schemas/PrepaidOfferings'
         services:
           type: array
           items:
@@ -13079,6 +13043,24 @@ components:
           description: Models available for speech synthesis defaults. Voice extraction alone does not qualify a model.
           items:
             type: string
+    PrepaidAccess:
+      type: object
+      additionalProperties: false
+      required: [billing_account_id, state, revision]
+      properties:
+        billing_account_id:
+          type: string
+          pattern: '^billing-[a-f0-9]{32}$'
+        state:
+          $ref: '#/components/schemas/PrepaidAccessState'
+        revision:
+          type: integer
+          minimum: 1
+          description: Increases with each operator change.
+    PrepaidAccessState:
+      type: string
+      enum: [active, suspended]
+      description: A suspended billing account receives no new hosted work. Accepted work keeps its reservation.
     ManagementCatalogIdentity:
       type: object
       additionalProperties: false
