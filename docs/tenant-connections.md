@@ -139,7 +139,7 @@ Each grant shows its state and permitted models and operations.
 An assigned grant remains visible after suspension or revocation.
 The service does not expose platform credentials in customer responses.
 
-F070 development acceptance passed. The tracked configuration omits `hosted`.
+F070 development acceptance passed. The tracked configuration enables the offerings in [Normal Hosted Runtime](hosted-billing.md#normal-hosted-runtime).
 Production activation and actual processor qualification remain separate.
 
 The section header puts Set up prepaid balance beside its title. The section shows this setup offer only when the account has no billing account.

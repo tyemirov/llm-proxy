@@ -920,7 +920,7 @@ A tenant selects one account connection or one hosted access grant per provider.
 Multiple tenants in the same account can use the same connection.
 A customer-credential request requires an assigned connection with its required fields.
 Otherwise, the native proxy returns `409 provider_not_configured` before dispatch.
-Hosted assignments require financial admission. The tracked configuration omits `hosted`, so it does not activate hosted execution.
+Hosted assignments require financial admission. The tracked configuration activates hosted execution for the offerings in [Normal Hosted Runtime](hosted-billing.md#normal-hosted-runtime).
 
 Static provider URLs and paths belong to `providers.yml`.
 Alibaba Cloud and Baidu also use a `base_url` connection field.
