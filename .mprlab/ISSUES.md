@@ -60,6 +60,15 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   The usage journal shows raw tenant IDs. The usage journal and payment history show raw ISO 8601 timestamps. Show tenant names and formatted times, and keep the machine-readable `datetime` attribute.
   Resolved: the usage journal shows escaped tenant names, and both panels format times in UTC and keep the `datetime` attribute.
 
+- [ ] [B399] (P1) Accept concurrent media submissions without store errors.
+  Evidence: On 2026-12-08 the TellTale tenant submitted Eleven v4 and v4 Turbo speech operations through the media operation API. Three concurrent submissions returned HTTP 500 `media_operation_store_error`. Operation wait reads returned HTTP 429 while the tenant's operations were active. The B369 CI recovery recorded the same store error in `TestImageGenerationKeepsTextCapacityAndProvesCancellationAuthority`, which passed in isolation.
+  Requirements:
+  - Find and fix the cause of the store error for concurrent submissions within tenant capacity.
+  - Find why wait reads returned HTTP 429. Fix it if the read contract does not allow that response.
+  Validation:
+  - Reproduce the store error with three or four concurrent speech submissions from one tenant through the public API before the fix.
+  - Verify that the same submissions and their wait reads succeed after the fix.
+
 - [x] [B394] {I341} Expose empty API reference status regions.
   The search, copy, and public catalog status regions entered the accessibility tree only when populated. The initial search status lookup found no element. The change to `resources.css` keeps all three empty regions accessible in Chromium.
 
@@ -223,6 +232,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 - [ ] [B361] (P2) Restore ElevenLabs voice discovery for current US preview URLs.
   During F112, the native premade voice search for George returned HTTP 200 with a preview URL on `api.us.elevenlabs.io`. The same query through the proxy returned HTTP 502. The current ElevenLabs voice binding declares only the Google Cloud Storage preview origin. The premade Sarah query succeeds through the proxy with a preview on the declared origin.
   Verify the documented API preview origin and provider-authority requirements. Add focused coverage for the current preview, allowed origin and path checks, credential isolation, and continued rejection of unrelated origins.
+  TellTale evidence: On 2026-12-08 the default account voice list pages for the TellTale tenant returned HTTP 502 `media_voice_provider_error`. Reads with `page_size=1` and name searches returned 17 of the 35 account voices. The preview origin is a possible cause.
 
 - [-] [B360] (P1) Move Moonshot connection verification off restricted Kimi K2.6.
   Production advertises `kimi-k2.6` and the catalog selects it for both Moonshot text defaults and connection verification. The account connection handler always uses the catalog verification selector on creation and credential changes. Kimi restricts K2 access to accounts registered before November 1, 2026, so eligible K3 accounts can fail verification on the K2 probe. [Kimi model list](https://platform.kimi.ai/docs/models)
@@ -2906,6 +2916,15 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - After the production database has run the step, delete `migratePrepaidAccessGrants`, `clearProviderDefaults`, and their tests.
   Validation:
   - Schema tests pass without the step.
+
+- [ ] [I362] (P1) Raise media operation capacity for concurrent narration.
+  Evidence: The production configuration sets `media_operation_workers: 2` and `tenant_media_operation_capacity: 4`. The capacity counts queued and running operations of all media kinds. On 2026-12-08 four concurrent TellTale Story narrations, three chunks each, completed in 57 to 124 seconds. Some submissions waited up to 93 seconds for capacity and received HTTP 429.
+  TellTale F034 sends one whole-Story Eleven v4 Turbo operation for each chosen Story, at most three at once. The same tenant also submits image operations.
+  Requirements:
+  - Set the media worker count and the tenant capacity so that three speech operations and one image operation from one tenant run at once.
+  - Keep the ElevenLabs active request count within the account's concurrency limit.
+  Validation:
+  - Run three concurrent whole-Story speech operations and one image operation for one tenant. Verify that no submission receives HTTP 429 and that the speech operations run at the same time.
 
 - [ ] [I357] (P2) Bound the prices of the remaining available text offerings.
   On 2026-12-07, 18 available priced text offerings cannot bound a funds reservation, so F131 does not enable them.
