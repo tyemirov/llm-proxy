@@ -56,8 +56,11 @@ var (
 	errMediaOperationNotFound       = errors.New(llmproxycontract.ErrorCodeMediaOperationNotFound)
 	errMediaOperationIntentConflict = errors.New(llmproxycontract.ErrorCodeMediaOperationIntentConflict)
 	errMediaOperationCapacity       = errors.New(llmproxycontract.ErrorCodeMediaOperationCapacity)
-	errMediaOperationStore          = errors.New(llmproxycontract.ErrorCodeMediaOperationStore)
-	errMediaOperationExpired        = errors.New(llmproxycontract.ErrorCodeMediaOperationExpired)
+	// errMediaOperationCancelledBeforeDispatch ends an operation that the caller
+	// cancelled before any provider request.
+	errMediaOperationCancelledBeforeDispatch = errors.New("media_operation_cancelled_before_dispatch")
+	errMediaOperationStore                   = errors.New(llmproxycontract.ErrorCodeMediaOperationStore)
+	errMediaOperationExpired                 = errors.New(llmproxycontract.ErrorCodeMediaOperationExpired)
 )
 
 type mediaOperationExpiredError struct {
@@ -125,6 +128,17 @@ type MediaOperationExecutionRequest struct {
 	// recordUsage commits provider measurements before output publication.
 	// Customer-owned execution does not write to the financial journal.
 	recordUsage func(journalUsageEvidenceInput) error
+	// dispatch records provider dispatch before the first provider request.
+	// The upstream HTTP chain opens it after admission. A transport without
+	// upstream admission opens it before its first provider call.
+	dispatch *upstreamDispatchGate
+}
+
+// Dispatch records provider dispatch before a provider request that does not
+// pass through the scoped HTTP clients. The scoped clients record it after
+// upstream admission. Only Execute requests carry a dispatch transition.
+func (request MediaOperationExecutionRequest) Dispatch(ctx context.Context) error {
+	return request.dispatch.open(ctx)
 }
 
 // MediaOperationProviderReceipt separates private adapter recovery data from
@@ -317,7 +331,7 @@ type mediaOperationService struct {
 	dictatorQueue     chan string
 	dictatorRoutes    map[string]bool
 	queued            sync.Map
-	workerCount       int
+	interrupts        sync.Map
 	dictatorWorkers   int
 	claimLifetime     time.Duration
 	claimRenewal      time.Duration
@@ -398,15 +412,14 @@ func newMediaOperationService(configuration Configuration, managedTenants *manag
 		httpClient:        httpClient,
 		store:             store, assets: assets, adapters: maps.Clone(configuration.MediaOperationAdapters), voiceProviders: maps.Clone(configuration.MediaVoiceProviders),
 		catalog: catalog, providers: providers,
-		queue:             make(chan string, configuration.MediaOperationCapacity),
-		dictatorQueue:     make(chan string, configuration.MediaOperationCapacity),
-		workerCount:       configuration.MediaOperationWorkers,
+		queue:             make(chan string, configuration.upstreamCapacity.classes[upstreamMedia].Admitted),
+		dictatorQueue:     make(chan string, configuration.upstreamCapacity.classes[upstreamMedia].Admitted),
 		dictatorWorkers:   configuration.DictatorMediaOperationWorkers,
 		claimLifetime:     time.Duration(configuration.MediaOperationClaimSeconds) * time.Second,
 		claimRenewal:      time.Duration(configuration.MediaOperationClaimRenewalSeconds) * time.Second,
 		lifetime:          time.Duration(configuration.MediaOperationLifetimeSeconds) * time.Second,
-		globalCapacity:    configuration.MediaOperationCapacity,
-		tenantCapacity:    configuration.TenantMediaOperationCapacity,
+		globalCapacity:    configuration.upstreamCapacity.classes[upstreamMedia].Admitted,
+		tenantCapacity:    configuration.upstreamCapacity.tenant.Admitted,
 		terminalRetention: time.Duration(configuration.AssetRetentionSeconds) * time.Second,
 	}
 	service.dictatorRoutes = map[string]bool{}
@@ -486,16 +499,15 @@ func newMediaOperationService(configuration Configuration, managedTenants *manag
 	return service, nil
 }
 
+// start runs each accepted cloud operation in its own goroutine. Upstream
+// admission bounds its provider requests. Dictator operations keep a fixed
+// worker set because their transport has no upstream admission.
 func (service *mediaOperationService) start() {
-	if service.workerCount > 0 {
-		for workerIndex := 0; workerIndex < service.workerCount; workerIndex++ {
-			service.workers.Go(func() { service.runWorker(newMediaOperationIdentifier(), service.queue) })
-		}
-		for workerIndex := 0; workerIndex < service.dictatorWorkers; workerIndex++ {
-			service.workers.Go(func() { service.runWorker(newMediaOperationIdentifier(), service.dictatorQueue) })
-		}
-		service.workers.Go(service.runMaintenance)
+	service.workers.Go(service.launchOperations)
+	for workerIndex := 0; workerIndex < service.dictatorWorkers; workerIndex++ {
+		service.workers.Go(func() { service.runWorker(newMediaOperationIdentifier(), service.dictatorQueue) })
 	}
+	service.workers.Go(service.runMaintenance)
 	service.deliverPendingUsage()
 	service.expireTerminalData()
 	service.resumeOutstanding()
@@ -666,6 +678,9 @@ func (service *mediaOperationService) create(requestContext context.Context, req
 		defer service.assets.referenceMutex.Unlock()
 	}
 	transactionError := service.store.database.WithContext(requestContext).Transaction(func(transaction *gorm.DB) error {
+		if err := lockManagedMediaAcceptance(transaction, record.TenantID, keyDigest).Error; err != nil {
+			return fmt.Errorf("%w: lock media acceptance for tenant %s: %w", errMediaOperationStore, record.TenantID, err)
+		}
 		if hosted {
 			if _, err := lockProviderAssignmentTenant(transaction, requestTenant.userID, record.TenantID); err != nil {
 				return errMediaOperationUnavailable
@@ -778,7 +793,7 @@ func (service *mediaOperationService) cancel(requestContext context.Context, req
 		return mediaOperationResponse{}, errMediaOperationNotFound
 	}
 	var adapterRequest MediaOperationExecutionRequest
-	needsProviderCancel := false
+	needsProviderCancel, interruptExecution := false, false
 	service.assets.referenceMutex.Lock()
 	transactionError := service.store.database.WithContext(requestContext).Transaction(func(transaction *gorm.DB) error {
 		lock := lockManagedTenantMediaOperation(transaction, operationID, requestTenant.identifier.string())
@@ -805,8 +820,13 @@ func (service *mediaOperationService) cancel(requestContext context.Context, req
 					return saveError
 				}
 			}
+			// Dispatch reads the requested cancellation in its own transaction.
+			if record.ProviderExecutionState == MediaProviderExecutionNotDispatched {
+				interruptExecution = true
+				return nil
+			}
 			needsProviderCancel = true
-			adapterRequest = service.executionRequestFromRecord(record)
+			adapterRequest = service.executionRequestFromRecord(record, nil)
 			hosted, err := service.store.hostedMediaRequest(transaction, operationID)
 			if err != nil {
 				return err
@@ -827,6 +847,9 @@ func (service *mediaOperationService) cancel(requestContext context.Context, req
 			return mediaOperationResponse{}, errMediaOperationNotFound
 		}
 		return mediaOperationResponse{}, errMediaOperationStore
+	}
+	if interrupt, running := service.interrupts.Load(operationID); interruptExecution && running {
+		(*interrupt.(*context.CancelCauseFunc))(errMediaOperationCancelledBeforeDispatch)
 	}
 	if needsProviderCancel {
 		var record mediaOperationRecord
@@ -990,6 +1013,25 @@ func (service *mediaOperationService) reportMaintenanceError(phase mediaMaintena
 	service.logger.Errorw("media operation maintenance failed", "phase", string(phase), "operation_id", operationID, "error", fmt.Errorf("%s: %w", phase, err))
 }
 
+// launchOperations holds the queued entry until the operation goroutine ends, so
+// one process runs at most one goroutine for each operation.
+func (service *mediaOperationService) launchOperations() {
+	for {
+		select {
+		case <-service.workerContext.Done():
+			return
+		case operationID := <-service.queue:
+			if service.workerContext.Err() != nil {
+				return
+			}
+			service.workers.Go(func() {
+				defer service.queued.Delete(operationID)
+				service.runOperation(newMediaOperationIdentifier(), operationID)
+			})
+		}
+	}
+}
+
 func (service *mediaOperationService) runWorker(workerID string, queue <-chan string) {
 	for {
 		select {
@@ -1012,6 +1054,13 @@ func (service *mediaOperationService) runOperation(workerID string, operationID 
 }
 
 func (service *mediaOperationService) executeOperation(workerID string, operationID string) error {
+	// The interrupt is registered before the claim, so a cancellation that sees
+	// the claimed operation also reaches its execution.
+	operationContext, interrupt := context.WithCancelCause(service.workerContext)
+	defer interrupt(nil)
+	registration := &interrupt
+	service.interrupts.Store(operationID, registration)
+	defer service.interrupts.CompareAndDelete(operationID, registration)
 	record, generation, recoverOperation, claimError := service.claim(workerID, operationID)
 	if errors.Is(claimError, gorm.ErrRecordNotFound) {
 		return nil
@@ -1023,21 +1072,27 @@ func (service *mediaOperationService) executeOperation(workerID string, operatio
 	if adapter == nil {
 		return errors.Join(errMediaOperationUnavailable, service.finish(operationID, generation, MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()}))
 	}
-	requestContext, cancel := context.WithDeadline(service.workerContext, record.DeadlineAt)
+	requestContext, cancel := context.WithDeadline(operationContext, record.DeadlineAt)
 	defer cancel()
 	hosted, authorityError := service.store.hostedMediaRequest(service.store.database.WithContext(requestContext), record.OperationID)
 	if authorityError == nil && hosted != nil {
 		requestContext = context.WithValue(requestContext, hostedMediaRequestContextKey{}, *hosted)
 	}
 	var currentReference string
+	credential, deploymentOwned := adapter.(MediaOperationDeploymentCredential)
+	tenantAuthority := hosted == nil && !deploymentOwned
 	if hosted != nil {
 		currentReference = mediaJournalCredentialReference(*hosted)
 	} else if authorityError != nil {
 		currentReference = ""
-	} else if credential, deploymentOwned := adapter.(MediaOperationDeploymentCredential); deploymentOwned {
+	} else if deploymentOwned {
 		currentReference = credential.MediaOperationCredentialReference()
 	} else {
 		currentReference, authorityError = service.store.credentialReference(requestContext, record.TenantID, providerID(record.Provider))
+	}
+	if authorityError != nil && !recoverOperation && requestContext.Err() != nil {
+		// Shutdown, cancellation, or the deadline interrupted the authority read.
+		return service.finishUndispatched(requestContext, record, generation, MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()}, nil)
 	}
 	if authorityError != nil || currentReference == "" || currentReference != record.CredentialReference {
 		state := MediaOperationStateFailed
@@ -1046,7 +1101,13 @@ func (service *mediaOperationService) executeOperation(workerID string, operatio
 		}
 		return fmt.Errorf("resolve media authority for operation %s: %w", operationID, errors.Join(authorityError, errMediaOperationUnavailable, service.finish(operationID, generation, MediaOperationExecutionResult{State: state, ErrorCode: errMediaOperationUnavailable.Error()})))
 	}
-	request := service.executionRequestFromRecord(record)
+	if !recoverOperation && record.CancellationState == MediaCancellationRequested {
+		return service.finish(operationID, generation, MediaOperationExecutionResult{State: MediaOperationStateCancelled})
+	}
+	gate := &upstreamDispatchGate{dispatched: recoverOperation, transition: func() error {
+		return service.markDispatched(operationID, generation, record, tenantAuthority)
+	}}
+	request := service.executionRequestFromRecord(record, gate)
 	if hosted != nil {
 		var submissionRole hostedProviderRole
 		if !recoverOperation {
@@ -1075,12 +1136,12 @@ func (service *mediaOperationService) executeOperation(workerID string, operatio
 			return adapter.Recover(requestContext, request)
 		})
 	} else {
-		if dispatchError := service.markDispatched(operationID, generation, record.DispatchToken); dispatchError != nil {
-			return fmt.Errorf("dispatch media operation %s: %w", operationID, errors.Join(dispatchError, service.finish(operationID, generation, MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()})))
-		}
 		result = service.runWithClaimRenewal(requestContext, operationID, generation, func() MediaOperationExecutionResult {
 			return adapter.Execute(requestContext, request)
 		})
+		if undispatched, failure := gate.seal(); undispatched {
+			return service.finishUndispatched(requestContext, record, generation, result, failure)
+		}
 	}
 	if service.workerContext.Err() != nil {
 		if recovery, supported := adapter.(mediaOperationShutdownRecovery); supported {
@@ -1091,6 +1152,50 @@ func (service *mediaOperationService) executeOperation(workerID string, operatio
 		}
 	}
 	return service.finish(operationID, generation, result)
+}
+
+// finishUndispatched settles an operation whose provider received no request.
+// Shutdown returns it to the queue. Its deadline fails it with a dedicated code.
+func (service *mediaOperationService) finishUndispatched(requestContext context.Context, record mediaOperationRecord, generation uint64, result MediaOperationExecutionResult, failure error) error {
+	operationID := record.OperationID
+	switch {
+	case errors.Is(failure, errMediaOperationCancelledBeforeDispatch) || errors.Is(context.Cause(requestContext), errMediaOperationCancelledBeforeDispatch):
+		result = MediaOperationExecutionResult{State: MediaOperationStateCancelled}
+	case failure != nil:
+		return fmt.Errorf("dispatch media operation %s: %w", operationID, errors.Join(failure, service.finish(operationID, generation, MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()})))
+	case service.workerContext.Err() != nil:
+		return service.requeueUndispatched(record, generation)
+	case errors.Is(requestContext.Err(), context.DeadlineExceeded):
+		result = MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: llmproxycontract.ErrorCodeMediaOperationNotStarted}
+	case result.State == MediaOperationStateUncertain:
+		result = MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()}
+	}
+	return service.finish(operationID, generation, result)
+}
+
+// requeueUndispatched expires the claim and keeps its generation, so the next
+// claim fences this worker.
+func (service *mediaOperationService) requeueUndispatched(record mediaOperationRecord, generation uint64) error {
+	operationID := record.OperationID
+	now := service.store.now()
+	return service.store.database.Transaction(func(transaction *gorm.DB) error {
+		if err := lockMediaOperationClaim(transaction, operationID, generation, now); err != nil {
+			return err
+		}
+		result := transaction.Model(&mediaOperationRecord{}).
+			Where("operation_id = ? AND public_state = ? AND provider_execution_state = ?", operationID, MediaOperationStateRunning, MediaProviderExecutionNotDispatched).
+			Updates(map[string]any{"public_state": MediaOperationStateQueued, "updated_at": now})
+		if result.Error != nil {
+			return fmt.Errorf("requeue media operation %s: %w", operationID, result.Error)
+		}
+		if result.RowsAffected != 1 {
+			return errMediaOperationStore
+		}
+		if err := transaction.Model(&mediaOperationClaimRecord{}).Where("operation_id = ? AND generation = ?", operationID, generation).Update("expires_at", now).Error; err != nil {
+			return fmt.Errorf("release requeued claim for operation %s: %w", operationID, err)
+		}
+		return service.store.releaseMediaJournalClaim(transaction, record, now)
+	})
 }
 
 func (service *mediaOperationService) retainShutdownRecovery(operationID string, generation uint64, recovery mediaOperationShutdownRecovery) (bool, error) {
@@ -1238,23 +1343,49 @@ func (service *mediaOperationService) claim(workerID string, operationID string)
 	return record, generation, recoverOperation, transactionError
 }
 
-func (service *mediaOperationService) markDispatched(operationID string, generation uint64, dispatchToken string) error {
+// markDispatched records provider dispatch intent and any hosted funds
+// reservation. An operation can wait for upstream admission after its claim,
+// so dispatch rechecks cancellation, the claimed execution binding, and a
+// tenant connection's current version. Hosted requests authorize each
+// provider request separately.
+func (service *mediaOperationService) markDispatched(operationID string, generation uint64, claimed mediaOperationRecord, tenantAuthority bool) error {
 	now := service.store.now()
 	return service.store.database.Transaction(func(transaction *gorm.DB) error {
 		if err := lockMediaOperationClaim(transaction, operationID, generation, now); err != nil {
 			return err
 		}
-		if err := service.dispatchHostedMedia(transaction, operationID, generation, now); err != nil {
+		var current mediaOperationRecord
+		if err := transaction.Select("cancellation_state", "execution_binding").First(&current, "operation_id = ?", operationID).Error; err != nil {
+			return fmt.Errorf("read dispatch state for operation %s: %w", operationID, err)
+		}
+		if current.CancellationState == MediaCancellationRequested {
+			return errMediaOperationCancelledBeforeDispatch
+		}
+		if current.ExecutionBinding != claimed.ExecutionBinding {
+			return fmt.Errorf("dispatch media operation %s: execution binding changed: %w", operationID, errMediaOperationUnavailable)
+		}
+		if err := service.dispatchHostedMedia(transaction, claimed, generation, now); err != nil {
 			return err
 		}
 		result := transaction.Model(&mediaOperationRecord{}).
 			Where("operation_id = ? AND public_state = ? AND provider_execution_state = ?", operationID, MediaOperationStateRunning, MediaProviderExecutionNotDispatched).
-			Updates(map[string]any{"provider_execution_state": MediaProviderExecutionDispatched, "dispatch_token": dispatchToken, "updated_at": now})
+			Updates(map[string]any{"provider_execution_state": MediaProviderExecutionDispatched, "dispatch_token": claimed.DispatchToken, "updated_at": now})
 		if result.Error != nil {
 			return fmt.Errorf("persist dispatch for operation %s: %w", operationID, result.Error)
 		}
 		if result.RowsAffected != 1 {
 			return errMediaOperationStore
+		}
+		// The connection check follows the dispatch write, so it reads the
+		// connection version that this dispatch commits with.
+		if tenantAuthority {
+			reference, err := (&mediaOperationStore{database: transaction}).credentialReference(transaction.Statement.Context, claimed.TenantID, providerID(claimed.Provider))
+			if err != nil {
+				return fmt.Errorf("resolve dispatch authority for operation %s: %w", operationID, err)
+			}
+			if reference != claimed.CredentialReference {
+				return fmt.Errorf("dispatch media operation %s: credential changed: %w", operationID, errMediaOperationUnavailable)
+			}
 		}
 		return nil
 	})
@@ -1497,22 +1628,23 @@ func deliverMediaOperationUsage(transaction *gorm.DB, record mediaOperationRecor
 
 func callerSafeMediaOperationError(errorCode string) string {
 	switch strings.TrimSpace(errorCode) {
-	case "provider_error", "provider_rate_limited", "operation_deadline_exceeded", "provider_outcome_unknown", "worker_claim_lost", llmproxycontract.ErrorCodeMediaWorkerShutdown, "asset_publication_failed", "provider_result_invalid", llmproxycontract.ErrorCodeUsageJournalUnavailable, errMediaOperationUnavailable.Error():
+	case "provider_error", "provider_rate_limited", "operation_deadline_exceeded", llmproxycontract.ErrorCodeMediaOperationNotStarted, "provider_outcome_unknown", "worker_claim_lost", llmproxycontract.ErrorCodeMediaWorkerShutdown, "asset_publication_failed", "provider_result_invalid", llmproxycontract.ErrorCodeUsageJournalUnavailable, errMediaOperationUnavailable.Error():
 		return strings.TrimSpace(errorCode)
 	default:
 		return ""
 	}
 }
 
-func (service *mediaOperationService) executionRequestFromRecord(record mediaOperationRecord) MediaOperationExecutionRequest {
+func (service *mediaOperationService) executionRequestFromRecord(record mediaOperationRecord, gate *upstreamDispatchGate) MediaOperationExecutionRequest {
 	account, _, _ := strings.Cut(record.CredentialReference, ":v")
 	if _, deploymentOwned := service.adapters[mediaOperationAdapterKey(record.Capability, record.Provider, record.Model)].(MediaOperationDeploymentCredential); deploymentOwned {
 		account = upstreamDeploymentAccountPrefix + record.Provider
 	}
 	client := func(class upstreamWorkClass) HTTPDoer {
-		return scopedUpstreamHTTPDoer{next: service.httpClient, scope: upstreamRequestScope{tenant: record.TenantID, account: account, operationID: record.OperationID, class: class}}
+		return scopedUpstreamHTTPDoer{next: service.httpClient, scope: upstreamRequestScope{tenant: record.TenantID, account: account, operationID: record.OperationID, class: class, dispatch: gate}}
 	}
 	return MediaOperationExecutionRequest{
+		dispatch:            gate,
 		HTTP:                MediaOperationHTTPClients{Submission: client(upstreamMedia), Status: client(upstreamStatus), Transfer: client(upstreamTransfer)},
 		CredentialReference: record.CredentialReference, OperationID: record.OperationID, TenantID: record.TenantID, DispatchToken: record.DispatchToken, Capability: record.Capability,
 		Provider: record.Provider, Model: record.Model, Input: append(json.RawMessage(nil), record.NormalizedInput...),

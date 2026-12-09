@@ -25,10 +25,13 @@ import (
 const controlledMediaAdapterKey = "video.generate|xai|grok-imagine-video-1.5"
 
 type controlledMediaOperationAdapter struct {
-	executeStarted  chan struct{}
-	releaseExecute  chan struct{}
-	executeCalls    atomic.Int32
-	validationCalls atomic.Int32
+	executeStarted chan struct{}
+	releaseExecute chan struct{}
+	// undispatchedPrompt selects work that waits before its provider request,
+	// as an operation waits for upstream admission.
+	undispatchedPrompt string
+	executeCalls       atomic.Int32
+	validationCalls    atomic.Int32
 }
 
 type restartMediaOperationAdapter struct {
@@ -41,8 +44,11 @@ func (*restartMediaOperationAdapter) Validate(_ context.Context, request proxy.M
 	return proxy.MediaOperationValidatedRequest{Input: request.Input, Controls: request.Controls}, nil
 }
 
-func (adapter *restartMediaOperationAdapter) Execute(_ context.Context, request proxy.MediaOperationExecutionRequest) proxy.MediaOperationExecutionResult {
+func (adapter *restartMediaOperationAdapter) Execute(ctx context.Context, request proxy.MediaOperationExecutionRequest) proxy.MediaOperationExecutionResult {
 	adapter.executeCalls.Add(1)
+	if err := request.Dispatch(ctx); err != nil {
+		return proxy.MediaOperationExecutionResult{State: proxy.MediaOperationStateFailed, ErrorCode: "media_operation_unavailable"}
+	}
 	_ = adapter.database.Exec("UPDATE media_operation_claim_records SET worker_id = ?, generation = generation + 1, expires_at = ? WHERE operation_id = ?", "crashed-worker", time.Now().Add(100*time.Millisecond), request.OperationID).Error
 	return proxy.MediaOperationExecutionResult{State: proxy.MediaOperationStateSucceeded, ProviderHandle: "lost-response-handle"}
 }
@@ -75,8 +81,19 @@ func (adapter *controlledMediaOperationAdapter) Validate(_ context.Context, requ
 	return validated, nil
 }
 
-func (adapter *controlledMediaOperationAdapter) Execute(requestContext context.Context, _ proxy.MediaOperationExecutionRequest) proxy.MediaOperationExecutionResult {
+func (adapter *controlledMediaOperationAdapter) Execute(requestContext context.Context, request proxy.MediaOperationExecutionRequest) proxy.MediaOperationExecutionResult {
 	adapter.executeCalls.Add(1)
+	var input struct {
+		Prompt string `json:"prompt"`
+	}
+	if err := json.Unmarshal(request.Input, &input); err != nil {
+		return proxy.MediaOperationExecutionResult{State: proxy.MediaOperationStateFailed, ErrorCode: "provider_result_invalid"}
+	}
+	if adapter.undispatchedPrompt == "" || input.Prompt != adapter.undispatchedPrompt {
+		if err := request.Dispatch(requestContext); err != nil {
+			return proxy.MediaOperationExecutionResult{State: proxy.MediaOperationStateFailed, ErrorCode: "media_operation_unavailable"}
+		}
+	}
 	select {
 	case adapter.executeStarted <- struct{}{}:
 	default:
@@ -117,7 +134,10 @@ func (*invalidSuccessMediaOperationAdapter) Validate(_ context.Context, request 
 	return proxy.MediaOperationValidatedRequest{Input: request.Input, Controls: request.Controls}, nil
 }
 
-func (*invalidSuccessMediaOperationAdapter) Execute(context.Context, proxy.MediaOperationExecutionRequest) proxy.MediaOperationExecutionResult {
+func (*invalidSuccessMediaOperationAdapter) Execute(ctx context.Context, request proxy.MediaOperationExecutionRequest) proxy.MediaOperationExecutionResult {
+	if err := request.Dispatch(ctx); err != nil {
+		return proxy.MediaOperationExecutionResult{State: proxy.MediaOperationStateFailed, ErrorCode: "media_operation_unavailable"}
+	}
 	return proxy.MediaOperationExecutionResult{State: proxy.MediaOperationStateSucceeded, ProviderHandle: "invalid-success"}
 }
 
@@ -272,8 +292,20 @@ func TestMediaVoiceResourcesAreTenantOwnedAndProviderPrivate(testingInstance *te
 	}
 }
 
-func TestMediaOperationRejectsInvalidIntentWithoutDispatchAndCancelsQueuedWork(testingInstance *testing.T) {
-	adapter := &controlledMediaOperationAdapter{executeStarted: make(chan struct{}, 2), releaseExecute: make(chan struct{})}
+// cancelUndispatchedMediaOperation cancels an operation that waits before its
+// provider request and returns its terminal state.
+func cancelUndispatchedMediaOperation(t *testing.T, client llmproxyclient.Client, operationID string) (llmproxyclient.MediaOperation, error) {
+	t.Helper()
+	if _, err := client.CancelMediaOperation(t.Context(), operationID); err != nil {
+		return llmproxyclient.MediaOperation{}, err
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	return client.WaitMediaOperation(ctx, operationID, 5*time.Millisecond)
+}
+
+func TestMediaOperationRejectsInvalidIntentWithoutDispatchAndCancelsUndispatchedWork(testingInstance *testing.T) {
+	adapter := &controlledMediaOperationAdapter{executeStarted: make(chan struct{}, 2), releaseExecute: make(chan struct{}), undispatchedPrompt: "two"}
 	tenantSecret := "media-operation-cancel-secret"
 	router := buildMediaOperationRouter(testingInstance, tenantSecret, adapter)
 	server := httptest.NewServer(router)
@@ -304,17 +336,27 @@ func TestMediaOperationRejectsInvalidIntentWithoutDispatchAndCancelsQueuedWork(t
 	}
 	secondInput := validInput
 	secondInput.Input = json.RawMessage(`{"prompt":"two"}`)
-	second, secondError := client.CreateMediaOperation(context.Background(), "queued-operation", secondInput)
+	second, secondError := client.CreateMediaOperation(context.Background(), "undispatched-operation", secondInput)
 	if secondError != nil || second.State != proxy.MediaOperationStateQueued {
 		testingInstance.Fatalf("second=%+v error=%v", second, secondError)
 	}
-	cancelled, cancellationError := client.CancelMediaOperation(context.Background(), second.OperationID)
+	select {
+	case <-adapter.executeStarted:
+	case <-time.After(time.Second):
+		testingInstance.Fatal("second operation did not start beside the first")
+	}
+	if _, cancellationError := client.CancelMediaOperation(context.Background(), second.OperationID); cancellationError != nil {
+		testingInstance.Fatal(cancellationError)
+	}
+	cancelContext, cancelCancellationWait := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancelCancellationWait()
+	cancelled, cancellationError := client.WaitMediaOperation(cancelContext, second.OperationID, 10*time.Millisecond)
 	if cancellationError != nil || cancelled.State != proxy.MediaOperationStateCancelled || cancelled.CancellationState != proxy.MediaCancellationConfirmed {
 		testingInstance.Fatalf("cancelled=%+v error=%v", cancelled, cancellationError)
 	}
 	invalid := validInput
 	invalid.Input = json.RawMessage(`{"prompt":""}`)
-	if _, invalidError := client.CreateMediaOperation(context.Background(), "invalid-operation", invalid); httpFailureStatus(invalidError) != http.StatusBadRequest || adapter.executeCalls.Load() != 1 {
+	if _, invalidError := client.CreateMediaOperation(context.Background(), "invalid-operation", invalid); httpFailureStatus(invalidError) != http.StatusBadRequest || adapter.executeCalls.Load() != 2 {
 		testingInstance.Fatalf("invalid error=%v executes=%d", invalidError, adapter.executeCalls.Load())
 	}
 	close(adapter.releaseExecute)
@@ -326,8 +368,8 @@ func TestMediaOperationRejectsInvalidIntentWithoutDispatchAndCancelsQueuedWork(t
 	if deleteError := client.DeleteAsset(context.Background(), inputAsset.AssetID); deleteError != nil {
 		testingInstance.Fatalf("terminal input deletion error=%v", deleteError)
 	}
-	if adapter.executeCalls.Load() != 1 {
-		testingInstance.Fatalf("cancelled queued operation dispatched: %d", adapter.executeCalls.Load())
+	if adapter.executeCalls.Load() != 2 {
+		testingInstance.Fatalf("operations executed again: %d", adapter.executeCalls.Load())
 	}
 }
 
@@ -383,7 +425,7 @@ func TestMediaOperationRestartRecoversDispatchedWorkAndDeduplicatesUsage(testing
 	tenant := testfixtures.StandardManagedTenant(tenantSecret)
 	tenant.Defaults = proxy.TenantDefaults{Provider: proxy.ProviderNameXAI, Model: proxy.ModelNameGrok43}
 	configuration, provisionError := testfixtures.ProvisionManagedRouter(testingInstance, proxy.Configuration{
-		ProviderCatalog: testfixtures.ProviderCatalog(testingInstance), AssetStorePath: testingInstance.TempDir(), MediaOperationWorkers: 1,
+		ProviderCatalog: testfixtures.ProviderCatalog(testingInstance), AssetStorePath: testingInstance.TempDir(),
 		MediaOperationClaimSeconds: 2, MediaOperationClaimRenewalSeconds: 1,
 		MediaOperationAdapters: map[string]proxy.MediaOperationAdapter{controlledMediaAdapterKey: adapter},
 	}, zap.NewNop().Sugar(), tenant)
@@ -483,7 +525,6 @@ func buildMediaOperationRouter(testingInstance *testing.T, tenantSecret string, 
 	tenant.Defaults = proxy.TenantDefaults{Provider: proxy.ProviderNameXAI, Model: proxy.ModelNameGrok43}
 	router, routerError := testfixtures.BuildManagedRouter(testingInstance, proxy.Configuration{
 		ProviderCatalog: testfixtures.ProviderCatalog(testingInstance), AssetStorePath: testingInstance.TempDir(),
-		MediaOperationWorkers:  1,
 		MediaOperationAdapters: map[string]proxy.MediaOperationAdapter{controlledMediaAdapterKey: adapter},
 	}, zap.NewNop().Sugar(), tenant)
 	if routerError != nil {

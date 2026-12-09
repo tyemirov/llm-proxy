@@ -715,7 +715,7 @@ func TestMediaLimitAndMessageMediaEdgeContracts(t *testing.T) {
 		t.Fatal(configError)
 	}
 	invalidCapacity := validConfiguration
-	invalidCapacity.MediaOperationWorkers = 0
+	invalidCapacity.DictatorMediaOperationWorkers = 0
 	if configError := validateConfig(invalidCapacity); configError == nil {
 		t.Fatal("invalid media operation capacity accepted")
 	}

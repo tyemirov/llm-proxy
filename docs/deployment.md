@@ -111,7 +111,14 @@ traffic outside the manifest's trusted networks.
 | Health (`/healthz`) | 90 |
 | Structured request status (`/v2/requests`) | 30 |
 | System One (`/v1/systemone`) | 90 |
+| Media operations (`/model/v1/operations`), including submissions, status reads, and cancellations | None |
 | Default API handler, including model submissions | 90 |
+
+The media operation status read contract has no `429` response, and clients
+poll active operations until they finish. The handler prefix also covers
+submissions and cancellations, so none of these requests has an ingress limit.
+Every request requires tenant authentication. Only submissions pass the
+accepted-operation capacity check.
 
 An exhausted handler returns an empty `429` with `Retry-After`. The browser
 origin receives credentialed CORS headers that expose `Retry-After`. A dashboard

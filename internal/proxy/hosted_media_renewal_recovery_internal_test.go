@@ -73,40 +73,37 @@ func TestHostedMediaRenewalFailuresRetainFundsAndPreventResubmission(t *testing.
 }
 
 func TestHostedMediaAuthorizationStorageFailuresPreventProviderCalls(t *testing.T) {
-	for _, scenario := range []struct{ name, state string }{
-		{"claim-lock", MediaOperationStateRunning},
-		{"journal-read", MediaOperationStateUncertain},
+	// Authorization runs before dispatch, and dispatch runs after upstream
+	// admission. A failure in either step leaves the provider uncalled.
+	for _, scenario := range []struct{ name, state, recovery string }{
+		{"claim-lock", MediaOperationStateRunning, MediaOperationStateQueued},
+		{"dispatch-journal-read", MediaOperationStateFailed, MediaOperationStateFailed},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			fixture := newFundedMediaRecoveryFixture(t)
-			var dispatched atomic.Bool
+			var authorized atomic.Bool
 			var failures atomic.Int64
-			updates := fixture.database.database.Callback().Update()
 			queries := fixture.database.database.Callback().Query()
 			if scenario.name == "claim-lock" {
 				if err := fixture.database.database.Exec(`CREATE TRIGGER reject_media_authorization BEFORE UPDATE OF generation ON media_operation_claim_records
-					WHEN EXISTS (SELECT 1 FROM media_operation_records WHERE operation_id = NEW.operation_id AND provider_execution_state = 'dispatched')
+					WHEN EXISTS (SELECT 1 FROM media_operation_records WHERE operation_id = NEW.operation_id AND public_state = 'running')
 					BEGIN SELECT RAISE(ABORT, 'controlled_media_authorization_lock_failure'); END`).Error; err != nil {
 					t.Fatal(err)
 				}
-			} else {
-				if err := updates.After("gorm:update").Register("test:media_authorization_dispatch", func(tx *gorm.DB) {
-					if tx.Error == nil && tx.Statement.Table == "media_operation_records" {
-						if values, ok := tx.Statement.Dest.(map[string]any); ok && values["provider_execution_state"] == MediaProviderExecutionDispatched {
-							dispatched.Store(true)
-						}
-					}
-				}); err != nil {
-					t.Fatal(err)
+			} else if err := queries.Before("gorm:query").Register("test:media_authorization_read", func(tx *gorm.DB) {
+				if tx.DryRun || tx.Statement.Table != "managed_journal_request_records" {
+					return
 				}
-				if err := queries.Before("gorm:query").Register("test:media_authorization_read", func(tx *gorm.DB) {
-					if !tx.DryRun && tx.Statement.Table == "managed_journal_request_records" && dispatched.CompareAndSwap(true, false) {
-						failures.Add(1)
-						tx.AddError(errors.New("controlled_media_authorization_read_failure"))
-					}
-				}); err != nil {
-					t.Fatal(err)
+				if tx.Statement.Context.Value(hostedMediaAuthorizationContextKey{}) != nil {
+					authorized.Store(true)
+					return
 				}
+				if authorized.CompareAndSwap(true, false) {
+					failures.Add(1)
+					tx.AddError(errors.New("controlled_media_dispatch_read_failure"))
+				}
+			}); err != nil {
+				t.Fatal(err)
 			}
 			fixture.worker.runOperation("authorization-failure-worker", fixture.operationID)
 			if scenario.name == "claim-lock" {
@@ -117,15 +114,12 @@ func TestHostedMediaAuthorizationStorageFailuresPreventProviderCalls(t *testing.
 				if err := queries.Remove("test:media_authorization_read"); err != nil {
 					t.Fatal(err)
 				}
-				if err := updates.Remove("test:media_authorization_dispatch"); err != nil {
-					t.Fatal(err)
-				}
 				if failures.Load() != 1 {
-					t.Fatalf("authorization read failures=%d want=1", failures.Load())
+					t.Fatalf("dispatch read failures=%d want=1", failures.Load())
 				}
 			}
 			fixture.assertFailure(t, scenario.state, 0)
-			fixture.recover(t, scenario.state)
+			fixture.recover(t, scenario.recovery)
 		})
 	}
 }

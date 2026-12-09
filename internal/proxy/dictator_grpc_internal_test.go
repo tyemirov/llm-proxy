@@ -254,7 +254,7 @@ func TestDictatorConnectionAuthorityAtExecutionBoundary(t *testing.T) {
 	}
 	store := &managedTenantStore{routingDefaults: fixture.service.providers, providerKeyCipher: internalManagedProviderKeyCipher()}
 	adapter := &accountDictatorAdapter{provider: ProviderNameDictator, model: ModelNameDictatorWhisperBase, transport: fixture.service.providers.definitions[providerID(ProviderNameDictator)].transports["speech"], tenants: store, store: fixture.service.store, assets: fixture.service.assets}
-	request := MediaOperationExecutionRequest{TenantID: fixture.tenant.identifier.string(), CredentialReference: "connection-internal:v3", ProviderHandle: "private-handle"}
+	request := MediaOperationExecutionRequest{TenantID: fixture.tenant.identifier.string(), CredentialReference: "connection-internal:v3", ProviderHandle: "private-handle", dispatch: &upstreamDispatchGate{transition: func() error { return nil }}}
 	if result := adapter.Execute(context.Background(), request); result.State != MediaOperationStateFailed {
 		t.Fatalf("dispatched without assignment: %+v", result)
 	}

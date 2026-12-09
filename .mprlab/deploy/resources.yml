@@ -391,6 +391,19 @@ mprlab_resources:
                                 allow_credentials: true
                                 allowed_origins:
                                     - https://llm-proxy.mprlab.com
+                          id: media-operations
+                          path_prefix: /model/v1/operations
+                          transport:
+                            dial_timeout_seconds: 10
+                            protocol: http
+                            read_timeout_seconds: 3660
+                            response_header_timeout_seconds: 3660
+                          upstream: llm-proxy.http
+                        - access:
+                            browser:
+                                allow_credentials: true
+                                allowed_origins:
+                                    - https://llm-proxy.mprlab.com
                             rate_limit:
                                 events: 90
                                 window_seconds: 60

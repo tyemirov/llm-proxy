@@ -305,7 +305,7 @@ func newHostedMediaAdmissionHTTPServer(t *testing.T, database *gormManagedTenant
 		workerContext:   t.Context(),
 		logger:          zap.NewNop().Sugar(),
 		hostedAdmission: func(*gorm.DB, managedJournalRequestRecord, mediaOperationRecord) error { return nil },
-		httpClient:      http.DefaultClient,
+		httpClient:      dispatchGateHTTPDoer{next: http.DefaultClient},
 		store:           store, assets: newTenantAssetStore(t.TempDir(), 4096, 60), providers: internalManagementProviderRegistry(),
 		catalog: catalog, adapters: map[string]MediaOperationAdapter{},
 		queue: make(chan string, 10), lifetime: time.Hour, claimLifetime: time.Minute, claimRenewal: 20 * time.Second,

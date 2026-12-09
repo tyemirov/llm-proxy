@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -191,13 +192,16 @@ func TestUpstreamAdmissionHTTPInteractiveOnlyOriginRejectsBulk(t *testing.T) {
 	defer upstream.Close()
 	doer := admissionTestHTTPDoer(t, upstream.URL, admissionOriginB, upstreamRateLimits{})
 	for _, class := range []upstreamWorkClass{upstreamMedia, upstreamStatus, upstreamTransfer} {
-		ctx := requestContextWithUpstreamScope(context.Background(), upstreamRequestScope{tenant: "tenant", account: "account", class: class})
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, upstream.URL, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := doer.Do(request); !errors.Is(err, errQueueFull) {
-			t.Fatalf("interactive-only bulk class=%v: %v", class, err)
+		for _, operationID := range []string{"", "mop_interactive_only"} {
+			ctx := requestContextWithUpstreamScope(context.Background(), upstreamRequestScope{tenant: "tenant", account: "account", operationID: operationID, class: class})
+			request, err := http.NewRequestWithContext(ctx, http.MethodGet, upstream.URL, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The rejection is permanent configuration, so durable work does not wait.
+			if _, err := doer.Do(request); !errors.Is(err, ErrInvalidUpstreamCapacity) || errors.Is(err, errQueueFull) || !strings.Contains(err.Error(), "reason=interactive_only") {
+				t.Fatalf("interactive-only bulk class=%v operation=%q: %v", class, operationID, err)
+			}
 		}
 	}
 	response, err := doer.Do(admissionTestHTTPRequest(t, context.Background(), upstream.URL))

@@ -55,7 +55,11 @@ func newQualificationSafeHTTPDoer(next HTTPDoer) (HTTPDoer, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: admission transport required", errQualificationBudget)
 	}
-	client, ok := admission.next.(*http.Client)
+	gate, ok := admission.next.(dispatchGateHTTPDoer)
+	if !ok {
+		return nil, fmt.Errorf("%w: dispatch gate transport required", errQualificationBudget)
+	}
+	client, ok := gate.next.(*http.Client)
 	if !ok {
 		return nil, fmt.Errorf("%w: standard HTTP client required", errQualificationBudget)
 	}
@@ -78,7 +82,7 @@ func newQualificationSafeHTTPDoer(next HTTPDoer) (HTTPDoer, error) {
 	safeClient.Transport = transport
 	safeClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
 	guarded := *admission
-	guarded.next = &safeClient
+	guarded.next = dispatchGateHTTPDoer{next: &safeClient}
 	return &guarded, nil
 }
 

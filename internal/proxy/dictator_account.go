@@ -74,7 +74,12 @@ func (adapter *accountDictatorAdapter) Validate(ctx context.Context, request Med
 	return validated, nil
 }
 
+// Execute dispatches before it binds, because the Dictator transport has no
+// upstream admission.
 func (adapter *accountDictatorAdapter) Execute(ctx context.Context, request MediaOperationExecutionRequest) MediaOperationExecutionResult {
+	if err := request.Dispatch(ctx); err != nil {
+		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()}
+	}
 	bound, closeConnection, err := adapter.bind(ctx, request.TenantID, request.CredentialReference)
 	if err != nil {
 		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()}

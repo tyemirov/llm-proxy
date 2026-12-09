@@ -209,7 +209,7 @@ func speechFixture(t *testing.T, provider string, native http.HandlerFunc, chang
 		}
 	}))
 	t.Cleanup(upstream.Close)
-	configuration := proxy.Configuration{ProviderCatalog: elevenResourceCatalog(t, provider, upstream.URL), AssetStorePath: t.TempDir(), MaxAssetBytes: 128 << 10, UpstreamCapacity: testfixtures.UpstreamCapacity(4, 100), MediaOperationWorkers: 1, MediaOperationClaimSeconds: 7200, MediaOperationClaimRenewalSeconds: 3600}
+	configuration := proxy.Configuration{ProviderCatalog: elevenResourceCatalog(t, provider, upstream.URL), AssetStorePath: t.TempDir(), MaxAssetBytes: 128 << 10, UpstreamCapacity: testfixtures.UpstreamCapacity(4, 100), MediaOperationClaimSeconds: 7200, MediaOperationClaimRenewalSeconds: 3600}
 	for _, change := range changes {
 		change(&configuration)
 	}
@@ -503,7 +503,7 @@ func TestProviderSpeechConversionCancellationKeepsNativeRequestSingle(t *testing
 		<-release
 		w.Header().Set("Content-Type", "audio/mpeg")
 		_, _ = w.Write([]byte{1, 2})
-	})
+	}, oneMediaSubmission)
 	input := speechConversionInput(t, client)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
@@ -529,9 +529,9 @@ func TestProviderSpeechConversionCancellationKeepsNativeRequestSingle(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err = client.CancelMediaOperation(ctx, second.OperationID)
+	result, err = cancelUndispatchedMediaOperation(t, client, second.OperationID)
 	if err != nil || result.State != "cancelled" || posts.Load() != 1 {
-		t.Fatalf("queued cancellation=%+v err=%v posts=%d", result, err, posts.Load())
+		t.Fatalf("undispatched cancellation=%+v err=%v posts=%d", result, err, posts.Load())
 	}
 }
 

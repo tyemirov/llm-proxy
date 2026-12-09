@@ -376,7 +376,7 @@ func TestProviderSpeechGenerationCancellationKeepsNativeRequestSingle(t *testing
 		<-release
 		w.Header().Set("Content-Type", "audio/mpeg")
 		_, _ = w.Write([]byte{1, 2})
-	})
+	}, oneMediaSubmission)
 	input := speechGenerationInput(t, client)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
@@ -402,9 +402,9 @@ func TestProviderSpeechGenerationCancellationKeepsNativeRequestSingle(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err = client.CancelMediaOperation(ctx, second.OperationID)
+	result, err = cancelUndispatchedMediaOperation(t, client, second.OperationID)
 	if err != nil || result.State != "cancelled" || posts.Load() != 1 {
-		t.Fatalf("queued cancellation=%+v err=%v posts=%d", result, err, posts.Load())
+		t.Fatalf("undispatched cancellation=%+v err=%v posts=%d", result, err, posts.Load())
 	}
 }
 

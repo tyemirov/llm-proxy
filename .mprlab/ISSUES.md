@@ -60,7 +60,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   The usage journal shows raw tenant IDs. The usage journal and payment history show raw ISO 8601 timestamps. Show tenant names and formatted times, and keep the machine-readable `datetime` attribute.
   Resolved: the usage journal shows escaped tenant names, and both panels format times in UTC and keep the `datetime` attribute.
 
-- [ ] [B399] (P1) Accept concurrent media submissions without store errors.
+- [-] [B399] (P1) Accept concurrent media submissions without store errors.
   Evidence: On 2026-12-08 the TellTale tenant submitted Eleven v4 and v4 Turbo speech operations through the media operation API. Three concurrent submissions returned HTTP 500 `media_operation_store_error`. Operation wait reads returned HTTP 429 while the tenant's operations were active. The B369 CI recovery recorded the same store error in `TestImageGenerationKeepsTextCapacityAndProvesCancellationAuthority`, which passed in isolation.
   Requirements:
   - Find and fix the cause of the store error for concurrent submissions within tenant capacity.
@@ -68,6 +68,8 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Validation:
   - Reproduce the store error with three or four concurrent speech submissions from one tenant through the public API before the fix.
   - Verify that the same submissions and their wait reads succeed after the fix.
+  Store error cause: for a tenant with its own provider connection, the acceptance transaction read the idempotency identity and active counts before it inserted the operation. In SQLite WAL mode, a worker commit between the read and the insert made the insert fail with `database is locked (517)`. The prepaid path already took the writer first. Acceptance now takes the writer before its reads. `TestMediaOperationAcceptanceSurvivesConcurrentWorkerWrite` reproduced the 517 failure before the change and passes after it.
+  Status read cause: the proxy status handler cannot return `429`, and the read contract has no `429`. The gateway default handler limits each client IP to 90 requests per 60 seconds for all API paths, including status polls. The manifest now declares a `media-operations` handler for `/model/v1/operations` without an ingress limit. The prefix also covers submissions and cancellations. Before relying on this cause, confirm that the TellTale `429` responses had the gateway shape: an empty body with `Retry-After`. Production deployment and the public API check remain pending. I363 tracks the same read-first pattern in maintenance transactions.
 
 - [x] [B394] {I341} Expose empty API reference status regions.
   The search, copy, and public catalog status regions entered the accessibility tree only when populated. The initial search status lookup found no element. The change to `resources.css` keeps all three empty regions accessible in Chromium.
@@ -229,10 +231,11 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   The management API accepted mixed case and surrounding whitespace. Version 19 missed those values and startup rejected the retained retired selector.
   Cutover lookup follows the text resolver's normalization. Guarded updates match the stored representation. Startup tests cover current and predecessor profiles, repeated startup, and rejection after the migration marker.
 
-- [ ] [B361] (P2) Restore ElevenLabs voice discovery for current US preview URLs.
+- [-] [B361] (P2) Restore ElevenLabs voice discovery for current US preview URLs.
   During F112, the native premade voice search for George returned HTTP 200 with a preview URL on `api.us.elevenlabs.io`. The same query through the proxy returned HTTP 502. The current ElevenLabs voice binding declares only the Google Cloud Storage preview origin. The premade Sarah query succeeds through the proxy with a preview on the declared origin.
   Verify the documented API preview origin and provider-authority requirements. Add focused coverage for the current preview, allowed origin and path checks, credential isolation, and continued rejection of unrelated origins.
   TellTale evidence: On 2026-12-08 the default account voice list pages for the TellTale tenant returned HTTP 502 `media_voice_provider_error`. Reads with `page_size=1` and name searches returned 17 of the 35 account voices. The preview origin is a possible cause.
+  ElevenLabs documents `https://api.us.elevenlabs.io` as a US production API server. [ElevenLabs server location](https://elevenlabs.io/docs/developer-guides/specifying-server-location) The voice transport now declares it as a preview origin with a matching upstream allocation. `TestElevenLabsVoicePreviewsUseCheckedInOrigins` uses the checked-in catalog and capacity. It verifies both declared origins, a preview read without provider credentials, and rejection of lookalike, plain HTTP, and unrelated origins. The live preview path and its authentication requirement are not verified: reading the documented MediaOps credential was not permitted in this session. The test uses an invented preview path. After the live check, restrict the API origin to the observed preview path prefix, because the origin is an API host rather than a storage bucket.
 
 - [-] [B360] (P1) Move Moonshot connection verification off restricted Kimi K2.6.
   Production advertises `kimi-k2.6` and the catalog selects it for both Moonshot text defaults and connection verification. The account connection handler always uses the catalog verification selector on creation and credential changes. Kimi restricts K2 access to accounts registered before November 1, 2026, so eligible K3 accounts can fail verification on the K2 probe. [Kimi model list](https://platform.kimi.ai/docs/models)
@@ -2861,6 +2864,17 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [ ] [I363] (P2) {B399} Take the SQLite writer first in media maintenance transactions.
+  B399 found that a read-first transaction fails with `database is locked (517)` when a worker commits between its read and its write. Review of B399 found the same pattern in two maintenance paths in `internal/proxy/media_operations.go`:
+  - `expireTerminalData` starts each transaction with `readManagedMediaOperationForUpdate`. SQLite ignores `FOR UPDATE`, so the read does not take the writer.
+  - `deliverMediaOperationUsage` counts delivery records before it inserts the usage event when its caller has not taken the writer.
+  The next maintenance tick retries a failed transaction, and each failure is logged.
+  Requirements:
+  - Reproduce the failure for each path with a competing writer between the read and the write.
+  - Take the writer before the first read in each affected transaction.
+  Validation:
+  - Unit tests with a competing writer that uses no busy wait pass for each path.
+
 - [ ] [I355] (P1) Settle failed provider work without a customer charge.
   Failed provider work with a known provider cost produces a `policy_unresolved` charge. The customer's reservation stays held until an operator records an audited financial resolution.
   On 2026-12-07, the operator decided that the platform absorbs the provider cost of failed provider work, and that a customer cancellation is charged for measured usage. Absorbed cost has no per-account limit.
@@ -2917,13 +2931,30 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Validation:
   - Schema tests pass without the step.
 
-- [ ] [I362] (P1) Raise media operation capacity for concurrent narration.
-  Evidence: The production configuration sets `media_operation_workers: 2` and `tenant_media_operation_capacity: 4`. The capacity counts queued and running operations of all media kinds. On 2026-12-08 four concurrent TellTale Story narrations, three chunks each, completed in 57 to 124 seconds. Some submissions waited up to 93 seconds for capacity and received HTTP 429.
+- [-] [I362] (P1) Let provider limits control media operation concurrency.
+  Evidence: The production configuration sets `media_operation_workers: 2` and `tenant_media_operation_capacity: 4`. F022 added these defaults without a recorded basis. Each worker holds one operation for its full duration, so the service runs at most two cloud media operations at once for all tenants. The tenant capacity counts queued and running operations of all media kinds. On 2026-12-08 four concurrent TellTale Story narrations, three chunks each, completed in 57 to 124 seconds. Some submissions waited up to 93 seconds for capacity and received HTTP 429.
+  Upstream admission already applies the real provider limits to every worker request: origin limits such as `api.elevenlabs.io` at 5 active requests, tenant and account limits within each origin, round-robin tenant order, and the media, status, and transfer work class limits. The fixed worker pool is a smaller second limit with no external basis.
   TellTale F034 sends one whole-Story Eleven v4 Turbo operation for each chosen Story, at most three at once. The same tenant also submits image operations.
   Requirements:
-  - Set the media worker count and the tenant capacity so that three speech operations and one image operation from one tenant run at once.
-  - Keep the ElevenLabs active request count within the account's concurrency limit.
+  - Obtain independent architect review of the plan before implementation.
+  - Remove `media_operation_workers`. Start each accepted cloud operation when it is claimed. Its provider requests wait for upstream admission.
+  - Remove `tenant_media_operation_capacity` and `media_operation_capacity`. Upstream admission controls tenant fairness and provider concurrency.
+  - An accepted operation waits for upstream capacity until its deadline. A full origin queue does not fail the operation.
+  - Set the `api.elevenlabs.io` origin limit from the account's concurrency limit.
+  - Startup rejects the removed fields.
+  - Update `docs/request-execution.md`, `docs/local-setup.md`, and `docs/openapi.yaml`.
+  - `dictator_media_operation_workers` is out of scope.
+  Decision on 2026-12-09: keep the accepted-operation caps without new settings. `upstream_capacity.tenant.admitted` bounds the queued and running operations of one tenant. `upstream_capacity.media.admitted` bounds them for the service. A submission beyond either cap receives `429 media_operation_capacity_exceeded`.
+  Architect review on 2026-12-09 approved the direction with required changes:
+  - A waiting operation that never dispatched must return to `queued` on shutdown and end `failed` with a dedicated code at its deadline. It must not end `uncertain`.
+  - Waiting durable requests need a per-origin, per-tenant wait list in the admission scheduler with round-robin service.
+  - An interactive-only origin rejection needs its own permanent error.
+  - The plan must define the Dictator start condition, queue size, and admission behavior.
+  - The plan must bound in-memory asset reads, claim renewal writes, and goroutines for outstanding operations.
+  The review recommends keeping a per-tenant cap on queued and running operations, derived from `upstream_capacity.tenant.admitted`, with the existing `429 media_operation_capacity_exceeded` response.
+  Implementation: each claimed cloud operation runs in its own goroutine. A provider request of an accepted operation that meets a full admission limit waits in a per-origin list, and waiting tenants receive released capacity in turn. Dispatch intent and the hosted funds reservation are recorded right before the first provider request, so the service can prove that a waiting operation never reached the provider. Such an operation returns to `queued` on shutdown, ends `failed` with the new `operation_not_started` code at its deadline, and ends `cancelled` on cancellation without a provider request. Accepted operations hold at most `active` minus `interactive_reserve` requests on an origin and never take origin queue slots, so interactive requests keep the reserved slots and the whole origin queue. An origin, tenant, or account whose `active` limit equals `interactive_reserve` rejects accepted operations with a permanent configuration error. Dispatch rechecks cancellation, the execution binding, and the tenant connection version that the operation accepted. A requeued hosted operation keeps its funds hold until its deadline. Adapters that send provider requests without the scoped HTTP clients call `MediaOperationExecutionRequest.Dispatch` first. Dictator keeps its fixed workers and dispatches before its first gRPC request. A second architect review found that a waiting operation could take interactive queue slots and that an interrupted authority read failed a never-dispatched operation. Both are fixed. The ElevenLabs origin limit stays at 5 active requests: reading the account plan was not permitted in this session. The live boundary check remains pending until deployment.
   Validation:
+  - Unit tests cover operations that start without a worker limit, wait for origin capacity, alternate between tenants, and expire at their deadline while waiting.
   - Run three concurrent whole-Story speech operations and one image operation for one tenant. Verify that no submission receives HTTP 429 and that the speech operations run at the same time.
 
 - [ ] [I357] (P2) Bound the prices of the remaining available text offerings.
@@ -5265,6 +5296,19 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   was required.
 
 ## Features
+
+- [ ] [F133] (P2) Report the cost of each speech operation.
+  Evidence: The TellTale integration needs the cost of each Eleven v4 and v4 Turbo speech operation. Every media operation response returns `cost: {available: false, reason: "exact_price_unavailable"}`. The response builder sets this value for all operations, and the `cost` object has no quantity or amount field. The media usage event records unknown measurement evidence. F112 records the provider prices and the measured native `character-cost` units in the [speech guide](../docs/provider-speech.md#eleven-v4-qualification), and leaves managed pricing unavailable for both v4 offerings.
+  Requirements:
+  - Persist the measured provider quantity for each speech operation that reaches the provider. For ElevenLabs, use the `character-cost` response header.
+  - Report the quantity and the monetary amount in the operation `cost` object when the catalog has a rate for the offering. Keep the explicit unavailable reason when it has no rate.
+  - Add the catalog rate and ceiling in the ElevenLabs native unit for `eleven_v4` and `eleven_v4_turbo`.
+  - Record the same quantity in the media usage event.
+  - Update `docs/openapi.yaml` and the bundled clients for the changed `cost` object.
+  Open decision: whether a BYOK tenant receives the provider cost from the catalog rate or only the measured quantity.
+  Validation:
+  - Unit tests cover a priced speech operation, an offering without a rate, and a failed operation.
+  - Verify that one v4 and one v4 Turbo operation report their quantity and cost through the public API.
 
 - [ ] [F132] (P0) {F131} Give every signed-in account prepaid provider access to the enabled offerings.
   An operator must create a hosted access grant for each tenant and provider before the tenant can spend its balance.

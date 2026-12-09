@@ -43,24 +43,15 @@ func TestHostedMediaCredentialReadFailuresPreventProviderCalls(t *testing.T) {
 				}
 			}
 			before := fixture.state(t)
-			var dispatched atomic.Bool
+			// Execution resolves the pinned credential before dispatch. The first
+			// execution read fails or returns the scenario's stored fields.
+			var armed atomic.Bool
+			armed.Store(true)
 			var failures atomic.Int64
-			updates := fixture.database.database.Callback().Update()
 			queries := fixture.database.database.Callback().Query()
-			const dispatchCallback = "test:credential_media_dispatch"
 			const credentialCallback = "test:credential_media_read"
-			if err := updates.After("gorm:update").Register(dispatchCallback, func(tx *gorm.DB) {
-				if tx.Error == nil && tx.Statement.Table == "media_operation_records" {
-					if values, ok := tx.Statement.Dest.(map[string]any); ok && values["provider_execution_state"] == MediaProviderExecutionDispatched {
-						dispatched.Store(true)
-					}
-				}
-			}); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = updates.Remove(dispatchCallback) })
 			if err := queries.After("gorm:query").Register(credentialCallback, func(tx *gorm.DB) {
-				if tx.Error != nil || tx.DryRun || tx.Statement.Table != "managed_platform_credential_records" || !dispatched.CompareAndSwap(true, false) {
+				if tx.Error != nil || tx.DryRun || tx.Statement.Table != "managed_platform_credential_records" || !armed.CompareAndSwap(true, false) {
 					return
 				}
 				failures.Add(1)
@@ -75,9 +66,6 @@ func TestHostedMediaCredentialReadFailuresPreventProviderCalls(t *testing.T) {
 			t.Cleanup(func() { _ = queries.Remove(credentialCallback) })
 			fixture.worker.runOperation("credential-read-worker", fixture.operationID)
 			if err := queries.Remove(credentialCallback); err != nil {
-				t.Fatal(err)
-			}
-			if err := updates.Remove(dispatchCallback); err != nil {
 				t.Fatal(err)
 			}
 			if failures.Load() != 1 {
@@ -99,7 +87,8 @@ func TestHostedMediaCredentialReadFailuresPreventProviderCalls(t *testing.T) {
 				if replay["operation_id"] != fixture.operationID || replay["state"] != MediaOperationStateFailed || fixture.calls.Load() != 0 {
 					t.Fatalf("credential failure replay repeated work: replay=%v calls=%d", replay, fixture.calls.Load())
 				}
-				assertHostedFundsBalance(t, database, 500, 461)
+				// No attempt was prepared, so reconciliation releases the reservation.
+				assertHostedFundsBalance(t, database, 500, 500)
 				current := fixture.state(t)
 				if iteration > 0 && !reflect.DeepEqual(previous, current) {
 					t.Fatal("credential failure recovery repeated financial effects")

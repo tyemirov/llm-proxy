@@ -157,6 +157,8 @@ const (
 	ErrorCodeUsageJournalUnavailable = "usage_journal_unavailable"
 	// ErrorCodeMediaWorkerShutdown identifies interrupted media during service shutdown.
 	ErrorCodeMediaWorkerShutdown = "worker_shutdown"
+	// ErrorCodeMediaOperationNotStarted identifies a failed operation whose deadline passed before any provider request.
+	ErrorCodeMediaOperationNotStarted = "operation_not_started"
 	// ErrorCodeInsufficientFunds identifies a request rejected before paid dispatch.
 	ErrorCodeInsufficientFunds = "insufficient_funds"
 	// ErrorCodeFinancialAdmissionUnavailable identifies an unavailable financial transaction.

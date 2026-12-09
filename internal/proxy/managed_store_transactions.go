@@ -57,6 +57,12 @@ func lockManagedJournalDelivery(transaction *gorm.DB, observationID string) *gor
 	return lockManagedRows(transaction.Model(&managedJournalDeliveryRecord{}).Where("observation_id = ?", observationID), "observation_id")
 }
 
+// Acceptance takes the writer before it reads the idempotency identity and the
+// active operation counts. Workers commit operation state concurrently.
+func lockManagedMediaAcceptance(transaction *gorm.DB, tenantID, idempotencyKeyDigest string) *gorm.DB {
+	return lockManagedRows(transaction.Model(&mediaOperationRecord{}).Where("tenant_id = ? AND idempotency_key_digest = ?", tenantID, idempotencyKeyDigest), "public_state")
+}
+
 func lockManagedTenantMediaOperation(transaction *gorm.DB, operationID, tenantID string) *gorm.DB {
 	return lockManagedRows(transaction.Model(&mediaOperationRecord{}).Where("operation_id = ? AND tenant_id = ?", operationID, tenantID), "public_state")
 }
