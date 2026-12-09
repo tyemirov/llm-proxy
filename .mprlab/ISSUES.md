@@ -71,6 +71,15 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Store error cause: for a tenant with its own provider connection, the acceptance transaction read the idempotency identity and active counts before it inserted the operation. In SQLite WAL mode, a worker commit between the read and the insert made the insert fail with `database is locked (517)`. The prepaid path already took the writer first. Acceptance now takes the writer before its reads. `TestMediaOperationAcceptanceSurvivesConcurrentWorkerWrite` reproduced the 517 failure before the change and passes after it.
   Status read cause: the proxy status handler cannot return `429`, and the read contract has no `429`. The gateway default handler limits each client IP to 90 requests per 60 seconds for all API paths, including status polls. The manifest now declares a `media-operations` handler for `/model/v1/operations` without an ingress limit. The prefix also covers submissions and cancellations. Before relying on this cause, confirm that the TellTale `429` responses had the gateway shape: an empty body with `Retry-After`. Production deployment and the public API check remain pending. I363 tracks the same read-first pattern in maintenance transactions.
 
+- [ ] [B400] (P2) Correct the Anthropic inline request byte limit in the provider catalog.
+  Evidence: On 2026-12-09 `configs/providers.yml` set `inline_request_bytes` to 32000000 for each Anthropic offering. The current Claude vision documentation (https://platform.claude.com/docs/en/build-with-claude/vision) states a 128 MB request size limit on the first-party Claude API. The catalog therefore rejects valid inline image requests between 32 MB and the 32 MiB service body limit with `provider_media_limit_exceeded`.
+  Requirements:
+  - Set each first-party Anthropic offering's `inline_request_bytes` value, `source`, and `last_verified` from the current provider documentation.
+  - Keep the per-image limit and image count limits consistent with the same documentation.
+  Validation:
+  - Add a catalog test that fails on the old value and passes on the corrected value.
+  - Verify that an inline image request above 32 MB and below the service body limit reaches a test Anthropic upstream with unchanged bytes.
+
 - [x] [B394] {I341} Expose empty API reference status regions.
   The search, copy, and public catalog status regions entered the accessibility tree only when populated. The initial search status lookup found no element. The change to `resources.css` keeps all three empty regions accessible in Chromium.
 
