@@ -135,6 +135,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
       - name: Prepare the Android SDK and emulator
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
@@ -144,6 +145,9 @@ jobs:
       - name: Add the runner to the KVM group
         run: sudo gpasswd --add "$(id -un)" kvm
       - name: Run Android package conformance
+        env:
+          # On a cache miss, space out Gradle's dependency retries after HTTP 429.
+          GRADLE_OPTS: -Dorg.gradle.internal.repository.initial.backoff=15000
         shell: sg kvm -c "bash --noprofile --norc -eo pipefail '{0}'"
         run: make test-sdk-conformance-android
 
