@@ -80,6 +80,14 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Add a catalog test that fails on the old value and passes on the corrected value.
   - Verify that an inline image request above 32 MB and below the service body limit reaches a test Anthropic upstream with unchanged bytes.
 
+- [x] [B401] (P1) Synchronize the MCP memory budget test with server admission.
+  The deployment CI on 2026-12-09 failed when `TestMCPRejectsRequestsAboveTheMemoryBudgetWithTypedError` received HTTP 400 with a JSON-RPC parse error and an empty `Retry-After` header.
+  The test used a client-side pipe write to start the second request. The client could consume the byte before the server admitted the first request.
+  The test waits for the server to read the chunked request body before sending the second request. It checks HTTP 503, `Retry-After: 2`, and `request_memory_capacity_exceeded` through the MCP HTTP route.
+  The MCP suite passed. The memory budget test passed 32 runs under the Go race detector with `GOMAXPROCS` set to one and two.
+  Local `make ci` passed all 16 gates with 100.0% Go statement coverage.
+  Changed `internal/proxy/mcp_test.go`.
+
 - [x] [B394] {I341} Expose empty API reference status regions.
   The search, copy, and public catalog status regions entered the accessibility tree only when populated. The initial search status lookup found no element. The change to `resources.css` keeps all three empty regions accessible in Chromium.
 
