@@ -86,7 +86,10 @@ func (service *mediaOperationService) renewMediaClaim(operationID string, genera
 	})
 }
 
-func (service *mediaOperationService) dispatchHostedMedia(transaction *gorm.DB, operationID string, generation uint64, now time.Time) error {
+// dispatchHostedMedia reserves funds for the claimed operation intent, which
+// does not change after acceptance.
+func (service *mediaOperationService) dispatchHostedMedia(transaction *gorm.DB, operation mediaOperationRecord, generation uint64, now time.Time) error {
+	operationID := operation.OperationID
 	request, err := service.store.hostedMediaRequest(transaction, operationID)
 	if err != nil || request == nil {
 		return err
@@ -102,10 +105,6 @@ func (service *mediaOperationService) dispatchHostedMedia(transaction *gorm.DB, 
 	// GORM uses savepoints for these nested transactions. The outer media
 	// transaction owns the final commit of authorization and dispatch intent.
 	journal := &gormManagedTenantDatabase{database: transaction}
-	var operation mediaOperationRecord
-	if err := transaction.First(&operation, "operation_id = ?", operationID).Error; err != nil {
-		return fmt.Errorf("read hosted media intent for operation %s: %w", operationID, err)
-	}
 	reserve := func(transaction *gorm.DB, request managedJournalRequestRecord) error {
 		return service.hostedAdmission(transaction, request, operation)
 	}

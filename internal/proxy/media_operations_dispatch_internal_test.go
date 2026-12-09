@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -255,5 +256,107 @@ func TestMediaOperationLaunchRunsEachOperationOnceWithoutWorkerLimit(t *testing.
 	fixture.service.enqueue(late.OperationID)
 	if _, executed := executions.Load(late.OperationID); executed || fixture.storedRecord(t, late.OperationID).PublicState != MediaOperationStateQueued {
 		t.Fatal("stopped service launched an operation")
+	}
+}
+
+func TestMediaOperationRequeueRejectsLostOrChangedClaims(t *testing.T) {
+	for _, scenario := range []struct{ name, statement, message string }{
+		{name: "claim-lost"},
+		{name: "dispatched", statement: "UPDATE media_operation_records SET provider_execution_state = 'dispatched'"},
+		{name: "operation-write", statement: "CREATE TRIGGER reject_requeue BEFORE UPDATE OF public_state ON media_operation_records BEGIN SELECT RAISE(ABORT, 'controlled_requeue_failure'); END", message: "requeue media operation"},
+		{name: "claim-write", statement: "CREATE TRIGGER reject_claim_release BEFORE UPDATE OF expires_at ON media_operation_claim_records BEGIN SELECT RAISE(ABORT, 'controlled_claim_failure'); END", message: "release requeued claim"},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			fixture := newMediaOperationInternalFixture(t)
+			queued := fixture.queuedRecord(t, time.Now().UTC().Add(time.Hour))
+			record, generation, _, err := fixture.service.claim("requeue-worker", queued.OperationID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if scenario.name == "claim-lost" {
+				generation++
+			} else if err := fixture.database.Exec(scenario.statement).Error; err != nil {
+				t.Fatal(err)
+			}
+			err = fixture.service.requeueUndispatched(record, generation)
+			switch scenario.name {
+			case "claim-lost":
+				if !errors.Is(err, errJournalClaimLost) {
+					t.Fatalf("requeue error=%v", err)
+				}
+			case "dispatched":
+				if !errors.Is(err, errMediaOperationStore) {
+					t.Fatalf("requeue error=%v", err)
+				}
+			default:
+				if err == nil || !strings.Contains(err.Error(), scenario.message) {
+					t.Fatalf("requeue error=%v", err)
+				}
+			}
+			// A rejected requeue keeps the running claim.
+			if stored := fixture.storedRecord(t, queued.OperationID); stored.PublicState != MediaOperationStateRunning {
+				t.Fatalf("rejected requeue state=%s", stored.PublicState)
+			}
+		})
+	}
+}
+
+func TestMediaOperationStopBeforeAuthorityReadRequeues(t *testing.T) {
+	fixture := newMediaOperationInternalFixture(t)
+	record := fixture.queuedRecord(t, time.Now().UTC().Add(time.Hour))
+	workerContext, stopWorkers := context.WithCancel(context.Background())
+	stopWorkers()
+	fixture.service.workerContext = workerContext
+	fixture.useContextAdapter(func(context.Context, MediaOperationExecutionRequest) MediaOperationExecutionResult {
+		t.Error("stopped worker executed the operation")
+		return fixture.adapter.executeResult
+	})
+	if err := fixture.service.executeOperation("stopped-worker", record.OperationID); err != nil {
+		t.Fatal(err)
+	}
+	stored := fixture.storedRecord(t, record.OperationID)
+	if stored.PublicState != MediaOperationStateQueued || stored.ProviderExecutionState != MediaProviderExecutionNotDispatched {
+		t.Fatalf("stopped authority read state=%s provider=%s", stored.PublicState, stored.ProviderExecutionState)
+	}
+}
+
+func TestMediaOperationClaimedCancellationSkipsAdapter(t *testing.T) {
+	fixture := newMediaOperationInternalFixture(t)
+	record := fixture.queuedRecord(t, time.Now().UTC().Add(time.Hour))
+	if err := fixture.database.Model(&record).Update("cancellation_state", MediaCancellationRequested).Error; err != nil {
+		t.Fatal(err)
+	}
+	fixture.useContextAdapter(func(context.Context, MediaOperationExecutionRequest) MediaOperationExecutionResult {
+		t.Error("cancelled operation reached the adapter")
+		return fixture.adapter.executeResult
+	})
+	fixture.service.runOperation("cancelled-worker", record.OperationID)
+	if stored := fixture.storedRecord(t, record.OperationID); stored.PublicState != MediaOperationStateCancelled {
+		t.Fatalf("claimed cancellation state=%s", stored.PublicState)
+	}
+}
+
+func TestMediaOperationLaunchSkipsQueuedWorkAfterStop(t *testing.T) {
+	fixture := newMediaOperationInternalFixture(t)
+	workerContext, stopWorkers := context.WithCancel(context.Background())
+	stopWorkers()
+	fixture.service.workerContext = workerContext
+	fixture.service.queue = make(chan string, 1)
+	record := fixture.queuedRecord(t, time.Now().UTC().Add(time.Hour))
+	fixture.useContextAdapter(func(context.Context, MediaOperationExecutionRequest) MediaOperationExecutionResult {
+		t.Error("stopped launcher executed an operation")
+		return fixture.adapter.executeResult
+	})
+	fixture.service.queue <- record.OperationID
+	// Both select cases are ready, so repeat until the launcher reads the queue.
+	for attempt := 0; len(fixture.service.queue) != 0; attempt++ {
+		if attempt == 1000 {
+			t.Fatal("stopped launcher never read the queue")
+		}
+		fixture.service.launchOperations()
+	}
+	fixture.service.workers.Wait()
+	if stored := fixture.storedRecord(t, record.OperationID); stored.PublicState != MediaOperationStateQueued {
+		t.Fatalf("stopped launcher state=%s", stored.PublicState)
 	}
 }

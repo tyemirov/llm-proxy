@@ -2,7 +2,9 @@ package proxy
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,6 +100,31 @@ func TestHostedMediaUndispatchedOutcomesKeepFundsConsistent(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertHostedFundsBalance(t, fixture.database, 500, 500)
+		})
+	}
+}
+
+func TestHostedMediaRequeueRejectsChangedJournalRequest(t *testing.T) {
+	for _, scenario := range []struct{ name, statement string }{
+		{"journal-write", "CREATE TRIGGER reject_journal_release BEFORE UPDATE OF claim_expires_at ON managed_journal_request_records BEGIN SELECT RAISE(ABORT, 'controlled_journal_release_failure'); END"},
+		{"journal-closed", "UPDATE managed_journal_request_records SET state = 'failed'"},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			fixture := newFundedMediaRecoveryFixture(t)
+			record, generation, _, err := fixture.worker.claim("requeue-worker", fixture.operationID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := fixture.database.database.Exec(scenario.statement).Error; err != nil {
+				t.Fatal(err)
+			}
+			err = fixture.worker.requeueUndispatched(record, generation)
+			if scenario.name == "journal-closed" && !errors.Is(err, errJournalClaimLost) || scenario.name == "journal-write" && (err == nil || !strings.Contains(err.Error(), "release media claim")) {
+				t.Fatalf("requeue error=%v", err)
+			}
+			if state := hostedMediaWorkerStatus(t, fixture.server, fixture.operationID)["state"]; state != MediaOperationStateRunning {
+				t.Fatalf("rejected requeue state=%v", state)
+			}
 		})
 	}
 }

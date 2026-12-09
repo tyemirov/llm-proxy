@@ -407,9 +407,6 @@ func (scheduler *upstreamAdmissionScheduler) removeIdleTenant(origin *upstreamOr
 		return
 	}
 	index := slices.Index(origin.tenantOrder, tenant)
-	if index < 0 {
-		return
-	}
 	origin.tenantOrder = slices.Delete(origin.tenantOrder, index, index+1)
 	delete(origin.tenants, tenant.id)
 	if index < origin.tenantCursor {

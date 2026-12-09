@@ -295,3 +295,13 @@ func TestHostedQueueUsageRecoveryRetainsSingleAttempt(t *testing.T) {
 		t.Fatalf("recovered queue settlements=%d error=%v", settlements, err)
 	}
 }
+
+func TestQueueImageRejectsChangedExecutionBinding(t *testing.T) {
+	database, _, _ := newJournalTransactionFixture(t)
+	_, service, _ := newHostedQueueUsageFixture(t, database, "http://127.0.0.1:1")
+	adapter := service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, "fal", "reve-2.1")]
+	result := adapter.Execute(t.Context(), MediaOperationExecutionRequest{OperationID: "mop_changed_binding", ExecutionBinding: "obsolete"})
+	if result.State != MediaOperationStateFailed || result.ErrorCode != errMediaOperationUnavailable.Error() {
+		t.Fatalf("changed binding result=%+v", result)
+	}
+}

@@ -332,3 +332,20 @@ func deferredAdmissions(doer *admissionHTTPDoer) int {
 	}
 	return waiting
 }
+
+func TestUpstreamDispatchGateKeepsTransitionFailure(t *testing.T) {
+	failure := errors.New("controlled dispatch failure")
+	var transitions atomic.Int64
+	gate := &upstreamDispatchGate{transition: func() error {
+		transitions.Add(1)
+		return failure
+	}}
+	for range 2 {
+		if err := gate.open(context.Background()); !errors.Is(err, failure) {
+			t.Fatalf("dispatch error=%v", err)
+		}
+	}
+	if transitions.Load() != 1 {
+		t.Fatalf("failed dispatch transitions=%d", transitions.Load())
+	}
+}
