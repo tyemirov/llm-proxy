@@ -621,6 +621,7 @@ func TestManagedTenantQwenCloudRetirementMigrationReconcilesCurrentTenants(t *te
 	}
 	configuration.ApplyTunables()
 	configuration.validated = true
+	configuration.requestMemoryGuard = newRequestMemoryGuard(DefaultRequestMemoryBudgetBytes, requestMemoryAdmissionWait)
 	configuration = withInternalUpstreamCapacity(t, configuration)
 	compiledCapacity, capacityError := newUpstreamCapacity(configuration.UpstreamCapacity, configuration.upstreamRateLimits)
 	if capacityError != nil {

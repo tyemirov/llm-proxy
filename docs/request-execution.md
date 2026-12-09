@@ -404,7 +404,11 @@ multipart file part, `audio`; the obsolete `file` alias is rejected.
 * `429 Too Many Requests` - upstream provider rate limit; returns the sanitized `provider_rate_limited` JSON contract
 * `409 Conflict` - selected provider credential is not configured. The proxy
   returns `provider_not_configured` before provider dispatch.
-* `503 Service Unavailable` - the shared upstream operation queue is full
+* `503 Service Unavailable` - the shared upstream operation queue is full, or
+  the buffered request memory budget (`request_memory_budget_bytes`) cannot
+  admit the request within two seconds. A memory budget rejection occurs before
+  the body is read, sets `Retry-After: 2`, and returns
+  `{"error":{"code":"request_memory_capacity_exceeded"}}`.
 * `504 Gateway Timeout` - the accepted proxy work budget expired; the response is `{"error":{"code":"request_timeout","request_timeout_seconds":N}}`
 * `502 Bad Gateway` - upstream provider API or response-protocol failure; returns the sanitized `provider_error` JSON contract
 

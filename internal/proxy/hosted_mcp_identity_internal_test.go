@@ -226,7 +226,7 @@ func newHostedMCPIdentityServer(t *testing.T, database *gormManagedTenantDatabas
 	t.Cleanup(issuer.Close)
 	router, management, providers := newHostedIdentityHTTPHandler(t, database, upstreamURL, root, configure...)
 	server := httptest.NewUnstartedServer(router)
-	configuration := Configuration{MaxPromptBytes: 4096, Management: management.configuration}
+	configuration := Configuration{MaxPromptBytes: 4096, Management: management.configuration, requestMemoryGuard: newRequestMemoryGuard(DefaultRequestMemoryBudgetBytes, requestMemoryAdmissionWait)}
 	configuration.Management.TAuthURL = issuer.URL
 	configuration.Management.ProxyOrigin = "http://" + server.Listener.Addr().String()
 	configuration.requestTimeoutPolicy, err = newRequestTimeoutPolicy(30, 30)

@@ -71,6 +71,15 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Store error cause: for a tenant with its own provider connection, the acceptance transaction read the idempotency identity and active counts before it inserted the operation. In SQLite WAL mode, a worker commit between the read and the insert made the insert fail with `database is locked (517)`. The prepaid path already took the writer first. Acceptance now takes the writer before its reads. `TestMediaOperationAcceptanceSurvivesConcurrentWorkerWrite` reproduced the 517 failure before the change and passes after it.
   Status read cause: the proxy status handler cannot return `429`, and the read contract has no `429`. The gateway default handler limits each client IP to 90 requests per 60 seconds for all API paths, including status polls. The manifest now declares a `media-operations` handler for `/model/v1/operations` without an ingress limit. The prefix also covers submissions and cancellations. Before relying on this cause, confirm that the TellTale `429` responses had the gateway shape: an empty body with `Retry-After`. Production deployment and the public API check remain pending. I363 tracks the same read-first pattern in maintenance transactions.
 
+- [ ] [B400] (P2) Correct the Anthropic inline request byte limit in the provider catalog.
+  Evidence: On 2026-12-09 `configs/providers.yml` set `inline_request_bytes` to 32000000 for each Anthropic offering. The current Claude vision documentation (https://platform.claude.com/docs/en/build-with-claude/vision) states a 128 MB request size limit on the first-party Claude API. The catalog therefore rejects valid inline image requests between 32 MB and the 32 MiB service body limit with `provider_media_limit_exceeded`.
+  Requirements:
+  - Set each first-party Anthropic offering's `inline_request_bytes` value, `source`, and `last_verified` from the current provider documentation.
+  - Keep the per-image limit and image count limits consistent with the same documentation.
+  Validation:
+  - Add a catalog test that fails on the old value and passes on the corrected value.
+  - Verify that an inline image request above 32 MB and below the service body limit reaches a test Anthropic upstream with unchanged bytes.
+
 - [x] [B394] {I341} Expose empty API reference status regions.
   The search, copy, and public catalog status regions entered the accessibility tree only when populated. The initial search status lookup found no element. The change to `resources.css` keeps all three empty regions accessible in Chromium.
 
@@ -2427,7 +2436,8 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Prove terminal reads preserve the original operation and asset references.
   Provider follow-up:
   - Dictator F003 owns new Bulgarian forced-alignment support and exact model qualification.
-  - B258 can close with truthful rejection before F003. Bulgarian production acceptance requires F003 and a qualified gateway route.
+  - B258 can close after correct rejection and typed error tests pass. F003 adds Bulgarian support to the Dictator route.
+  - Creative Director I016 uses ElevenLabs through MediaOps I105 and the F079 service.
   Diagnosis scope:
   - Inspection used retained logs, the native job file, and installed source. It submitted no new operation.
   - No release, deployment, artifact replacement, or accepted-content change occurred.
@@ -2863,6 +2873,36 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Blocked: The operator must publish the qualified shared UI assets and complete cache convergence under mpr-ui I009.
 
 ## Improvements
+
+- [ ] [I364] (P2) Charge System One and dictation bodies to the request memory budget.
+  The request memory budget charges only `/v2`, `/mcp`, the Anthropic Messages route, and financial quotes. System One (`internal/proxy/system_one.go`) expands gzip or zstd bodies to 32 MiB and then decodes them with `json.Unmarshal` into `any`. Dictation buffers multipart forms through `ParseMultipartForm` up to about 25 MiB. Compatibility `POST /` buffers up to 4 MiB. None of these routes is charged.
+  Requirements:
+  - Charge each of these routes to the request memory budget before it reads or expands its body.
+  - Measure each route's peak heap per body byte, including decompression expansion, and use the measured weight.
+  Validation:
+  - A focused test for each route shows rejection with the route's 503 representation when the budget is exhausted, and release after the request ends.
+
+- [ ] [I365] (P2) Validate the request memory budget against GOMEMLIMIT at startup.
+  `server.request_memory_budget_bytes` defaults to 1 GiB, and the production manifest sets `GOMEMLIMIT=1536MiB`. Startup does not check that the budget leaves headroom below the runtime memory limit.
+  Requirements:
+  - At startup, read the effective runtime memory limit and reject a budget that exceeds it less a documented headroom.
+  Validation:
+  - Unit tests cover an accepted budget, a rejected budget, and the absence of a runtime memory limit.
+
+- [ ] [I366] (P2) Stop small requests from waiting behind large ones in the request memory budget.
+  The budget uses a FIFO weighted semaphore. A large waiter blocks smaller requests that would fit. A measurement found that a 5-unit request waited 451 ms behind a 50-unit waiter while 10 units were free.
+  Requirements:
+  - Admit a request that fits the free budget without starving large waiters indefinitely.
+  Validation:
+  - A deterministic test shows a small request admitted while a larger request waits, and the larger request admitted within a bounded number of releases.
+
+- [!] [I367] (P2) Add a container memory limit and an ingress request-body limit for LLM Proxy.
+  Blocked: Gateway dependency. The Gateway manifest schema has no memory field for a `docker_compose` service and rejects unknown fields. The Gateway Caddy ingress has no request-body limit setting.
+  The production manifest sets only `GOMEMLIMIT=1536MiB`, which is a soft runtime limit. The container has no hard memory limit, and the ingress accepts request bodies of any size.
+  Requirements:
+  - After Gateway supports them, declare a container memory limit consistent with the request memory budget and `GOMEMLIMIT`, and an ingress request-body limit at or above the 32 MiB service limit.
+  Validation:
+  - The Gateway manifest schema accepts the declarations, and a focused ingress check rejects a body above the ingress limit.
 
 - [ ] [I363] (P2) {B399} Take the SQLite writer first in media maintenance transactions.
   B399 found that a read-first transaction fails with `database is locked (517)` when a worker commits between its read and its write. Review of B399 found the same pattern in two maintenance paths in `internal/proxy/media_operations.go`:
@@ -6151,6 +6191,8 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Files: `configs/providers.yml`, provider service and alignment modules, durable operation and usage modules, both clients, OpenAPI, browser views, and public tests.
   Contract: An omitted operation model selects only a declared service. Discovery includes `services`. Model routes retain exact model selection.
   Contract: This source result does not establish deployment, client publication, native provider qualification, or MediaOps consumer acceptance.
+  Runtime evidence (2026-12-09): The deployed public catalog returned HTTP 200 and listed the ElevenLabs `audio_alignment` service. Discovery with the LLM Proxy API keys configured in the MediaOps and Creative Director development environments returned HTTP 200 without `elevenlabs` `audio.align` in `services`. ElevenLabs tenant diagnostics returned `404 provider_diagnostics_not_found` for both keys.
+  Consumer handoff: MediaOps I105 switches its alignment workflow to this service. Verify the ElevenLabs connection assignment for the tenant that MediaOps uses. Creative Director I016 verifies the caller path through MediaOps.
   Validation: Start with failing public HTTP and browser tests.
   Validation: Prove one connection across model offerings and services, a second catalog identity, exact dispatch, and no retry of uncertain mutations.
   Validation: Complete local CI and preserve separate native provider and consumer acceptance records.
@@ -8448,7 +8490,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Add import validators only for records identified by the migration inventory.
   - Use the current repository validation policy instead of older baseline CI instructions.
 
-- [ ] [F026] (P1) Add ElevenLabs speech, music, and alignment operations.
+- [ ] [F026] (P1) Complete ElevenLabs speech, music, and account operations.
   Current ownership and handoff:
   - Close this capability issue after destination source validation.
   - Record consumer cutover under its MediaOps issue and final retirement under I244.
@@ -8467,6 +8509,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Validation: Final CI passes all 14 gates with 100.0 percent Go coverage, 145 frontend tests, and seven real-server browser tests.
   Evidence: `/tmp/llm-proxy-b239-f026-ci-final.log` records the account resource checkpoint. It does not close the remaining F026 scope.
   Progress: F079 completes the native forced-alignment service through the same provider and account connection.
+  Handoff: MediaOps I105 can use F079 independently. F026 and MediaOps I011 track the remaining ElevenLabs provider operations and their cutover.
   Progress: Voice discovery now preserves native pages, filters, metadata, and private account-bound preview access.
   Validation: Voice discovery initially returned `400 media_voice_invalid`. The new public page and preview tests pass.
   Progress: The common page contract preserves Dictator discovery and retained extracted voices.
@@ -8495,7 +8538,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Validation: The account browser test expected zero ElevenLabs models. The corrected test checks all six models and a saved speech default.
   Evidence: `/tmp/llm-proxy-f026-speech-verified-ci.log` records the final combined checkpoint.
   Contracts: Both speech capabilities use the existing media operation API. Native audio, format descriptions, and optional timestamps use owned artifacts.
-  Remaining: Voice-library operations, history, all seven music methods, imports, and consumer acceptance remain open.
+  Remaining: Voice-library operations, history, all seven music methods, and imports remain open in F026. MediaOps I011 owns their consumer integration.
   Files: `configs/providers.yml`, `internal/proxy/provider_metadata.go`, `pkg/llmproxycontract/provider_metadata.go`, both official clients, OpenAPI, and public integration tests.
   Contract: `GET /model/v1/provider-resources/{provider}/{kind}` adds typed `metadata` and `quotas` resources.
   Scope clarification (2026-09-20): Include every source method listed in `docs/media-provider-completeness.md`.
@@ -8511,7 +8554,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Add typed operations for speech generation, speech conversion, voice
     discovery, history listing/download, prompt music, composition plans,
     detailed and streamed composition, composition upload, video-to-music,
-    stem separation, and forced alignment.
+    and stem separation.
   - Preserve exact voice/model settings, pronunciation dictionaries,
     continuity context, timestamps, seed, normalization, pacing/speed
     translation, formats, provider concurrency, and history identifiers.

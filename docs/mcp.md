@@ -210,7 +210,9 @@ Schema rejection and discovery create no generation usage event.
 Management mutations remain outside this MCP interface.
 Media operations use the durable tools below. Their usage retains the common media-operation contract.
 
-The server applies the configured message limit to each authenticated request body, with a maximum of 8 MiB.
+The server applies the configured message limit to each authenticated request body, with a maximum of 32 MiB.
+Before it reads the body, the server admits the request against the buffered request memory budget.
+When the budget cannot admit the request within two seconds, the server returns HTTP `503` with `Retry-After: 2` and `request_memory_capacity_exceeded`.
 The upload must finish within `server.request_timeout_seconds`.
 An upload timeout returns HTTP `408` before SDK dispatch and creates no generation usage event.
 Request cancellation stops the upload read.

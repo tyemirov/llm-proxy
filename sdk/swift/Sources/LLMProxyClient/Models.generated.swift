@@ -5933,6 +5933,7 @@ public struct ProviderSubscription: Codable, Sendable, Equatable {
 public enum ProxyErrorEnvelopeErrorCode: String, Codable, Sendable, Equatable {
     case `invalidRequestTimeout` = "invalid_request_timeout"
     case `requestTimeout` = "request_timeout"
+    case `requestMemoryCapacityExceeded` = "request_memory_capacity_exceeded"
 }
 
 public struct ProxyErrorEnvelopeError: Codable, Sendable, Equatable {
@@ -9100,15 +9101,18 @@ public indirect enum PostV2MessagesStatus502JSON: Codable, Sendable, Equatable {
 public indirect enum PostV2MessagesStatus503JSON: Codable, Sendable, Equatable {
     case `providerErrorEnvelope`(ProviderErrorEnvelope)
     case `structuredRequestErrorEnvelope`(StructuredRequestErrorEnvelope)
+    case `proxyErrorEnvelope`(ProxyErrorEnvelope)
     public init(from decoder: any Decoder) throws {
         if let value = try? ProviderErrorEnvelope(from: decoder) { self = .`providerErrorEnvelope`(value); return }
         if let value = try? StructuredRequestErrorEnvelope(from: decoder) { self = .`structuredRequestErrorEnvelope`(value); return }
+        if let value = try? ProxyErrorEnvelope(from: decoder) { self = .`proxyErrorEnvelope`(value); return }
         throw SDKError.invalidResponse("PostV2MessagesStatus503JSON: no schema variant matches")
     }
     public func encode(to encoder: any Encoder) throws {
         switch self {
         case .`providerErrorEnvelope`(let value): try value.encode(to: encoder)
         case .`structuredRequestErrorEnvelope`(let value): try value.encode(to: encoder)
+        case .`proxyErrorEnvelope`(let value): try value.encode(to: encoder)
         }
     }
 }

@@ -11,7 +11,7 @@
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/docs/">
     <meta name="twitter:card" content="summary">
-    <meta name="openapi-source-sha256" content="1e7f9b375d473699789c55571c55d796c3a1acfb93e545cda4f8c7b8792c8cf9">
+    <meta name="openapi-source-sha256" content="9f670bbd255261f71b4b4f3fbcef558e317180a2e95de577658fd99dbd5bf778">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css?v=20261204referencefixes">
     <script type="module" src="/assets/llm-proxy/js/ui/apiReference.js?v=20261204referencefixes"></script>
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="1e7f9b375d473699789c55571c55d796c3a1acfb93e545cda4f8c7b8792c8cf9">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="9f670bbd255261f71b4b4f3fbcef558e317180a2e95de577658fd99dbd5bf778">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -472,21 +472,21 @@
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
                 <tr><td><code>200</code></td><td>application/json, text/event-stream</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, Cache-Control, Vary, X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Resolved-Provider, X-LLM-Proxy-Resolved-Model, X-LLM-Proxy-Completion-State, X-LLM-Proxy-Request-Tokens, X-LLM-Proxy-Response-Tokens, X-LLM-Proxy-Total-Tokens, X-LLM-Proxy-Structured-Request-State</td><td>The completed Message or its event sequence.</td></tr>
-<tr><td><code>400</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
-<tr><td><code>401</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
-<tr><td><code>402</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
-<tr><td><code>403</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
-<tr><td><code>404</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
-<tr><td><code>405</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
-<tr><td><code>409</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
-<tr><td><code>410</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
-<tr><td><code>413</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
-<tr><td><code>415</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
-<tr><td><code>429</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
-<tr><td><code>500</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
-<tr><td><code>502</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
-<tr><td><code>503</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
-<tr><td><code>504</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available.</td></tr>
+<tr><td><code>400</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
+<tr><td><code>401</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
+<tr><td><code>402</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
+<tr><td><code>403</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
+<tr><td><code>404</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
+<tr><td><code>405</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
+<tr><td><code>409</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
+<tr><td><code>410</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
+<tr><td><code>413</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
+<tr><td><code>415</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
+<tr><td><code>429</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
+<tr><td><code>500</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
+<tr><td><code>502</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
+<tr><td><code>503</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
+<tr><td><code>504</code></td><td>application/json</td><td>request-id, X-Request-ID, X-LLM-Proxy-Request-ID, X-LLM-Proxy-Structured-Request-State, X-LLM-Proxy-Request-Timeout-Seconds, Cache-Control, Vary, Allow, Retry-After</td><td>Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures include the retained execution state and identifier when available. When the buffered request memory budget cannot admit the request, the response is 503 overloaded_error with Retry-After.</td></tr>
               </tbody>
             </table>
           </div>
@@ -563,7 +563,7 @@
           <span>Generate text from canonical messages</span>
         </summary>
         <section class="api-operation" id="operation-postV2Messages">
-          <p>The current messages-only operation. `messages` is required. User messages may include ordered inline or tenant-asset-backed image and audio attachments. `model`, `web_search`, `max_tokens`, `reasoning_effort`, and `structured_output` are optional. A structured request requires one Idempotency-Key and a supported provider protocol. The proxy compiles the schema and validates the selected provider subset before dispatch. It saves its provider result for reconciliation through `GET /v2/requests`. Omitting `reasoning_effort` selects the tenant or route default. A supplied value must be non-blank and supported by the resolved route. The selected provider offering owns media admission and transport limits. Unsupported media or route capabilities return HTTP 400 before an upstream call. Each Gemini Interactions route returns HTTP 400 when any message has the assistant role. The service rejects an encoded request body above 8 MiB before JSON decoding. A smaller catalog-derived body limit applies when configured. Current Moonshot Kimi image routes preserve attachment order and exact bytes through Chat Completions Data URL blocks. Customer-owned structured requests may request asynchronous execution without an overall work deadline. Read GET /v2/requests with the original idempotency key for the result.</p>
+          <p>The current messages-only operation. `messages` is required. User messages may include ordered inline or tenant-asset-backed image and audio attachments. `model`, `web_search`, `max_tokens`, `reasoning_effort`, and `structured_output` are optional. A structured request requires one Idempotency-Key and a supported provider protocol. The proxy compiles the schema and validates the selected provider subset before dispatch. It saves its provider result for reconciliation through `GET /v2/requests`. Omitting `reasoning_effort` selects the tenant or route default. A supplied value must be non-blank and supported by the resolved route. The selected provider offering owns media admission and transport limits. Unsupported media or route capabilities return HTTP 400 before an upstream call. Each Gemini Interactions route returns HTTP 400 when any message has the assistant role. The service rejects an encoded request body above 32 MiB before JSON decoding. Before it reads the body, the service admits the request against the buffered request memory budget. It charges the declared Content-Length, or the body limit for a chunked body, times the measured heap multiplier. When the budget cannot admit the request within two seconds, the service returns HTTP 503 with Retry-After and request_memory_capacity_exceeded. An asynchronous structured request keeps its charge until its worker ends. A smaller catalog-derived body limit applies when configured. Current Moonshot Kimi image routes preserve attachment order and exact bytes through Chat Completions Data URL blocks. Customer-owned structured requests may request asynchronous execution without an overall work deadline. Read GET /v2/requests with the original idempotency key for the result.</p>
           <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block api-example">
           <div class="api-example-heading">
@@ -636,7 +636,7 @@
 <tr><td><code>499</code></td><td>none</td><td>none</td><td>The caller canceled or closed the request.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset store or structured request store failed.</td></tr>
 <tr><td><code>502</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Request-ID, Retry-After</td><td>The provider failed or returned an unusable response. A retained request failure uses the durable error representation. The proxy continues output-budget stops only when the execution contract permits another attempt. Errors exclude partial text, token-count headers, and raw provider errors. The journal can retain available usage after failure.</td></tr>
-<tr><td><code>503</code></td><td>text/plain, application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds</td><td>The request queue is full, financial admission is unavailable, or async work reached a saved unavailable outcome.</td></tr>
+<tr><td><code>503</code></td><td>text/plain, application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds, Retry-After</td><td>The request queue is full, financial admission is unavailable, async work reached a saved unavailable outcome, or the buffered request memory budget cannot admit the request. A memory budget rejection occurs before the body is read, returns request_memory_capacity_exceeded in the proxy error envelope, and sets Retry-After.</td></tr>
 <tr><td><code>504</code></td><td>text/plain, application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds</td><td>The request or upstream operation timed out. A retained async failure uses the durable error representation.</td></tr>
               </tbody>
             </table>
@@ -1478,7 +1478,7 @@
           <span>Use an owned tenant through MCP.</span>
         </summary>
         <section class="api-operation" id="operation-postMCPRequest">
-          <p>Stateless Streamable HTTP supports 2026-07-28, 2025-11-25, 2025-06-18, and 2025-03-26 with JSON responses. The 2025 revisions use initialize and notifications/initialized. The 2026 revision uses server/discover and per-request protocol metadata. TAuth issues tokens for the API origin with the llm-proxy:use scope. Each request requires a bearer token. The public ingress has separate quotas for authorized and unauthorized MCP POSTs and for discovery reads. The body must arrive within server.request_timeout_seconds and cannot exceed 8 MiB. An upload timeout returns HTTP 408 before tool execution. Generation uses a separate request_timeout_seconds budget after the upload. The llm_proxy.list_tenants tool provides all owned tenant summaries. The llm_proxy.generate_text tool requires tenant_id and messages. Hosted text also requires idempotency_key and returns the original execution identifier for identical requests. A concurrent hosted request returns state dispatched without generated text. The llm-proxy://tenants/{tenant_id}/routes resource template provides configured text routes. Tool execution failures use isError with a sanitized code. Resource errors and protocol errors use JSON-RPC errors with the protocol HTTP status.</p>
+          <p>Stateless Streamable HTTP supports 2026-07-28, 2025-11-25, 2025-06-18, and 2025-03-26 with JSON responses. The 2025 revisions use initialize and notifications/initialized. The 2026 revision uses server/discover and per-request protocol metadata. TAuth issues tokens for the API origin with the llm-proxy:use scope. Each request requires a bearer token. The public ingress has separate quotas for authorized and unauthorized MCP POSTs and for discovery reads. The body must arrive within server.request_timeout_seconds and cannot exceed 32 MiB. The server admits the body against the buffered request memory budget before it reads the body. When the budget cannot admit the request within two seconds, the server returns HTTP 503 with Retry-After. An upload timeout returns HTTP 408 before tool execution. Generation uses a separate request_timeout_seconds budget after the upload. The llm_proxy.list_tenants tool provides all owned tenant summaries. The llm_proxy.generate_text tool requires tenant_id and messages. Hosted text also requires idempotency_key and returns the original execution identifier for identical requests. A concurrent hosted request returns state dispatched without generated text. The llm-proxy://tenants/{tenant_id}/routes resource template provides configured text routes. Tool execution failures use isError with a sanitized code. Resource errors and protocol errors use JSON-RPC errors with the protocol HTTP status.</p>
           <p class="api-security"><strong>Authentication:</strong> MCPAccessToken (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
@@ -1525,6 +1525,7 @@
 <tr><td><code>415</code></td><td>none</td><td>none</td><td>The request content type is unsupported.</td></tr>
 <tr><td><code>429</code></td><td>none</td><td>Cache-Control, Retry-After</td><td>The request&#39;s MCP ingress quota is exhausted. The response has no body.</td></tr>
 <tr><td><code>500</code></td><td>none</td><td>none</td><td>The requested resource is unavailable because of a server error.</td></tr>
+<tr><td><code>503</code></td><td>application/json</td><td>Retry-After</td><td>The buffered request memory budget cannot admit the request. The server rejects it before the body is read.</td></tr>
               </tbody>
             </table>
           </div>
@@ -4363,7 +4364,7 @@
 <tr><td><code>410</code></td><td>application/json</td><td>Cache-Control</td><td>Execution payload expired. Financial evidence remains available.</td></tr>
 <tr><td><code>429</code></td><td>application/json</td><td>Cache-Control</td><td>The bounded execution is temporarily unavailable.</td></tr>
 <tr><td><code>502</code></td><td>application/json</td><td>Cache-Control</td><td>Processing failed. Financial status is a separate retained resource.</td></tr>
-<tr><td><code>503</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted financial contract is unavailable.</td></tr>
+<tr><td><code>503</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted financial contract is unavailable, or the buffered request memory budget cannot admit the request before its body is read. A memory budget rejection uses code request_memory_capacity_exceeded and sets Retry-After in delta seconds.</td></tr>
               </tbody>
             </table>
           </div>
@@ -4460,7 +4461,7 @@
 <tr><td><code>410</code></td><td>application/json</td><td>Cache-Control</td><td>Execution payload expired. Financial evidence remains available.</td></tr>
 <tr><td><code>429</code></td><td>application/json</td><td>Cache-Control</td><td>The bounded execution is temporarily unavailable.</td></tr>
 <tr><td><code>502</code></td><td>application/json</td><td>Cache-Control</td><td>Processing failed. Financial status is a separate retained resource.</td></tr>
-<tr><td><code>503</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted financial contract is unavailable.</td></tr>
+<tr><td><code>503</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted financial contract is unavailable, or the buffered request memory budget cannot admit the request before its body is read. A memory budget rejection uses code request_memory_capacity_exceeded and sets Retry-After in delta seconds.</td></tr>
               </tbody>
             </table>
           </div>
@@ -4559,7 +4560,7 @@
 <tr><td><code>410</code></td><td>application/json</td><td>Cache-Control</td><td>Execution payload expired. Financial evidence remains available.</td></tr>
 <tr><td><code>429</code></td><td>application/json</td><td>Cache-Control</td><td>The bounded execution is temporarily unavailable.</td></tr>
 <tr><td><code>502</code></td><td>application/json</td><td>Cache-Control</td><td>Processing failed. Financial status is a separate retained resource.</td></tr>
-<tr><td><code>503</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted financial contract is unavailable.</td></tr>
+<tr><td><code>503</code></td><td>application/json</td><td>Cache-Control</td><td>The hosted financial contract is unavailable, or the buffered request memory budget cannot admit the request before its body is read. A memory budget rejection uses code request_memory_capacity_exceeded and sets Retry-After in delta seconds.</td></tr>
               </tbody>
             </table>
           </div>
@@ -4718,7 +4719,7 @@
         <section id="openapi-yaml" aria-labelledby="openapi-yaml-title">
           <h2 id="openapi-yaml-title">Canonical OpenAPI source</h2>
           <p>The sole canonical wire contract for llm-proxy-owned proxy, browser configuration, and management endpoints. Each configured text model owns one explicit upstream wire contract and execution lifecycle. OpenAI Gemini 3.5 Transcribe accepts file dictation through synchronous Interactions. The filename extension selects a supported audio MIME type. An unsupported extension returns HTTP 400 with invalid_audio_input. The upload byte limit applies. Gemini enforces its one-hour audio duration limit. Gemini 3.6 Flash accepts reasoning efforts minimal, low, medium, and high. Gemini 3.7 Flash accepts low, medium, and high. An omitted effort leaves the provider default in effect. Both routes accept text, image, and audio input with a maximum of 65,536 output tokens. Responses and Gemini 3.x Interactions use stored pollable resources. OpenAI-compatible Chat Completions and Anthropic Messages complete synchronously. Generation responses remain synchronous. A hosted duplicate can return an active receipt. The proxy does not expose provider resource identifiers. For customer-owned credentials, OpenAI resource ids remain in memory only. The adapter does not cancel or delete stored Responses. The OpenAI account retention policy applies. For hosted work, the journal keeps private provider resource identifiers. For customer-owned credentials, background Gemini interaction ids are request-local. The adapter cancels active resources and deletes every stored interaction on exit. Each Gemini Interactions route rejects assistant history before provider dispatch. An incomplete Gemini response returns a provider error without replay. TAuth-owned endpoints are outside this contract. Contributors must update this document in the same change as any owned handler or bundled-client wire change.</p>
-          <p>Source SHA-256 <code>1e7f9b375d473699789c55571c55d796c3a1acfb93e545cda4f8c7b8792c8cf9</code></p>
+          <p>Source SHA-256 <code>9f670bbd255261f71b4b4f3fbcef558e317180a2e95de577658fd99dbd5bf778</code></p>
           <pre class="api-schema-source" tabindex="0"><code>openapi: 3.1.0
 info:
   title: LLM Proxy HTTP API
@@ -4882,7 +4883,9 @@ paths:
         TAuth issues tokens for the API origin with the llm-proxy:use scope.
         Each request requires a bearer token.
         The public ingress has separate quotas for authorized and unauthorized MCP POSTs and for discovery reads.
-        The body must arrive within server.request_timeout_seconds and cannot exceed 8 MiB.
+        The body must arrive within server.request_timeout_seconds and cannot exceed 32 MiB.
+        The server admits the body against the buffered request memory budget before it reads the body.
+        When the budget cannot admit the request within two seconds, the server returns HTTP 503 with Retry-After.
         An upload timeout returns HTTP 408 before tool execution.
         Generation uses a separate request_timeout_seconds budget after the upload.
         The llm_proxy.list_tenants tool provides all owned tenant summaries.
@@ -4952,6 +4955,17 @@ paths:
           $ref: &#39;#/components/responses/MCPIngressRateLimited&#39;
         &#39;500&#39;:
           description: The requested resource is unavailable because of a server error.
+        &#39;503&#39;:
+          description: &gt;-
+            The buffered request memory budget cannot admit the request. The server rejects it
+            before the body is read.
+          headers:
+            Retry-After:
+              $ref: &#39;#/components/headers/RequestMemoryRetryAfter&#39;
+          content:
+            application/json:
+              schema:
+                $ref: &#39;#/components/schemas/ProxyErrorEnvelope&#39;
   /healthz:
     get:
       operationId: getHealth
@@ -6294,8 +6308,13 @@ paths:
         route. The selected provider offering owns media admission and transport
         limits. Unsupported media or route capabilities return HTTP 400 before
         an upstream call. Each Gemini Interactions route returns HTTP 400 when
-        any message has the assistant role. The service rejects an encoded request body above 8
-        MiB before JSON decoding. A smaller catalog-derived body limit applies
+        any message has the assistant role. The service rejects an encoded request body above 32
+        MiB before JSON decoding. Before it reads the body, the service admits the request against
+        the buffered request memory budget. It charges the declared Content-Length, or the body limit
+        for a chunked body, times the measured heap multiplier. When the budget cannot admit the
+        request within two seconds, the service returns HTTP 503 with Retry-After and
+        request_memory_capacity_exceeded. An asynchronous structured request keeps its charge until
+        its worker ends. A smaller catalog-derived body limit applies
         when configured. Current Moonshot Kimi image routes preserve attachment
         order and exact bytes through Chat Completions Data URL blocks.
         Customer-owned structured requests may request asynchronous execution
@@ -9597,7 +9616,7 @@ paths:
               schema:
                 $ref: &#39;#/components/schemas/FinancialQuoteError&#39;
         &#39;503&#39;:
-          description: The hosted financial contract is unavailable.
+          description: The hosted financial contract is unavailable, or the buffered request memory budget cannot admit the request before its body is read. A memory budget rejection uses code request_memory_capacity_exceeded and sets Retry-After in delta seconds.
           headers: *id001
           content:
             application/json:
@@ -9845,7 +9864,7 @@ paths:
               schema:
                 $ref: &#39;#/components/schemas/FinancialQuoteError&#39;
         &#39;503&#39;:
-          description: The hosted financial contract is unavailable.
+          description: The hosted financial contract is unavailable, or the buffered request memory budget cannot admit the request before its body is read. A memory budget rejection uses code request_memory_capacity_exceeded and sets Retry-After in delta seconds.
           headers: *id006
           content:
             application/json:
@@ -9971,7 +9990,7 @@ paths:
               schema:
                 $ref: &#39;#/components/schemas/FinancialQuoteError&#39;
         &#39;503&#39;:
-          description: The hosted financial contract is unavailable.
+          description: The hosted financial contract is unavailable, or the buffered request memory budget cannot admit the request before its body is read. A memory budget rejection uses code request_memory_capacity_exceeded and sets Retry-After in delta seconds.
           headers: *id010
           content:
             application/json:
@@ -10483,7 +10502,9 @@ components:
     AnthropicMessagesFailure:
       description: &gt;-
         Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures
-        include the retained execution state and identifier when available.
+        include the retained execution state and identifier when available. When the buffered
+        request memory budget cannot admit the request, the response is 503 overloaded_error with
+        Retry-After.
       headers:
         request-id:
           $ref: &#39;#/components/headers/AnthropicRequestID&#39;
@@ -10912,12 +10933,18 @@ components:
               - $ref: &#39;#/components/schemas/ProviderErrorEnvelope&#39;
               - $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
     V2Unavailable:
-      description: The request queue is full, financial admission is unavailable, or async work reached a saved unavailable outcome.
+      description: &gt;-
+        The request queue is full, financial admission is unavailable, async work reached a saved
+        unavailable outcome, or the buffered request memory budget cannot admit the request. A
+        memory budget rejection occurs before the body is read, returns
+        request_memory_capacity_exceeded in the proxy error envelope, and sets Retry-After.
       headers:
         Preference-Applied:
           $ref: &#39;#/components/headers/AsyncPreferenceApplied&#39;
         X-LLM-Proxy-Request-Timeout-Seconds:
           $ref: &#39;#/components/headers/ResolvedRequestTimeout&#39;
+        Retry-After:
+          $ref: &#39;#/components/headers/RequestMemoryRetryAfter&#39;
       content:
         text/plain:
           schema:
@@ -10927,6 +10954,7 @@ components:
             oneOf:
               - $ref: &#39;#/components/schemas/ProviderErrorEnvelope&#39;
               - $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
+              - $ref: &#39;#/components/schemas/ProxyErrorEnvelope&#39;
     V2Timeout:
       description: The request or upstream operation timed out. A retained async failure uses the durable error representation.
       headers:
@@ -11385,6 +11413,11 @@ components:
         type: string
         minLength: 1
       x-required: true
+    RequestMemoryRetryAfter:
+      description: Present on a request_memory_capacity_exceeded rejection. The value is delta seconds.
+      schema:
+        type: string
+        pattern: &#39;^[0-9]+$&#39;
     SafeRetryAfter:
       description: Present only when the provider supplied a syntactically valid Retry-After value. Delta seconds are normalized to unsigned decimal form and HTTP dates are normalized to IMF-fixdate.
       schema:
@@ -17030,6 +17063,7 @@ components:
               enum:
                 - invalid_request_timeout
                 - request_timeout
+                - request_memory_capacity_exceeded
             max_request_timeout_seconds:
               type: integer
               minimum: 1

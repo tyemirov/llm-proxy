@@ -48,11 +48,12 @@ type applicationQuoteRuntime struct {
 	logger      *zap.SugaredLogger
 	now         func() time.Time
 	maxBytes    int64
+	memory      *requestMemoryGuard
 }
 
 func registerApplicationQuoteRoutes(router *gin.Engine, auth tenantAuthenticator, policy requestTimeoutPolicy, runtime *applicationQuoteRuntime) {
 	wrap := func(handler gin.HandlerFunc) gin.HandlerFunc {
-		return mediaTenantAuthenticatedHandler(auth, runtime.logger, requestTimeoutHandler(policy, runtime.logger, handler))
+		return mediaTenantAuthenticatedHandler(auth, runtime.logger, requestTimeoutHandler(policy, runtime.logger, runtime.memory.guarded(runtime.maxBytes, writeRequestMemoryCapacityExceeded, handler)))
 	}
 	cache := func(ctx *gin.Context) {
 		ctx.Header(headerCacheControl, cacheControlNoStore)
@@ -69,9 +70,6 @@ func registerApplicationQuoteRoutes(router *gin.Engine, auth tenantAuthenticator
 func decodeFinancialQuoteBody(ctx *gin.Context, limit int64, value any) error {
 	if ctx.Request.URL.RawQuery != "" || !strings.HasPrefix(ctx.GetHeader("Content-Type"), "application/json") {
 		return errQuoteInvalid
-	}
-	if limit <= 0 {
-		limit = 8 << 20
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(ctx.Writer, ctx.Request.Body, limit))
 	decoder.DisallowUnknownFields()

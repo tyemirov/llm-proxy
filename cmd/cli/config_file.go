@@ -53,6 +53,7 @@ type serverConfiguration struct {
 	RequestTimeoutSeconds             *int                                    `mapstructure:"request_timeout_seconds"`
 	MaxRequestTimeoutSeconds          *int                                    `mapstructure:"max_request_timeout_seconds"`
 	MaxPromptBytes                    int64                                   `mapstructure:"max_prompt_bytes"`
+	RequestMemoryBudgetBytes          int64                                   `mapstructure:"request_memory_budget_bytes"`
 	MaxAssetBytes                     int64                                   `mapstructure:"max_asset_bytes"`
 	AssetRetentionSeconds             int                                     `mapstructure:"asset_retention_seconds"`
 	AssetStorePath                    string                                  `mapstructure:"asset_store_path"`
@@ -295,6 +296,7 @@ func (configuration fileConfiguration) toProxyConfiguration(providerCatalog *pro
 		RequestTimeoutSeconds:             requestTimeoutSeconds,
 		MaxRequestTimeoutSeconds:          maxRequestTimeoutSeconds,
 		MaxPromptBytes:                    configuration.Server.MaxPromptBytes,
+		RequestMemoryBudgetBytes:          configuration.Server.RequestMemoryBudgetBytes,
 		MaxAssetBytes:                     configuration.Server.MaxAssetBytes,
 		AssetRetentionSeconds:             configuration.Server.AssetRetentionSeconds,
 		AssetStorePath:                    configuration.Server.AssetStorePath,

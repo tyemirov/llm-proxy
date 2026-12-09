@@ -429,7 +429,15 @@ func (media *messageMedia) inlineURL() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return "data:" + media.mimeType + ";base64," + base64.StdEncoding.EncodeToString(data), nil
+	prefix := "data:" + media.mimeType + ";base64,"
+	var inlineURL strings.Builder
+	inlineURL.Grow(len(prefix) + base64.StdEncoding.EncodedLen(len(data)))
+	inlineURL.WriteString(prefix)
+	// One builder holds the URL, so the encoded media is not copied again. Writes to a strings.Builder cannot fail.
+	encoder := base64.NewEncoder(base64.StdEncoding, &inlineURL)
+	_, _ = encoder.Write(data)
+	_ = encoder.Close()
+	return inlineURL.String(), nil
 }
 
 func (messages chatMessages) requestDisplayText() string {

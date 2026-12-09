@@ -71,7 +71,7 @@ func newQuotedFixture(t *testing.T) quotedFixture {
 	t.Cleanup(provider.Close)
 	root := t.TempDir()
 	router, management, coordinator := newHostedIdentityHTTPHandler(t, database, provider.URL, root, fundsDependencies(prices))
-	runtime := &applicationQuoteRuntime{database: database, text: coordinator.hostedText, providers: management.providers, coordinator: coordinator, assets: newTenantAssetStore(root, 4096, 60), store: management.store, logger: zap.NewNop().Sugar(), now: ratingTestAcceptanceTime}
+	runtime := &applicationQuoteRuntime{database: database, text: coordinator.hostedText, providers: management.providers, coordinator: coordinator, assets: newTenantAssetStore(root, 4096, 60), store: management.store, logger: zap.NewNop().Sugar(), maxBytes: MaxV2RequestBytes, memory: newRequestMemoryGuard(DefaultRequestMemoryBudgetBytes, requestMemoryAdmissionWait), now: ratingTestAcceptanceTime}
 	policy, err := newRequestTimeoutPolicy(30, 30)
 	if err != nil {
 		t.Fatal(err)
@@ -425,7 +425,7 @@ func newQuoteReplica(t *testing.T, first quotedFixture) quotedFixture {
 	t.Helper()
 	database := openJournalTransactionInstance(t, first.database)
 	router, management, coordinator := newHostedIdentityHTTPHandler(t, database, first.providerURL, first.root, fundsDependencies(first.prices))
-	runtime := &applicationQuoteRuntime{database: database, text: coordinator.hostedText, providers: management.providers, coordinator: coordinator, assets: newTenantAssetStore(first.root, 4096, 60), store: management.store, logger: zap.NewNop().Sugar(), now: ratingTestAcceptanceTime}
+	runtime := &applicationQuoteRuntime{database: database, text: coordinator.hostedText, providers: management.providers, coordinator: coordinator, assets: newTenantAssetStore(first.root, 4096, 60), store: management.store, logger: zap.NewNop().Sugar(), maxBytes: MaxV2RequestBytes, memory: newRequestMemoryGuard(DefaultRequestMemoryBudgetBytes, requestMemoryAdmissionWait), now: ratingTestAcceptanceTime}
 	policy, err := newRequestTimeoutPolicy(30, 30)
 	if err != nil {
 		t.Fatal(err)
@@ -588,7 +588,7 @@ func newQuotedImageFixture(t *testing.T) (quotedFixture, map[string]any, *mediaO
 	if err != nil {
 		t.Fatal(err)
 	}
-	runtime := &applicationQuoteRuntime{database: database, media: worker, providers: worker.providers, store: manager.store, logger: zap.NewNop().Sugar(), now: worker.store.now}
+	runtime := &applicationQuoteRuntime{database: database, media: worker, providers: worker.providers, store: manager.store, logger: zap.NewNop().Sugar(), maxBytes: MaxV2RequestBytes, memory: newRequestMemoryGuard(DefaultRequestMemoryBudgetBytes, requestMemoryAdmissionWait), now: worker.store.now}
 	registerApplicationQuoteRoutes(server.Config.Handler.(*gin.Engine), newTenantAuthenticator(manager.store), policy, runtime)
 	fixture := quotedFixture{server: server, database: database, calls: calls, runtime: runtime}
 	input := map[string]any{"processing_digest": strings.Repeat("c", 64), "intent": map[string]any{"kind": "media_operation", "provider": "openai", "request": map[string]any{"capability": "image.generate", "provider": "openai", "model": "gpt-image-2", "input": map[string]any{"prompt": "Fictional diagram"}, "controls": map[string]any{"surface": "images", "quality": "low", "size": "1024x1024", "background": "opaque", "output_format": "png", "output_count": 1}}}}

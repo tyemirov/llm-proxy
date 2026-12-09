@@ -2631,6 +2631,17 @@ func (value PostV2MessagesStatus503Error) AsStructuredRequestErrorEnvelope() (St
 	return decodeJSONUnion[StructuredRequestErrorEnvelope](value.JSONUnion, "StructuredRequestErrorEnvelope")
 }
 
+// NewPostV2MessagesStatus503ErrorFromProxyErrorEnvelope selects the ProxyErrorEnvelope representation.
+func NewPostV2MessagesStatus503ErrorFromProxyErrorEnvelope(value ProxyErrorEnvelope) (PostV2MessagesStatus503Error, error) {
+	encoded, err := makeJSONUnion(value)
+	return PostV2MessagesStatus503Error{encoded}, err
+}
+
+// AsProxyErrorEnvelope decodes the union as ProxyErrorEnvelope.
+func (value PostV2MessagesStatus503Error) AsProxyErrorEnvelope() (ProxyErrorEnvelope, error) {
+	return decodeJSONUnion[ProxyErrorEnvelope](value.JSONUnion, "ProxyErrorEnvelope")
+}
+
 // PostV2MessagesStatus504Error holds one of the representations declared in OpenAPI.
 type PostV2MessagesStatus504Error struct{ JSONUnion }
 

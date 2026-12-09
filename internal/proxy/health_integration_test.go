@@ -39,6 +39,7 @@ func TestPublicHealthChecksDatastoreWithoutUsage(t *testing.T) {
 	}
 	config.ApplyTunables()
 	config.validated = true
+	config.requestMemoryGuard = newRequestMemoryGuard(DefaultRequestMemoryBudgetBytes, requestMemoryAdmissionWait)
 	invalidConfig := config
 	invalidConfig.Management.TAuthURL = ""
 	if _, err := buildRouterWithStoreForTest(t, invalidConfig, zap.NewNop().Sugar(), newManagedTenantStore); err == nil || !strings.Contains(err.Error(), "mcp.configure") {

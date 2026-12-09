@@ -236,7 +236,7 @@ func buildProxyApplication(configuration Configuration, structuredLogger *zap.Su
 		application.mcpIngress = newMCPIngressHandler(*configuration.mcpIngress, router, authorizeMCP, configuration.Management.PublicOrigin, application.now, structuredLogger)
 	}
 	registerApplicationFinancialRoutes(router, tenantAuthenticator, structuredLogger, journalDatabase)
-	registerApplicationQuoteRoutes(router, tenantAuthenticator, configuration.requestTimeoutPolicy, &applicationQuoteRuntime{database: journalDatabase, text: upstreamProviders.hostedText, providers: providers, coordinator: upstreamProviders, media: mediaOperations, assets: assetStore, store: managedTenants, logger: structuredLogger, now: time.Now, maxBytes: maximumV2RequestBytes(configuration.MaxPromptBytes, configuration.ModelCatalog)})
+	registerApplicationQuoteRoutes(router, tenantAuthenticator, configuration.requestTimeoutPolicy, &applicationQuoteRuntime{database: journalDatabase, text: upstreamProviders.hostedText, providers: providers, coordinator: upstreamProviders, media: mediaOperations, assets: assetStore, store: managedTenants, logger: structuredLogger, now: time.Now, maxBytes: maximumV2RequestBytes(configuration.MaxPromptBytes, configuration.ModelCatalog), memory: configuration.requestMemoryGuard})
 	router.GET(llmproxycontract.TenantIdentityPath, tenantAuthenticatedHandler(tenantAuthenticator, structuredLogger, tenantIdentityHandler()))
 	router.GET(llmproxycontract.StructuredRequestPath, tenantAuthenticatedHandler(tenantAuthenticator, structuredLogger, structuredRequestStatusHandler(structuredRequests)))
 	router.POST(llmproxycontract.AssetPath, mediaTenantAuthenticatedHandler(tenantAuthenticator, structuredLogger, requestTimeoutHandler(configuration.requestTimeoutPolicy, structuredLogger, tenantAssetUploadHandler(assetStore))))
@@ -258,7 +258,8 @@ func buildProxyApplication(configuration Configuration, structuredLogger *zap.Su
 					chatJSONHandler(upstreamProviders, providers, configuration.MaxPromptBytes, managedTenants, structuredLogger)))},
 			{http.MethodPost, v2Path, tenantAuthenticatedHandler(tenantAuthenticator, structuredLogger,
 				managedRequestTimeoutHandler(configuration.requestTimeoutPolicy, structuredLogger, managedTenants, usageEndpointV2,
-					chatV2JSONHandler(upstreamProviders, providers, maximumV2RequestBytes(configuration.MaxPromptBytes, configuration.ModelCatalog), assetStore, structuredRequests, managedTenants, structuredLogger)))},
+					configuration.requestMemoryGuard.guarded(maximumV2RequestBytes(configuration.MaxPromptBytes, configuration.ModelCatalog), managedRequestMemoryRejection(managedTenants, structuredLogger, usageEndpointV2),
+						chatV2JSONHandler(upstreamProviders, providers, maximumV2RequestBytes(configuration.MaxPromptBytes, configuration.ModelCatalog), assetStore, structuredRequests, managedTenants, structuredLogger))))},
 			{http.MethodPost, dictatePath, tenantAuthenticatedHandler(tenantAuthenticator, structuredLogger,
 				managedRequestTimeoutHandler(configuration.requestTimeoutPolicy, structuredLogger, managedTenants, usageEndpointDictation,
 					dictateHandler(upstreamProviders, providers, configuration.MaxInputAudioBytes, managedTenants, structuredLogger)))},
