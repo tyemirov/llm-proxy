@@ -43,6 +43,7 @@ server:
   request_timeout_seconds: 360
   max_request_timeout_seconds: 3600
   max_prompt_bytes: 4194304
+  request_memory_budget_bytes: 1073741824
   max_asset_bytes: 2000000000
   asset_retention_seconds: 172800
   dictator_media_operation_workers: 1
