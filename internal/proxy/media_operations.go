@@ -1092,7 +1092,7 @@ func (service *mediaOperationService) executeOperation(workerID string, operatio
 	}
 	if authorityError != nil && !recoverOperation && requestContext.Err() != nil {
 		// Shutdown, cancellation, or the deadline interrupted the authority read.
-		return service.finishUndispatched(requestContext, operationID, generation, MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()}, nil)
+		return service.finishUndispatched(requestContext, record, generation, MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()}, nil)
 	}
 	if authorityError != nil || currentReference == "" || currentReference != record.CredentialReference {
 		state := MediaOperationStateFailed
@@ -1140,7 +1140,7 @@ func (service *mediaOperationService) executeOperation(workerID string, operatio
 			return adapter.Execute(requestContext, request)
 		})
 		if undispatched, failure := gate.seal(); undispatched {
-			return service.finishUndispatched(requestContext, operationID, generation, result, failure)
+			return service.finishUndispatched(requestContext, record, generation, result, failure)
 		}
 	}
 	if service.workerContext.Err() != nil {
@@ -1156,14 +1156,15 @@ func (service *mediaOperationService) executeOperation(workerID string, operatio
 
 // finishUndispatched settles an operation whose provider received no request.
 // Shutdown returns it to the queue. Its deadline fails it with a dedicated code.
-func (service *mediaOperationService) finishUndispatched(requestContext context.Context, operationID string, generation uint64, result MediaOperationExecutionResult, failure error) error {
+func (service *mediaOperationService) finishUndispatched(requestContext context.Context, record mediaOperationRecord, generation uint64, result MediaOperationExecutionResult, failure error) error {
+	operationID := record.OperationID
 	switch {
 	case errors.Is(failure, errMediaOperationCancelledBeforeDispatch) || errors.Is(context.Cause(requestContext), errMediaOperationCancelledBeforeDispatch):
 		result = MediaOperationExecutionResult{State: MediaOperationStateCancelled}
 	case failure != nil:
 		return fmt.Errorf("dispatch media operation %s: %w", operationID, errors.Join(failure, service.finish(operationID, generation, MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()})))
 	case service.workerContext.Err() != nil:
-		return service.requeueUndispatched(operationID, generation)
+		return service.requeueUndispatched(record, generation)
 	case errors.Is(requestContext.Err(), context.DeadlineExceeded):
 		result = MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: llmproxycontract.ErrorCodeMediaOperationNotStarted}
 	case result.State == MediaOperationStateUncertain:
@@ -1174,7 +1175,8 @@ func (service *mediaOperationService) finishUndispatched(requestContext context.
 
 // requeueUndispatched expires the claim and keeps its generation, so the next
 // claim fences this worker.
-func (service *mediaOperationService) requeueUndispatched(operationID string, generation uint64) error {
+func (service *mediaOperationService) requeueUndispatched(record mediaOperationRecord, generation uint64) error {
+	operationID := record.OperationID
 	now := service.store.now()
 	return service.store.database.Transaction(func(transaction *gorm.DB) error {
 		if err := lockMediaOperationClaim(transaction, operationID, generation, now); err != nil {
@@ -1192,11 +1194,7 @@ func (service *mediaOperationService) requeueUndispatched(operationID string, ge
 		if err := transaction.Model(&mediaOperationClaimRecord{}).Where("operation_id = ? AND generation = ?", operationID, generation).Update("expires_at", now).Error; err != nil {
 			return fmt.Errorf("release requeued claim for operation %s: %w", operationID, err)
 		}
-		var operation mediaOperationRecord
-		if err := transaction.Select("operation_id", "deadline_at").First(&operation, "operation_id = ?", operationID).Error; err != nil {
-			return fmt.Errorf("read requeued operation %s: %w", operationID, err)
-		}
-		return service.store.releaseMediaJournalClaim(transaction, operation, now)
+		return service.store.releaseMediaJournalClaim(transaction, record, now)
 	})
 }
 
@@ -1366,7 +1364,7 @@ func (service *mediaOperationService) markDispatched(operationID string, generat
 		if current.ExecutionBinding != claimed.ExecutionBinding {
 			return fmt.Errorf("dispatch media operation %s: execution binding changed: %w", operationID, errMediaOperationUnavailable)
 		}
-		if err := service.dispatchHostedMedia(transaction, operationID, generation, now); err != nil {
+		if err := service.dispatchHostedMedia(transaction, claimed, generation, now); err != nil {
 			return err
 		}
 		result := transaction.Model(&mediaOperationRecord{}).
