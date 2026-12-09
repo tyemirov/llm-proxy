@@ -2917,13 +2917,22 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Validation:
   - Schema tests pass without the step.
 
-- [ ] [I362] (P1) Raise media operation capacity for concurrent narration.
-  Evidence: The production configuration sets `media_operation_workers: 2` and `tenant_media_operation_capacity: 4`. The capacity counts queued and running operations of all media kinds. On 2026-12-08 four concurrent TellTale Story narrations, three chunks each, completed in 57 to 124 seconds. Some submissions waited up to 93 seconds for capacity and received HTTP 429.
+- [ ] [I362] (P1) Let provider limits control media operation concurrency.
+  Evidence: The production configuration sets `media_operation_workers: 2` and `tenant_media_operation_capacity: 4`. F022 added these defaults without a recorded basis. Each worker holds one operation for its full duration, so the service runs at most two cloud media operations at once for all tenants. The tenant capacity counts queued and running operations of all media kinds. On 2026-12-08 four concurrent TellTale Story narrations, three chunks each, completed in 57 to 124 seconds. Some submissions waited up to 93 seconds for capacity and received HTTP 429.
+  Upstream admission already applies the real provider limits to every worker request: origin limits such as `api.elevenlabs.io` at 5 active requests, tenant and account limits within each origin, round-robin tenant order, and the media, status, and transfer work class limits. The fixed worker pool is a smaller second limit with no external basis.
   TellTale F034 sends one whole-Story Eleven v4 Turbo operation for each chosen Story, at most three at once. The same tenant also submits image operations.
   Requirements:
-  - Set the media worker count and the tenant capacity so that three speech operations and one image operation from one tenant run at once.
-  - Keep the ElevenLabs active request count within the account's concurrency limit.
+  - Obtain independent architect review of the plan before implementation.
+  - Remove `media_operation_workers`. Start each accepted cloud operation when it is claimed. Its provider requests wait for upstream admission.
+  - Remove `tenant_media_operation_capacity` and `media_operation_capacity`. Upstream admission controls tenant fairness and provider concurrency.
+  - An accepted operation waits for upstream capacity until its deadline. A full origin queue does not fail the operation.
+  - Set the `api.elevenlabs.io` origin limit from the account's concurrency limit.
+  - Startup rejects the removed fields.
+  - Update `docs/request-execution.md`, `docs/local-setup.md`, and `docs/openapi.yaml`.
+  - `dictator_media_operation_workers` is out of scope.
+  Open decision: whether to bound the number of accepted operations that one tenant can queue, as a storage and abuse limit separate from concurrency.
   Validation:
+  - Unit tests cover operations that start without a worker limit, wait for origin capacity, alternate between tenants, and expire at their deadline while waiting.
   - Run three concurrent whole-Story speech operations and one image operation for one tenant. Verify that no submission receives HTTP 429 and that the speech operations run at the same time.
 
 - [ ] [I357] (P2) Bound the prices of the remaining available text offerings.
@@ -5265,6 +5274,19 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   was required.
 
 ## Features
+
+- [ ] [F133] (P2) Report the cost of each speech operation.
+  Evidence: The TellTale integration needs the cost of each Eleven v4 and v4 Turbo speech operation. Every media operation response returns `cost: {available: false, reason: "exact_price_unavailable"}`. The response builder sets this value for all operations, and the `cost` object has no quantity or amount field. The media usage event records unknown measurement evidence. F112 records the provider prices and the measured native `character-cost` units in the [speech guide](../docs/provider-speech.md#eleven-v4-qualification), and leaves managed pricing unavailable for both v4 offerings.
+  Requirements:
+  - Persist the measured provider quantity for each speech operation that reaches the provider. For ElevenLabs, use the `character-cost` response header.
+  - Report the quantity and the monetary amount in the operation `cost` object when the catalog has a rate for the offering. Keep the explicit unavailable reason when it has no rate.
+  - Add the catalog rate and ceiling in the ElevenLabs native unit for `eleven_v4` and `eleven_v4_turbo`.
+  - Record the same quantity in the media usage event.
+  - Update `docs/openapi.yaml` and the bundled clients for the changed `cost` object.
+  Open decision: whether a BYOK tenant receives the provider cost from the catalog rate or only the measured quantity.
+  Validation:
+  - Unit tests cover a priced speech operation, an offering without a rate, and a failed operation.
+  - Verify that one v4 and one v4 Turbo operation report their quantity and cost through the public API.
 
 - [ ] [F132] (P0) {F131} Give every signed-in account prepaid provider access to the enabled offerings.
   An operator must create a hosted access grant for each tenant and provider before the tenant can spend its balance.
