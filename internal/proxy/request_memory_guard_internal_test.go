@@ -264,3 +264,10 @@ func TestAnthropicMessagesRouteRejectsRequestsAboveTheMemoryBudgetWithProtocolEr
 	_ = bodyWriter.Close()
 	<-done
 }
+
+func TestRouterRejectsARequestMemoryBudgetBelowOneMaximumRequest(t *testing.T) {
+	configuration := Configuration{RequestMemoryBudgetBytes: minimumRequestMemoryBudgetBytes() - 1}
+	if _, err := BuildRouterWithManagedTenantsForTest(t, configuration, zap.NewNop().Sugar(), nil); err == nil || !strings.Contains(err.Error(), "request_memory_budget_bytes") {
+		t.Fatalf("router error=%v", err)
+	}
+}
