@@ -34,16 +34,51 @@ type hostedTextPriceScope struct {
 }
 
 // The model ceilings cover each continuation, including a larger output limit
-// after an empty response. Cache upper bounds never assume a cache discount.
-func (scope *hostedTextPriceScope) admission(codec string, acceptedAt time.Time, webSearch bool) (journalReservation, error) {
-	snapshot, bounds, err := scope.pricing(codec, acceptedAt, webSearch)
+// after an empty response. A single-attempt scope follows the request limits.
+// Cache upper bounds never assume a cache discount.
+func (scope *hostedTextPriceScope) admission(codec string, acceptedAt time.Time, webSearch bool, limits hostedTextRequestLimits) (journalReservation, error) {
+	snapshot, bounds, err := scope.pricing(codec, acceptedAt, webSearch, limits)
 	if err != nil {
 		return nil, err
 	}
 	return newHostedPriceAdmission(snapshot, bounds, scope.maximumAttempts)
 }
 
-func (scope *hostedTextPriceScope) pricing(codec string, acceptedAt time.Time, webSearch bool) (*CatalogRatingSnapshot, []CatalogUsageBound, error) {
+// hostedTextRequestLimits holds the token limits that one validated text
+// request sets. A nil limit keeps the catalog ceiling.
+type hostedTextRequestLimits struct {
+	inputTokens  *int
+	outputTokens *int
+}
+
+// hostedTextInputOverheadTokens covers the chat template and tool instructions
+// that a provider adds to the request text.
+const hostedTextInputOverheadTokens = 4096
+
+// Every byte-level BPE and SentencePiece token covers at least one UTF-8 byte.
+// The canonical intent contains every message, the tool contract, and the
+// schema, so its length bounds the text tokens. Media and provider web search
+// add input that the canonical intent does not contain.
+func newHostedTextRequestLimits(request chatRequestParameters, canonical []byte) hostedTextRequestLimits {
+	var limits hostedTextRequestLimits
+	if request.maxTokens != nil {
+		output := *request.maxTokens
+		limits.outputTokens = &output
+	}
+	if request.webSearchEnabled {
+		return limits
+	}
+	for _, message := range request.messages {
+		if len(message.attachments) != 0 {
+			return limits
+		}
+	}
+	input := len(canonical) + hostedTextInputOverheadTokens
+	limits.inputTokens = &input
+	return limits
+}
+
+func (scope *hostedTextPriceScope) pricing(codec string, acceptedAt time.Time, webSearch bool, limits hostedTextRequestLimits) (*CatalogRatingSnapshot, []CatalogUsageBound, error) {
 	offering := scope.offering
 	inputCeiling := 0
 	searchCeiling := 0
@@ -63,6 +98,19 @@ func (scope *hostedTextPriceScope) pricing(codec string, acceptedAt time.Time, w
 		return nil, nil, fmt.Errorf("%w: catalog input and output token ceilings required", ErrCatalogRatingUnavailable)
 	}
 	profile := newTextJournalMeter(codec)
+	inputBound, outputBound := inputCeiling, offering.OutputTokenLimit
+	// Continuation and synthesis attempts send earlier output as input. I358
+	// owns their bounds, so a scope with several attempts keeps the ceilings.
+	if scope.maximumAttempts == 1 {
+		if limits.inputTokens != nil && *limits.inputTokens < inputBound {
+			inputBound = *limits.inputTokens
+		}
+		// These request output limits include reasoning and thinking tokens.
+		outputLimited := codec == CatalogProtocolOpenAIResponses || codec == CatalogProtocolAnthropicMessages
+		if outputLimited && limits.outputTokens != nil && *limits.outputTokens < outputBound {
+			outputBound = *limits.outputTokens
+		}
+	}
 	if webSearch && (profile.codec != CatalogProtocolOpenAIResponses || searchCeiling <= 0) {
 		return nil, nil, fmt.Errorf("%w: provider tool cost requires an enforced call bound", ErrCatalogRatingUnavailable)
 	}
@@ -82,8 +130,10 @@ func (scope *hostedTextPriceScope) pricing(codec string, acceptedAt time.Time, w
 			// and the explicitly priced search-call dimension.
 			switch dimension {
 			case "input_tokens", "cache_read_tokens", "cache_write_tokens", "cache_write_5m_tokens", "cache_write_1h_tokens":
-				ceiling = inputCeiling
-			case "output_tokens", "reasoning_tokens":
+				ceiling = inputBound
+			case "output_tokens":
+				ceiling = outputBound
+			case "reasoning_tokens":
 				ceiling = offering.OutputTokenLimit
 			case "web_search_calls":
 				ceiling, unit = searchCeiling, "call"

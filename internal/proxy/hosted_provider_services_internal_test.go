@@ -99,6 +99,7 @@ func testHostedProviderService(t *testing.T, operation, requestID, fault string)
 		return nil
 	}
 	imageAdapter := service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, "openai", "gpt-image-2")].(*imageGenerationAdapter)
+	imageAdapter.tenants.prepaid["elevenlabs"] = []prepaidOffering{{Operations: []string{operation}}}
 	provider := service.providers.definitions[providerID("elevenlabs")]
 	for id, transport := range provider.transports {
 		transport.endpointURLOverride = upstream.URL
@@ -126,7 +127,7 @@ func testHostedProviderService(t *testing.T, operation, requestID, fault string)
 	for _, record := range []any{
 		&managedPlatformConnectionRecord{ID: "platform-service", Provider: "elevenlabs", Name: "Service", Version: 1, CreatedAt: now, UpdatedAt: now},
 		&managedPlatformCredentialRecord{ConnectionID: "platform-service", Version: 1, Fields: fields, QualifiedAt: now, CreatedAt: now},
-		&managedHostedGrantRecord{ID: "grant-service", BillingAccountID: "billing-journal", TenantID: "managed-first", PlatformConnectionID: "platform-service", Provider: "elevenlabs", CatalogRevision: service.catalog.Revision(), Offerings: []byte(fmt.Sprintf(`[{"operations":[%q]}]`, operation)), State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		&managedHostedGrantRecord{ID: "grant-service", BillingAccountID: "billing-journal", TenantID: "managed-first", PlatformConnectionID: "platform-service", Provider: "elevenlabs", State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
 		&managedHostedGrantRevisionRecord{GrantID: "grant-service", Revision: 1, State: hostedGrantActive, ActorUserID: "operator", Reason: "Service acceptance", CreatedAt: now},
 		&managedHostedTenantAssignmentRecord{TenantID: "managed-first", ProviderID: "elevenlabs", GrantID: "grant-service", CreatedAt: now},
 		&managedProviderProfileRecord{TenantID: "managed-first", ProviderID: "elevenlabs", CreatedAt: now, UpdatedAt: now},

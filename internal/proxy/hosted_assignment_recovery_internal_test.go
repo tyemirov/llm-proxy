@@ -7,13 +7,14 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 
 	"gorm.io/gorm/clause"
 )
 
 const hostedAssignmentRecoveryPath = "/tenants/managed-first/connections/openai"
-const hostedAssignmentRecoveryBody = `{"kind":"hosted_access_grant","resource_id":"` + hostedJournalFixtureGrantID + `"}`
+const hostedAssignmentRecoveryBody = `{"kind":"prepaid_access"}`
 
 func TestHostedAssignmentMissingProfileRejectsReadsWithoutFinancialChanges(t *testing.T) {
 	financial := newFinancialReadFixture(t)
@@ -90,7 +91,7 @@ func (fixture hostedAssignmentRecoveryFixture) exchange(t *testing.T, method, pa
 func (fixture hostedAssignmentRecoveryFixture) snapshot(t *testing.T) map[string]any {
 	t.Helper()
 	resources := map[string]any{}
-	for _, path := range []string{"/tenants/managed-first", "/tenants/managed-first/connections", "/hosted-access-grants/" + hostedJournalFixtureGrantID, fundsBalanceTestPath} {
+	for _, path := range []string{"/tenants/managed-first", "/tenants/managed-first/connections", "/hosted-access-grants", fundsBalanceTestPath} {
 		resources[path] = fixture.exchange(t, http.MethodGet, path, "", http.StatusOK)
 	}
 	return resources
@@ -102,9 +103,14 @@ func (fixture hostedAssignmentRecoveryFixture) recover(t *testing.T) {
 	fixture.server = restarted
 	fixture.exchange(t, http.MethodPut, hostedAssignmentRecoveryPath, hostedAssignmentRecoveryBody, http.StatusOK)
 	accepted := fixture.snapshot(t)
-	want := map[string]any{"assignments": []any{map[string]any{"provider": "openai", "kind": "hosted_access_grant", "resource_id": hostedJournalFixtureGrantID}}}
-	if !reflect.DeepEqual(accepted["/tenants/managed-first/connections"], want) {
-		t.Fatalf("recovered assignment=%v", accepted)
+	assignments := accepted["/tenants/managed-first/connections"].(map[string]any)["assignments"].([]any)
+	if len(assignments) != 1 {
+		t.Fatalf("recovered assignments=%v", assignments)
+	}
+	assignment := assignments[0].(map[string]any)
+	grant, _ := assignment["resource_id"].(string)
+	if assignment["provider"] != "openai" || assignment["kind"] != "prepaid_access" || !strings.HasPrefix(grant, hostedGrantIDPrefix) {
+		t.Fatalf("recovered assignment=%v", assignment)
 	}
 	for range 2 {
 		restarted, _ = newFundsManagementHTTPFixture(t, openJournalTransactionInstance(t, fixture.database))
@@ -119,11 +125,14 @@ func (fixture hostedAssignmentRecoveryFixture) recover(t *testing.T) {
 func TestHostedAssignmentStorageFailuresPreserveSelection(t *testing.T) {
 	for _, scenario := range []struct{ operation, table string }{
 		{"update", managedTenantTable},
-		{"query", "managed_hosted_grant_records"},
+		{"query", "managed_platform_connection_records"},
+		{"query", "managed_billing_account_records"},
+		{"create", "managed_hosted_grant_records"},
+		{"create", "managed_hosted_grant_revision_records"},
 		{"query", "managed_hosted_tenant_assignment_records"},
 		{"query", "managed_tenant_connection_records"},
 		{"create", "managed_hosted_tenant_assignment_records"},
-		{"create", managedProviderProfileTable},
+		{"query", managedProviderProfileTable},
 	} {
 		t.Run(scenario.operation+"/"+scenario.table, func(t *testing.T) {
 			fixture := newHostedAssignmentRecoveryFixture(t)
@@ -148,7 +157,7 @@ func TestHostedAssignmentUnavailableReadsPreserveSelection(t *testing.T) {
 	fixture := newHostedAssignmentRecoveryFixture(t)
 	fixture.exchange(t, http.MethodPut, hostedAssignmentRecoveryPath, hostedAssignmentRecoveryBody, http.StatusOK)
 	before := fixture.snapshot(t)
-	for _, table := range []string{"managed_hosted_tenant_assignment_records", "managed_hosted_grant_records"} {
+	for _, table := range []string{"managed_hosted_tenant_assignment_records"} {
 		t.Run(table, func(t *testing.T) {
 			registerManagedGORMError(t, fixture.database.database, "connection-failure", "query", table, errInternalTestDatabase)
 			fixture.exchange(t, http.MethodGet, "/tenants/managed-first/connections", "", http.StatusInternalServerError)
@@ -165,6 +174,8 @@ func TestHostedAssignmentDetachFailuresPreserveFundedAccount(t *testing.T) {
 	for _, scenario := range []struct{ operation, table string }{
 		{"query", "managed_hosted_tenant_assignment_records"},
 		{"delete", "managed_hosted_tenant_assignment_records"},
+		{"update", "managed_hosted_grant_records"},
+		{"create", "managed_hosted_grant_revision_records"},
 		{"update", managedTenantTable},
 		{"defaults", managedTenantTable},
 	} {

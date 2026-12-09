@@ -3,8 +3,6 @@ package proxy_test
 import (
 	"bytes"
 	"encoding/json"
-	"go.uber.org/zap"
-	"gopkg.in/yaml.v3"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +11,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"go.uber.org/zap"
+	"gopkg.in/yaml.v3"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"

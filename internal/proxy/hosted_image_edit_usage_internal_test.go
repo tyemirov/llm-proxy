@@ -55,9 +55,6 @@ func TestHostedImageEditingRetainsUsageOnBothSurfaces(t *testing.T) {
 			}))
 			t.Cleanup(upstream.Close)
 			server, service := newHostedMediaAdmissionHTTPServer(t, database, hostedMediaWorkerProvider(upstream.URL))
-			if err := database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", hostedJournalFixtureGrantID).Update("offerings", []byte(`[{"model":"gpt-image-2","operations":["image_editing"]}]`)).Error; err != nil {
-				t.Fatal(err)
-			}
 			service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageEdit, "openai", "gpt-image-2")] = service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, "openai", "gpt-image-2")]
 			asset, err := service.assets.upload(tenant{identifier: tenantID("managed-first")}, "image/png", bytes.NewReader(png))
 			if err != nil {

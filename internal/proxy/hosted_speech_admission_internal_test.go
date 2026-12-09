@@ -124,6 +124,7 @@ func testHostedSpeechAuthority(t *testing.T, transition string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	imageAdapter.tenants.prepaid[ProviderNameDictator] = []prepaidOffering{{Model: ModelNameDictatorQwen3TTS, Operations: []string{ModelOperationSpeechGeneration}}}
 	service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorQwen3TTS)] = &accountDictatorAdapter{provider: ProviderNameDictator, model: ModelNameDictatorQwen3TTS, transport: provider.transports[offering.Transport], tenants: imageAdapter.tenants, store: service.store, assets: service.assets}
 	fields := map[string]string{dictatorAddressField: listener.Addr().String(), dictatorTokenField: "hosted-speech-secret", dictatorTLSField: "false"}
 	encrypted, err := imageAdapter.tenants.providerKeyCipher.encryptConnection(rand.Reader, platformCredentialReference("platform-speech", 1), ProviderNameDictator, dictatorTokenField, fields[dictatorTokenField])
@@ -139,7 +140,7 @@ func testHostedSpeechAuthority(t *testing.T, transition string) {
 	for _, record := range []any{
 		&managedPlatformConnectionRecord{ID: "platform-speech", Provider: ProviderNameDictator, Name: "Speech", Version: 1, CreatedAt: now, UpdatedAt: now},
 		&managedPlatformCredentialRecord{ConnectionID: "platform-speech", Version: 1, Fields: encodedFields, QualifiedAt: now, CreatedAt: now},
-		&managedHostedGrantRecord{ID: "grant-speech", BillingAccountID: "billing-journal", TenantID: "managed-first", PlatformConnectionID: "platform-speech", Provider: ProviderNameDictator, CatalogRevision: service.catalog.Revision(), Offerings: []byte(`[{"model":"qwen3-tts","operations":["speech_generation"]}]`), State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		&managedHostedGrantRecord{ID: "grant-speech", BillingAccountID: "billing-journal", TenantID: "managed-first", PlatformConnectionID: "platform-speech", Provider: ProviderNameDictator, State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
 		&managedHostedGrantRevisionRecord{GrantID: "grant-speech", Revision: 1, State: hostedGrantActive, ActorUserID: "operator", Reason: "Speech acceptance", CreatedAt: now},
 		&managedHostedTenantAssignmentRecord{TenantID: "managed-first", ProviderID: ProviderNameDictator, GrantID: "grant-speech", CreatedAt: now},
 		&managedProviderProfileRecord{TenantID: "managed-first", ProviderID: ProviderNameDictator, CreatedAt: now, UpdatedAt: now},

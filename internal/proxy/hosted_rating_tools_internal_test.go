@@ -23,7 +23,7 @@ func hostedSearchRatingAuthorization(t *testing.T) func(*hostedTextRequestDepend
 	scope := hostedTextPriceScopeForTest(t, catalog, categoricalPriceConditions(conditions), 2)
 	return func(dependencies *hostedTextRequestDependencies) {
 		dependencies.authorize = func(transaction *gorm.DB, request managedJournalRequestRecord, _ hostedCompletionIntent) error {
-			reserve, err := scope.admission(CatalogProtocolOpenAIResponses, request.CreatedAt, true)
+			reserve, err := scope.admission(CatalogProtocolOpenAIResponses, request.CreatedAt, true, hostedTextRequestLimits{})
 			if err != nil {
 				return err
 			}
@@ -51,7 +51,7 @@ func TestHostedRatingSearchReservesAndEnforcesAcceptedToolBound(t *testing.T) {
 			catalog.Offerings[0].Limits = append(catalog.Offerings[0].Limits, CatalogLimit{ID: "web_search_calls", Unit: "calls", Value: &callLimit})
 			catalog.Prices[0].Rates = append(catalog.Prices[0].Rates, CatalogPriceRate{Component: "web_search_calls", Currency: "USD", Rate: "0.01", Unit: "USD/call", Conditions: conditions})
 			scope := hostedTextPriceScopeForTest(t, catalog, categoricalPriceConditions(conditions), 1)
-			reserve, err := scope.admission(CatalogProtocolOpenAIResponses, ratingTestAcceptanceTime(), scenario.enabled)
+			reserve, err := scope.admission(CatalogProtocolOpenAIResponses, ratingTestAcceptanceTime(), scenario.enabled, hostedTextRequestLimits{})
 			if err != nil {
 				t.Fatal(err)
 			}

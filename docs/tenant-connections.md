@@ -6,7 +6,7 @@ P001 defines the dashboard design. F063 implements that design.
 
 An account owns tenants and named provider connections.
 A connection contains one provider identity, its credentials, and its required settings.
-Each tenant can assign one account connection or one hosted access grant per provider.
+Each tenant can assign one account connection or prepaid access per provider.
 The same connection can serve multiple tenants within its account.
 A tenant can also leave a provider unconfigured.
 
@@ -133,21 +133,24 @@ The canonical [OpenAPI contract](openapi.yaml) defines each management operation
 
 ## Prepaid Provider Access
 
-F065 adds prepaid provider access to the dashboard.
-The Prepaid provider access section shows grants for the selected tenant and the customer's billing account.
-Each grant shows its state and permitted models and operations.
-An assigned grant remains visible after suspension or revocation.
+F065 adds prepaid provider access to the dashboard. F132 lets each tenant owner select it without operator action.
+The Prepaid provider access section lists each provider that accepts prepaid balance and its enabled offerings.
+It also lists each provider that the tenant uses prepaid balance for after the operator disables its offerings, so the owner can stop using prepaid balance for that provider.
+A provider accepts prepaid balance when `hosted.offerings` enables its offerings and the operator created its platform connection.
+The tenant owner selects prepaid access or an account connection for each provider.
 The service does not expose platform credentials in customer responses.
 
-F070 development acceptance passed. The tracked configuration omits `hosted`.
+F070 development acceptance passed. The tracked configuration enables the offerings in [Normal Hosted Runtime](hosted-billing.md#normal-hosted-runtime).
 Production activation and actual processor qualification remain separate.
 
 The section header puts Set up prepaid balance beside its title. The section shows this setup offer only when the account has no billing account.
-With a billing account, the section shows the grant panel when the tenant has grants or the access read fails.
-Otherwise it shows one status line: prepaid provider routes are enabled separately for each account through support@mprlab.com.
+With a billing account, the section shows the provider panel when a provider accepts prepaid balance, the tenant uses prepaid balance for a provider, or the access read fails.
+Otherwise it shows one status line: `No providers accept prepaid balance yet.`
 The account label replaces the creation action when the account exists.
 Funding history and the Usage journal stay hidden until they have a record or a read failure. Their automatic updates continue while they are hidden.
-Provider grant actions sit beside the grant state. Each prepaid default selector shares a row with its save action when space permits.
+Each provider shows `Use prepaid balance`, or `Uses prepaid balance` and `Stop using prepaid balance` after selection.
+A provider with an assigned account connection shows that the tenant uses its own API key.
+An assigned provider shows one prepaid default selector for each domain with enabled offerings. Each selector lists only enabled models and shares a row with its save action when space permits.
 
 The Prepaid balance panel puts the USD input, Save limit, Remove limit when available, and View financial history on one row when space permits.
 The Add funds header puts checkout actions on the right. The Usage journal header puts `Load charges` on the right.
@@ -155,7 +158,7 @@ Funding history and Usage journal group each record's details beside any record 
 When a record list has another page, its `Load more` button follows the last row.
 
 1. Select `Set up prepaid balance` to create the USD account.
-2. Select `Use provider access` on an active grant.
+2. Add funds, then select `Use prepaid balance` for a provider.
 3. Open tenant details. Select `API access` to get the API key.
 
 Access, balance, payment history, and request history update every 30 seconds while visible.
@@ -171,8 +174,10 @@ A read failure shows an error and clears data that the application cannot verify
 The next successful update clears the read error.
 
 This flow does not require customer provider credentials.
-The assignment API requires `kind` and `resource_id`.
-The permitted kinds are `account_connection` and `hosted_access_grant`.
+The assignment API requires `kind`. The permitted kinds are `account_connection` and `prepaid_access`.
+An `account_connection` assignment also requires the connection `resource_id`. A `prepaid_access` assignment has no `resource_id`.
+The service issues a hosted access grant for each prepaid access selection and revokes it at detachment.
+The operator can suspend prepaid access for a billing account. Suspension keeps assignments and defaults but stops new work. See [F065 Resource State](hosted-billing.md#f065-resource-state).
 The service rejects the obsolete `connection_id` request field.
 `GET /api/management/tenants/{tenant_id}/connections` returns the saved selections.
 The customer must detach an assignment before selecting another resource for that provider.
@@ -187,7 +192,7 @@ The service never replaces a saved default.
 Text uses the model in the tenant's provider profile, which can differ from the catalog default.
 Transcription and speech use the provider's catalog default for that domain. A provider without that default leaves the domain unset.
 An account connection makes models available only when every required connection field has a value.
-A hosted access grant makes a model available only when the grant is active and its offerings include the model with the `text`, `dictation`, or `speech_generation` operation.
+Prepaid access makes a model available only when `hosted.offerings` enables the model with the `text`, `dictation`, or `speech_generation` operation.
 A new text default has an empty reasoning effort. The tenant system prompt does not change.
 A repeated request for the current assignment does not change the defaults.
 The defaults that an assignment saves use the provider. To detach that provider, `DELETE /api/management/tenants/{tenant_id}/connections/{provider}` must include `clear_defaults=true`, or the request returns `409` until another provider supplies those defaults.

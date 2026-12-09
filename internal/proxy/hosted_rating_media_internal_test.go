@@ -127,7 +127,6 @@ func TestHostedRatingDictationUsesReportedDurationAndSelectedTimeRate(t *testing
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			database, _, management, _ := newHostedRatingFixture(t)
-			grantHostedDictation(t, database)
 			catalog := internalTestModelCatalog(internalTestOffering("openai", "gpt-transcribe", []string{ModelOperationDictation}, []string{ModelOperationDictation}))
 			catalog.Revision = "journal-catalog"
 			audioSeconds := 60

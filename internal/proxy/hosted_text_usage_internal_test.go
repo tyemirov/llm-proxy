@@ -116,13 +116,11 @@ func newHostedTextProviderFixture(t *testing.T, database *gormManagedTenantDatab
 		definition.transports[identifier] = transport
 	}
 	service.store.routingDefaults.definitions[providerID(provider)] = definition
-	fields := hostedTextCredentialFields(t, service.store.providerKeyCipher, "platform-text", definition, "hosted-text-secret")
-	offerings, _ := json.Marshal([]hostedGrantOffering{{Model: model, Operations: []string{ModelOperationText}}})
+	service.store.prepaid = prepaidOfferings{providerID(provider): {{Model: model, Operations: []string{ModelOperationText}}}}
 	now := time.Now().UTC()
+	connection := hostedTestPlatformConnection(t, database, service.store.providerKeyCipher, definition, provider, "platform-text", "hosted-text-secret")
 	for _, record := range []any{
-		&managedPlatformConnectionRecord{ID: "platform-text", Provider: provider, Name: "Text", Version: 1, CreatedAt: now, UpdatedAt: now},
-		&managedPlatformCredentialRecord{ConnectionID: "platform-text", Version: 1, Fields: fields, QualifiedAt: now, CreatedAt: now},
-		&managedHostedGrantRecord{ID: "grant-text", BillingAccountID: "billing-journal", TenantID: "managed-first", PlatformConnectionID: "platform-text", Provider: provider, CatalogRevision: "journal-catalog", Offerings: offerings, State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		&managedHostedGrantRecord{ID: "grant-text", BillingAccountID: "billing-journal", TenantID: "managed-first", PlatformConnectionID: connection, Provider: provider, State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
 		&managedHostedGrantRevisionRecord{GrantID: "grant-text", Revision: 1, State: hostedGrantActive, ActorUserID: "operator", Reason: "Text acceptance", CreatedAt: now},
 		&managedHostedTenantAssignmentRecord{TenantID: "managed-first", ProviderID: provider, GrantID: "grant-text", CreatedAt: now},
 		&managedProviderProfileRecord{TenantID: "managed-first", ProviderID: provider, TextModel: model, CreatedAt: now, UpdatedAt: now},
@@ -135,6 +133,35 @@ func newHostedTextProviderFixture(t *testing.T, database *gormManagedTenantDatab
 	server.Client().Transport = hostedIdentityTransport{next: server.Client().Transport}
 	t.Cleanup(server.Close)
 	return server
+}
+
+// hostedTestPlatformConnection returns the provider's one platform connection
+// with its credential set to secret. It reuses a fixture connection for the
+// provider, or creates one named id.
+func hostedTestPlatformConnection(t *testing.T, database *gormManagedTenantDatabase, cipher managedProviderKeyCipher, definition providerDefinition, provider, id, secret string) string {
+	t.Helper()
+	var existing []managedPlatformConnectionRecord
+	if err := database.database.Where("provider = ?", provider).Find(&existing).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(existing) == 1 {
+		fields := hostedTextCredentialFields(t, cipher, existing[0].ID, definition, secret)
+		if err := database.database.Model(&managedPlatformCredentialRecord{}).Where("connection_id = ? AND version = ?", existing[0].ID, existing[0].Version).Update("fields", fields).Error; err != nil {
+			t.Fatal(err)
+		}
+		return existing[0].ID
+	}
+	now := time.Now().UTC()
+	fields := hostedTextCredentialFields(t, cipher, id, definition, secret)
+	for _, record := range []any{
+		&managedPlatformConnectionRecord{ID: id, Provider: provider, Name: "Fixture", Version: 1, CreatedAt: now, UpdatedAt: now},
+		&managedPlatformCredentialRecord{ConnectionID: id, Version: 1, Fields: fields, QualifiedAt: now, CreatedAt: now},
+	} {
+		if err := database.database.Create(record).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	return id
 }
 
 func hostedTextCredentialFields(t *testing.T, cipher managedProviderKeyCipher, connection string, provider providerDefinition, secret string) []byte {

@@ -34,7 +34,7 @@ func newJournalTransactionHTTPFixture(t *testing.T) (*gormManagedTenantDatabase,
 		&managedBillingAccountRecord{ID: "billing-journal", OwnerUserID: "owner", Currency: "USD", CreationKeyDigest: strings.Repeat("a", 64), CreatedAt: now},
 		&managedPlatformConnectionRecord{ID: "platform-journal", Provider: "openai", Name: "Journal", Version: 1, CreatedAt: now, UpdatedAt: now},
 		&managedPlatformCredentialRecord{ConnectionID: "platform-journal", Version: 1, Fields: []byte(`{}`), QualifiedAt: now, CreatedAt: now},
-		&managedHostedGrantRecord{ID: hostedJournalFixtureGrantID, BillingAccountID: "billing-journal", TenantID: "managed-first", PlatformConnectionID: "platform-journal", Provider: "openai", CatalogRevision: "journal-catalog", Offerings: []byte(`[{"model":"gpt-6.2-sol","operations":["text"]}]`), State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		&managedHostedGrantRecord{ID: hostedJournalFixtureGrantID, BillingAccountID: "billing-journal", TenantID: "managed-first", PlatformConnectionID: "platform-journal", Provider: "openai", State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
 		&managedHostedGrantRevisionRecord{GrantID: hostedJournalFixtureGrantID, Revision: 1, State: hostedGrantActive, ActorUserID: "operator", Reason: "Journal fixture", CreatedAt: now},
 		&managedHostedTenantAssignmentRecord{TenantID: "managed-first", ProviderID: "openai", GrantID: hostedJournalFixtureGrantID, CreatedAt: now},
 		&managedProviderProfileRecord{TenantID: "managed-first", ProviderID: "openai", TextModel: "gpt-6.2-sol", CreatedAt: now, UpdatedAt: now},
@@ -113,9 +113,7 @@ func TestHostedJournalAdmissionPinsAuthorityAndArbitratesRetries(t *testing.T) {
 	if _, err := database.admitJournalRequest(t.Context(), changed, reserve); !errors.Is(err, errUsageJournalConflict) {
 		t.Fatalf("changed intent error=%v", err)
 	}
-	if err := database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", hostedJournalFixtureGrantID).Update("state", hostedGrantSuspended).Error; err != nil {
-		t.Fatal(err)
-	}
+	setPrepaidAccountState(t, database, "billing-journal", prepaidAccessSuspended)
 	if replay, err := database.admitJournalRequest(t.Context(), intent("same-key"), reserve); err != nil || replay.ID != records[0].ID {
 		t.Fatalf("retained admission changed after suspension: %v", err)
 	}

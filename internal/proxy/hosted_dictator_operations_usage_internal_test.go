@@ -316,10 +316,7 @@ func newHostedDictatorInputFixture(t *testing.T, database *gormManagedTenantData
 	}()
 	t.Cleanup(native.Stop)
 	server, service := newHostedVoiceHTTPFixture(t, database, ProviderNameDictator, model, map[string]string{dictatorAddressField: listener.Addr().String(), dictatorTokenField: "hosted-input-secret", dictatorTLSField: "false"})
-	offerings, _ := json.Marshal([]hostedGrantOffering{{Model: model, Operations: []string{scenario.operation}}})
-	if err := database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", "grant-voices").Update("offerings", offerings).Error; err != nil {
-		t.Fatal(err)
-	}
+	service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, "openai", "gpt-image-2")].(*imageGenerationAdapter).tenants.prepaid[providerID(ProviderNameDictator)] = []prepaidOffering{{Model: model, Operations: []string{scenario.operation}}}
 	if err := database.database.Create(&managedHostedGrantRevisionRecord{GrantID: "grant-voices", Revision: 1, State: hostedGrantActive, ActorUserID: "operator", Reason: "Input usage acceptance", CreatedAt: service.store.now()}).Error; err != nil {
 		t.Fatal(err)
 	}

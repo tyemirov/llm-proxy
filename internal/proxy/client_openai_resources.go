@@ -71,9 +71,6 @@ func openAIModelsHandler(catalog *ProviderCatalog, providers *providerRegistry) 
 		records := []openAIModelRecord{}
 		for _, provider := range catalog.runtimeSchema.Providers {
 			settings := requestTenant.providerSettings[providerID(provider.ID)]
-			if settings.hostedGrantID != "" && settings.hostedGrantState != hostedGrantActive {
-				continue
-			}
 			for _, offering := range provider.Offerings {
 				supported := false
 				var textOffering *PublicProviderOffering
@@ -81,7 +78,7 @@ func openAIModelsHandler(catalog *ProviderCatalog, providers *providerRegistry) 
 					if operationFilter != "" && operation != operationFilter {
 						continue
 					}
-					if settings.hostedGrantID != "" && !hostedGrantOffersModel(settings.hostedOfferings, offering.Model, operation) {
+					if settings.hostedGrantID != "" && !prepaidOffers(settings.hostedOfferings, offering.Model, operation) {
 						continue
 					}
 					switch operation {

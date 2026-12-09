@@ -67,6 +67,138 @@ payments:
     - code: five
       price_id: pri_01m7tvjahkr1qcax59g9cn2e7j
       funding_cents: 500
+hosted:
+  offerings:
+    - provider: openai
+      model: gpt-6.2-sol
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: openai
+      model: gpt-6-sol
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: openai
+      model: gpt-6.1-sol
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: openai
+      model: gpt-6.1-terra
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: openai
+      model: gpt-6.2-astra
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: dashscope
+      model: qwen3.7-max
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: pay_as_you_go_list}
+    - provider: dashscope
+      model: qwen3.8-flash
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: pay_as_you_go_list, region: singapore}
+    - provider: dashscope
+      model: qwen3.8-27b
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: pay_as_you_go_list, region: singapore}
+    - provider: dashscope
+      model: qwen4-max
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: pay_as_you_go_list, region: singapore}
+    - provider: moonshot
+      model: kimi-k3.1-pro
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: moonshot
+      model: kimi-k3.1-pro-highspeed
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: gemini
+      model: gemini-3.6-flash
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: gemini
+      model: gemini-3.8-flash
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: gemini
+      model: gemini-3.5-flash-lite
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: anthropic
+      model: claude-fable-5-1
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: anthropic
+      model: claude-haiku-5-5
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: anthropic
+      model: claude-opus-5
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: anthropic
+      model: claude-sonnet-5-5
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: anthropic
+      model: claude-opus-5-5
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: anthropic
+      model: claude-fable-5-2
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: meta
+      model: muse-ember-1.0
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: vertex-project
+      model: gemini-4-neon
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard, region: global}
+    - provider: vertex-project
+      model: gemini-4-hydrogen
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard, region: global}
+    - provider: vertex-project
+      model: gemini-4-carbon
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard, region: global}
+    - provider: vertex-project
+      model: gemini-4-argon
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard, region: global}
+    - provider: cerebras
+      model: qwen3.8-27b
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: pay_as_you_go_list}
 management:
   public_origin: "${LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN}"
   ui_description: "${LLM_PROXY_MANAGEMENT_UI_DESCRIPTION}"

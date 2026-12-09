@@ -3,10 +3,11 @@ package proxy_test
 import (
 	"encoding/json"
 	"errors"
-	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
+
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 
 	"path/filepath"
 	"reflect"

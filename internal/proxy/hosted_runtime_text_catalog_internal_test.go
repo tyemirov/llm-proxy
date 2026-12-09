@@ -57,7 +57,7 @@ func hostedTextCatalogFinancialAcceptance(t *testing.T, attachments []hostedText
 	t.Helper()
 	catalog := internalCanonicalProviderCatalog()
 	offerings := []ProviderOffering{}
-	grants := map[string][]hostedGrantOffering{}
+	grants := map[string][]prepaidOffering{}
 	selectedOfferings := map[string]bool{}
 	for _, offering := range catalog.modelCatalog.Offerings {
 		if !slices.Contains(offering.Operations, ModelOperationText) {
@@ -70,7 +70,7 @@ func hostedTextCatalogFinancialAcceptance(t *testing.T, attachments []hostedText
 		}
 		selectedOfferings[offering.Provider+"/"+offering.Model] = true
 		offerings = append(offerings, offering)
-		grants[offering.Provider] = append(grants[offering.Provider], hostedGrantOffering{Model: offering.Model, Operations: []string{ModelOperationText}})
+		grants[offering.Provider] = append(grants[offering.Provider], prepaidOffering{Model: offering.Model, Operations: []string{ModelOperationText}})
 	}
 	if len(offerings) == 0 {
 		t.Fatal("text catalog is empty")
@@ -205,16 +205,10 @@ func hostedTextCatalogFinancialAcceptance(t *testing.T, attachments []hostedText
 				t.Fatal(err)
 			}
 		}
-		connection, grant := "matrix-platform-"+provider, "matrix-grant-"+provider
-		fields := hostedTextCredentialFields(t, management.store.providerKeyCipher, connection, management.store.routingDefaults.definitions[providerID(provider)], "catalog-platform-secret")
-		encoded, err := json.Marshal(scope)
-		if err != nil {
-			t.Fatal(err)
-		}
+		grant := "matrix-grant-" + provider
+		connection := hostedTestPlatformConnection(t, database, management.store.providerKeyCipher, management.store.routingDefaults.definitions[providerID(provider)], provider, "matrix-platform-"+provider, "catalog-platform-secret")
 		for _, record := range []any{
-			&managedPlatformConnectionRecord{ID: connection, Provider: provider, Name: "Catalog", Version: 1, CreatedAt: now, UpdatedAt: now},
-			&managedPlatformCredentialRecord{ConnectionID: connection, Version: 1, Fields: fields, QualifiedAt: now, CreatedAt: now},
-			&managedHostedGrantRecord{ID: grant, BillingAccountID: "billing-journal", TenantID: "managed-first", PlatformConnectionID: connection, Provider: provider, CatalogRevision: catalog.modelCatalog.Revision, Offerings: encoded, State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
+			&managedHostedGrantRecord{ID: grant, BillingAccountID: "billing-journal", TenantID: "managed-first", PlatformConnectionID: connection, Provider: provider, State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
 			&managedHostedGrantRevisionRecord{GrantID: grant, Revision: 1, State: hostedGrantActive, ActorUserID: "operator", Reason: "Catalog acceptance", CreatedAt: now},
 			&managedHostedTenantAssignmentRecord{TenantID: "managed-first", ProviderID: provider, GrantID: grant, CreatedAt: now},
 			&managedProviderProfileRecord{TenantID: "managed-first", ProviderID: provider, TextModel: scope[0].Model, CreatedAt: now, UpdatedAt: now},

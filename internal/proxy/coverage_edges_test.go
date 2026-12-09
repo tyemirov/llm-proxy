@@ -5,9 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/cenkalti/backoff/v4"
-	"github.com/tyemirov/llm-proxy/internal/testfixtures"
-	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -18,6 +15,10 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/cenkalti/backoff/v4"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tyemirov/llm-proxy/internal/proxy"

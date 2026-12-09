@@ -3,7 +3,7 @@
 F070 defines the prepaid hosted service. F065 through F069 own its implementation in that order.
 This document records the shared contract and current decisions.
 F065 through F070 development acceptance passed with controlled provider and processor protocols.
-The tracked configuration omits `hosted`. Production activation and actual processor qualification remain separate.
+The tracked configuration enables prepaid provider access for the text offerings in [Normal Hosted Runtime](#normal-hosted-runtime). Production activation and actual processor qualification remain separate.
 
 ## Product Decisions
 
@@ -20,6 +20,16 @@ Keep absent cache measurements unknown. Do not describe the advertised-rate calc
 The minimum funding amount is USD 5. Customers can spend their balance down to USD 0.
 The service does not require an unspent USD 5 reserve.
 The operator selected Paddle for payments. The service must obey the applicable Paddle financial policies.
+
+On 2026-12-07, the operator made these launch decisions for prepaid provider access:
+
+- Enable every catalog text offering whose price bounds a funds reservation.
+- Give every signed-in account prepaid provider access to the enabled offerings. F132 implements this decision. The tenant owner selects prepaid access for each provider. See [F065 Resource State](#f065-resource-state).
+- The platform absorbs the provider cost of failed provider work. A customer cancellation is charged for measured usage. I355 owns the settlement change.
+- Absorbed cost has no per-account limit. The [operational financial signals](#operational-financial-signals) alert the operator.
+- Retain platform financial records for seven years.
+- Checkout adds tax to the funding amount. The live Paddle price uses tax mode `external`.
+- Paddle fees reduce platform proceeds. The customer receives the full funding amount as credit.
 
 The operator required reuse of the existing PoodleScanner and Hecate integrations and implementation approaches.
 LLM Proxy has a browser application. Native mobile applications are outside this scope.
@@ -91,17 +101,39 @@ Service snapshots preserve rates, conditions, markup, and unknown usage under th
 Unavailable service prices retain their declared source and reason.
 Price lookup alone does not qualify a service for hosted execution. Native metering and bounded admission remain required.
 
-Text admission uses the catalog input bound and output-token limit for each authorized attempt.
+### Text Price Admission
+
+Text admission bounds the usage of each authorized attempt.
 Hosted configuration retains the resolved text offering and its validated service conditions for price admission.
 HTTP adapters validate the requested output limit before financial admission.
 Price admission uses the retained scope without repeated offering lookup or condition validation.
 
-The input bound is the smallest fixed input-token or context-token limit.
+The catalog input ceiling is the smallest fixed input-token or context-token limit.
 Input tokens are part of the total context, so both limits apply.
-The output bound includes increases that a continuation can make after an empty response.
-Each cache quantity uses the input-token limit as its upper bound.
+A scope with several attempts uses the catalog input ceiling and the model output limit for each attempt.
+That output bound includes increases that a continuation can make after an empty response.
 
-Without a fixed input or context limit, admission fails. Missing output limits also prevent admission.
+A single-attempt scope sizes the bounds from the validated request:
+
+- The input bound is the canonical request intent length in bytes plus 4,096 tokens, within the catalog input ceiling.
+  Each text token covers at least one UTF-8 byte, and the canonical intent contains every message, the tenant system prompt, the tool contract, and the structured output schema.
+  The 4,096 tokens cover the chat template and tool instructions that the provider adds.
+- A request with an attachment or provider web search uses the catalog input ceiling.
+- The output bound is the requested output limit for `openai_responses` and `anthropic_messages`, within the model output limit.
+  These protocols count reasoning and thinking tokens inside that limit.
+  Other protocols and a request without an output limit use the model output limit.
+- A separate reasoning quantity uses the model output limit.
+
+Each cache quantity uses the input bound as its upper bound. The input bound also selects the input-token tier.
+The request intent determines the bounds, so quote creation, quote execution, and replay retain the same price snapshot.
+Usage above an accepted bound becomes `limit_unresolved`, and the reservation waits for reconciliation.
+The input bound assumes that a provider counts at most one token for each UTF-8 byte of the request text and adds at most 4,096 tokens.
+The provider enforces the catalog input ceiling but not this bound. A tokenizer that expands normalized text can exceed it, after the platform has paid the provider.
+`make hosted-financial-signals` reports the held reservation and the known platform exposure. I360 tracks provider token-count evidence for the bound.
+`TestHostedTextProviderBodiesDoNotRepeatCanonicalPayload` verifies that no packaged text protocol sends a caller payload more often than the canonical intent contains it.
+`TestHostedRuntimeFundsOrdinaryRequestFromMinimumPurchase` verifies over HTTP that a USD 5 balance completes an ordinary `gpt-6.2-sol` request at catalog prices.
+
+Without a fixed input or context limit, admission fails. A missing model output limit also prevents admission.
 Provider search requires a fixed call limit, an exact call price, and a protocol that enforces the limit.
 An exhausted attempt limit returns HTTP 409 with `usage_journal_conflict` before another provider call.
 
@@ -298,49 +330,65 @@ Retain financial records when customer access ends. Archive Paddle resources whe
 Paddle reports five-year retention for certain transaction data after a buyer deletion request.
 Its privacy policy also accounts for applicable legal periods and ongoing disputes.
 These sources do not define a universal deletion date for the platform usage journal.
-Specify the platform retention schedule and dispute holds before production activation.
+On 2026-12-07, the operator selected a seven-year retention period for platform financial records.
+Specify dispute holds and authorized deletion procedures before the platform deletes any financial record.
 See [entity retention](https://developer.paddle.com/api-reference/about/delete-entities/), [buyer deletion](https://www.paddle.com/help/manage/your-customers/requesting-buyer-data-deletion), and [data retention](https://www.paddle.com/legal/privacy).
 
 ## Component Ownership
 
 ### F065 Resource State
 
-The development API has billing account, platform connection, hosted access grant, and tenant assignment resources.
-The browser supports account creation, grant selection, and tenant API access without customer provider credentials.
-Tracked configuration keeps hosted execution disabled. Explicit development configuration connects completion requests to financial admission.
-Complete service acceptance remains incomplete.
+The development API has billing account, platform connection, hosted access grant, prepaid access, and tenant assignment resources.
+The browser supports account creation, prepaid provider selection, and tenant API access without customer provider credentials.
+The tracked configuration connects the offerings in [Normal Hosted Runtime](#normal-hosted-runtime) to financial admission.
 
-Each grant binds one tenant to its billing account and one platform connection.
-The grant names exact models or explicit provider services and their permitted operations.
-Each service entry omits `model`. This omission does not grant access to all models.
-The API rejects empty, null, blank, or non-string model values.
+`hosted.offerings` in the service configuration is the only source of enabled offerings.
+Each enabled offering names an exact model or a provider service and its permitted operation.
+A service entry omits `model`. This omission does not enable all models.
 The current provider catalog controls which operations belong to a model or a service.
-Grant creation requires the current catalog revision and an idempotency key.
-The retained creation response remains available after catalog changes and grant changes.
+A provider accepts prepaid balance when it has enabled offerings and a platform connection.
+Each provider has at most one platform connection. A second creation request returns HTTP `409`.
+Each tenant profile lists the enabled offerings of these providers in `prepaid_offerings`.
+A catalog revision does not change an assignment or its grant. Admission checks each request against the current enabled offerings.
 
-Only operators can create grants or change their state.
-Each state change requires the current revision and an operator reason.
-The grant state and audit record change in one database transaction.
-The database boundary decodes stored grant scope before it returns a grant or commits a transition.
-A failed scope decode preserves grant state and audit history. Response code consumes the decoded scope without another read.
-Grant creation responses reuse the validated request scope.
-A suspended grant can return to active state. A revoked grant cannot return to another state.
+The tenant owner selects prepaid access for one provider with `PUT /api/management/tenants/{tenant_id}/connections/{provider}` and the body `{"kind": "prepaid_access"}`.
+The selection requires the owner's billing account, enabled offerings, and the provider's platform connection. Otherwise it returns HTTP `409`.
+The selection issues an active hosted access grant and assigns it to the tenant in one database transaction.
+A repeated selection keeps the current assignment.
+Detachment revokes the grant. The grant revision and its audit record change in the same transaction.
+A revoked grant cannot return to active state. A new selection issues a new grant.
 Customers can read only their own grants. Their responses omit platform connection identifiers and operator audit details.
 Tenant deletion returns a conflict when the tenant has hosted grant history, including revoked grants.
 This conflict preserves tenant identity and its audit records.
 
-The grant does not authorize execution by itself.
-Admission must also check credential qualification, pricing, metering, funds, and the hosted activation gate.
+Each billing account has one prepaid access state: `active` or `suspended`.
+The account owner and operators read it with `GET /api/management/billing-accounts/{billing_account_id}/prepaid-access`.
+Only operators change it with `PATCH` on the same path. The request requires `state`, the current `revision`, and a `reason`.
+The state and its audit record change in one database transaction.
+A suspended account keeps its assignments and defaults. Admission rejects its new work with HTTP `403`.
+Suspension does not change customer connections.
 
-Each tenant assignment selects `account_connection` or `hosted_access_grant` with its `resource_id`.
+The grant does not authorize execution by itself.
+Admission also checks the enabled offerings, the prepaid access state, credential qualification, pricing, metering, funds, tenant limits, and the hosted activation gate.
+
+Each tenant assignment selects `account_connection` with a connection `resource_id`, or `prepaid_access`.
+The assignment list reports the grant identifier as the `resource_id` of a `prepaid_access` assignment.
 Database constraints reject simultaneous assignments for the same tenant and provider.
 The customer must detach the current resource before selecting another resource.
+A tenant can use customer connections for some providers and prepaid access for other providers.
 Hosted profiles retain customer model and prompt settings without platform credentials.
-The browser shows grant state, permitted offerings, and the saved assignment.
-Suspension and revocation do not erase the assignment or its history.
-Customers can save text, transcription, and speech defaults within the assigned grant scope.
-The server validates each model and operation against that scope without exposing platform credentials.
-The same validation runs at startup. Suspension preserves the saved selection but prevents new execution.
+Selection keeps a saved text model that is an enabled offering. Otherwise the profile receives the catalog default text model when it is enabled, or no model.
+The browser lists each provider that accepts prepaid balance, its enabled offerings, and the saved assignment.
+Customers save text, transcription, and speech defaults from the enabled offerings of an assigned provider.
+Selection sets an unset tenant default only to an enabled offering. See [Defaults after assignment](tenant-connections.md#defaults-after-assignment).
+The server validates each written default against the enabled offerings without exposing platform credentials.
+Startup accepts a saved prepaid default that the current configuration no longer enables. Admission rejects requests outside the enabled offerings.
+
+The F132 startup step replaces operator-created grants with system-issued grants once.
+It runs only when the grant table has the `catalog_revision` column.
+It requires zero journal requests and at most one platform connection for each provider. Otherwise startup stops without changes.
+It clears tenant defaults that name a provider with a hosted assignment. It deletes hosted assignments, grants, grant audit records, and retained grant creation responses.
+Each affected tenant owner selects prepaid access again. I361 removes this step after the production database runs it.
 
 ### F066 Journal State
 
@@ -425,7 +473,7 @@ This case remains visible after recovery and does not authorize another paid exe
 HTTP acceptance verifies account isolation, pagination, private-field omission, exact quantities, and unchanged journal records.
 Browser acceptance covers desktop and phone widths, additional pages, failed reads, and rejection of numeric measurement values.
 It also covers itemized charges, customer credits, unresolved totals, large amounts, and exact fractions through controlled financial responses.
-F066 remains open. Tracked runtime configuration keeps hosted execution disabled.
+F066 remains open. The tracked runtime configuration enables the offerings in [Normal Hosted Runtime](#normal-hosted-runtime).
 
 ### Normal Hosted Runtime
 
@@ -511,7 +559,16 @@ Other operations and separate live qualification remain subject to the complete 
 
 The rendered funded usage flow passed controlled browser acceptance. Actual provider-operation qualification remains separate from the completed F070 development acceptance.
 All existing providers and supported operations remain in scope.
-The tracked configuration omits `hosted`. Production activation still requires complete acceptance and explicit operator authorization.
+The tracked configuration enables every catalog text offering whose price bounds a funds reservation. Each scope uses one attempt and the catalog service conditions of its price.
+On 2026-12-07, 26 of the 44 available priced text offerings qualify. I357 tracks the other 18.
+`TestPackagedHostedScopesCoverEveryBoundedTextOffering` keeps the packaged scopes equal to this set. A catalog change that adds or removes a qualifying offering must update `configs/config.yml` in the same change.
+Text admission sizes each reservation from the request (see [Text Price Admission](#text-price-admission)).
+On 2026-12-07, a request with a 2,000-byte canonical intent and no output limit reserves at most USD 8.66.
+Only `claude-fable-5-1` (USD 8.66), `claude-fable-5-2` (USD 6.93), and `gpt-6.2-astra` (USD 6.73) need more than USD 5.
+An output limit of 4,096 tokens lowers each `openai` and `anthropic` reservation to at most USD 0.61. The other offerings keep the model output limit and reserve at most USD 3.45.
+Each request also requires an active hosted access grant and a qualified platform connection for its provider.
+Each scope permits one attempt. A request that needs an empty-response retry or another continuation attempt fails. I358 owns continuation attempts.
+The `gemini` prices for `gemini-3.6-flash` and `gemini-3.8-flash` end on 2027-01-01. M028 owns their refresh.
 
 ### Hosted Text Identity
 
@@ -1987,7 +2044,7 @@ Sandbox completion does not authorize production activation or establish provide
 
 | Issue | Resources and responsibilities |
 | --- | --- |
-| F065 | Billing accounts, platform connections, hosted access grants, tenant assignments, and customer onboarding |
+| F065 | Billing accounts, platform connections, hosted access grants, prepaid access, tenant assignments, and customer onboarding |
 | F066 | Request identities, billable attempts, usage observations, usage journal, and recovery |
 | F067 | Price snapshots, provider costs, customer charges, and maximum authorized costs |
 | F068 | Credit ledger, funds reservations, admission, settlement, and account holds |
@@ -2070,7 +2127,7 @@ The current administrator boundary can restrict platform connection mutations.
 
 `management_store.go` owns the managed database and encrypted provider credentials.
 `account_connections_store.go` owns customer connections and tenant assignments.
-Current assignments select either a customer connection or a hosted access grant.
+Current assignments select either a customer connection or prepaid access through a system-issued hosted access grant.
 The service must not substitute platform credentials when a customer connection fails.
 
 `catalog_service.go` owns exact provider price selection.
@@ -2095,15 +2152,22 @@ Revocation must prevent new provider work while permitting authorized result rec
 F068 enforces financial admission separately and before each paid dispatch.
 Native HTTP, client protocols, MCP, dictation, and media workers require the same financial authority.
 
-## Open Decisions
+## Launch Decisions
 
-- Identify the platform supplier and its Paddle account.
-- Specify whether checkout adds tax to the selected funding amount or includes tax within it.
-- Specify whether Paddle fees reduce platform proceeds or customer credit.
-- Specify the maximum account exposure.
-- Specify charges for failed work, cancellations, and provider continuations.
-- Specify the platform retention schedule and authorized deletion procedures consistent with Paddle requirements.
-- Confirm commercial authorization and paid capacity for each hosted offering.
+The operator resolved these decisions on 2026-12-07 unless stated otherwise. See [Product Decisions](#product-decisions).
+
+- Platform supplier and Paddle account: Marco Polo Research Lab, seller 287367. See the [live preparation record](evidence/paddle-live-2026-11-19.md).
+- Tax: checkout adds tax to the selected funding amount.
+- Paddle fees: they reduce platform proceeds, not customer credit.
+- Maximum account exposure: no per-account limit for absorbed cost. Financial signals alert the operator.
+- Failed work: the platform absorbs provider failures. Customer cancellations are charged for measured usage.
+- Retention: seven years for platform financial records.
+
+These decisions remain open:
+
+- Charges for provider continuations.
+- Dispute holds and authorized deletion procedures consistent with Paddle requirements.
+- Commercial authorization and paid capacity for each provider with enabled offerings.
 
 ## Development Acceptance
 
@@ -2125,7 +2189,7 @@ These checks use controlled payment and provider protocols.
 Final stack CI passed all 14 gates in 1442 seconds, with 100.0% Go coverage and zero uncovered statements across 21318 statements.
 All 164 frontend tests and 11 authenticated browser tests passed.
 The [provider measurement evidence](#remaining-provider-measurement-contracts) records the native sources and their limits.
-The [open decisions](#open-decisions) remain prerequisites for production activation.
+The [launch decisions](#launch-decisions) record the production activation prerequisites.
 The operator selected advertised pricing for Responses images. Admission requires complete priced quantities and combined price bounds.
 
 F065 through F069 passed development acceptance before F070 closure.
@@ -2154,11 +2218,12 @@ Development completion does not establish deployment, real payment acceptance, o
 ## Operator Launch Checklist
 
 This checklist controls production readiness and activation evidence. It does not authorize deployment or financial operations.
-Keep hosted activation disabled until the applicable prerequisites pass.
+The tracked configuration enables hosted admission for the selected offerings. An operator activates prepaid provider access for a provider with its platform connection. Create none until the applicable prerequisites pass.
 Record the source revision, configuration identity, date, and result for each check.
 
 - [ ] Complete F065 through F070 development acceptance. Attach successful `make ci` and `make test-hosted-billing` results for the selected source.
-- [ ] Resolve the [open decisions](#open-decisions). Record the supplier, Paddle account, tax treatment, fees, exposure limit, failure charges, and retention schedule.
+- [ ] Resolve the remaining [launch decisions](#launch-decisions).
+- [ ] Create a qualified platform connection for each provider with enabled offerings. Follow the [prepaid provider access procedure](#prepaid-provider-access-procedure).
 - [ ] Record commercial authorization and paid capacity for every selected offering.
 - [ ] Qualify native usage, exact provider costs, and maximum authorized costs for every selected provider operation.
 - [ ] Verify the advertised Responses image schedule. Keep absent cache measurements unknown and actual invoice costs separate.
@@ -2167,13 +2232,25 @@ Record the source revision, configuration identity, date, and result for each ch
 - [ ] Keep credentials in the configured private input. Make sure reports and customer responses contain no secret values.
 - [ ] Restore a [consistent financial backup](#financial-backup-and-restore). Compare funds, exact remainders, reservations, payment receipts, and reconciliation records together.
 - [ ] Configure [financial signals](#operational-financial-signals) and assign an operator for unresolved attempts, settlement delays, and reconciliation differences.
-- [ ] Examine explicit platform credentials, tenant grants, and provider assignments. Keep customer-owned provider access separate.
+- [ ] Examine platform credentials, system-issued grants, prepaid access states, and provider assignments. Keep customer-owned provider access separate.
 - [ ] Record explicit operator authorization before deployment, hosted activation, or actual payment acceptance.
 - [ ] Verify signed delivery on the active Paddle destination with checkout closed before enabling live funding.
 - [ ] At authorized activation, test funding, exact usage charges, receipts, idempotent replay, account isolation, and financial recovery through public interfaces.
 - [ ] Use [audited financial resolution](#audited-financial-resolution) for uncertain outcomes. Keep their reservations until the recorded decision permits settlement or release.
 
 An unsuccessful check leaves its offering or financial operation unqualified. Keep its cause and required corrective action in the activation record.
+
+### Prepaid Provider Access Procedure
+
+An operator enables prepaid provider access once for each provider. Tenant owners then select it without operator action.
+
+1. Before the first deployment of F132, read the production database. Count the rows of `managed_journal_request_records`, and count the rows of `managed_platform_connection_records` for each provider. The [F065 startup step](#f065-resource-state) requires zero journal requests and at most one platform connection for each provider.
+2. Sign in with an address in `management.admin_emails`.
+3. Create the provider's platform connection with `POST /api/management/platform-connections`. Send an `Idempotency-Key` header and the `name`, `provider`, and `fields` values. The server verifies the credential with the provider before it stores the encrypted value. To rotate the credential, send `PUT /api/management/platform-connections/{platform_connection_id}` with `name`, `provider`, `fields`, and the current `version`.
+4. The account owner funds the billing account and selects **Use prepaid balance** for the provider in the browser. The API equivalent is `PUT /api/management/tenants/{tenant_id}/connections/{provider}` with the body `{"kind": "prepaid_access"}`.
+5. To suspend an account, send `PATCH /api/management/billing-accounts/{billing_account_id}/prepaid-access` with `state` set to `suspended`, the current `revision`, and `reason`. Send `state` set to `active` to restore it.
+
+The `anthropic`, `dashscope`, `moonshot`, and `meta` default text models are not enabled offerings. After selection, tenants of these providers choose an enabled model or name it in each request.
 
 ## Application financial evidence
 

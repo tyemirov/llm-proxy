@@ -2851,6 +2851,74 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [ ] [I355] (P1) Settle failed provider work without a customer charge.
+  Failed provider work with a known provider cost produces a `policy_unresolved` charge. The customer's reservation stays held until an operator records an audited financial resolution.
+  On 2026-12-07, the operator decided that the platform absorbs the provider cost of failed provider work, and that a customer cancellation is charged for measured usage. Absorbed cost has no per-account limit.
+  Requirements:
+  - Settle failed provider work with a zero customer charge. Release its reservation and retain the provider cost as platform exposure.
+  - Charge the measured usage of a customer-cancelled request under its accepted price snapshot.
+  - Report absorbed cost through the operational financial signals.
+  Validation:
+  - HTTP tests cover a provider failure with a known cost, a customer cancellation with measured usage, and balance conservation.
+
+- [x] [I356] (P1) Size text funds reservations from each request.
+  Text admission reserves the cost of the full catalog input ceiling and the model output limit for each attempt.
+  On 2026-12-07, 13 of the 26 enabled text offerings reserve more than the USD 5 funding amount for one attempt. Examples: USD 7.54 for `openai` `gpt-6.2-sol`, USD 12.85 for `anthropic` `claude-sonnet-5-5`, and USD 63.90 for `anthropic` `claude-fable-5-1`.
+  A customer with one USD 5 purchase receives `insufficient_funds` for these offerings.
+  Requirements:
+  - Bound each text reservation by the request input and the requested output limit, within the catalog ceilings.
+  - Never reserve less than the maximum chargeable usage of the request.
+  Validation:
+  - Rating tests cover the request input bound, a requested output limit, the catalog ceilings, and a scope with several attempts.
+  - HTTP acceptance covers a USD 5 balance that completes an ordinary `gpt-6.2-sol` request.
+  Resolution (2026-12-07): A single-attempt text scope bounds input by the canonical intent length in bytes plus 4,096 tokens, within the catalog input ceiling. Requests with an attachment or provider web search keep the ceiling. A requested output limit bounds output for `openai_responses` and `anthropic_messages`; other protocols keep the model output limit. Scopes with several attempts keep the catalog ceilings, and I358 owns continuation bounds. Quote creation and request execution build the same limits from the request. At 2026-12-07 catalog prices, an ordinary `gpt-6.2-sol` request reserves USD 1.69 instead of USD 7.54; a request with a 2,000-byte canonical intent and no output limit reserves more than USD 5 only for `claude-fable-5-1`, `claude-fable-5-2`, and `gpt-6.2-astra`. `docs/hosted-billing.md` documents the bounds and their residual exposure; the pricing page states that the reservation depends on the request. A quote accepted with ceiling-sized bounds conflicts at execution after this change and keeps its hold until release or expiry. On 2026-12-07, production had no hosted configuration, so a deployment of F131 with this change creates no such quote. I359 owns Anthropic tier selection and I360 owns provider token-count evidence.
+  Validation: The new rating, request-limit, and HTTP acceptance tests failed before the implementation; the HTTP test returned `402 insufficient_funds`. They pass after it, with output-limit and over-bound HTTP cases. `TestHostedTextProviderBodiesDoNotRepeatCanonicalPayload` shows that no packaged protocol sends a caller payload more often than the canonical intent contains it. The pricing browser test, `make test-hosted-billing`, and the `internal/proxy` and `cmd/cli` packages pass. Independent review found no path that charges a single-attempt request above its reservation without `limit_unresolved`; its documentation and coverage findings are fixed. Final `make ci` passed.
+
+- [ ] [I358] (P2) {I356} Permit continuation attempts for prepaid text requests.
+  Each packaged scope permits one attempt. An empty-response retry, an OpenAI synthesis continuation, or an output-limit continuation therefore fails, and I355 owns the held reservation.
+  Requirements:
+  - Select an attempt limit for each scope.
+  - Bound each continuation attempt, including the prior attempt output that it sends as input.
+  Validation:
+  - HTTP tests cover a continuation within the reservation and a continuation beyond the attempt limit.
+
+- [ ] [I359] (P2) Select Anthropic input-token price tiers from the total prompt input.
+  Settlement selects an input-token tier from the metered `input_tokens` quantity. Anthropic Messages reports cache reads and cache writes apart from `input_tokens`, so a request with mostly cached input can select the short-context tier.
+  On 2026-12-07, `anthropic` `claude-haiku-5-5` has an input-token tier boundary at 100,001 tokens. The I356 architect review found this path; no test reproduces it yet.
+  Requirements:
+  - Confirm from the provider pricing source which input quantity selects the tier.
+  - Select the tier from that quantity at admission and at settlement.
+  Validation:
+  - Rating tests cover an Anthropic request whose cached input crosses the tier boundary.
+
+- [ ] [I360] (P2) {I356} Verify the prepaid text input bound with provider token counts.
+  I356 bounds the input of a single-attempt text request by the canonical intent length in bytes plus 4,096 tokens. The bound assumes that each provider counts at most one token for each UTF-8 byte and adds at most 4,096 tokens. Providers enforce only the catalog input ceiling, so a tokenizer that expands normalized text can exceed the bound after the platform pays the provider.
+  Requirements:
+  - Measure the input token counts of each packaged provider with its token-counting interface or a qualified request.
+  - Cover text that Unicode normalization expands, many short messages, and many tool declarations.
+  - Increase the overhead or add a byte multiplier for a provider whose count exceeds the bound.
+  Validation:
+  - Recorded provider evidence for each packaged provider, and rating tests for any changed bound.
+
+- [ ] [I361] (P2) {F132} Remove the released grant migration after production runs it.
+  F132 adds a one-off startup step, `migratePrepaidAccessGrants`, that replaces operator grants with system-issued prepaid grants.
+  Requirements:
+  - After the production database has run the step, delete `migratePrepaidAccessGrants`, `clearProviderDefaults`, and their tests.
+  Validation:
+  - Schema tests pass without the step.
+
+- [ ] [I357] (P2) Bound the prices of the remaining available text offerings.
+  On 2026-12-07, 18 available priced text offerings cannot bound a funds reservation, so F131 does not enable them.
+  - No fixed catalog input or output ceiling: `baidu` `ernie-5.0`, `deepseek-v4-pro`, `deepseek-v4-flash`, and `deepseek-v3.2`; `meta` `muse-spark-1.3` and `muse-wonder-1.0`; `xai` `grok-4.7`.
+  - Incomplete token tier schedule: `dashscope` `qwen3.6-flash` and `qwen3.7-plus`.
+  - A cache write price without a native billing quantity: `minimax` `minimax-m2`, `minimax-m2.1`, `minimax-m2.1-highspeed`, `minimax-m2.5`, `minimax-m2.5-highspeed`, `minimax-m2.7`, and `minimax-m2.7-highspeed`; `openai` `gpt-6-astra` and `gpt-6-luna`.
+  Requirements:
+  - Add the missing catalog ceilings and tier schedules from provider sources, or meter the cache write quantities.
+  - Add each corrected offering to `hosted.offerings`. The F131 packaged scope test requires this.
+  Validation:
+  - Rating tests cover each corrected offering.
+  - The F131 packaged scope test passes.
+
 - [ ] [I352] (P2) Stop retrying payment events that belong to other applications.
   The production Paddle destination receives every transaction and adjustment event of the shared seller account, including events for PoodleScanner and Hecate transactions. The processor retains each such event as `reconciliation_required` with `checkout_unresolved` and retries it every 30 seconds without a limit or a log entry.
   Evidence (2026-12-07 audit):
@@ -4966,6 +5034,13 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Maintenance
 
+- [ ] [M028] (P1) Refresh the Gemini Flash text prices before 2027-01-01.
+  Every `gemini` text rate for `gemini-3.6-flash` and `gemini-3.8-flash` ends on 2027-01-01, and the catalog has no later rate. F131 enables both offerings. After that date, their hosted requests return `financial_admission_unavailable`.
+  Requirements:
+  - Verify the current rates in [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) and add the rates that start on 2027-01-01.
+  Validation:
+  - Rating tests cover both sides of the price boundary.
+
 - [ ] [M027] (P2) Migrate deprecated ElevenLabs Turbo v2.5 speech selections.
   Production still offers `eleven_turbo_v2_5`. ElevenLabs lists it as deprecated and recommends `eleven_flash_v2_5`, which the proxy already offers. The model guide gives no shutdown date for Turbo v2.5. [ElevenLabs model lifecycle](https://elevenlabs.io/docs/overview/models#deprecated-models)
   Verify replacement coverage for the supported speech controls, formats, and saved voices. Migrate applicable selections and remove the deprecated offering while preserving accepted operation identities and recovery.
@@ -5172,23 +5247,56 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Features
 
-- [!] [F131] (P0) Enable prepaid provider access in the production configuration.
+- [ ] [F132] (P0) {F131} Give every signed-in account prepaid provider access to the enabled offerings.
+  An operator must create a hosted access grant for each tenant and provider before the tenant can spend its balance.
+  On 2026-12-07, the operator decided that every signed-in account receives prepaid provider access to the offerings that `hosted.offerings` enables.
+  Decisions (2026-12-08):
+  - The tenant selects prepaid access for each provider. A provider without a selection never uses the prepaid balance.
+  - A tenant can mix own-key and prepaid connections across providers. The tenant chooses the default text model for each connection, as the current logic does.
+  Requirements:
+  - A tenant of any signed-in account can send requests for an enabled offering through the operator's platform connection. No operator action for that account is necessary.
+  - Keep funds admission, tenant spending limits, and account isolation in force for each request.
+  - Keep the operator's ability to suspend prepaid provider access for one account.
+  - Keep customer-owned provider connections separate from prepaid provider access.
+  - Keep access in force across catalog revisions. Each hosted access grant now authorizes requests only under the catalog revision that created it.
+  - Let the tenant choose the default text model of a prepaid connection from the enabled offerings. Do not preselect a catalog default that is not an enabled offering; the `anthropic`, `dashscope`, `moonshot`, and `meta` catalog defaults are not enabled offerings.
+  - Update the pricing page, the Terms of Service, and `docs/hosted-billing.md`.
+  Review: This change moves an authorization boundary. Obtain an independent architect review of the design before implementation.
+  Validation:
+  - HTTP tests cover a new account that funds its balance and completes a request without an operator action. They also cover suspension and account isolation.
+  - A browser test covers the funded request flow for a new account.
+  - Final `make ci` passes.
+
+- [x] [F131] (P0) Enable prepaid provider access in the production configuration.
   Production sells a USD 5 prepaid balance, but customers cannot spend it on any provider offering.
   Evidence (2026-12-07 audit):
   - Release `v1.12.30` deploys the tracked `configs/config.yml`. It enables `payments` with `checkout_enabled: true` and has no `hosted` block.
   - Without `hosted`, the router omits the hosted completion runtime and hosted media admission. Each request through a hosted access grant returns `hosted_authority_denied`. `TestHostedRuntimeCLIOmittedScopesKeepHostedDisabled` covers this contract.
   - Only operators can create hosted access grants. The pricing page tells customers to contact support, but a grant cannot authorize execution until the configuration includes the offering scope.
   - The live Paddle account has no completed LLM Proxy funding transaction. Its only transaction for the funding price is the canceled November 22 verification draft.
-  F129 owns the pre-checkout route list and the decision whether checkout stays open for an account without enabled routes.
+  Decisions (2026-12-07):
+  - Enable every catalog text offering whose price bounds a funds reservation. On this date, 26 of the 44 available priced text offerings qualify. I357 owns the other 18.
+  - Every signed-in account receives prepaid provider access to the enabled offerings (F132).
+  - The platform absorbs the provider cost of failed provider work. A customer cancellation is charged for measured usage (I355).
+  - Absorbed cost has no per-account limit. The operational financial signals alert the operator.
+  - Retain platform financial records for seven years.
+  - Checkout adds tax to the funding amount. The live Paddle price uses tax mode `external`.
+  - Paddle fees reduce platform proceeds. The customer receives the full funding amount as credit.
   Requirements:
-  - Select the first provider offerings for prepaid provider access. Record commercial authorization and paid capacity for each.
-  - Add their exact `hosted.offerings` scopes to `configs/config.yml`.
-  - Document the platform connection and hosted access grant procedure for funded pilot accounts.
-  - Update the hosted billing activation record and the pricing disclosures to match the enabled offerings.
+  - Add the qualifying `hosted.offerings` scopes to `configs/config.yml`. Keep checkout enabled.
+  - Add a test that the packaged scopes equal the catalog text offerings whose price bounds a funds reservation.
+  - Record the decisions in `docs/hosted-billing.md`, and update its runtime configuration and activation statements.
+  - Document the platform connection and hosted access grant procedure.
+  - Update the pricing disclosures to match the enabled offerings.
+  Commercial authorization and paid capacity for each provider remain operator launch checks.
   Validation:
+  - The packaged scope test fails before the configuration change and passes after it.
   - Configuration tests accept the production offering scopes against the tracked provider catalog.
   - `make test-hosted-billing` passes for the selected source.
-  Blocked: The operator must resolve the hosted billing open decisions (tax treatment, fee allocation, exposure limit, failure charges, and retention schedule) and select the provider offerings to enable.
+  - Final `make ci` passes.
+  Resolution (2026-12-07): `configs/config.yml` enables 26 text offering scopes with one attempt and the catalog service conditions. Checkout stays enabled. `TestPackagedHostedScopesCoverEveryBoundedTextOffering` keeps the scopes equal to the catalog text offerings whose price bounds a funds reservation. `docs/hosted-billing.md` records the launch decisions, the runtime and activation statements, and the prepaid provider access procedure. The pricing page discloses text-only coverage, maximum-charge reservations, and the failed-request hold. F132, I355, I356, I357, and M028 own the follow-up work.
+  Validation: The packaged scope test failed before the configuration change and passes after it. The paid pilot browser test failed before the pricing change and passes after it. The CLI packaged configuration and hosted runtime tests pass. `make test-hosted-billing` passed, including 15 hosted browser tests. Independent review found no execution path without funds admission, a grant, and a qualified platform credential; its accuracy findings are fixed. Final `make ci` passed all 16 gates with 100.0% Go statement coverage.
+  Deployment and platform connections in production are separate operator steps.
 
 - [ ] [F130] (P2) Record setup milestones for each tenant.
   Goal: Measure how long new accounts take to make a first successful request.
@@ -5208,6 +5316,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - When the account has no enabled routes, state that before checkout and show the support contact.
   - Direct signed-in users from the pricing page to this list.
   Open decision: whether checkout stays available to an account that has no enabled routes.
+  Decision (2026-12-07): Every signed-in account receives prepaid provider access to the enabled offerings (F132), so checkout stays available to every signed-in account.
   Validation:
   - Cover the route list and the no-route state in unit tests.
   - Add a browser test for the pre-checkout route list.

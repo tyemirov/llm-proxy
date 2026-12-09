@@ -184,3 +184,47 @@ func TestHostedResourceOpenAPI(t *testing.T) {
 		}
 	}
 }
+
+const prepaidAccessIntent = `{"kind":"prepaid_access"}`
+
+// withHostedTextOfferings enables prepaid text access to the models of one
+// provider through the hosted configuration.
+func withHostedTextOfferings(configuration proxy.Configuration, provider string, models ...string) proxy.Configuration {
+	offerings := make([]proxy.HostedOfferingConfiguration, 0, len(models))
+	for _, model := range models {
+		offerings = append(offerings, proxy.HostedOfferingConfiguration{Provider: provider, Model: model, Operation: proxy.ModelOperationText, MaximumAttempts: 1})
+	}
+	configuration.Hosted = &proxy.HostedConfiguration{Offerings: offerings}
+	return configuration
+}
+
+// selectPrepaidAccess selects prepaid access for the tenant and provider and
+// returns the grant that the system issued for the selection.
+func selectPrepaidAccess(t *testing.T, server *httptest.Server, owner *http.Cookie, tenant, provider string) string {
+	t.Helper()
+	requireHostedHTTP(t, server, owner, http.MethodPut, "/tenants/"+tenant+"/connections/"+provider, prepaidAccessIntent, "", http.StatusOK)
+	return prepaidGrantID(t, server, owner, tenant, provider)
+}
+
+// prepaidGrantID returns the grant of the tenant's prepaid assignment.
+func prepaidGrantID(t *testing.T, server *httptest.Server, owner *http.Cookie, tenant, provider string) string {
+	t.Helper()
+	listing := requireHostedHTTP(t, server, owner, http.MethodGet, "/tenants/"+tenant+"/connections", "", "", http.StatusOK)
+	var assignments struct {
+		Assignments []struct {
+			Provider   string `json:"provider"`
+			Kind       string `json:"kind"`
+			ResourceID string `json:"resource_id"`
+		} `json:"assignments"`
+	}
+	if err := json.Unmarshal(listing.body, &assignments); err != nil {
+		t.Fatal(err)
+	}
+	for _, assignment := range assignments.Assignments {
+		if assignment.Provider == provider && assignment.Kind == "prepaid_access" && strings.HasPrefix(assignment.ResourceID, "grant-") {
+			return assignment.ResourceID
+		}
+	}
+	t.Fatalf("missing prepaid assignment for %s: %s", provider, listing.body)
+	return ""
+}

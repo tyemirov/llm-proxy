@@ -1,12 +1,13 @@
 package proxy_test
 
 import (
-	"github.com/tyemirov/llm-proxy/internal/testfixtures"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/tyemirov/llm-proxy/internal/testfixtures"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"go.uber.org/zap"

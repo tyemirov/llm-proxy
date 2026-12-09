@@ -37,7 +37,7 @@ func testHostedGeminiRating(t *testing.T, mode string) {
 		{Component: "cache_storage", Currency: "USD", Rate: "2", Unit: "USD/1M_token_hours", Conditions: storage},
 	}}
 	scope := hostedTextPriceScopeForTest(t, catalog, categoricalPriceConditions(conditions), 1)
-	reserve, err := scope.admission(CatalogProtocolGeminiInteractions, ratingTestAcceptanceTime(), false)
+	reserve, err := scope.admission(CatalogProtocolGeminiInteractions, ratingTestAcceptanceTime(), false, hostedTextRequestLimits{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -87,7 +87,6 @@ func TestHostedJournalAdmissionRejectsInconsistentAuthorityReads(t *testing.T) {
 		name   string
 		status int
 	}{
-		{"malformed-offerings", http.StatusBadGateway},
 		{"unqualified-credential", http.StatusForbidden},
 		{"future-qualification", http.StatusForbidden},
 	} {
@@ -103,12 +102,7 @@ func TestHostedJournalAdmissionRejectsInconsistentAuthorityReads(t *testing.T) {
 				if !hosted || !inTransaction || tx.DryRun || tx.Error != nil {
 					return
 				}
-				if scenario.name == "malformed-offerings" {
-					if grant, ok := tx.Statement.Dest.(*managedHostedGrantRecord); ok {
-						grant.Offerings = []byte("controlled_invalid_json")
-						changed.Add(1)
-					}
-				} else if credential, ok := tx.Statement.Dest.(*managedPlatformCredentialRecord); ok {
+				if credential, ok := tx.Statement.Dest.(*managedPlatformCredentialRecord); ok {
 					credential.QualifiedAt = time.Time{}
 					if scenario.name == "future-qualification" {
 						credential.QualifiedAt = time.Now().Add(time.Hour)

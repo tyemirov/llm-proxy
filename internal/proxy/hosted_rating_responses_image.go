@@ -19,7 +19,7 @@ func newHostedResponsesImagePriceAdmission(service CatalogService, request manag
 	responseOffering, _ := service.ResolveOffering(request.Provider, controls.ResponsesModel)
 	conditions.Quality, conditions.Resolution = "", ""
 	scope := hostedTextPriceScope{catalog: service, offering: responseOffering, conditions: conditions, maximumAttempts: attempts}
-	response, responseBounds, err := scope.pricing(CatalogProtocolOpenAIResponses, request.CreatedAt, false)
+	response, responseBounds, err := scope.pricing(CatalogProtocolOpenAIResponses, request.CreatedAt, false, hostedTextRequestLimits{})
 	if err != nil {
 		return nil, err
 	}

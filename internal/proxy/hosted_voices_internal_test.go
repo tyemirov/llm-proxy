@@ -293,19 +293,14 @@ func TestHostedVoicesUseGrantedPlatformAndRejectPrivateVoices(t *testing.T) {
 	}{
 		{"missing", gorm.ErrRecordNotFound, http.StatusForbidden},
 		{"unavailable", errors.New("controlled_voice_grant_read_failure"), http.StatusInternalServerError},
-		{"malformed-offerings", nil, http.StatusInternalServerError},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			var failures atomic.Int64
 			callback := database.database.Callback().Query()
 			if err := callback.After("gorm:query").Register("test:voice_grant_read", func(tx *gorm.DB) {
-				if tx.Statement.Table == "managed_hosted_grant_records" && strings.Contains(tx.Statement.SQL.String(), "id = ? AND tenant_id = ? AND provider = ?") {
+				if tx.Statement.Table == "managed_hosted_grant_records" && strings.Contains(tx.Statement.SQL.String(), "tenant_id = ? AND provider = ? AND state = ?") {
 					failures.Add(1)
-					if scenario.err != nil {
-						tx.AddError(scenario.err)
-					} else {
-						tx.Statement.Dest.(*managedHostedGrantRecord).Offerings = []byte(`{`)
-					}
+					tx.AddError(scenario.err)
 				}
 			}); err != nil {
 				t.Fatal(err)
@@ -325,17 +320,10 @@ func TestHostedVoicesUseGrantedPlatformAndRejectPrivateVoices(t *testing.T) {
 	service.hostedAdmission = nil
 	hostedVoiceHTTP(t, server, "/model/v1/voices?provider=elevenlabs", http.StatusForbidden)
 	service.hostedAdmission = admission
-	var grant managedHostedGrantRecord
-	if err := database.database.First(&grant, "id = ?", "grant-voices").Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := database.database.Model(&grant).Update("offerings", []byte(`[{"operations":["audio_alignment"]}]`)).Error; err != nil {
-		t.Fatal(err)
-	}
+	enabled := imageAdapter.tenants.prepaid
+	imageAdapter.tenants.prepaid = prepaidOfferings{providerID("elevenlabs"): {{Operations: []string{"audio_alignment"}}}}
 	hostedVoiceHTTP(t, server, "/model/v1/voices?provider=elevenlabs", http.StatusForbidden)
-	if err := database.database.Model(&grant).Update("offerings", []byte(`[{"model":"eleven_v3","operations":["speech_generation"]}]`)).Error; err != nil {
-		t.Fatal(err)
-	}
+	imageAdapter.tenants.prepaid = enabled
 	if calls.Load() != 0 {
 		t.Fatal("inactive or unrelated grant reached voice provider")
 	}
@@ -455,12 +443,11 @@ func newHostedVoiceHTTPFixture(t *testing.T, database *gormManagedTenantDatabase
 		encodedFields[name] = value
 	}
 	encoded, _ := json.Marshal(encodedFields)
-	offerings, _ := json.Marshal([]hostedGrantOffering{{Model: model, Operations: []string{ModelOperationSpeechGeneration}}})
 	now := time.Now().UTC()
 	for _, record := range []any{
 		&managedPlatformConnectionRecord{ID: "platform-voices", Provider: provider, Name: "Voices", Version: 1, CreatedAt: now, UpdatedAt: now},
 		&managedPlatformCredentialRecord{ConnectionID: "platform-voices", Version: 1, Fields: encoded, QualifiedAt: now, CreatedAt: now},
-		&managedHostedGrantRecord{ID: "grant-voices", BillingAccountID: "billing-journal", TenantID: "managed-first", PlatformConnectionID: "platform-voices", Provider: provider, CatalogRevision: service.catalog.Revision(), Offerings: offerings, State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		&managedHostedGrantRecord{ID: "grant-voices", BillingAccountID: "billing-journal", TenantID: "managed-first", PlatformConnectionID: "platform-voices", Provider: provider, State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
 		&managedHostedTenantAssignmentRecord{TenantID: "managed-first", ProviderID: provider, GrantID: "grant-voices", CreatedAt: now},
 		&managedProviderProfileRecord{TenantID: "managed-first", ProviderID: provider, CreatedAt: now, UpdatedAt: now},
 	} {
@@ -471,6 +458,7 @@ func newHostedVoiceHTTPFixture(t *testing.T, database *gormManagedTenantDatabase
 	service.voiceCursorCipher = internalManagedProviderKeyCipher()
 	service.voiceCursorRandom = rand.Reader
 	router := server.Config.Handler.(*gin.Engine)
+	imageAdapter.tenants.prepaid[providerID(provider)] = []prepaidOffering{{Model: model, Operations: []string{ModelOperationSpeechGeneration}}}
 	auth := newTenantAuthenticator(imageAdapter.tenants)
 	router.GET(llmproxycontract.MediaVoicesPath, mediaTenantAuthenticatedHandler(auth, zap.NewNop().Sugar(), service.mediaVoiceCollectionHandler()))
 	router.GET(llmproxycontract.MediaVoicesPath+"/:voice_id", mediaTenantAuthenticatedHandler(auth, zap.NewNop().Sugar(), service.mediaVoiceHandler()))

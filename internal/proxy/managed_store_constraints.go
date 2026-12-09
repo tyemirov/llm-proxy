@@ -14,14 +14,16 @@ type managedAssignmentTrigger struct{ name, sql string }
 func managedAssignmentTriggers() []managedAssignmentTrigger {
 	triggers := make([]managedAssignmentTrigger, 0, 4)
 	for _, operation := range []string{"INSERT", "UPDATE"} {
-		for _, kind := range []managedAssignmentKind{assignmentAccountConnection, assignmentHostedGrant} {
+		// The trigger labels name the assignment tables; they are stored schema identifiers.
+		for _, label := range []string{"account_connection", "hosted_access_grant"} {
+			hosted := label == "hosted_access_grant"
 			target, opposite := "managed_tenant_connection_records", "managed_hosted_tenant_assignment_records"
-			if kind == assignmentHostedGrant {
+			if hosted {
 				target, opposite = opposite, target
 			}
-			name := "guard_" + string(kind) + "_" + strings.ToLower(operation)
+			name := "guard_" + label + "_" + strings.ToLower(operation)
 			condition := fmt.Sprintf("EXISTS (SELECT 1 FROM %s WHERE tenant_id = NEW.tenant_id AND provider_id = NEW.provider_id)", opposite)
-			if kind == assignmentHostedGrant {
+			if hosted {
 				condition += " OR NOT EXISTS (SELECT 1 FROM managed_hosted_grant_records AS grants JOIN managed_billing_account_records AS accounts ON accounts.id = grants.billing_account_id JOIN managed_tenant_records AS tenants ON tenants.tenant_id = grants.tenant_id AND tenants.owner_user_id = accounts.owner_user_id WHERE grants.id = NEW.grant_id AND grants.tenant_id = NEW.tenant_id AND grants.provider = NEW.provider_id)"
 			}
 			sql := fmt.Sprintf("CREATE TRIGGER %s BEFORE %s ON %s WHEN %s BEGIN SELECT RAISE(ABORT, 'managed_connection_conflict'); END", name, operation, target, condition)
@@ -70,7 +72,7 @@ func validateHostedRecords(database *gorm.DB) error {
 			OR NOT EXISTS (SELECT 1 FROM managed_hosted_grant_revision_records WHERE grant_id = grant_record.id AND revision = grant_record.revision AND state = grant_record.state)`},
 		{"hosted_assignments", `SELECT COUNT(*) FROM managed_hosted_tenant_assignment_records AS assignment
 			JOIN managed_hosted_grant_records AS grant_record ON grant_record.id = assignment.grant_id
-			WHERE assignment.tenant_id != grant_record.tenant_id OR assignment.provider_id != grant_record.provider
+			WHERE assignment.tenant_id != grant_record.tenant_id OR assignment.provider_id != grant_record.provider OR grant_record.state != 'active'
 			OR EXISTS (SELECT 1 FROM managed_tenant_connection_records WHERE tenant_id = assignment.tenant_id AND provider_id = assignment.provider_id)
 			OR NOT EXISTS (SELECT 1 FROM managed_provider_profile_records WHERE tenant_id = assignment.tenant_id AND provider_id = assignment.provider_id)`},
 	} {

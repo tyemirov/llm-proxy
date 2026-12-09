@@ -6,7 +6,14 @@ import {assets, directory} from './sharedUIAssets.mjs';
 import {localManagementProfile, startLocalManagementStack} from './localManagementStack.mjs';
 
 let stack;
-test.beforeAll(async()=>{stack=await startLocalManagementStack('frontend', {adminEmails:[localManagementProfile.secondOperatorEmail]});});
+test.beforeAll(async()=>{stack=await startLocalManagementStack('frontend', {
+  adminEmails:[localManagementProfile.secondOperatorEmail],
+  hosted:{offerings:[
+    {provider:'openai',model:'gpt-6.2-sol',operation:'text',maximum_attempts:1,conditions:{billing_mode:'standard',service_tier:'standard'}},
+    {provider:'elevenlabs',operation:'audio_alignment',maximum_attempts:1},
+    {provider:'elevenlabs',operation:'pronunciation_dictionary_creation',maximum_attempts:1},
+  ]},
+});});
 test.afterAll(async()=>{if(stack)await stack.stop();});
 
 test('hosted onboarding creates tenant access without provider credentials at desktop and phone widths', async({page, context, browser})=>{
@@ -43,7 +50,7 @@ test('hosted onboarding creates tenant access without provider credentials at de
   await page.setViewportSize({width:803,height:956});
   await hosted.screenshot({path:'/tmp/llm-proxy-new-annotations/prepaid-access-803.png'});
   await hosted.getByRole('button',{name:'Set up prepaid balance'}).click();
-  await expect(hosted).toHaveText('Prepaid provider routes are enabled separately for each account. Contact support@mprlab.com to enable them.');
+  await expect(hosted).toHaveText('No providers accept prepaid balance yet.');
   await expect(dashboard.getByRole('button',{name:/Refresh/i})).toHaveCount(0);
   const funds=dashboard.getByRole('region',{name:'Prepaid balance',exact:true});
   await expect(funds).toBeVisible();
@@ -105,44 +112,56 @@ test('hosted onboarding creates tenant access without provider credentials at de
     };
     const platform=await provision('/platform-connections',{name:'Browser hosted',provider:'openai',fields:{api_key:'sk-private-platform-browser'}});
     const catalog=await (await context.request.get(`${stack.llmProxyOrigin}/api/public/capabilities`)).json();
-    const grant=await provision('/hosted-access-grants',{billing_account_id:billing.billing_accounts[0].id,tenant_id:tenant,platform_connection_id:platform.id,catalog_revision:catalog.revision,offerings:[{model:'gpt-6.2-sol',operations:['text']}],reason:'Browser acceptance'});
     await page.clock.fastForward(30_001);
-    const card=hosted.locator(`[data-hosted-grant="${grant.id}"]`);
+    const card=hosted.locator('[data-prepaid-provider="openai"]');
     await expect(card).toContainText('gpt-6.2-sol');
-    await card.getByRole('button',{name:'Use provider access'}).click();
-    await expect(card).toContainText('Assigned');
-    await expect(hosted).toContainText('with your prepaid balance.');
+    await card.getByRole('button',{name:'Use prepaid balance'}).click();
+    await expect(card).toContainText('Uses prepaid balance');
+    const activeGrant=async provider=>{
+      const listed=await (await context.request.get(`${base}/hosted-access-grants`,{headers})).json();
+      const grant=listed.hosted_access_grants.find(entry=>entry.provider===provider&&entry.state==='active');
+      expect(grant,`active ${provider} grant`).toBeTruthy();
+      return grant;
+    };
+    const grant=await activeGrant('openai');
+    expect(grant.tenant_id).toBe(tenant);
     await dashboard.getByRole('button',{name:'API access',exact:true}).click();
     await page.getByRole('dialog').getByRole('button',{name:'Create API key',exact:true}).click();
     await expect(page.getByRole('dialog').getByLabel('Tenant API key')).toHaveValue(/^llmp_/);
     await page.getByRole('button',{name:'Close dialog',exact:true}).click();
     for (const width of [1440,390,320]) {
       await page.setViewportSize({width,height:1000});
-      await expect(card.getByRole('button',{name:'Detach provider access'})).toBeVisible();
+      await expect(card.getByRole('button',{name:'Stop using prepaid balance'})).toBeVisible();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
     }
-    const suspension=await operator.request.patch(`${base}/hosted-access-grants/${grant.id}`,{headers,data:{revision:1,state:'suspended',reason:'Browser suspension'}});
+    const accessURL=`${base}/billing-accounts/${billing.billing_accounts[0].id}/prepaid-access`;
+    const ownerSuspension=await context.request.patch(accessURL,{headers,data:{revision:1,state:'suspended',reason:'Browser suspension'}});
+    expect(ownerSuspension.status()).toBe(403);
+    const suspension=await operator.request.patch(accessURL,{headers,data:{revision:1,state:'suspended',reason:'Browser suspension'}});
     expect(suspension.status()).toBe(200);
+    expect((await (await context.request.get(accessURL,{headers})).json()).state).toBe('suspended');
     await page.reload();
-    await expect(card).toContainText('Suspended');
-    await expect(card).toContainText('Assigned');
-    await card.getByRole('button',{name:'Detach provider access'}).click();
+    await expect(card).toContainText('Uses prepaid balance');
+    await card.getByRole('button',{name:'Stop using prepaid balance'}).click();
     await page.getByRole('dialog').getByRole('button',{name:'Confirm',exact:true}).click();
-    await expect(card).not.toContainText('Assigned');
-    await expect(card.getByRole('button',{name:'Use provider access'})).toHaveCount(0);
+    await expect(card).not.toContainText('Uses prepaid balance');
+    await expect(card.getByRole('button',{name:'Use prepaid balance'})).toBeVisible();
+    const resumed=await operator.request.patch(accessURL,{headers,data:{revision:2,state:'active',reason:'Browser resume'}});
+    expect(resumed.status()).toBe(200);
     await expect(dashboard).not.toContainText(platform.id);
     await expect(dashboard).not.toContainText('sk-private-platform-browser');
     const servicePlatform=await provision('/platform-connections',{name:'Browser hosted services',provider:'elevenlabs',fields:{api_key:'local-eleven-key'}});
-    const serviceGrant=await provision('/hosted-access-grants',{billing_account_id:billing.billing_accounts[0].id,tenant_id:tenant,platform_connection_id:servicePlatform.id,catalog_revision:catalog.revision,offerings:[{operations:['audio_alignment','pronunciation_dictionary_creation']}],reason:'Service browser acceptance'});
     await page.clock.fastForward(30_001);
-    const serviceCard=hosted.locator(`[data-hosted-grant="${serviceGrant.id}"]`);
+    const serviceCard=hosted.locator('[data-prepaid-provider="elevenlabs"]');
     await expect(serviceCard).toContainText('Provider services');
     await expect(serviceCard).toContainText('audio_alignment');
-    await serviceCard.getByRole('button',{name:'Use provider access'}).click();
+    await serviceCard.getByRole('button',{name:'Use prepaid balance'}).click();
+    await expect(serviceCard).toContainText('Uses prepaid balance');
+    const serviceGrant=await activeGrant('elevenlabs');
     for(const width of [1440,390,320]) {
       await page.setViewportSize({width,height:1000});
-      await expect(serviceCard).toContainText('Assigned');
-      await expect(serviceCard.getByRole('button',{name:'Detach provider access'})).toBeVisible();
+      await expect(serviceCard).toContainText('Uses prepaid balance');
+      await expect(serviceCard.getByRole('button',{name:'Stop using prepaid balance'})).toBeVisible();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
     }
     await expect(dashboard).not.toContainText(servicePlatform.id);

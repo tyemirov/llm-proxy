@@ -4,9 +4,9 @@
 export const PREPAID_ACCESS_VIEWS = Object.freeze({
   /** The account has no billing account: offer prepaid setup. */
   SETUP: "setup",
-  /** The tenant has grants or an access failure: show the grant panel. */
-  GRANTS: "grants",
-  /** A funded account without grants: show one status line. */
+  /** Providers accept prepaid balance, or access failed: show the provider panel. */
+  PROVIDERS: "providers",
+  /** No provider accepts prepaid balance: show one status line. */
   STATUS: "status",
 });
 
@@ -14,13 +14,13 @@ export const PREPAID_ACCESS_VIEWS = Object.freeze({
  * Select the prepaid provider access view that applies to the account and tenant.
  *
  * @param {boolean} hasBillingAccount
- * @param {number} tenantGrantCount Grants of the account's billing account for the selected tenant.
+ * @param {number} prepaidProviderCount Providers that accept prepaid balance or that the tenant uses prepaid balance for.
  * @param {string} failure Access failure message, or an empty string.
  * @returns {string}
  */
-export function prepaidAccessView(hasBillingAccount, tenantGrantCount, failure) {
+export function prepaidAccessView(hasBillingAccount, prepaidProviderCount, failure) {
   if (!hasBillingAccount) return PREPAID_ACCESS_VIEWS.SETUP;
-  return tenantGrantCount > 0 || failure !== "" ? PREPAID_ACCESS_VIEWS.GRANTS : PREPAID_ACCESS_VIEWS.STATUS;
+  return prepaidProviderCount > 0 || failure !== "" ? PREPAID_ACCESS_VIEWS.PROVIDERS : PREPAID_ACCESS_VIEWS.STATUS;
 }
 
 /**

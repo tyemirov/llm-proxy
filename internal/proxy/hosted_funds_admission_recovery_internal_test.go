@@ -218,6 +218,32 @@ func TestHostedFundsAdmissionReadFailuresRollBackBeforeDispatch(t *testing.T) {
 	}
 }
 
+// The prepaid access check counts the financial account; the reservation then
+// reads it. A failure of only that read rolls admission back.
+func TestHostedFundsAdmissionFinancialAccountReadFailureRollsBackBeforeDispatch(t *testing.T) {
+	fixture := newFundsAdmissionFixture(t)
+	before := fixture.state(t)
+	callback := fixture.database.database.Callback().Query()
+	var failures atomic.Int64
+	if err := callback.Before("gorm:query").Register("test:funds_account_read", func(tx *gorm.DB) {
+		if _, account := tx.Statement.Dest.(*managedFundsAccountRecord); account && !tx.DryRun {
+			failures.Add(1)
+			tx.AddError(errors.New("controlled_funds_account_read_failure"))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fixture.reject(t)
+	if err := callback.Remove("test:funds_account_read"); err != nil {
+		t.Fatal(err)
+	}
+	if failures.Load() == 0 {
+		t.Fatal("financial account read failure not exercised")
+	}
+	fixture.assertRolledBack(t, before)
+	fixture.recoverAdmission(t)
+}
+
 func TestHostedFundsAdmissionBalanceReadFailuresRollBackBeforeDispatch(t *testing.T) {
 	for _, table := range []string{"ledger_entries", "reservations", "managed_funds_reservation_records"} {
 		t.Run(table, func(t *testing.T) {

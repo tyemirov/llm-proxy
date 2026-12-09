@@ -38,18 +38,14 @@ func TestHostedJournalDispatchRequiresClaimAndCurrentAuthority(t *testing.T) {
 	if err := database.dispatchJournalAttempt(t.Context(), stale, attempt.ID); !errors.Is(err, errJournalClaimLost) {
 		t.Fatalf("stale worker dispatch: %v", err)
 	}
-	if err := database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", accepted.GrantID).Update("state", hostedGrantSuspended).Error; err != nil {
-		t.Fatal(err)
-	}
+	setPrepaidAccountState(t, database, accepted.BillingAccountID, prepaidAccessSuspended)
 	if err := database.dispatchJournalAttempt(t.Context(), claim, attempt.ID); !errors.Is(err, errHostedAuthorityDenied) {
-		t.Fatalf("suspended grant dispatch: %v", err)
+		t.Fatalf("suspended account dispatch: %v", err)
 	}
 	if read("/" + accepted.ID)["state"] != "accepted" {
 		t.Fatal("rejected dispatch changed the request state")
 	}
-	if err := database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", accepted.GrantID).Update("state", hostedGrantActive).Error; err != nil {
-		t.Fatal(err)
-	}
+	setPrepaidAccountState(t, database, accepted.BillingAccountID, fundsAccountActive)
 	if err := database.dispatchJournalAttempt(t.Context(), claim, attempt.ID); err != nil {
 		t.Fatal(err)
 	}

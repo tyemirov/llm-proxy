@@ -152,6 +152,7 @@ func buildProxyApplication(configuration Configuration, structuredLogger *zap.Su
 	if storeError != nil {
 		return nil, storeError
 	}
+	managedTenants.prepaid = newPrepaidOfferings(configuration.hosted)
 	application := &proxyApplication{router: router, database: managedTenants.database, address: fmt.Sprintf(":%d", configuration.Port), now: time.Now, closeStore: managedTenants.close}
 	budgetDatabase, _ := managedTenants.database.(*gormManagedTenantDatabase)
 	budget, budgetError := newQualificationBudget(configuration.QualificationBudget, budgetDatabase, configuration.ModelCatalog)

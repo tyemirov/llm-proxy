@@ -20,9 +20,6 @@ func TestHostedAcceptedRecoveryRejectsChangedCatalogRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.database.database.Model(&managedHostedGrantRecord{}).Where("id = ?", hostedJournalFixtureGrantID).UpdateColumn("catalog_revision", catalog.Revision).Error; err != nil {
-		t.Fatal(err)
-	}
 	configure := func(dependencies *hostedTextRequestDependencies) {
 		dependencies.catalogRevision = catalog.Revision
 		dependencies.authorize = settings.authorizeCompletion

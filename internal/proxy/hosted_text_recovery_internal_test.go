@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -17,6 +16,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"gorm.io/gorm"
@@ -116,9 +117,6 @@ func testHostedCompletionRecovery(t *testing.T, kind journalExecutionKind) {
 	for _, stage := range []string{"before_dispatch", "after_dispatch", "after_observation", "after_completion", "after_publication"} {
 		t.Run(stage, func(t *testing.T) {
 			database, _, read := newJournalTransactionFixture(t)
-			if kind == journalExecutionDictation {
-				grantHostedDictation(t, database)
-			}
 			var source struct{ File string }
 			if err := database.database.Raw("SELECT file FROM pragma_database_list WHERE name = 'main'").Scan(&source).Error; err != nil {
 				t.Fatal(err)

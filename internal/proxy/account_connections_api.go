@@ -98,7 +98,7 @@ func (service *managementService) connectionResponse(record managedAccountConnec
 
 func (service *managementService) connectionResponseWithSettings(record managedAccountConnectionRecord, settings managedProviderSettings) managementConnectionResponse {
 	fields := []managementProviderFieldResponse{}
-	for _, provider := range service.providerResponses(map[providerID]managedProviderSettings{providerID(record.ProviderID): settings}) {
+	for _, provider := range service.providerResponses(map[providerID]managedProviderSettings{providerID(record.ProviderID): settings}, nil) {
 		if provider.ID == record.ProviderID {
 			fields = provider.Fields
 			break
@@ -152,7 +152,7 @@ func (service *managementService) listConnectionsHandler() gin.HandlerFunc {
 			writeConnectionError(ctx, err)
 			return
 		}
-		response := managementConnectionsResponse{Connections: make([]managementConnectionResponse, 0, len(records)), Providers: service.providerResponses(map[providerID]managedProviderSettings{})}
+		response := managementConnectionsResponse{Connections: make([]managementConnectionResponse, 0, len(records)), Providers: service.providerResponses(map[providerID]managedProviderSettings{}, nil)}
 		if len(records) > page.limit {
 			records = records[:page.limit]
 			response.NextCursor = records[len(records)-1].ID
@@ -416,13 +416,17 @@ func (service *managementService) assignConnectionHandler() gin.HandlerFunc {
 			writeConnectionError(ctx, err)
 			return
 		}
-		defaultTextModel := service.providers.definitions[providerID].defaultTextModel.string()
+		definition := service.providers.definitions[providerID]
 		planDefaults := service.store.assignmentRoutingDefaults(service.providers)
 		switch request.Kind {
 		case assignmentAccountConnection:
-			err = service.store.database.assignAccountConnection(ctx.Request.Context(), principal.userID, tenantID.string(), providerID.string(), request.ResourceID, defaultTextModel, planDefaults, service.store.now())
-		case assignmentHostedGrant:
-			err = service.store.database.assignHostedGrant(ctx.Request.Context(), principal.userID, tenantID.string(), providerID.string(), request.ResourceID, defaultTextModel, planDefaults, service.store.now())
+			err = service.store.database.assignAccountConnection(ctx.Request.Context(), principal.userID, tenantID.string(), providerID.string(), request.ResourceID, definition.defaultTextModel.string(), planDefaults, service.store.now())
+		case assignmentPrepaidAccess:
+			offerings := service.store.prepaid[providerID]
+			err = service.store.database.selectPrepaidAccess(ctx.Request.Context(), prepaidAccessSelection{
+				owner: principal.userID, tenantID: tenantID.string(), provider: providerID.string(), offerings: offerings,
+				textModel: prepaidTextModel(definition, offerings), planDefaults: planDefaults, now: service.store.now(), entropy: service.store.randomReader,
+			})
 		}
 		service.store.mutex.Unlock()
 		if err != nil {
@@ -490,7 +494,8 @@ func (service *managementService) saveTenantProviderProfileHandler() gin.Handler
 			writeConnectionError(ctx, errManagedConnectionInvalid)
 			return
 		}
-		if _, _, err := service.providers.resolveTextModel(providerID.string(), request.TextModel, providerID.string(), request.TextModel, false); err != nil {
+		_, textModel, err := service.providers.resolveTextModel(providerID.string(), request.TextModel, providerID.string(), request.TextModel, false)
+		if err != nil {
 			writeConnectionError(ctx, errManagedConnectionInvalid)
 			return
 		}
@@ -499,7 +504,7 @@ func (service *managementService) saveTenantProviderProfileHandler() gin.Handler
 			writeConnectionError(ctx, err)
 			return
 		}
-		err = service.store.database.saveTenantProviderProfile(ctx.Request.Context(), principal.userID, managedProviderProfileRecord{TenantID: tenantID.string(), ProviderID: providerID.string(), TextModel: request.TextModel, SystemPrompt: request.SystemPrompt, UpdatedAt: service.store.now()})
+		err = service.store.database.saveTenantProviderProfile(ctx.Request.Context(), principal.userID, managedProviderProfileRecord{TenantID: tenantID.string(), ProviderID: providerID.string(), TextModel: textModel.string(), SystemPrompt: request.SystemPrompt, UpdatedAt: service.store.now()}, service.store.prepaid[providerID])
 		service.store.mutex.Unlock()
 		if err != nil {
 			writeConnectionError(ctx, err)

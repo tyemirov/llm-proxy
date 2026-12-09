@@ -17,7 +17,7 @@ import (
 
 func TestHostedJournalEvidenceCollectionsAreOwnedBoundedAndPrivate(t *testing.T) {
 	databasePath := filepath.Join(t.TempDir(), "journal-views.db")
-	router := newManagementRouterWithDatabasePath(t, proxy.Configuration{}, databasePath)
+	router := newManagementRouterWithDatabasePath(t, withHostedTextOfferings(proxy.Configuration{}, proxy.ProviderNameOpenAI, "gpt-6.2-sol"), databasePath)
 	server := httptest.NewServer(router)
 	defer server.Close()
 	owner, other := managementSessionCookie(t, "journal-view-owner"), managementSessionCookie(t, "journal-view-other")
@@ -38,7 +38,7 @@ func TestHostedJournalEvidenceCollectionsAreOwnedBoundedAndPrivate(t *testing.T)
 		t.Fatal(err)
 	}
 	catalogResponse.Body.Close()
-	grant := hostedResourceID(t, requireHostedHTTP(t, server, operator, http.MethodPost, "/hosted-access-grants", fmt.Sprintf(`{"billing_account_id":%q,"tenant_id":%q,"platform_connection_id":%q,"catalog_revision":%q,"offerings":[{"model":"gpt-6.2-sol","operations":["text"]}],"reason":"Journal view acceptance"}`, account, tenant, connection, catalog.Revision), "grant", http.StatusCreated))
+	grant := selectPrepaidAccess(t, server, owner, tenant, proxy.ProviderNameOpenAI)
 	database := openManagedFixtureDatabase(t, databasePath)
 	now := time.Date(2026, 9, 22, 12, 0, 0, 0, time.UTC)
 	requestID := "request-" + strings.Repeat("1", 32)
@@ -164,4 +164,14 @@ func TestHostedJournalEvidenceCollectionsAreOwnedBoundedAndPrivate(t *testing.T)
 		t.Fatal(err)
 	}
 	requireHostedHTTP(t, server, owner, http.MethodGet, base+"/reconciliation-cases", "", "", http.StatusInternalServerError)
+	// Journal history keeps the tenant, its grant, and its evidence.
+	requireHostedHTTP(t, server, owner, http.MethodPost, "/tenants", `{"name":"Other tenant"}`, "", http.StatusCreated)
+	deletion := requireHostedHTTP(t, server, owner, http.MethodDelete, "/tenants/"+tenant, `{}`, "", http.StatusConflict)
+	if string(deletion.body) != "managed_tenant_hosted_history" {
+		t.Fatalf("missing hosted history conflict: %s", deletion.body)
+	}
+	if err := contract.ValidateResponse("/api/management/tenants/{tenant_id}", http.MethodDelete, deletion.status, deletion.header, deletion.body); err != nil {
+		t.Fatal(err)
+	}
+	requireHostedHTTP(t, server, owner, http.MethodGet, "/hosted-access-grants/"+grant, "", "", http.StatusOK)
 }

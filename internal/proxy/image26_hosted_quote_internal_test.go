@@ -2,7 +2,6 @@ package proxy
 
 import (
 	"bytes"
-	"encoding/json"
 	"image"
 	"net/http"
 	"testing"
@@ -67,14 +66,8 @@ func TestImage26HostedQuoteAndAdmission(t *testing.T) {
 					t.Fatal(err)
 				}
 				base := worker.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, ProviderNameOpenAI, "gpt-image-2")].(*imageGenerationAdapter)
+				base.tenants.prepaid[ProviderNameOpenAI] = []prepaidOffering{{Model: model, Operations: []string{operation}}}
 				worker.adapters[mediaOperationAdapterKey(capability, ProviderNameOpenAI, model)] = newImageGenerationAdapter(offering, worker.providers.definitions[providerID(ProviderNameOpenAI)], base.tenants, worker.store, worker.assets, settings.catalog)
-				scope, err := json.Marshal([]hostedGrantOffering{{Model: model, Operations: []string{operation}}})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := fixture.database.database.Model(&managedHostedGrantRecord{}).Where(&managedHostedGrantRecord{ID: hostedJournalFixtureGrantID}).Updates(map[string]any{"catalog_revision": settings.catalog.Revision(), "offerings": scope}).Error; err != nil {
-					t.Fatal(err)
-				}
 				request := input["intent"].(map[string]any)["request"].(map[string]any)
 				request["model"], request["capability"] = model, capability
 				request["controls"].(map[string]any)["quality"] = "max"

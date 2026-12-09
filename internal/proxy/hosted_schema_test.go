@@ -1,7 +1,6 @@
 package proxy_test
 
 import (
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -24,6 +23,9 @@ func TestHostedSchemaRejectsPartialOrObsoleteShapes(t *testing.T) {
 		{"obsolete column", []string{"ALTER TABLE managed_hosted_creation_records ADD COLUMN legacy_owner TEXT"}},
 		{"renamed column", []string{"ALTER TABLE managed_hosted_creation_records RENAME COLUMN request_mac TO legacy_mac"}},
 		{"missing index", []string{"DROP INDEX idx_managed_billing_account_records_owner_user_id"}},
+		{"missing platform provider index", []string{"DROP INDEX idx_managed_platform_connection_records_provider"}},
+		{"nonunique platform provider", []string{"DROP INDEX idx_managed_platform_connection_records_provider", "CREATE INDEX idx_managed_platform_connection_records_provider ON managed_platform_connection_records(provider)"}},
+		{"obsolete prepaid access column", []string{"ALTER TABLE managed_prepaid_access_revision_records ADD COLUMN legacy_scope TEXT"}},
 		{"nonunique owner", []string{"DROP INDEX idx_managed_billing_account_records_owner_user_id", "CREATE INDEX idx_managed_billing_account_records_owner_user_id ON managed_billing_account_records(owner_user_id)"}},
 		{"missing assignment constraint", []string{"DROP TRIGGER guard_hosted_access_grant_insert"}},
 		{"changed assignment constraint", []string{"DROP TRIGGER guard_account_connection_update", "CREATE TRIGGER guard_account_connection_update BEFORE UPDATE ON managed_tenant_connection_records BEGIN SELECT 1; END"}},
@@ -42,7 +44,11 @@ func TestHostedSchemaRejectsPartialOrObsoleteShapes(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, err := buildRouterWithCatalogs(t, managementConfigurationWithDatabasePath(proxy.Configuration{}, path), zap.NewNop().Sugar())
-			if err == nil || !strings.Contains(err.Error(), "operation=validate_hosted_schema") {
+			operation := "operation=validate_hosted_schema"
+			if strings.Contains(scenario.name, "prepaid access") {
+				operation = "operation=validate_prepaid_access_schema"
+			}
+			if err == nil || !strings.Contains(err.Error(), operation) {
 				t.Fatalf("startup accepted a noncanonical hosted schema: %v", err)
 			}
 			var after []map[string]any
@@ -80,14 +86,14 @@ func TestHostedSchemaRejectsBrokenResourceRelations(t *testing.T) {
 	for _, scenario := range []struct{ name, mutation string }{
 		{"credential version", "DELETE FROM managed_platform_credential_records"},
 		{"grant audit", "DELETE FROM managed_hosted_grant_revision_records"},
-		{"grant state", "UPDATE managed_hosted_grant_records SET state = 'suspended'"},
+		{"grant state", "UPDATE managed_hosted_grant_records SET state = 'revoked'"},
 		{"grant owner", "UPDATE managed_billing_account_records SET owner_user_id = 'integrity-other'"},
 		{"provider profile", "DELETE FROM managed_provider_profile_records"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "relations.db")
 			catalog := testfixtures.ProviderCatalog(t)
-			configuration := proxy.Configuration{ProviderCatalog: catalog}
+			configuration := withHostedTextOfferings(proxy.Configuration{ProviderCatalog: catalog}, proxy.ProviderNameOpenAI, "gpt-6-astra")
 			router := newManagementRouterWithDatabasePath(t, configuration, path)
 			server := httptest.NewServer(router)
 			defer server.Close()
@@ -95,11 +101,9 @@ func TestHostedSchemaRejectsBrokenResourceRelations(t *testing.T) {
 			operator := managementSessionCookieWithEmail(t, "integrity-operator", testManagementAdminEmail)
 			tenant := requestManagementAccount(t, router, owner).Tenants[0].ID
 			requestManagementAccount(t, router, managementSessionCookie(t, "integrity-other"))
-			account := hostedResourceID(t, requireHostedHTTP(t, server, owner, http.MethodPost, "/billing-accounts", `{"currency":"USD"}`, "billing", http.StatusCreated))
-			platform := hostedResourceID(t, requireHostedHTTP(t, server, operator, http.MethodPost, "/platform-connections", `{"name":"Hosted","provider":"openai","fields":{"api_key":"sk-user-openai"}}`, "platform", http.StatusCreated))
-			intent := fmt.Sprintf(`{"billing_account_id":%q,"tenant_id":%q,"platform_connection_id":%q,"catalog_revision":%q,"offerings":[{"model":"gpt-6-astra","operations":["text"]}],"reason":"Integrity acceptance"}`, account, tenant, platform, catalog.ModelCatalog().Revision)
-			grant := hostedResourceID(t, requireHostedHTTP(t, server, operator, http.MethodPost, "/hosted-access-grants", intent, "grant", http.StatusCreated))
-			requireHostedHTTP(t, server, owner, http.MethodPut, "/tenants/"+tenant+"/connections/openai", fmt.Sprintf(`{"kind":"hosted_access_grant","resource_id":%q}`, grant), "", http.StatusOK)
+			requireHostedHTTP(t, server, owner, http.MethodPost, "/billing-accounts", `{"currency":"USD"}`, "billing", http.StatusCreated)
+			requireHostedHTTP(t, server, operator, http.MethodPost, "/platform-connections", `{"name":"Hosted","provider":"openai","fields":{"api_key":"sk-user-openai"}}`, "platform", http.StatusCreated)
+			selectPrepaidAccess(t, server, owner, tenant, proxy.ProviderNameOpenAI)
 			server.Close()
 			database := openManagedFixtureDatabase(t, path)
 			if err := database.Exec(scenario.mutation).Error; err != nil {

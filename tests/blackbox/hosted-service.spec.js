@@ -92,14 +92,12 @@ test('a customer funds hosted access and reads the real settled charge',async({p
       const response=await operator.request.post(base+path,{headers:{...headers,'Idempotency-Key':crypto.randomUUID()},data});
       expect(response.status(),await response.text()).toBe(201);return response.json();
     };
-    const platform=await provision('/platform-connections',{name:'Controlled hosted account',provider:'openai',fields:{api_key:'sk-private-hosted-service'}});
-    const catalog=await (await context.request.get(stack.llmProxyOrigin+'/api/public/capabilities')).json();
-    const grant=await provision('/hosted-access-grants',{billing_account_id:accountID,tenant_id:tenantID,platform_connection_id:platform.id,catalog_revision:catalog.revision,offerings:[{model:'gpt-6.2-sol',operations:['text']}],reason:'Controlled complete service acceptance'});
+    await provision('/platform-connections',{name:'Controlled hosted account',provider:'openai',fields:{api_key:'sk-private-hosted-service'}});
     const hosted=page.getByRole('region',{name:'Prepaid provider access',exact:true});
     await page.clock.fastForward(30_001);
-    const card=hosted.locator(`[data-hosted-grant="${grant.id}"]`);
-    await card.getByRole('button',{name:'Use provider access',exact:true}).click();
-    await expect(card).toContainText('Assigned');
+    const card=hosted.locator('[data-prepaid-provider="openai"]');
+    await card.getByRole('button',{name:'Use prepaid balance',exact:true}).click();
+    await expect(card).toContainText('Uses prepaid balance');
     const defaultSelector = card.getByLabel('Prepaid text model',{exact:true});
     const saveDefault = card.getByRole('button',{name:'Use as prepaid text default',exact:true});
     await expect(defaultSelector).toBeVisible();
@@ -229,7 +227,7 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     const chargeID=await charges.locator('[data-charge-id]').getAttribute('data-charge-id');
     const foreign=await operator.request.get(root+'/charges/'+chargeID,{headers});
     expect(foreign.status()).toBe(404);
-    const suspension=await operator.request.patch(base+'/hosted-access-grants/'+grant.id,{headers,data:{revision:1,state:'suspended',reason:'Stop new hosted work'}});
+    const suspension=await operator.request.patch(base+'/billing-accounts/'+accountID+'/prepaid-access',{headers,data:{revision:1,state:'suspended',reason:'Stop new hosted work'}});
     expect(suspension.status(),await suspension.text()).toBe(200);
     const suspendedProfile=await context.request.get(base+'/tenants/'+tenantID,{headers});
     expect(suspendedProfile.status(),await suspendedProfile.text()).toBe(200);

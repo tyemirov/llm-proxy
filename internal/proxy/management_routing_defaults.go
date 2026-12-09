@@ -3,7 +3,6 @@ package proxy
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 
@@ -19,21 +18,14 @@ type managedRoutingDefaults struct {
 type managedRoutingProvider struct {
 	definition providerDefinition
 	textModel  textModelDefinition
-	// hostedOfferings limits a hosted grant provider to its granted models and operations.
-	hostedOfferings []hostedGrantOffering
+	// hostedOfferings limits a prepaid provider to its enabled models and operations.
+	hostedOfferings []prepaidOffering
 	hosted          bool
 }
 
 // offers reports whether the provider makes model available for operation.
 func (provider managedRoutingProvider) offers(operation string, model modelID) bool {
-	return !provider.hosted || hostedGrantOffersModel(provider.hostedOfferings, model.string(), operation)
-}
-
-// hostedGrantOffersModel reports whether a hosted grant scope includes model for operation.
-func hostedGrantOffersModel(offerings []hostedGrantOffering, model string, operation string) bool {
-	return slices.ContainsFunc(offerings, func(offering hostedGrantOffering) bool {
-		return offering.Model == model && slices.Contains(offering.Operations, operation)
-	})
+	return !provider.hosted || prepaidOffers(provider.hostedOfferings, model.string(), operation)
 }
 
 func newManagedRoutingDefaults(providers *providerRegistry, rawDefaults TenantDefaults) (managedRoutingDefaults, error) {
@@ -112,28 +104,44 @@ func validateCanonicalManagedRoutingDefaults(providers *providerRegistry, rawDef
 	return defaults, nil
 }
 
+type prepaidRoute struct {
+	provider, model *string
+	operation       string
+}
+
+func prepaidRoutes(defaults *TenantDefaults) []prepaidRoute {
+	return []prepaidRoute{
+		{&defaults.Provider, &defaults.Model, ModelOperationText},
+		{&defaults.TranscriptionProvider, &defaults.TranscriptionModel, ModelOperationDictation},
+		{&defaults.SpeechProvider, &defaults.SpeechModel, ModelOperationSpeechGeneration},
+	}
+}
+
+// validatePrepaidRoutingScope requires each written default of a prepaid
+// provider to name an enabled offering for its operation.
+func validatePrepaidRoutingScope(providerSettings map[providerID]managedProviderSettings, defaults TenantDefaults) error {
+	for _, route := range prepaidRoutes(&defaults) {
+		settings := providerSettings[providerID(*route.provider)]
+		if settings.hostedGrantID != "" && !prepaidOffers(settings.hostedOfferings, *route.model, route.operation) {
+			return fmt.Errorf("%w: reason=hosted_scope_ineligible", errManagedRoutingDefaultsInvalid)
+		}
+	}
+	return nil
+}
+
 func validatePersistedManagedRoutingDefaults(providers *providerRegistry, providerSettings map[providerID]managedProviderSettings, rawDefaults TenantDefaults) (managedRoutingDefaults, error) {
 	defaults, defaultsError := validateCanonicalManagedRoutingDefaults(providers, rawDefaults)
 	if defaultsError != nil {
 		return managedRoutingDefaults{}, defaultsError
 	}
-	// A saved hosted route is a preference within the assigned grant. It does
-	// not supply a provider key or authorize execution while a grant is inactive.
+	// A saved prepaid route is a preference. It does not supply a provider key
+	// or authorize execution: hosted admission checks hosted.offerings for each
+	// request, so a narrower configuration never invalidates the tenant.
 	currentValue := defaults.value()
-	for _, route := range []struct {
-		provider, model *string
-		operation       string
-	}{
-		{&currentValue.Provider, &currentValue.Model, ModelOperationText},
-		{&currentValue.TranscriptionProvider, &currentValue.TranscriptionModel, ModelOperationDictation},
-		{&currentValue.SpeechProvider, &currentValue.SpeechModel, ModelOperationSpeechGeneration},
-	} {
+	for _, route := range prepaidRoutes(&currentValue) {
 		settings := providerSettings[providerID(*route.provider)]
 		if settings.hostedGrantID == "" {
 			continue
-		}
-		if !hostedGrantOffersModel(settings.hostedOfferings, *route.model, route.operation) {
-			return managedRoutingDefaults{}, fmt.Errorf("%w: reason=hosted_scope_ineligible", errManagedRoutingDefaultsInvalid)
 		}
 		*route.provider, *route.model = "", ""
 		if route.operation == ModelOperationText {
@@ -209,16 +217,15 @@ func newManagedRoutingProvider(providers *providerRegistry, providerIdentifier p
 // reasoning effort.
 //
 // An account connection makes models available only when every required
-// connection field has a value. A hosted grant makes a model available only
-// while the grant is active and its scope includes the model with the domain
-// operation.
+// connection field has a value. Prepaid access makes a model available only
+// when hosted.offerings enables the model with the domain operation.
 func assignmentManagedRoutingDefaults(providers *providerRegistry, providerIdentifier providerID, settings managedProviderSettings, current TenantDefaults) (managedRoutingDefaults, error) {
 	definition, known := providers.definitions[providerIdentifier]
 	if !known {
 		return managedRoutingDefaults{}, fmt.Errorf("%w: provider=%s reason=unknown_provider", errManagedRoutingDefaultsInvalid, providerIdentifier.string())
 	}
 	hosted := settings.hostedGrantID != constants.EmptyString
-	if (!hosted && !settings.hasRequiredConnectionFields(definition)) || (hosted && settings.hostedGrantState != hostedGrantActive) {
+	if !hosted && !settings.hasRequiredConnectionFields(definition) {
 		return managedRoutingDefaults{tenantDefaults: current}, nil
 	}
 	routingProvider, routingProviderError := newManagedRoutingProvider(providers, providerIdentifier, settings)

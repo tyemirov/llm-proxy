@@ -28,7 +28,6 @@ func TestHostedDictationMalformedResponsesRetainFundsWithoutResubmission(t *test
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			database, _, management, _ := newHostedRatingFixture(t)
-			grantHostedDictation(t, database)
 			catalog, err := NewCatalogService(internalCanonicalProviderCatalog().ModelCatalog())
 			if err != nil {
 				t.Fatal(err)

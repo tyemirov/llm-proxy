@@ -2,7 +2,6 @@ package proxy
 
 import (
 	"fmt"
-	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"gorm.io/gorm/clause"
@@ -29,7 +30,7 @@ func seedHostedSharedFundsTenant(t *testing.T, database *gormManagedTenantDataba
 	const grantID = "grant-44444444444444444444444444444444"
 	for _, record := range []any{
 		&tenant,
-		&managedHostedGrantRecord{ID: grantID, BillingAccountID: "billing-journal", TenantID: tenant.TenantID, PlatformConnectionID: "platform-journal", Provider: "openai", CatalogRevision: "journal-catalog", Offerings: []byte(`[{"model":"gpt-6.2-sol","operations":["text"]}]`), State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		&managedHostedGrantRecord{ID: grantID, BillingAccountID: "billing-journal", TenantID: tenant.TenantID, PlatformConnectionID: "platform-journal", Provider: "openai", State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
 		&managedHostedGrantRevisionRecord{GrantID: grantID, Revision: 1, State: hostedGrantActive, ActorUserID: "operator", Reason: "Shared funds acceptance", CreatedAt: now},
 		&managedHostedTenantAssignmentRecord{TenantID: tenant.TenantID, ProviderID: "openai", GrantID: grantID, CreatedAt: now},
 		&managedProviderProfileRecord{TenantID: tenant.TenantID, ProviderID: "openai", TextModel: "gpt-6.2-sol", CreatedAt: now, UpdatedAt: now},

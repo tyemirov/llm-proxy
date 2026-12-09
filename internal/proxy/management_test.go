@@ -5,8 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -19,6 +17,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 
 	"github.com/glebarez/sqlite"
 
@@ -177,8 +178,8 @@ func TestManagementStaticPagesAndUnauthenticatedAPI(t *testing.T) {
 		`src="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui-config.js"`,
 		`data-mpr-ui-bundle-src="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.js"`,
 		`<script id="llm-proxy-payment-continuation">`,
-		`src="/assets/llm-proxy/js/startupGuard.js?v=20261207phase1"`,
-		`src="/assets/llm-proxy/js/app.js?v=20261207phase1"`,
+		`src="/assets/llm-proxy/js/startupGuard.js?v=20261208f132"`,
+		`src="/assets/llm-proxy/js/app.js?v=20261208f132"`,
 		`data-config-url="/config-ui.yaml"`,
 		`<mpr-user`,
 		`<mpr-footer`,

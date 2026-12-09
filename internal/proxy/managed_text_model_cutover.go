@@ -263,14 +263,6 @@ func preflightManagedTextCutover(database *gorm.DB, providers *providerRegistry,
 	} else {
 		plan.record = affected
 	}
-	if cutover.version == managedCatalogRefreshVersion && affected && database.Migrator().HasTable(textCutoverHostedAssignmentTable) {
-		if err := validateTextCutoverHostedScopes(database, plan.tenants, textCutoverDefaultScope); err != nil {
-			return plan, err
-		}
-		if err := validateTextCutoverHostedScopes(database, plan.profiles, textCutoverProfileScope); err != nil {
-			return plan, err
-		}
-	}
 	return plan, nil
 }
 
@@ -296,35 +288,6 @@ func (plan managedTextCutoverPlan) validateMigratedEfforts(database *gorm.DB, pr
 			if err != nil {
 				return err
 			}
-		}
-	}
-	return nil
-}
-
-func validateTextCutoverHostedScopes(database *gorm.DB, selections []managedTextCutoverSelection, scope string) error {
-	for _, selection := range selections {
-		identity := managedHostedTenantAssignmentRecord{TenantID: selection.tenantID, ProviderID: selection.provider}
-		var assignment managedHostedTenantAssignmentRecord
-		if err := database.Preload("Grant").Where(&identity).Find(&assignment).Error; err != nil {
-			return fmt.Errorf("%w: operation=preflight_catalog_cutover tenant=%s provider=%s hosted assignment: %w", errManagedTenantSchemaMigration, selection.tenantID, selection.provider, err)
-		}
-		if assignment.GrantID == "" {
-			continue
-		}
-		grant, err := decodeHostedGrant(assignment.Grant)
-		if err != nil {
-			return fmt.Errorf("%w: operation=preflight_catalog_cutover tenant=%s: %w", errManagedTenantSchemaMigration, selection.tenantID, err)
-		}
-		permitsTextModel := func(model string) bool {
-			return slices.ContainsFunc(grant.offerings, func(offering hostedGrantOffering) bool {
-				return offering.Model == model && slices.Contains(offering.Operations, ModelOperationText)
-			})
-		}
-		if scope == textCutoverProfileScope && !permitsTextModel(textCutoverSourceKey(selection.source)) {
-			continue
-		}
-		if !permitsTextModel(selection.target) {
-			return fmt.Errorf("%w: operation=preflight_catalog_cutover tenant=%s provider=%s scope=%s grant=%s source_model=%s target_model=%s reason=hosted_scope_ineligible", errManagedTenantSchemaMigration, selection.tenantID, selection.provider, scope, assignment.GrantID, selection.source, selection.target)
 		}
 	}
 	return nil

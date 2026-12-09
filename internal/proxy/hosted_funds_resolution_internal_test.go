@@ -59,6 +59,7 @@ func newFundsManagementHTTPFixture(t *testing.T, database *gormManagedTenantData
 	t.Helper()
 	service := newInternalManagementService(t, newFakeManagedTenantDatabase(), internalManagementProviderRegistry())
 	service.store.database = database
+	service.store.prepaid = prepaidOfferings{"openai": {{Model: "gpt-6.2-sol", Operations: []string{ModelOperationText}}}}
 	return fundsManagementServiceHTTPFixture(t, service)
 }
 

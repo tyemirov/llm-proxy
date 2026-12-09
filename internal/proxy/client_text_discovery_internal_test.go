@@ -25,7 +25,7 @@ func TestClientTextDiscoveryHostedModelAndOperationScope(t *testing.T) {
 	for _, selected := range models[:2] {
 		t.Run(selected, func(t *testing.T) {
 			requestTenant := managedTenantForInternalTest("tenant-"+selected, "tenant-key")
-			requestTenant.providerSettings = map[providerID]managedProviderSettings{providerID(ProviderNameOpenAI): {hostedGrantID: "grant-" + selected, hostedGrantState: hostedGrantActive, hostedOfferings: []hostedGrantOffering{{Model: selected, Operations: []string{ModelOperationText}}, {Model: DefaultTranscriptionModel, Operations: []string{ModelOperationDictation}}}}}
+			requestTenant.providerSettings = map[providerID]managedProviderSettings{providerID(ProviderNameOpenAI): {hostedGrantID: "grant-" + selected, hostedOfferings: []prepaidOffering{{Model: selected, Operations: []string{ModelOperationText}}, {Model: DefaultTranscriptionModel, Operations: []string{ModelOperationDictation}}}}}
 			response := httptest.NewRecorder()
 			ctx, _ := gin.CreateTestContext(response)
 			ctx.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
@@ -60,24 +60,7 @@ func TestClientTextDiscoveryHostedModelAndOperationScope(t *testing.T) {
 			}
 		})
 	}
-	for _, state := range []hostedGrantState{hostedGrantSuspended, hostedGrantRevoked} {
-		requestTenant := managedTenantForInternalTest("tenant-inactive", "tenant-key")
-		requestTenant.providerSettings = map[providerID]managedProviderSettings{providerID(ProviderNameOpenAI): {
-			hostedGrantID: "grant-inactive", hostedGrantState: state,
-			hostedOfferings: []hostedGrantOffering{{Model: models[0], Operations: []string{ModelOperationText}}},
-		}}
-		response := httptest.NewRecorder()
-		ctx, _ := gin.CreateTestContext(response)
-		ctx.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
-		ctx.Set(contextKeyTenant, requestTenant)
-		openAIModelsHandler(catalog, registry)(ctx)
-		var result struct {
-			Data []json.RawMessage `json:"data"`
-		}
-		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || len(result.Data) != 0 {
-			t.Fatalf("inactive grant %s returned executable models: %s", state, response.Body.String())
-		}
-	}
+
 }
 
 func TestClientModelDiscoveryOperationFilter(t *testing.T) {
@@ -85,7 +68,7 @@ func TestClientModelDiscoveryOperationFilter(t *testing.T) {
 	registry := newProviderRegistry(Configuration{ProviderCatalog: catalog})
 	requestTenant := managedTenantForInternalTest("tenant-operation-filter", "tenant-key")
 	requestTenant.providerSettings = map[providerID]managedProviderSettings{
-		providerID(ProviderNameOpenAI): {hostedGrantID: "grant-filter", hostedGrantState: hostedGrantActive, hostedOfferings: []hostedGrantOffering{
+		providerID(ProviderNameOpenAI): {hostedGrantID: "grant-filter", hostedOfferings: []prepaidOffering{
 			{Model: DefaultModel, Operations: []string{ModelOperationText}},
 			{Model: DefaultTranscriptionModel, Operations: []string{ModelOperationDictation}},
 		}},

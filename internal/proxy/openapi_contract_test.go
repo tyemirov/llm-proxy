@@ -3,9 +3,6 @@ package proxy_test
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/santhosh-tekuri/jsonschema/v6"
-	"github.com/tyemirov/llm-proxy/internal/testhttp"
-	"gopkg.in/yaml.v3"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,6 +12,10 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
+	"gopkg.in/yaml.v3"
 
 	"github.com/gin-gonic/gin"
 

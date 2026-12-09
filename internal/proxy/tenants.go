@@ -74,8 +74,7 @@ type managedProviderSettings struct {
 	connectionID     string
 	storeResponses   *bool
 	hostedGrantID    string
-	hostedGrantState hostedGrantState
-	hostedOfferings  []hostedGrantOffering
+	hostedOfferings  []prepaidOffering
 	connectionValues map[string]string
 	configuredFields map[string]bool
 	textModel        string

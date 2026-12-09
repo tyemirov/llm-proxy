@@ -1,8 +1,6 @@
 package proxy
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -11,14 +9,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type managedAssignmentKind string
 
 const (
 	assignmentAccountConnection managedAssignmentKind = "account_connection"
-	assignmentHostedGrant       managedAssignmentKind = "hosted_access_grant"
+	assignmentPrepaidAccess     managedAssignmentKind = "prepaid_access"
 )
 
 type managedProviderAssignment struct {
@@ -32,12 +29,13 @@ type managementAssignmentRequest struct {
 	ResourceID string                `json:"resource_id"`
 }
 
+// An account connection names the tenant owner's connection. Prepaid access
+// names no resource: the server issues the grant.
 func (request managementAssignmentRequest) validate() error {
-	if request.ResourceID == "" {
-		return errManagedConnectionInvalid
-	}
-	switch request.Kind {
-	case assignmentAccountConnection, assignmentHostedGrant:
+	switch {
+	case request.Kind == assignmentAccountConnection && request.ResourceID != "":
+		return nil
+	case request.Kind == assignmentPrepaidAccess && request.ResourceID == "":
 		return nil
 	default:
 		return errManagedConnectionInvalid
@@ -66,57 +64,10 @@ func providerAssignments(record managedTenantRecord) []managedProviderAssignment
 		assignments = append(assignments, managedProviderAssignment{Provider: assignment.ProviderID, Kind: assignmentAccountConnection, ResourceID: assignment.ConnectionID})
 	}
 	for _, assignment := range record.HostedAssignments {
-		assignments = append(assignments, managedProviderAssignment{Provider: assignment.ProviderID, Kind: assignmentHostedGrant, ResourceID: assignment.GrantID})
+		assignments = append(assignments, managedProviderAssignment{Provider: assignment.ProviderID, Kind: assignmentPrepaidAccess, ResourceID: assignment.GrantID})
 	}
 	slices.SortFunc(assignments, func(left, right managedProviderAssignment) int { return strings.Compare(left.Provider, right.Provider) })
 	return assignments
-}
-
-func (database *gormManagedTenantDatabase) assignHostedGrant(ctx context.Context, owner, tenantID, provider, grantID, textModel string, planDefaults managedAssignmentDefaultsPlanner, now time.Time) error {
-	return database.database.WithContext(ctx).Transaction(func(transaction *gorm.DB) error {
-		if _, err := lockProviderAssignmentTenant(transaction, owner, tenantID); err != nil {
-			return err
-		}
-		var grant managedHostedGrantRecord
-		err := transaction.Where("id = ? AND tenant_id = ? AND provider = ? AND billing_account_id IN (?)", grantID, tenantID, provider,
-			transaction.Model(&managedBillingAccountRecord{}).Select("id").Where("owner_user_id = ?", owner)).First(&grant).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return errManagedConnectionNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("read hosted assignment grant %s: %w", grantID, err)
-		}
-		var existing managedHostedTenantAssignmentRecord
-		err = transaction.Where("tenant_id = ? AND provider_id = ?", tenantID, provider).First(&existing).Error
-		if err == nil {
-			if existing.GrantID == grantID {
-				return nil
-			}
-			return errManagedConnectionConflict
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return fmt.Errorf("read hosted assignment for tenant %s: %w", tenantID, err)
-		}
-		if grant.State != hostedGrantActive {
-			return errManagedConnectionConflict
-		}
-		var accountAssignments int64
-		if err := transaction.Model(&managedTenantConnectionRecord{}).Where("tenant_id = ? AND provider_id = ?", tenantID, provider).Count(&accountAssignments).Error; err != nil {
-			return fmt.Errorf("read account assignment for tenant %s: %w", tenantID, err)
-		}
-		if accountAssignments != 0 {
-			return errManagedConnectionConflict
-		}
-		record := managedHostedTenantAssignmentRecord{TenantID: tenantID, ProviderID: provider, GrantID: grantID, CreatedAt: now}
-		if err := transaction.Omit("Grant", "Tenant").Create(&record).Error; err != nil {
-			return fmt.Errorf("create hosted assignment for tenant %s: %w", tenantID, err)
-		}
-		profile := managedProviderProfileRecord{TenantID: tenantID, ProviderID: provider, TextModel: textModel, CreatedAt: now, UpdatedAt: now}
-		if err := transaction.Clauses(clause.OnConflict{DoNothing: true}).Create(&profile).Error; err != nil {
-			return fmt.Errorf("create hosted provider profile for tenant %s: %w", tenantID, err)
-		}
-		return applyAssignmentRoutingDefaults(transaction, owner, tenantID, provider, planDefaults, now)
-	})
 }
 
 // managedAssignmentDefaultsPlanner returns the tenant defaults after the

@@ -12,10 +12,10 @@ import {
 
 const CHECK_ARGUMENT = "--check";
 const PUBLIC_ORIGIN = "https://llm-proxy.mprlab.com";
-const EFFECTIVE_DATE = "2026-11-19";
-const EFFECTIVE_DATE_TEXT = "November 19, 2026";
-const LAST_UPDATED_DATE = "2026-11-19";
-const LAST_UPDATED_DATE_TEXT = "November 19, 2026";
+const EFFECTIVE_DATE = "2026-12-08";
+const EFFECTIVE_DATE_TEXT = "December 8, 2026";
+const LAST_UPDATED_DATE = "2026-12-08";
+const LAST_UPDATED_DATE_TEXT = "December 8, 2026";
 const PRODUCT_NAME = "LLM Proxy";
 const SERVICE_DESCRIPTION = "LLM Proxy provides authenticated model routing, provider credential management, tenant configuration, and usage visibility.";
 const SERVICE_DATA_DESCRIPTION = "account identity, tenant configuration, encrypted provider credentials, client-secret digests, routing settings, request content processed in transit, content-free usage records, and payment and financial records";
@@ -141,7 +141,7 @@ const LEGAL_PAGES = Object.freeze([
         "For support, email support@mprlab.com. For legal notices or questions about these Terms, email legal@mprlab.com. Marco Polo Research Lab LLC can also be reached through https://mprlab.com.",
       ]),
       legalSection("paid-usage", "Paid Usage and Payments", [
-        "Any authenticated billing-account owner can purchase a prepaid LLM Proxy balance. Access to hosted model routes requires separate authorization. The purchase amount, usage balance, applicable tax, and available routes are described in the pricing page and authenticated app.",
+        "Any authenticated billing-account owner can purchase a prepaid LLM Proxy balance and use it for the hosted model routes that the authenticated app lists. The account owner chooses for each provider whether a tenant uses the prepaid balance or the owner's own provider credentials. The purchase amount, usage balance, applicable tax, and available routes are described in the pricing page and authenticated app.",
         "Paddle is the merchant of record for checkout purchases. Its Buyer Terms and Refund Policy apply to those purchases together with applicable law. Refund eligibility and payment support are described at /refunds/.",
       ]),
     ]),

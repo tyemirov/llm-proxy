@@ -5,13 +5,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"go.uber.org/zap"
 )
 
-func TestHostedGrantProviderServicesUseExplicitOperationsWithoutModels(t *testing.T) {
+func TestHostedPrepaidServicesUseExplicitOperationsWithoutModels(t *testing.T) {
 	for _, provider := range []string{"elevenlabs", "alignment-fixture"} {
 		t.Run(provider, func(t *testing.T) {
 			upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -23,41 +25,67 @@ func TestHostedGrantProviderServicesUseExplicitOperationsWithoutModels(t *testin
 			}))
 			t.Cleanup(upstream.Close)
 			catalog := elevenResourceCatalog(t, provider, upstream.URL)
-			router := newManagementRouter(t, proxy.Configuration{ProviderCatalog: catalog})
+			service := func(operation string) proxy.HostedOfferingConfiguration {
+				return proxy.HostedOfferingConfiguration{Provider: provider, Operation: operation, MaximumAttempts: 1}
+			}
+			configuration := proxy.Configuration{ProviderCatalog: catalog, Hosted: &proxy.HostedConfiguration{Offerings: []proxy.HostedOfferingConfiguration{
+				service("pronunciation_dictionary_creation"), service("audio_alignment"),
+			}}}
+			router := newManagementRouter(t, configuration)
 			server := httptest.NewServer(router)
 			t.Cleanup(server.Close)
 			operator := managementSessionCookieWithEmail(t, "service-operator", testManagementAdminEmail)
 			owner := managementSessionCookie(t, "service-owner")
 			tenant := requestManagementAccount(t, router, owner).Tenants[0].ID
-			account := hostedResourceID(t, requireHostedHTTP(t, server, owner, http.MethodPost, "/billing-accounts", `{"currency":"USD"}`, "billing", http.StatusCreated))
+			requireHostedHTTP(t, server, owner, http.MethodPost, "/billing-accounts", `{"currency":"USD"}`, "billing", http.StatusCreated)
 			platformIntent := fmt.Sprintf(`{"name":"Service account","provider":%q,"fields":{"resource_token":"service-fixture-secret"}}`, provider)
-			platform := hostedResourceID(t, requireHostedHTTP(t, server, operator, http.MethodPost, "/platform-connections", platformIntent, "platform", http.StatusCreated))
-			base := fmt.Sprintf(`{"billing_account_id":%q,"tenant_id":%q,"platform_connection_id":%q,"catalog_revision":%q,"reason":"Service access","offerings":`, account, tenant, platform, catalog.ModelCatalog().Revision)
-			intent := base + `[{"operations":["pronunciation_dictionary_creation","audio_alignment"]}]}`
-			created := requireHostedHTTP(t, server, operator, http.MethodPost, "/hosted-access-grants", intent, "services", http.StatusCreated)
-			var grant map[string]any
-			if err := json.Unmarshal(created.body, &grant); err != nil {
+			requireHostedHTTP(t, server, operator, http.MethodPost, "/platform-connections", platformIntent, "platform", http.StatusCreated)
+			selected := requireHostedHTTP(t, server, owner, http.MethodPut, "/tenants/"+tenant+"/connections/"+provider, prepaidAccessIntent, "", http.StatusOK)
+			var profile struct {
+				Providers []struct {
+					ID               string            `json:"id"`
+					PrepaidOfferings []json.RawMessage `json:"prepaid_offerings"`
+				} `json:"providers"`
+			}
+			if err := json.Unmarshal(selected.body, &profile); err != nil {
 				t.Fatal(err)
 			}
-			scope := grant["offerings"].([]any)[0].(map[string]any)
-			if _, present := scope["model"]; present {
-				t.Fatalf("service grant invented model: %s", created.body)
+			found := false
+			for _, entry := range profile.Providers {
+				if entry.ID != provider {
+					continue
+				}
+				found = true
+				if len(entry.PrepaidOfferings) != 1 || string(entry.PrepaidOfferings[0]) != `{"operations":["audio_alignment","pronunciation_dictionary_creation"]}` {
+					t.Fatalf("service offerings invented a model or lost an operation: %s", selected.body)
+				}
 			}
-			replayed := requireHostedHTTP(t, server, operator, http.MethodPost, "/hosted-access-grants", base+`[{"operations":["audio_alignment","pronunciation_dictionary_creation"]}]}`, "services", http.StatusCreated)
-			if string(replayed.body) != string(created.body) {
-				t.Fatal("service grant replay changed")
+			if !found {
+				t.Fatalf("profile omits the service provider: %s", selected.body)
 			}
-			requireHostedHTTP(t, server, owner, http.MethodGet, "/hosted-access-grants/"+grant["id"].(string), "", "", http.StatusOK)
-			for index, scope := range []string{
-				`{"model":"","operations":["audio_alignment"]}`, `{"model":null,"operations":["audio_alignment"]}`,
-				`{"model":" ","operations":["audio_alignment"]}`, `{"model":3,"operations":["audio_alignment"]}`,
-				`{"operations":["text"]}`, `{"model":"eleven_multilingual_v2","operations":["audio_alignment"]}`,
-				`{"operations":["audio_alignment","audio_alignment"]}`, `{"operations":["not-a-service"]}`, `{"operations":[]}`,
+			grant := prepaidGrantID(t, server, owner, tenant, provider)
+			read := requireHostedHTTP(t, server, owner, http.MethodGet, "/hosted-access-grants/"+grant, "", "", http.StatusOK)
+			if strings.Contains(string(read.body), "offerings") || !strings.Contains(string(read.body), fmt.Sprintf(`"provider":%q`, provider)) {
+				t.Fatalf("service grant carries offerings or lost its provider: %s", read.body)
+			}
+			for name, invalid := range map[string][]proxy.HostedOfferingConfiguration{
+				"model with service": {{Provider: provider, Model: "eleven_multilingual_v2", Operation: "audio_alignment", MaximumAttempts: 1}},
+				"blank model":        {{Provider: provider, Model: " ", Operation: "audio_alignment", MaximumAttempts: 1}},
+				"text without model": {service(proxy.ModelOperationText)},
+				"unknown service":    {service("not-a-service")},
+				"duplicate service":  {service("audio_alignment"), service("audio_alignment")},
+				"no attempts":        {{Provider: provider, Operation: "audio_alignment"}},
+				"no offering":        {},
 			} {
-				requireHostedHTTP(t, server, operator, http.MethodPost, "/hosted-access-grants", base+"["+scope+"]}", fmt.Sprintf("invalid-%d", index), http.StatusBadRequest)
+				t.Run(name, func(t *testing.T) {
+					rejected := configuration
+					rejected.Hosted = &proxy.HostedConfiguration{Offerings: invalid}
+					path := filepath.Join(t.TempDir(), "rejected.db")
+					if _, err := buildRouterWithCatalogs(t, managementConfigurationWithDatabasePath(rejected, path), zap.NewNop().Sugar()); err == nil || !strings.Contains(err.Error(), "configure hosted") {
+						t.Fatalf("hosted configuration accepted an invalid service scope: %v", err)
+					}
+				})
 			}
-			duplicate := strings.Replace(intent, `[{"operations":`, `[{"operations":["audio_alignment"]},{"operations":`, 1)
-			requireHostedHTTP(t, server, operator, http.MethodPost, "/hosted-access-grants", duplicate, "duplicate", http.StatusBadRequest)
 		})
 	}
 }

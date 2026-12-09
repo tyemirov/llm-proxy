@@ -1,19 +1,19 @@
 // @ts-check
 
-import * as backend from '../core/backendClient.js?v=20261207phase1';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261207phase1';
-import {UsageJournal} from './usageJournal.js?v=20261207phase1';
-import './prepaidBalance.js?v=20261207phase1';
-import './paymentHistory.js?v=20261207phase1';
-import './fundingCheckout.js?v=20261207phase1';
+import * as backend from '../core/backendClient.js?v=20261208f132';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261208f132';
+import {UsageJournal} from './usageJournal.js?v=20261208f132';
+import './prepaidBalance.js?v=20261208f132';
+import './paymentHistory.js?v=20261208f132';
+import './fundingCheckout.js?v=20261208f132';
 
-import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS, DEVELOPERS_PATH, API_REFERENCE_PATH, API_KEY_ENVIRONMENT_VARIABLE} from '../constants.js?v=20261207phase1';
+import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS, DEVELOPERS_PATH, API_REFERENCE_PATH, API_KEY_ENVIRONMENT_VARIABLE} from '../constants.js?v=20261208f132';
 
-import {MODEL_TASKS, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261207phase1';
+import {MODEL_TASKS, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261208f132';
 
-import {startAutomaticUpdates, updateManagementData} from '../core/automaticUpdates.js?v=20261207phase1';
-import {assignedDefaultsNotice} from '../core/assignmentDefaults.js?v=20261207phase1';
-import {PREPAID_ACCESS_VIEWS, prepaidAccessView} from '../core/billingVisibility.js?v=20261207phase1';
+import {startAutomaticUpdates, updateManagementData} from '../core/automaticUpdates.js?v=20261208f132';
+import {assignedDefaultsNotice} from '../core/assignmentDefaults.js?v=20261208f132';
+import {PREPAID_ACCESS_VIEWS, prepaidAccessView} from '../core/billingVisibility.js?v=20261208f132';
 
 const MCP_PATH = '/mcp';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
@@ -114,7 +114,6 @@ export class ConnectionDashboard extends HTMLElement {
   /** @type {Record<string, string>} */ modelFamilies = {};
   /** @type {import('../types.d.js').DashboardOffering[]} */ offerings = [];
   /** @type {import('../types.d.js').BillingAccount|null} */ billingAccount = null;
-  /** @type {import('../types.d.js').HostedAccessGrant[]} */ hostedGrants = [];
   /** @type {import('../types.d.js').ProviderAssignment[]} */ assignments = [];
   accessFailure='';
   billingCreationKey = crypto.randomUUID();
@@ -193,9 +192,9 @@ export class ConnectionDashboard extends HTMLElement {
   }
 
   async reload() {
-    const [account, catalog, billing, grants] = await Promise.all([backend.fetchAccount(this.controller.signal), backend.fetchConnections(this.controller.signal), backend.fetchBillingAccount(this.controller.signal), backend.fetchHostedAccessGrants(this.controller.signal)]);
+    const [account, catalog, billing] = await Promise.all([backend.fetchAccount(this.controller.signal), backend.fetchConnections(this.controller.signal), backend.fetchBillingAccount(this.controller.signal)]);
     this.tenants = account.tenants; this.connections = catalog.connections; this.providers = catalog.providers;
-    this.billingAccount = billing; this.hostedGrants = grants.filter(grant=>grant.billing_account_id===billing?.id); this.accessFailure='';
+    this.billingAccount = billing; this.accessFailure='';
     if (this.tenantID) {
       const [profile, assignments] = await Promise.all([backend.fetchTenant(this.tenantID, this.controller.signal),backend.fetchProviderAssignments(this.tenantID, this.controller.signal)]);
       this.profile = profile; this.assignments = assignments;
@@ -450,7 +449,7 @@ export class ConnectionDashboard extends HTMLElement {
     await updateManagementData(this,async()=>{
       const [access, storage] = await Promise.allSettled([
         Promise.all([
-          backend.fetchBillingAccount(signal),backend.fetchHostedAccessGrants(signal),
+          backend.fetchBillingAccount(signal),
           tenantID?backend.fetchProviderAssignments(tenantID,signal):Promise.resolve([]),
           tenantID?backend.fetchTenant(tenantID,signal):Promise.resolve(null),
         ]),
@@ -472,18 +471,17 @@ export class ConnectionDashboard extends HTMLElement {
         this.updateStorageControl();
       }
       if (access.status === 'rejected') throw access.reason;
-      const [billing,grants,assignments,profile] = access.value;
-      this.billingAccount=billing;this.hostedGrants=grants.filter(grant=>grant.billing_account_id===billing?.id);
-      this.assignments=assignments;this.profile=profile;this.accessFailure='';
+      const [billing,assignments,profile] = access.value;
+      this.billingAccount=billing;this.assignments=assignments;this.profile=profile;this.accessFailure='';
     },()=>{
       this.updateProviderDefaultBadges();
-      const drafts=[...this.querySelectorAll('form[data-hosted-default]')].map(element=>{
+      const drafts=[...this.querySelectorAll('form[data-prepaid-default]')].map(element=>{
         const form=/** @type {HTMLFormElement} */(element);
-        return {grant:form.dataset.hostedDefault,domain:form.querySelector('[data-save-hosted-default]')?.getAttribute('data-save-hosted-default'),values:new FormData(form)};
+        return {provider:form.dataset.prepaidDefault||'',domain:form.querySelector('[data-save-prepaid-default]')?.getAttribute('data-save-prepaid-default')||'',values:new FormData(form)};
       });
       this.renderHostedAccess();
       for(const draft of drafts) {
-        const form=this.querySelector(`form[data-hosted-default="${draft.grant}"]:has([data-save-hosted-default="${draft.domain}"])`);
+        const form=this.querySelector(`form[data-prepaid-default="${CSS.escape(draft.provider)}"]:has([data-save-prepaid-default="${CSS.escape(draft.domain)}"])`);
         if(form instanceof HTMLFormElement)for(const [name,value] of draft.values) {
           const input=form.elements.namedItem(name);
           if(input instanceof HTMLSelectElement && typeof value==='string')input.value=value;
@@ -494,54 +492,59 @@ export class ConnectionDashboard extends HTMLElement {
         if (widgets) widgets.innerHTML=this.billingWidgets();
         this.syncBillingWidgets();
       }
-    },error=>{if(revision===this.revision && tenantID===this.tenantID){this.hostedGrants=[];this.accessFailure=profileFailureMessage(error);}});
+    },error=>{if(revision===this.revision && tenantID===this.tenantID)this.accessFailure=profileFailureMessage(error);});
     if (!signal.aborted && refreshedConnection && this.connection === refreshedConnection) {
       await this.saveStorageChange(refreshedConnection);
     }
   }
+  /** Providers that accept prepaid balance, and providers the tenant uses prepaid balance for after their offerings are disabled. */
+  get prepaidProviders() {
+    return (this.profile?.providers||[]).filter(provider=>provider.prepaid_offerings.length>0||this.assignments.some(assignment=>assignment.provider===provider.id&&assignment.kind==='prepaid_access'));
+  }
   renderHostedAccess() {
     const section=this.querySelector('[data-hosted-access]');if(!section)return;
     const disabled=this.busy?'disabled':'';
-    const grants=this.hostedGrants.filter(grant=>grant.tenant_id===this.tenantID);
-    if(prepaidAccessView(Boolean(this.billingAccount),grants.length,this.accessFailure)===PREPAID_ACCESS_VIEWS.STATUS) {
-      section.innerHTML=`<p class="cw-muted">${COPY.prepaidRoutesEnabledSeparately}</p>`;
+    const providers=this.prepaidProviders;
+    if(prepaidAccessView(Boolean(this.billingAccount),providers.length,this.accessFailure)===PREPAID_ACCESS_VIEWS.STATUS) {
+      section.innerHTML=`<p class="cw-muted">${escapeHTML(COPY.prepaidProvidersUnavailable)}</p>`;
       return;
     }
     section.innerHTML=`<header class="cw-detail-header"><h3>Prepaid provider access</h3><div class="cw-actions">${this.billingAccount ? '<span class="cw-muted">USD prepaid account</span>' : `<button data-action="create-billing" ${disabled}>Set up prepaid balance</button>`}</div></header>
-      <p class="cw-muted">Use LLM Proxy provider connections with your prepaid balance. No provider API key is required. Available providers depend on your account.</p>
+      <p class="cw-muted">Pay for each provider with your own API key or with your prepaid balance. Prepaid balance needs no provider API key.</p>
       ${this.accessFailure?`<p role="alert">${escapeHTML(this.accessFailure)}</p>`:''}
-      ${grants.map(grant=>{
-        const assignment=this.assignments.find(assignment=>assignment.provider===grant.provider);
-        const assigned=assignment?.kind==='hosted_access_grant' && assignment.resource_id===grant.id;
-        const state={active:'Active',suspended:'Suspended',revoked:'Revoked'}[grant.state];
-        return `<article class="cw-node" data-hosted-grant="${escapeHTML(grant.id)}">
+      ${providers.map(provider=>{
+        const assignment=this.assignments.find(assignment=>assignment.provider===provider.id);
+        const assigned=assignment?.kind==='prepaid_access';
+        const action=assigned?`<button class="cw-trailing" data-detach-prepaid="${escapeHTML(provider.id)}" ${disabled}>Stop using prepaid balance</button>`:
+          !assignment&&this.billingAccount?`<button class="cw-trailing" data-use-prepaid="${escapeHTML(provider.id)}" ${disabled}>Use prepaid balance</button>`:'';
+        return `<article class="cw-node" data-prepaid-provider="${escapeHTML(provider.id)}">
           <header class="cw-row">
-            <div class="cw-facts"><strong>${escapeHTML(this.providers.find(provider=>provider.id===grant.provider)?.label || grant.provider)}</strong><span>${state}</span>${assigned?'<span>Assigned</span>':''}</div>
-            ${assigned?`<button class="cw-trailing" data-detach-hosted="${escapeHTML(grant.id)}" ${disabled}>Detach provider access</button>`:!assignment&&grant.state==='active'?`<button class="cw-trailing" data-use-hosted="${escapeHTML(grant.id)}" ${disabled}>Use provider access</button>`:''}
+            <div class="cw-facts"><strong>${escapeHTML(provider.label)}</strong>${assigned?'<span>Uses prepaid balance</span>':''}</div>
+            ${action}
           </header>
-          <ul class="cw-facts cw-inline-list">${grant.offerings.map(offering=>`<li><code>${escapeHTML(offering.model === undefined ? 'Provider services' : offering.model)}</code> · ${escapeHTML(offering.operations.join(', '))}</li>`).join('')}</ul>
-          ${assignment&&!assigned?'<p>Detach the current provider assignment to use this grant.</p>':''}
-          ${assigned&&grant.state==='active'?this.hostedDefaultForms(grant):''}</article>`;
+          <ul class="cw-facts cw-inline-list">${provider.prepaid_offerings.map(offering=>`<li><code>${escapeHTML(offering.model === undefined ? 'Provider services' : offering.model)}</code> · ${escapeHTML(offering.operations.join(', '))}</li>`).join('')}</ul>
+          ${assignment&&!assigned?'<p>This tenant uses your own API key for this provider. Detach that connection to use prepaid balance.</p>':''}
+          ${!assignment&&!this.billingAccount?'<p>Set up a prepaid balance to use this provider.</p>':''}
+          ${assigned?this.prepaidDefaultForms(provider):''}</article>`;
       }).join('')}`;
   }
-  /** @param {import('../types.d.js').HostedAccessGrant} grant */
-  hostedDefaultForms(grant) {
-    const provider=this.profile?.providers.find(provider=>provider.id===grant.provider);
+  /** @param {import('../types.d.js').ProviderProfile} provider */
+  prepaidDefaultForms(provider) {
     const defaults=this.profile?.tenant.defaults;
-    if (!provider || !defaults) return '';
+    if (!defaults) return '';
     const selections=[
       {domain:CAPABILITY_DOMAINS.TEXT,operation:'text',models:provider.text_models.map(model=>model.id),savedProvider:defaults.provider,savedModel:defaults.model},
       {domain:CAPABILITY_DOMAINS.TRANSCRIPTION,operation:'dictation',models:provider.transcription_models,savedProvider:defaults.transcription_provider,savedModel:defaults.transcription_model},
       {domain:CAPABILITY_DOMAINS.SPEECH,operation:'speech_generation',models:provider.speech_models,savedProvider:defaults.speech_provider,savedModel:defaults.speech_model},
     ];
     return selections.map(selection=>{
-      const models=selection.models.filter(model=>grant.offerings.some(offering=>offering.model===model&&offering.operations.includes(selection.operation)));
+      const models=selection.models.filter(model=>provider.prepaid_offerings.some(offering=>offering.model===model&&offering.operations.includes(selection.operation)));
       if(!models.length)return '';
-      const saved=selection.savedProvider===grant.provider&&models.includes(selection.savedModel)?selection.savedModel:'';
-      return `<form data-hosted-default="${escapeHTML(grant.id)}">
+      const saved=selection.savedProvider===provider.id&&models.includes(selection.savedModel)?selection.savedModel:'';
+      return `<form data-prepaid-default="${escapeHTML(provider.id)}">
         <div class="cw-row">
           <label class="cw-inline-field">Prepaid ${selection.domain} model<select name="model" aria-label="Prepaid ${selection.domain} model"><option value="">Choose a model</option>${models.map(model=>`<option value="${escapeHTML(model)}" ${model===saved?'selected':''}>${escapeHTML(model)}</option>`).join('')}</select></label>
-          <button class="cw-trailing" type="button" data-save-hosted-default="${selection.domain}" ${this.busy?'disabled':''}>Use as prepaid ${selection.domain} default</button>
+          <button class="cw-trailing" type="button" data-save-prepaid-default="${selection.domain}" ${this.busy?'disabled':''}>Use as prepaid ${selection.domain} default</button>
         </div>
         ${saved?`<p>Current ${selection.domain} default: ${escapeHTML(saved)}</p>`:''}
       </form>`;
@@ -587,21 +590,21 @@ export class ConnectionDashboard extends HTMLElement {
     }
     const button = event.target.closest('button');
     if (!button) return;
-    if(button.dataset.saveHostedDefault) {
-      const form=button.closest('form[data-hosted-default]');
+    if(button.dataset.savePrepaidDefault) {
+      const form=button.closest('form[data-prepaid-default]');
       if(form instanceof HTMLFormElement) {
-        const grant=this.hostedGrants.find(grant=>grant.id===form.dataset.hostedDefault);
+        const provider=this.prepaidProviders.find(provider=>provider.id===form.dataset.prepaidDefault);
         const values=new FormData(form),model=String(values.get('model')||'');
-        if(grant&&model)void this.run(()=>this.saveRoutingDefault(grant.provider,model,/** @type {import('../types.d.js').CapabilityDomain} */(button.dataset.saveHostedDefault),values));
+        if(provider&&model)void this.run(()=>this.saveRoutingDefault(provider.id,model,/** @type {import('../types.d.js').CapabilityDomain} */(button.dataset.savePrepaidDefault),values));
       }
       return;
     }
-    const hostedID=button.dataset.useHosted || button.dataset.detachHosted;
-    if(hostedID) {
-      const grant=this.hostedGrants.find(grant=>grant.id===hostedID);
-      if(!grant)return;
-      if(button.dataset.useHosted) void this.run(async()=>{const defaultsNotice=await this.assignProvider(()=>backend.assignHostedAccess(this.tenantID,grant,this.controller.signal));this.message=`Prepaid provider access assigned.${defaultsNotice?` ${defaultsNotice}`:''}`;await this.reload();});
-      else this.confirm('Detach provider access',`Detach provider access from ${this.tenantName}? Saved defaults for this provider will be cleared.`,async()=>{await backend.detachConnection(this.tenantID,grant.provider,true,this.controller.signal);await this.reload();this.message='Prepaid provider access detached.';});
+    const prepaidID=button.dataset.usePrepaid || button.dataset.detachPrepaid;
+    if(prepaidID) {
+      const provider=this.prepaidProviders.find(provider=>provider.id===prepaidID);
+      if(!provider)return;
+      if(button.dataset.usePrepaid) void this.run(async()=>{const defaultsNotice=await this.assignProvider(()=>backend.assignPrepaidAccess(this.tenantID,provider.id,this.controller.signal));this.message=`${provider.label} uses your prepaid balance.${defaultsNotice?` ${defaultsNotice}`:''}`;await this.reload();});
+      else this.confirm('Stop using prepaid balance',`Stop using prepaid balance for ${provider.label} in ${this.tenantName}? Saved defaults for this provider will be cleared.`,async()=>{await backend.detachConnection(this.tenantID,provider.id,true,this.controller.signal);this.message=`${provider.label} no longer uses your prepaid balance.`;await this.reload();});
       return;
     }
     if (button.dataset.tenant) { void this.run(() => this.selectTenant(button.dataset.tenant || '')); return; }
@@ -766,7 +769,7 @@ export class ConnectionDashboard extends HTMLElement {
   confirmDetach() {
     const c=this.connection;if(!c)return;
     const d=this.profile?.tenant.defaults;const affected=d?.provider===c.provider || d?.transcription_provider===c.provider || d?.speech_provider===c.provider;
-    this.confirm('Detach connection',`Detach ${c.name} from ${this.tenantName}? ${affected?'Its saved default routes will be cleared. ':''}Other tenants keep their assignments.`,async()=>{await backend.detachConnection(this.tenantID,c.provider,affected,this.controller.signal);this.connectionID='';this.modelID='';await this.reload();this.message='Connection detached.';});
+    this.confirm('Detach connection',`Detach ${c.name} from ${this.tenantName}? ${affected?'Its saved default routes will be cleared. ':''}Other tenants keep their assignments.`,async()=>{await backend.detachConnection(this.tenantID,c.provider,affected,this.controller.signal);this.connectionID='';this.modelID='';this.message='Connection detached.';await this.reload();});
   }
   /** @param {boolean} rename */
   tenantForm(rename) {
@@ -816,7 +819,7 @@ export class ConnectionDashboard extends HTMLElement {
       const url=new URL(profile.proxy.v2_path,config.proxyOrigin);
       url.searchParams.set('provider',defaults.provider);
       const body=JSON.stringify({model:defaults.model,messages:[{role:'user',content:'Hello'}]});
-      const hosted=this.assignments.some(assignment=>assignment.provider===defaults.provider&&assignment.kind==='hosted_access_grant');
+      const hosted=this.assignments.some(assignment=>assignment.provider===defaults.provider&&assignment.kind==='prepaid_access');
       this.requestExample=`curl '${url}' -H "Authorization: Bearer $${API_KEY_ENVIRONMENT_VARIABLE}" -H 'Content-Type: application/json'${hosted?" -H 'Idempotency-Key: <unique-request-id>'":''} -d '${body}'`;
     } else this.requestExample='';
     this.dialog('Save your tenant API key',`<p>This key is shown once. Copy it before closing and store it as <code>${API_KEY_ENVIRONMENT_VARIABLE}</code>.</p><input readonly aria-label="Tenant API key"><button type="button" data-action="copy-secret">Copy API key</button>${this.requestExample?`<pre>${escapeHTML(this.requestExample)}</pre><button type="button" data-action="copy-example">Copy request example</button>`:'<p>Choose a text default to get a request example for this tenant.</p>'}<p>Next steps: <a href="${DEVELOPERS_PATH}">Developers guide</a> · <a href="${API_REFERENCE_PATH}">API reference</a></p>`);

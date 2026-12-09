@@ -190,7 +190,12 @@ func fundsUpstream(t *testing.T, calls *atomic.Int64) *httptest.Server {
 
 func seedHostedFunds(t *testing.T, database *gormManagedTenantDatabase, cents int64) {
 	t.Helper()
-	account, err := newHostedLedgerAccount(database.database, "billing-journal", ratingTestAcceptanceTime())
+	seedHostedFundsFor(t, database, "billing-journal", cents)
+}
+
+func seedHostedFundsFor(t *testing.T, database *gormManagedTenantDatabase, billingAccountID string, cents int64) {
+	t.Helper()
+	account, err := newHostedLedgerAccount(database.database, billingAccountID, ratingTestAcceptanceTime())
 	if err != nil {
 		t.Fatal(err)
 	}

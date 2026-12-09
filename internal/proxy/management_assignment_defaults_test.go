@@ -42,7 +42,7 @@ func TestProviderAssignmentSetsUnsetTenantDefaults(t *testing.T) {
 	}))
 	defer upstream.Close()
 	catalog := testfixtures.ProviderCatalog(t)
-	configuration := proxy.Configuration{ProviderCatalog: catalog, Endpoints: providerEndpoints(upstream.URL, proxy.ProviderNameOpenAI, proxy.ProviderNameAnthropic)}
+	configuration := withHostedTextOfferings(proxy.Configuration{ProviderCatalog: catalog, Endpoints: providerEndpoints(upstream.URL, proxy.ProviderNameOpenAI, proxy.ProviderNameAnthropic)}, proxy.ProviderNameOpenAI, proxy.DefaultModel)
 	databasePath := filepath.Join(t.TempDir(), "assignment-defaults.db")
 	server := httptest.NewServer(newManagementRouterWithDatabasePath(t, configuration, databasePath))
 	defer server.Close()
@@ -66,6 +66,9 @@ func TestProviderAssignmentSetsUnsetTenantDefaults(t *testing.T) {
 	}
 	assign := func(tenant, provider, kind, resource string) assignmentTenantDefaults {
 		body := fmt.Sprintf(`{"kind":%q,"resource_id":%q}`, kind, resource)
+		if kind == "prepaid_access" {
+			body = prepaidAccessIntent
+		}
 		return assignmentProfileDefaults(t, requireHostedHTTP(t, server, owner, http.MethodPut, "/tenants/"+tenant+"/connections/"+provider, body, "", http.StatusOK).body)
 	}
 	persisted := func(tenant string) assignmentTenantDefaults {
@@ -115,15 +118,13 @@ func TestProviderAssignmentSetsUnsetTenantDefaults(t *testing.T) {
 		}
 	})
 
-	t.Run("hosted grant sets only defaults within its scope", func(t *testing.T) {
-		tenant := createTenant("Hosted defaults")
-		account := hostedResourceID(t, requireHostedHTTP(t, server, owner, http.MethodPost, "/billing-accounts", `{"currency":"USD"}`, "assignment-defaults-billing", http.StatusCreated))
-		platform := hostedResourceID(t, requireHostedHTTP(t, server, operator, http.MethodPost, "/platform-connections", `{"name":"Hosted","provider":"openai","fields":{"api_key":"sk-platform-openai"}}`, "assignment-defaults-platform", http.StatusCreated))
-		grantIntent := fmt.Sprintf(`{"billing_account_id":%q,"tenant_id":%q,"platform_connection_id":%q,"catalog_revision":%q,"offerings":[{"model":%q,"operations":["text"]}],"reason":"Assignment defaults"}`, account, tenant, platform, catalog.ModelCatalog().Revision, proxy.DefaultModel)
-		grant := hostedResourceID(t, requireHostedHTTP(t, server, operator, http.MethodPost, "/hosted-access-grants", grantIntent, "assignment-defaults-grant", http.StatusCreated))
+	t.Run("prepaid access sets only defaults within its enabled offerings", func(t *testing.T) {
+		tenant := createTenant("Prepaid defaults")
+		requireHostedHTTP(t, server, owner, http.MethodPost, "/billing-accounts", `{"currency":"USD"}`, "assignment-defaults-billing", http.StatusCreated)
+		requireHostedHTTP(t, server, operator, http.MethodPost, "/platform-connections", `{"name":"Hosted","provider":"openai","fields":{"api_key":"sk-platform-openai"}}`, "assignment-defaults-platform", http.StatusCreated)
 		want := assignmentTenantDefaults{Provider: proxy.ProviderNameOpenAI, Model: proxy.DefaultModel}
-		if got := assign(tenant, proxy.ProviderNameOpenAI, "hosted_access_grant", grant); got != want {
-			t.Fatalf("hosted assignment defaults=%+v want=%+v", got, want)
+		if got := assign(tenant, proxy.ProviderNameOpenAI, "prepaid_access", ""); got != want {
+			t.Fatalf("prepaid assignment defaults=%+v want=%+v", got, want)
 		}
 		if got := persisted(tenant); got != want {
 			t.Fatalf("persisted defaults=%+v want=%+v", got, want)

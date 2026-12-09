@@ -154,7 +154,7 @@ func (details hostedCompletionDetails) validate(text string, calls []functionCal
 func (service *hostedTextRequests) execute(ctx context.Context, router *providerRouter, request chatRequestParameters, identity hostedTextIdentity, logger *zap.SugaredLogger) (completionResult, error) {
 	canonical := hostedTextIntent(request)
 	intent := hostedCompletionIntent{provider: request.provider, model: request.model.identifier, operation: ModelOperationText,
-		kind: journalExecutionText, canonical: canonical, endpoint: endpointKindText, webSearch: request.webSearchEnabled}
+		kind: journalExecutionText, canonical: canonical, endpoint: endpointKindText, webSearch: request.webSearchEnabled, textLimits: newHostedTextRequestLimits(request, canonical)}
 	return service.executeCompletion(ctx, intent, identity, func(ctx context.Context, provider providerDefinition) (completionResult, error) {
 		request.provider = provider
 		return router.generateText(ctx, request, logger)
@@ -174,6 +174,8 @@ type hostedCompletionIntent struct {
 	canonical []byte
 	endpoint  endpointKind
 	webSearch bool
+	// textLimits sizes a text reservation from the request.
+	textLimits hostedTextRequestLimits
 }
 
 func (service *hostedTextRequests) executeCompletion(ctx context.Context, request hostedCompletionIntent, identity hostedTextIdentity, run func(context.Context, providerDefinition) (completionResult, error), restore func(string) completionContent) (completionResult, error) {

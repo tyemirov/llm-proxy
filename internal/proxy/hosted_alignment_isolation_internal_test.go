@@ -27,7 +27,7 @@ func seedHostedAlignmentOtherAccount(t *testing.T, database *gormManagedTenantDa
 		&otherTenant,
 		&managedBillingAccountRecord{ID: "billing-alignment-other", OwnerUserID: "alignment-other", Currency: CatalogCurrencyUSD, CreationKeyDigest: sha256Hex("alignment-other-account"), CreatedAt: now},
 		&managedFundsAccountRecord{BillingAccountID: "billing-alignment-other", State: fundsAccountActive, RemainderNumerator: "0", RemainderDenominator: "1", CreatedAt: now},
-		&managedHostedGrantRecord{ID: alignmentOtherGrantID, BillingAccountID: "billing-alignment-other", TenantID: otherTenant.TenantID, PlatformConnectionID: "platform-service", Provider: "elevenlabs", CatalogRevision: catalogRevision, Offerings: []byte(`[{"operations":["audio_alignment"]}]`), State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
+		&managedHostedGrantRecord{ID: alignmentOtherGrantID, BillingAccountID: "billing-alignment-other", TenantID: otherTenant.TenantID, PlatformConnectionID: "platform-service", Provider: "elevenlabs", State: hostedGrantActive, Revision: 1, CreatedAt: now, UpdatedAt: now},
 		&managedHostedGrantRevisionRecord{GrantID: alignmentOtherGrantID, Revision: 1, State: hostedGrantActive, ActorUserID: "operator", Reason: "Alignment isolation acceptance", CreatedAt: now},
 		&managedHostedTenantAssignmentRecord{TenantID: otherTenant.TenantID, ProviderID: "elevenlabs", GrantID: alignmentOtherGrantID, CreatedAt: now},
 		&managedProviderProfileRecord{TenantID: otherTenant.TenantID, ProviderID: "elevenlabs", CreatedAt: now, UpdatedAt: now},
