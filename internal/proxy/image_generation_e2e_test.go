@@ -640,7 +640,7 @@ func TestImageGenerationKeepsTextCapacityAndProvesCancellationAuthority(t *testi
 	defer releaseImages()
 	endpoints := proxy.NewEndpoints()
 	endpoints.SetProviderBaseURL("openai", upstream.URL)
-	router, err := testfixtures.BuildManagedRouter(t, proxy.Configuration{ProviderCatalog: testfixtures.ProviderCatalog(t), AssetStorePath: t.TempDir(), Endpoints: endpoints, UpstreamCapacity: testfixtures.UpstreamCapacity(2, 4), MediaOperationWorkers: 3}, zap.NewNop().Sugar(), testfixtures.ManagedTenant{
+	router, err := testfixtures.BuildManagedRouter(t, proxy.Configuration{ProviderCatalog: testfixtures.ProviderCatalog(t), AssetStorePath: t.TempDir(), Endpoints: endpoints, UpstreamCapacity: testfixtures.UpstreamCapacity(2, 4)}, zap.NewNop().Sugar(), testfixtures.ManagedTenant{
 		Secret: "image-capacity-tenant", Defaults: proxy.TenantDefaults{Provider: "openai", Model: "gpt-6.2-sol"}, ProviderKeys: map[string]string{"openai": "image-capacity-provider"},
 	})
 	if err != nil {
@@ -688,9 +688,9 @@ func TestImageGenerationKeepsTextCapacityAndProvesCancellationAuthority(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	cancelled, err := client.CancelMediaOperation(t.Context(), queued.OperationID)
+	cancelled, err := cancelUndispatchedMediaOperation(t, client, queued.OperationID)
 	if err != nil || cancelled.State != proxy.MediaOperationStateCancelled || cancelled.CancellationState != proxy.MediaCancellationConfirmed {
-		t.Fatalf("queued cancellation=%+v error=%v", cancelled, err)
+		t.Fatalf("undispatched cancellation=%+v error=%v", cancelled, err)
 	}
 	running, err := client.CancelMediaOperation(t.Context(), operations[0].OperationID)
 	if err != nil || running.State != proxy.MediaOperationStateRunning || running.CancellationState != proxy.MediaCancellationUnsupported {
@@ -806,7 +806,11 @@ func TestImageGenerationRejectsChangedOrCorruptedAcceptedCredentials(t *testing.
 			defer releaseProvider()
 			endpoints := proxy.NewEndpoints()
 			endpoints.SetProviderBaseURL("openai", upstream.URL)
-			configuration, err := testfixtures.ProvisionManagedRouter(t, proxy.Configuration{ProviderCatalog: testfixtures.ProviderCatalog(t), AssetStorePath: t.TempDir(), Endpoints: endpoints, MediaOperationWorkers: 1}, zap.NewNop().Sugar(), testfixtures.ManagedTenant{
+			// One submission runs at a time, so the second operation waits in
+			// upstream admission and dispatch rechecks its connection.
+			capacity := testfixtures.UpstreamCapacity(4, 100)
+			capacity.Media = proxy.UpstreamCapacityLimit{Active: 1, Admitted: 100}
+			configuration, err := testfixtures.ProvisionManagedRouter(t, proxy.Configuration{ProviderCatalog: testfixtures.ProviderCatalog(t), AssetStorePath: t.TempDir(), Endpoints: endpoints, UpstreamCapacity: capacity}, zap.NewNop().Sugar(), testfixtures.ManagedTenant{
 				Secret: "changed-image-credentials", Defaults: proxy.TenantDefaults{Provider: "openai", Model: "gpt-6.2-sol"}, ProviderKeys: map[string]string{"openai": "original-image-key"},
 			})
 			if err != nil {
@@ -836,10 +840,6 @@ func TestImageGenerationRejectsChangedOrCorruptedAcceptedCredentials(t *testing.
 			case <-time.After(time.Second):
 				t.Fatal("image worker did not start")
 			}
-			queued, err := client.CreateImageGeneration(t.Context(), "changed-credential-image", imageGenerationTestIntent())
-			if err != nil {
-				t.Fatal(err)
-			}
 			database, err := gorm.Open(configuration.Management.DatabaseDialector, &gorm.Config{})
 			if err != nil {
 				t.Fatal(err)
@@ -850,6 +850,29 @@ func TestImageGenerationRejectsChangedOrCorruptedAcceptedCredentials(t *testing.
 				Value        string
 			}
 			if err := database.Table("managed_connection_field_records").Find(&savedFields).Error; err != nil {
+				t.Fatal(err)
+			}
+			// Execution decrypts the credential when the operation starts, which
+			// follows acceptance at once. A corrupted credential rejects the
+			// submission. Connection changes occur while the operation waits.
+			if name == "corrupted credential" {
+				if err := database.Exec(mutation).Error; err != nil {
+					t.Fatal(err)
+				}
+				if _, err := client.CreateImageGeneration(t.Context(), "changed-credential-image", imageGenerationTestIntent()); httpFailureStatus(err) != http.StatusForbidden || calls.Load() != 1 {
+					t.Fatalf("corrupted credential submission error=%v calls=%d", err, calls.Load())
+				}
+				for _, field := range savedFields {
+					if err := database.Table("managed_connection_field_records").Where("connection_id = ? AND field_id = ?", field.ConnectionID, field.FieldID).Update("value", field.Value).Error; err != nil {
+						t.Fatal(err)
+					}
+				}
+				releaseProvider()
+				waitForImageGeneration(t, client, first)
+				return
+			}
+			queued, err := client.CreateImageGeneration(t.Context(), "changed-credential-image", imageGenerationTestIntent())
+			if err != nil {
 				t.Fatal(err)
 			}
 			if err := database.Exec(strings.ReplaceAll(mutation, "{operation}", queued.OperationID)).Error; err != nil {

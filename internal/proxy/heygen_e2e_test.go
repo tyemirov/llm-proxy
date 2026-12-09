@@ -319,7 +319,7 @@ func TestHeyGenV3ServicesMaterializeOrderedResults(t *testing.T) {
 func heygenDurableClient(t *testing.T, upstream *httptest.Server, changes ...func(*proxy.Configuration)) (llmproxyclient.Client, *gorm.DB, func() llmproxyclient.Client) {
 	t.Helper()
 	databasePath := filepath.Join(t.TempDir(), "heygen.sqlite")
-	configuration := proxy.Configuration{ProviderCatalog: heygenTestCatalog(t, "heygen", upstream.URL), AssetStorePath: t.TempDir(), UpstreamCapacity: testfixtures.UpstreamCapacity(4, 100), MediaOperationWorkers: 1, MediaOperationClaimSeconds: 7200, MediaOperationClaimRenewalSeconds: 3600}
+	configuration := proxy.Configuration{ProviderCatalog: heygenTestCatalog(t, "heygen", upstream.URL), AssetStorePath: t.TempDir(), UpstreamCapacity: testfixtures.UpstreamCapacity(4, 100), MediaOperationClaimSeconds: 7200, MediaOperationClaimRenewalSeconds: 3600}
 	for _, change := range changes {
 		change(&configuration)
 	}

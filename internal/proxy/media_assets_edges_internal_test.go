@@ -707,6 +707,12 @@ func TestMediaLimitAndMessageMediaEdgeContracts(t *testing.T) {
 	if maximumV2RequestBytes(1, overflowCatalog) != MaxV2RequestBytes || maximumV2RequestBytes(7, ModelCatalog{}) != 7 {
 		t.Fatal("v2 request bound mismatch")
 	}
+	openAIInlineBytes, geminiInlineBytes := int64(512_000_000), int64(20_000_000)
+	openAICatalog := ModelCatalog{Offerings: []ProviderOffering{{MediaLimits: []CatalogMediaLimit{{ID: CatalogMediaLimitIDInlineRequestBytes, Status: CatalogMediaLimitStatusBounded, Value: &openAIInlineBytes}}}}}
+	geminiCatalog := ModelCatalog{Offerings: []ProviderOffering{{MediaLimits: []CatalogMediaLimit{{ID: CatalogMediaLimitIDInlineRequestBytes, Status: CatalogMediaLimitStatusBounded, Value: &geminiInlineBytes}}}}}
+	if maximumV2RequestBytes(DefaultMaxPromptBytes, openAICatalog) != 32*1024*1024 || maximumV2RequestBytes(DefaultMaxPromptBytes, geminiCatalog) != DefaultMaxPromptBytes+geminiInlineBytes {
+		t.Fatal("v2 request bound does not cap catalog-derived limits at 32 MiB")
+	}
 	if configError := validateConfig(Configuration{AssetStorePath: "relative"}); configError == nil {
 		t.Fatal("relative asset store path accepted")
 	}
@@ -715,7 +721,7 @@ func TestMediaLimitAndMessageMediaEdgeContracts(t *testing.T) {
 		t.Fatal(configError)
 	}
 	invalidCapacity := validConfiguration
-	invalidCapacity.MediaOperationWorkers = 0
+	invalidCapacity.DictatorMediaOperationWorkers = 0
 	if configError := validateConfig(invalidCapacity); configError == nil {
 		t.Fatal("invalid media operation capacity accepted")
 	}

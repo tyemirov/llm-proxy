@@ -42,7 +42,7 @@ Extend `llm-proxy` from an OpenAI-only proxy into an explicit multi-provider pro
   `DELETE /model/v1/assets/{asset_id}` marks the asset as deleted and removes
   its stored bytes.
 - `server.max_prompt_bytes` limits compatibility `POST /`. Canonical
-  `POST /v2` accepts an encoded JSON envelope of 8 MiB or less. A smaller
+  `POST /v2` accepts an encoded JSON envelope of 32 MiB or less. A smaller
   catalog-derived limit applies when its text and inline media limits have a
   smaller sum. Larger media uses the asset endpoint and an asset reference.
   The proxy uses the resolved provider offering's media limits. It validates

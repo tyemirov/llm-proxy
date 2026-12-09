@@ -479,7 +479,7 @@ func newHostedAnthropicCompletionServer(t *testing.T, database *gormManagedTenan
 	if err != nil {
 		t.Fatal(err)
 	}
-	adapter := anthropicClientAdapter(Configuration{MaxPromptBytes: 4096, requestTimeoutPolicy: policy}, schema, newTenantAuthenticator(service.store), service.providers, upstream, service.store, zap.NewNop().Sugar())
+	adapter := anthropicClientAdapter(Configuration{MaxPromptBytes: 4096, requestTimeoutPolicy: policy, requestMemoryGuard: newRequestMemoryGuard(DefaultRequestMemoryBudgetBytes, requestMemoryAdmissionWait)}, schema, newTenantAuthenticator(service.store), service.providers, upstream, service.store, zap.NewNop().Sugar())
 	if err := RegisterClientProtocols(router, []ClientProtocolAdapter{adapter}); err != nil {
 		t.Fatal(err)
 	}

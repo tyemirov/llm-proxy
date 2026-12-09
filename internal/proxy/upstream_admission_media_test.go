@@ -104,7 +104,7 @@ func TestUpstreamAdmissionPreservesTextDuringSameAccountMediaSaturation(t *testi
 			observedCore, observedLogs := observer.New(zap.InfoLevel)
 			router, err := testfixtures.BuildManagedRouter(t, proxy.Configuration{
 				ProviderCatalog: testfixtures.ProviderCatalog(t), AssetStorePath: t.TempDir(), Endpoints: endpoints,
-				UpstreamCapacity: testfixtures.UpstreamCapacity(2, 4), MediaOperationWorkers: 3,
+				UpstreamCapacity:       testfixtures.UpstreamCapacity(2, 4),
 				MediaOperationAdapters: map[string]proxy.MediaOperationAdapter{controlledMediaAdapterKey: adapter},
 			}, zap.New(observedCore).Sugar(), tenant)
 			if err != nil {

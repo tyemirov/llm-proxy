@@ -121,7 +121,7 @@ command: [make, ci]`)
 		testingInstance.Fatal("runtime retains environment_files")
 	}
 	runtimeEnvironment := currentContractIndex(testingInstance, service["environment"], "name")
-	expectedEnvironmentNames := []string{"LLM_PROXY_MANAGEMENT_ADMIN_EMAILS", "LLM_PROXY_MANAGEMENT_API_ORIGIN", "LLM_PROXY_MANAGEMENT_DATABASE_PATH", "LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID", "LLM_PROXY_MANAGEMENT_JWT_ISSUER", "LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY", "LLM_PROXY_MANAGEMENT_LOCALHOST_ORIGIN", "LLM_PROXY_MANAGEMENT_LOOPBACK_ORIGIN", "LLM_PROXY_MANAGEMENT_PROVIDER_KEY_ENCRYPTION_KEY", "LLM_PROXY_MANAGEMENT_PROXY_ORIGIN", "LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN", "LLM_PROXY_MANAGEMENT_SESSION_COOKIE_NAME", "LLM_PROXY_MANAGEMENT_TAUTH_LOGIN_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_LOGOUT_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_NONCE_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_SESSION_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_TENANT_ID", "LLM_PROXY_MANAGEMENT_TAUTH_URL", "LLM_PROXY_MANAGEMENT_UI_DESCRIPTION", "LLM_PROXY_MCP_INGRESS", "LLM_PROXY_QUALIFICATION_BUDGET", "PADDLE_API_KEY", "PADDLE_CLIENT_TOKEN", "PADDLE_WEBHOOK_SECRET"}
+	expectedEnvironmentNames := []string{"GOMEMLIMIT", "LLM_PROXY_MANAGEMENT_ADMIN_EMAILS", "LLM_PROXY_MANAGEMENT_API_ORIGIN", "LLM_PROXY_MANAGEMENT_DATABASE_PATH", "LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID", "LLM_PROXY_MANAGEMENT_JWT_ISSUER", "LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY", "LLM_PROXY_MANAGEMENT_LOCALHOST_ORIGIN", "LLM_PROXY_MANAGEMENT_LOOPBACK_ORIGIN", "LLM_PROXY_MANAGEMENT_PROVIDER_KEY_ENCRYPTION_KEY", "LLM_PROXY_MANAGEMENT_PROXY_ORIGIN", "LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN", "LLM_PROXY_MANAGEMENT_SESSION_COOKIE_NAME", "LLM_PROXY_MANAGEMENT_TAUTH_LOGIN_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_LOGOUT_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_NONCE_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_SESSION_PATH", "LLM_PROXY_MANAGEMENT_TAUTH_TENANT_ID", "LLM_PROXY_MANAGEMENT_TAUTH_URL", "LLM_PROXY_MANAGEMENT_UI_DESCRIPTION", "LLM_PROXY_MCP_INGRESS", "LLM_PROXY_QUALIFICATION_BUDGET", "PADDLE_API_KEY", "PADDLE_CLIENT_TOKEN", "PADDLE_WEBHOOK_SECRET"}
 	if len(runtimeEnvironment) != len(expectedEnvironmentNames) {
 		testingInstance.Fatalf("unexpected runtime environment: %#v", runtimeEnvironment)
 	}
@@ -131,6 +131,7 @@ command: [make, ci]`)
 		}
 	}
 	for name, expected := range map[string]string{
+		"GOMEMLIMIT":                                       `{name: GOMEMLIMIT, value: 1536MiB}`,
 		"LLM_PROXY_MCP_INGRESS":                            `{name: LLM_PROXY_MCP_INGRESS, value: '{"port":8081,"gateway_network_alias":"llm-proxy-mcp","exempt_networks":["127.0.0.1/32","172.19.0.0/16","192.168.1.158/32"]}'}`,
 		"PADDLE_API_KEY":                                   `{name: PADDLE_API_KEY, input: llm-proxy-paddle-api-key}`,
 		"PADDLE_CLIENT_TOKEN":                              `{name: PADDLE_CLIENT_TOKEN, input: llm-proxy-paddle-client-token}`,
@@ -170,8 +171,8 @@ command: [make, ci]`)
 		{"system-one", "/v1/systemone", 90},
 		{"default", "/", 90},
 	}
-	if len(handlers) != len(expectedHandlers)+2 {
-		testingInstance.Fatalf("API handlers=%d want=%d", len(handlers), len(expectedHandlers)+2)
+	if len(handlers) != len(expectedHandlers)+3 {
+		testingInstance.Fatalf("API handlers=%d want=%d", len(handlers), len(expectedHandlers)+3)
 	}
 	for _, expected := range expectedHandlers {
 		handler := currentContractMap(testingInstance, handlers[expected.id])
@@ -185,6 +186,14 @@ command: [make, ci]`)
 	systemOne := currentContractMap(testingInstance, handlers["system-one"])
 	requireCurrentContractValue(testingInstance, "System One caller-owned response duration", systemOne["transport"], nil)
 	requireCurrentContractValue(testingInstance, "System One upstream", systemOne["upstream"], "llm-proxy.http")
+	// Clients poll active media operations, and the status read contract has no 429.
+	mediaOperations := currentContractMap(testingInstance, handlers["media-operations"])
+	mediaOperationsAccess := currentContractMap(testingInstance, mediaOperations["access"])
+	requireCurrentContractValue(testingInstance, "media-operations path", mediaOperations["path_prefix"], "/model/v1/operations")
+	requireCurrentContractValue(testingInstance, "media-operations per-IP limit", mediaOperationsAccess["rate_limit"], nil)
+	requireCurrentContractValue(testingInstance, "media-operations upstream", mediaOperations["upstream"], "llm-proxy.http")
+	requireCurrentContractYAML(testingInstance, "media-operations transport", mediaOperations["transport"], `{protocol: http, dial_timeout_seconds: 10, response_header_timeout_seconds: 3660, read_timeout_seconds: 3660}`)
+	requireCurrentContractYAML(testingInstance, "media-operations browser access", mediaOperationsAccess["browser"], `{allow_credentials: true, allowed_origins: [https://llm-proxy.mprlab.com]}`)
 	for _, expected := range []struct{ id, path string }{
 		{"mcp", "/mcp"},
 		{"mcp-oauth-metadata", "/.well-known/oauth-protected-resource/mcp"},

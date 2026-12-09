@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tyemirov/llm-proxy/internal/constants"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"go.uber.org/zap"
 )
@@ -188,7 +189,11 @@ func submitStructuredChatRequest(
 	}
 	if chatRequest.structuredAsync {
 		requestID, endpoint := record.ProxyRequestID, requestLogPath(ginContext.Request.URL)
-		transferred := store.workers.start(func(ctx context.Context) {
+		lease, leaseError := takeRequestMemoryLease(ginContext)
+		if leaseError != nil {
+			structuredLogger.Errorw("start structured request worker", logFieldRequestID, record.ProxyRequestID, constants.LogFieldError, leaseError)
+		}
+		transferred := leaseError == nil && store.workers.start(lease, func(ctx context.Context) {
 			defer chatRequest.messages.closeMedia()
 			ctx = requestContextWithIdentifier(ctx, requestID)
 			ctx = requestContextWithTelemetry(ctx, newRequestTelemetry(requestID, endpoint))

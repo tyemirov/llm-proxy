@@ -411,7 +411,7 @@ func TestPilotRecoveryRealWorkerNativeHTTP(t *testing.T) {
 		copy.RequestURI = ""
 		return native.Client().Do(copy)
 	})
-	service := &mediaOperationService{workerContext: t.Context(), logger: zap.NewNop().Sugar(), httpClient: doer, store: store, assets: assets, adapters: map[string]MediaOperationAdapter{mediaOperationAdapterKey("avatar.video.generate", "heygen", ""): adapter}, catalog: catalog, providers: registry, claimLifetime: time.Minute, claimRenewal: time.Second}
+	service := &mediaOperationService{workerContext: t.Context(), logger: zap.NewNop().Sugar(), httpClient: dispatchGateHTTPDoer{next: doer}, store: store, assets: assets, adapters: map[string]MediaOperationAdapter{mediaOperationAdapterKey("avatar.video.generate", "heygen", ""): adapter}, catalog: catalog, providers: registry, claimLifetime: time.Minute, claimRenewal: time.Second}
 	if err := service.executeOperation("recovery-worker", pilotRecoveryOperation); err != nil {
 		t.Fatal(err)
 	}

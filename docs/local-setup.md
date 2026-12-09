@@ -152,13 +152,13 @@ Each allocation contains the origin's active and queued limits.
 Thus, one origin cannot consume another origin's admission allocation.
 
 The canonical OpenAI allocation has eight active slots and 24 queued slots.
-It supports the 32-request tenant and account admission limits. Global admitted capacity is 736.
+It supports the 32-request tenant and account admission limits. Global admitted capacity is 739.
 The configured Singapore DashScope workspace has four active slots and 24 queued slots.
 The Cerebras origin also has four active slots and 24 queued slots.
 
 Ready origins and tenants receive capacity in turn.
-An exhausted allocation returns `503 request queue full`.
-Accepted media operations retain their separate durable-job limits.
+An exhausted allocation returns `503 request queue full` to an HTTP request.
+An accepted media operation waits for that capacity instead.
 
 Startup rejects missing, duplicate, unknown, and contradictory origin rules.
 Every saved HTTP connection must resolve to declared origins at startup.
@@ -173,8 +173,14 @@ Restart the service after you change these allocations.
 
 An active request retains capacity until its response body closes.
 A media worker releases HTTP capacity between remote-job polls.
-Accepted jobs use `media_operation_workers` and the durable operation limits.
-HTTP admission does not replace those job limits.
+Each accepted cloud operation starts when the service claims it.
+Its provider requests wait in upstream admission until the origin has capacity.
+Waiting tenants receive released capacity in turn.
+Accepted operations use at most `active` minus `interactive_reserve` requests on an origin.
+They do not use origin queue slots, so the queue stays available to HTTP requests.
+`media.admitted` limits the queued and running accepted operations of the service.
+`tenant.admitted` limits them for one tenant.
+An origin, tenant, or account whose `active` limit equals `interactive_reserve` rejects accepted operations.
 
 The `upstream HTTP admission` event records each decision and work class.
 It includes the origin, global active and admitted counts, and origin active and queued counts.

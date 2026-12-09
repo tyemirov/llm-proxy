@@ -141,6 +141,8 @@ const (
 	ErrorCodeProviderMediaLimitExceeded = "provider_media_limit_exceeded"
 	// ErrorCodeRequestTimeout identifies expiration of the accepted proxy work budget.
 	ErrorCodeRequestTimeout = "request_timeout"
+	// ErrorCodeRequestMemoryCapacityExceeded identifies a request that the buffered request memory budget cannot admit.
+	ErrorCodeRequestMemoryCapacityExceeded = "request_memory_capacity_exceeded"
 	// ErrorCodeServiceUnavailable identifies a failure to admit structured work.
 	ErrorCodeServiceUnavailable = "service_unavailable"
 	// ErrorCodeInvalidIdempotencyKey identifies a missing or malformed idempotency key.
@@ -157,6 +159,8 @@ const (
 	ErrorCodeUsageJournalUnavailable = "usage_journal_unavailable"
 	// ErrorCodeMediaWorkerShutdown identifies interrupted media during service shutdown.
 	ErrorCodeMediaWorkerShutdown = "worker_shutdown"
+	// ErrorCodeMediaOperationNotStarted identifies a failed operation whose deadline passed before any provider request.
+	ErrorCodeMediaOperationNotStarted = "operation_not_started"
 	// ErrorCodeInsufficientFunds identifies a request rejected before paid dispatch.
 	ErrorCodeInsufficientFunds = "insufficient_funds"
 	// ErrorCodeFinancialAdmissionUnavailable identifies an unavailable financial transaction.

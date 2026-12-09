@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Raised the buffered request body limit from 8 MiB to 32 MiB, so a client can send a whole document's page images in one request.
+  The limit applies to `POST /v2`, `POST /mcp`, the Anthropic-compatible `POST /v1/messages`, and financial quotes.
+  The OpenAI-compatible text routes keep the `server.max_prompt_bytes` limit.
+  A request above the limit still returns `413` with `prompt payload too large` before JSON decoding.
+  When the sum of `server.max_prompt_bytes` and the largest catalog `inline_request_bytes` value is smaller, that sum still applies.
+  Each route still enforces its own provider media limits.
+  For example, a Gemini route rejects inline media above 20 MB with `413` and `provider_media_limit_exceeded` before the provider call.
+- Added the buffered request memory budget `server.request_memory_budget_bytes`, with a 1 GiB default.
+  Before the proxy reads a body on these routes, it charges the declared `Content-Length`, or the body limit for a chunked body, times 10.
+  When the budget cannot admit a request within two seconds, the proxy returns `503` with `Retry-After: 2` and `request_memory_capacity_exceeded`, or the Anthropic `overloaded_error`.
+  An asynchronous structured request keeps its charge until its worker ends, so the budget also bounds running workers.
+  A declared `Content-Length` above the route limit receives the route's `413` at once, without a memory charge or wait.
+  Operator note: the production manifest sets `GOMEMLIMIT=1536MiB`. A budget below one maximum request (320 MiB) is rejected at startup.
+
 - Assigning a provider connection or prepaid access to a tenant now sets each unset text, transcription, and speech default to that provider's default model.
   Existing defaults are never replaced. The dashboard reports the defaults that the assignment set and labels the default control `Use as default`.
   Breaking for API callers: because the assignment now saves defaults for the provider, `DELETE /api/management/tenants/{tenant_id}/connections/{provider}` returns `409` unless the request adds `clear_defaults=true` or another provider supplies those defaults first.

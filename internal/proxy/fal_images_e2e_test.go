@@ -474,7 +474,7 @@ func falImagesDurableClient(t *testing.T, upstream *httptest.Server, changes ...
 	t.Helper()
 	endpoints := proxy.NewEndpoints()
 	endpoints.SetProviderBaseURL("openai", upstream.URL)
-	base := proxy.Configuration{ProviderCatalog: falImageTestCatalog(t, "fal", upstream.URL), AssetStorePath: t.TempDir(), Endpoints: endpoints, Management: proxy.ManagementConfiguration{DatabasePath: filepath.Join(t.TempDir(), "queue.sqlite")}, MediaOperationWorkers: 1, MediaOperationClaimSeconds: 7200, MediaOperationClaimRenewalSeconds: 3600}
+	base := proxy.Configuration{ProviderCatalog: falImageTestCatalog(t, "fal", upstream.URL), AssetStorePath: t.TempDir(), Endpoints: endpoints, Management: proxy.ManagementConfiguration{DatabasePath: filepath.Join(t.TempDir(), "queue.sqlite")}, MediaOperationClaimSeconds: 7200, MediaOperationClaimRenewalSeconds: 3600}
 	for _, change := range changes {
 		change(&base)
 	}
@@ -710,7 +710,12 @@ func TestFALImagesDetachedConnectionRejectsQueuedDispatch(t *testing.T) {
 				w.WriteHeader(503)
 			}))
 			t.Cleanup(upstream.Close)
-			client, database, _ := falImagesDurableClient(t, upstream)
+			// One submission runs at a time, so the second operation waits in
+			// upstream admission and dispatch rechecks its authority.
+			client, database, _ := falImagesDurableClient(t, upstream, func(configuration *proxy.Configuration) {
+				configuration.UpstreamCapacity = testfixtures.UpstreamCapacity(4, 100)
+				configuration.UpstreamCapacity.Media = proxy.UpstreamCapacityLimit{Active: 1, Admitted: 100}
+			})
 			first, err := client.CreateMediaOperation(t.Context(), "first", falImageTestInput("fal"))
 			if err != nil {
 				t.Fatal(err)

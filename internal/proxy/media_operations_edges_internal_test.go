@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -66,7 +67,13 @@ func (adapter *mediaOperationInternalAdapter) Validate(_ context.Context, reques
 	return adapter.validateResult, adapter.validateError
 }
 
-func (adapter *mediaOperationInternalAdapter) Execute(_ context.Context, request MediaOperationExecutionRequest) MediaOperationExecutionResult {
+// Execute dispatches first, as a provider adapter does with its first request.
+func (adapter *mediaOperationInternalAdapter) Execute(ctx context.Context, request MediaOperationExecutionRequest) MediaOperationExecutionResult {
+	if request.dispatch != nil {
+		if err := request.Dispatch(ctx); err != nil {
+			return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()}
+		}
+	}
 	if adapter.executeHook != nil {
 		adapter.executeHook(request)
 	}
@@ -88,16 +95,18 @@ func (adapter *mediaOperationInternalAdapter) Cancel(context.Context, MediaOpera
 }
 
 type mediaOperationInternalFixture struct {
-	service  *mediaOperationService
-	tenant   tenant
-	database *gorm.DB
-	adapter  *mediaOperationInternalAdapter
-	now      time.Time
+	service      *mediaOperationService
+	tenant       tenant
+	database     *gorm.DB
+	databasePath string
+	adapter      *mediaOperationInternalAdapter
+	now          time.Time
 }
 
 func newMediaOperationInternalFixture(testingInstance *testing.T) mediaOperationInternalFixture {
 	testingInstance.Helper()
-	database, databaseError := gorm.Open(sqlite.Open(filepath.Join(testingInstance.TempDir(), "media-operations.db")+managedSQLiteRuntimeQuery), &gorm.Config{DisableForeignKeyConstraintWhenMigrating: true})
+	databasePath := filepath.Join(testingInstance.TempDir(), "media-operations.db")
+	database, databaseError := gorm.Open(sqlite.Open(databasePath+managedSQLiteRuntimeQuery), &gorm.Config{DisableForeignKeyConstraintWhenMigrating: true})
 	if databaseError != nil {
 		testingInstance.Fatal(databaseError)
 	}
@@ -162,7 +171,7 @@ func newMediaOperationInternalFixture(testingInstance *testing.T) mediaOperation
 	if _, credentialError := store.credentialReference(context.Background(), requestTenant.identifier.string(), providerID(ProviderNameXAI)); credentialError != nil {
 		testingInstance.Fatalf("media fixture credential: %v", credentialError)
 	}
-	return mediaOperationInternalFixture{service: service, tenant: requestTenant, database: database, adapter: adapter, now: now}
+	return mediaOperationInternalFixture{service: service, tenant: requestTenant, database: database, databasePath: databasePath, adapter: adapter, now: now}
 }
 
 func (fixture mediaOperationInternalFixture) payload() mediaOperationCreatePayload {
@@ -318,6 +327,7 @@ func TestMediaOperationCreationPersistenceFailures(testingInstance *testing.T) {
 		{name: "accepted lookup", operation: "query", table: "media_operation_records", occurrence: 1},
 		{name: "tombstone lookup", operation: "query", table: "media_operation_tombstone_records", occurrence: 1},
 		{name: "connection lookup", operation: "query", table: "managed_tenant_connection_records", occurrence: 1},
+		{name: "acceptance lock", operation: "update", table: "media_operation_records", occurrence: 1},
 		{name: "transaction lookup", operation: "query", table: "media_operation_records", occurrence: 2},
 		{name: "global capacity", operation: "query", table: "media_operation_records", occurrence: 3},
 		{name: "tenant capacity", operation: "query", table: "media_operation_records", occurrence: 4},
@@ -388,14 +398,55 @@ func TestMediaOperationCreationTransactionConvergesConcurrentAcceptance(testingI
 	}
 }
 
+// A worker can persist operation state while a tenant submits new work. The
+// competing writer uses no busy wait, so it commits only when acceptance has not
+// yet taken the SQLite writer.
+func TestMediaOperationAcceptanceSurvivesConcurrentWorkerWrite(t *testing.T) {
+	fixture := newMediaOperationInternalFixture(t)
+	running := fixture.record(MediaOperationStateRunning, MediaProviderExecutionDispatched)
+	worker, openError := gorm.Open(sqlite.Open(fixture.databasePath+"?_pragma=busy_timeout(0)&_pragma=journal_mode(WAL)"), &gorm.Config{})
+	if openError != nil {
+		t.Fatal(openError)
+	}
+	t.Cleanup(func() {
+		if connections, err := worker.DB(); err == nil {
+			_ = connections.Close()
+		}
+	})
+	var fired atomic.Bool
+	var workerWriteError error
+	callbackError := fixture.database.Callback().Query().After("gorm:query").Register("test:concurrent-worker-write", func(statement *gorm.DB) {
+		if statement.Statement.Table != "media_operation_records" || !strings.HasPrefix(strings.ToUpper(statement.Statement.SQL.String()), "SELECT COUNT") || !fired.CompareAndSwap(false, true) {
+			return
+		}
+		workerWriteError = worker.Model(&mediaOperationRecord{}).Where("operation_id = ?", running.OperationID).Update("updated_at", fixture.now).Error
+	})
+	if callbackError != nil {
+		t.Fatal(callbackError)
+	}
+	operation, created, createError := fixture.service.create(context.Background(), fixture.tenant, "worker-race", fixture.payload())
+	if createError != nil || !created || operation.OperationID == "" {
+		t.Fatalf("operation=%+v created=%t error=%v worker_write_error=%v", operation, created, createError, workerWriteError)
+	}
+	if !fired.Load() {
+		t.Fatal("acceptance did not count active operations")
+	}
+	if workerWriteError == nil || !strings.Contains(workerWriteError.Error(), "database is locked") {
+		t.Fatalf("acceptance read active counts without the writer: worker_write_error=%v", workerWriteError)
+	}
+	if err := worker.Model(&mediaOperationRecord{}).Where("operation_id = ?", running.OperationID).Update("updated_at", fixture.now).Error; err != nil {
+		t.Fatalf("worker write after acceptance: %v", err)
+	}
+}
+
 func TestMediaOperationServiceRejectsInvalidAdapterCatalog(testingInstance *testing.T) {
 	configuration := Configuration{
 		ModelCatalog: ModelCatalog{}, MediaOperationAdapters: map[string]MediaOperationAdapter{"video.generate|xai|model": &mediaOperationInternalAdapter{}},
-		MediaOperationWorkers: 1, MediaOperationCapacity: 1, TenantMediaOperationCapacity: 1,
-		MediaOperationLifetimeSeconds: 60, MediaOperationClaimSeconds: 10, MediaOperationClaimRenewalSeconds: 1, AssetRetentionSeconds: 60,
+		DictatorMediaOperationWorkers: 1, MediaOperationLifetimeSeconds: 60, MediaOperationClaimSeconds: 10, MediaOperationClaimRenewalSeconds: 1, AssetRetentionSeconds: 60,
 	}
 	configuration.ApplyTunables()
 	configuration.validated = true
+	configuration.requestMemoryGuard = newRequestMemoryGuard(DefaultRequestMemoryBudgetBytes, requestMemoryAdmissionWait)
 	configuration.Endpoints = NewEndpoints()
 	configuration.ProviderCatalog = internalCanonicalProviderCatalog()
 	configuration.UpstreamCapacity = testUpstreamCapacity(1, 1)
@@ -937,10 +988,21 @@ func TestMediaOperationClaimExecutionAndTerminalEdges(testingInstance *testing.T
 	if _, _, _, claimError := fixture.service.claim("other", queued.OperationID); !errors.Is(claimError, gorm.ErrRecordNotFound) {
 		testingInstance.Fatal(claimError)
 	}
-	if dispatchError := fixture.service.markDispatched(queued.OperationID, generation+1, queued.OperationID); !errors.Is(dispatchError, errJournalClaimLost) {
+	if dispatchError := fixture.service.markDispatched(queued.OperationID, generation+1, record, true); !errors.Is(dispatchError, errJournalClaimLost) {
 		testingInstance.Fatal(dispatchError)
 	}
-	if dispatchError := fixture.service.markDispatched(queued.OperationID, generation, queued.OperationID); dispatchError != nil {
+	// Dispatch fences a claimed snapshot whose binding or tenant connection changed.
+	changedBinding := record
+	changedBinding.ExecutionBinding = "obsolete"
+	if dispatchError := fixture.service.markDispatched(queued.OperationID, generation, changedBinding, true); !errors.Is(dispatchError, errMediaOperationUnavailable) {
+		testingInstance.Fatalf("changed binding dispatch error=%v", dispatchError)
+	}
+	changedCredential := record
+	changedCredential.CredentialReference = "connection-internal:v2"
+	if dispatchError := fixture.service.markDispatched(queued.OperationID, generation, changedCredential, true); !errors.Is(dispatchError, errMediaOperationUnavailable) {
+		testingInstance.Fatalf("changed credential dispatch error=%v", dispatchError)
+	}
+	if dispatchError := fixture.service.markDispatched(queued.OperationID, generation, record, true); dispatchError != nil {
 		testingInstance.Fatal(dispatchError)
 	}
 	fixture.service.finish(queued.OperationID, generation, MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: "native private error"})

@@ -34,8 +34,54 @@ func (body *releasingReadCloser) Close() error {
 var (
 	errUpstreamRequestScope = errors.New("upstream_request_scope_required")
 	// Only admission errors carry this marker; the provider transport was not called.
-	errUpstreamNotDispatched = errors.New("upstream_request_not_dispatched")
+	errUpstreamNotDispatched  = errors.New("upstream_request_not_dispatched")
+	errUpstreamDispatchSealed = errors.New("upstream_dispatch_sealed")
 )
+
+// upstreamDispatchGate runs one durable operation's dispatch transition before
+// its first provider transport call. A sealed gate proves that no request of
+// the operation reached the provider and that no later request can.
+type upstreamDispatchGate struct {
+	mutex      sync.Mutex
+	dispatched bool
+	sealed     bool
+	failure    error
+	transition func() error
+}
+
+// open runs the transition unless the request context has already ended.
+// An ended context does not record a failure: the operation never dispatched.
+func (gate *upstreamDispatchGate) open(ctx context.Context) error {
+	gate.mutex.Lock()
+	defer gate.mutex.Unlock()
+	switch {
+	case gate.dispatched:
+		return nil
+	case gate.sealed:
+		return errUpstreamDispatchSealed
+	case gate.failure != nil:
+		return gate.failure
+	case ctx.Err() != nil:
+		return ctx.Err()
+	}
+	if err := gate.transition(); err != nil {
+		gate.failure = err
+		return err
+	}
+	gate.dispatched = true
+	return nil
+}
+
+// seal reports whether the operation never dispatched, with any failed transition.
+func (gate *upstreamDispatchGate) seal() (bool, error) {
+	gate.mutex.Lock()
+	defer gate.mutex.Unlock()
+	if gate.dispatched {
+		return false, nil
+	}
+	gate.sealed = true
+	return true, gate.failure
+}
 
 // UpstreamAdmissionClock supplies time and cancellation-aware waits for shared upstream admission.
 type UpstreamAdmissionClock interface {
@@ -62,6 +108,21 @@ func (systemUpstreamAdmissionClock) Wait(ctx context.Context, changed <-chan str
 	case <-elapsed:
 		return nil
 	}
+}
+
+// dispatchGateHTTPDoer is the last layer before the provider transport. It
+// opens the request's dispatch gate after upstream admission.
+type dispatchGateHTTPDoer struct {
+	next HTTPDoer
+}
+
+func (doer dispatchGateHTTPDoer) Do(request *http.Request) (*http.Response, error) {
+	if scope, present := request.Context().Value(upstreamScopeContextKey{}).(upstreamRequestScope); present && scope.dispatch != nil {
+		if err := scope.dispatch.open(request.Context()); err != nil {
+			return nil, errors.Join(errUpstreamNotDispatched, err)
+		}
+	}
+	return doer.next.Do(request)
 }
 
 type admissionHTTPDoer struct {
@@ -101,7 +162,11 @@ func (doer *admissionHTTPDoer) Do(request *http.Request) (*http.Response, error)
 		doer.logAdmission(request.Context(), origin, scope, upstreamDecisionRejected)
 		return nil, errors.Join(errUpstreamNotDispatched, err)
 	}
-	doer.logAdmission(request.Context(), origin, scope, upstreamDecisionAdmitted)
+	decision := upstreamDecisionAdmitted
+	if admission.deferred {
+		decision = upstreamDecisionDeferred
+	}
+	doer.logAdmission(request.Context(), origin, scope, decision)
 	if err := doer.acquire(admission, origin); err != nil {
 		return nil, errors.Join(errUpstreamNotDispatched, err)
 	}
@@ -144,7 +209,7 @@ func (doer *admissionHTTPDoer) acquire(admission *upstreamAdmission, origin stri
 		}
 		nextWake := scheduler.nextRateWait(now)
 		ownRateWait := time.Duration(0)
-		if scheduler.canActivate(admission) {
+		if admission.state == upstreamAdmissionQueued && scheduler.canActivate(admission) {
 			ownRateWait = admission.origin.rateWait(now)
 		}
 		changed := scheduler.changed

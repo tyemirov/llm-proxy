@@ -25,6 +25,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"github.com/tyemirov/tauth/pkg/oauthvalidator"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
@@ -717,20 +718,71 @@ func TestMCPAssetStoreFailure(t *testing.T) {
 }
 
 func TestMCPBodyBound(t *testing.T) {
+	const thirtyTwoMiB = 32 * 1024 * 1024
 	fixture := newMCPFixture(t, nil)
-	request, _ := http.NewRequestWithContext(t.Context(), "POST", fixture.server.URL+"/mcp", strings.NewReader(strings.Repeat(" ", proxy.MaxV2RequestBytes+1)))
-	request.Header.Set("Authorization", "Bearer "+fixture.token(t, "body-owner", nil))
-	request.Header.Set("MCP-Protocol-Version", "2026-07-28")
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Accept", "application/json, text/event-stream")
-	response, err := fixture.server.Client().Do(request)
+	discover := `{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}`
+	for _, testCase := range []struct {
+		name           string
+		body           string
+		expectedStatus int
+	}{
+		{name: "at limit", body: discover + strings.Repeat(" ", thirtyTwoMiB-len(discover)), expectedStatus: http.StatusOK},
+		{name: "one byte above", body: strings.Repeat(" ", thirtyTwoMiB+1), expectedStatus: http.StatusRequestEntityTooLarge},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			request, _ := http.NewRequestWithContext(t.Context(), "POST", fixture.server.URL+"/mcp", strings.NewReader(testCase.body))
+			request.Header.Set("Authorization", "Bearer "+fixture.token(t, "body-owner", nil))
+			request.Header.Set("MCP-Protocol-Version", "2026-07-28")
+			request.Header.Set("Mcp-Method", "server/discover")
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set("Accept", "application/json, text/event-stream")
+			response, err := fixture.server.Client().Do(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != testCase.expectedStatus {
+				body, _ := io.ReadAll(response.Body)
+				t.Fatalf("body bound status=%d body=%.300s", response.StatusCode, body)
+			}
+		})
+	}
+}
+
+func TestMCPRejectsRequestsAboveTheMemoryBudgetWithTypedError(t *testing.T) {
+	// A chunked body is charged the 32 MiB route limit times the measured multiplier of 10, which fills this budget.
+	fixture := newMCPFixtureWithConfig(t, nil, proxy.Configuration{RequestMemoryBudgetBytes: proxy.MaxV2RequestBytes * 10})
+	token := fixture.token(t, "memory-owner", nil)
+	newRequest := func(body io.Reader) *http.Request {
+		request, _ := http.NewRequestWithContext(t.Context(), "POST", fixture.server.URL+"/mcp", body)
+		request.Header.Set("Authorization", "Bearer "+token)
+		request.Header.Set("MCP-Protocol-Version", "2026-07-28")
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Accept", "application/json, text/event-stream")
+		return request
+	}
+	bodyReader, bodyWriter := io.Pipe()
+	held := make(chan struct{})
+	go func() {
+		defer close(held)
+		if response, err := fixture.server.Client().Do(newRequest(bodyReader)); err == nil {
+			response.Body.Close()
+		}
+	}()
+	if _, err := bodyWriter.Write([]byte("{")); err != nil {
+		t.Fatal(err)
+	}
+	response, err := fixture.server.Client().Do(newRequest(strings.NewReader(`{}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer response.Body.Close()
-	if response.StatusCode != 413 {
-		t.Fatalf("body bound status=%d", response.StatusCode)
+	body, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != http.StatusServiceUnavailable || response.Header.Get("Retry-After") != "2" || string(body) != `{"error":{"code":"`+llmproxycontract.ErrorCodeRequestMemoryCapacityExceeded+`"}}` {
+		t.Fatalf("status=%d retry_after=%q body=%s", response.StatusCode, response.Header.Get("Retry-After"), body)
 	}
+	_ = bodyWriter.CloseWithError(io.ErrUnexpectedEOF)
+	<-held
 }
 
 func TestMCPStalledUploadDeadline(t *testing.T) {

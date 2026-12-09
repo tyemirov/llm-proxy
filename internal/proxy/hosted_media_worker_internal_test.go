@@ -235,8 +235,14 @@ func TestHostedMediaWorkerReplacementPreventsObsoleteSubmission(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	server, service := newHostedMediaAdmissionHTTPServer(t, database, hostedMediaWorkerProvider(upstream.URL))
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var first atomic.Bool
 	adapterKey := mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, "openai", "gpt-image-2")
-	service.adapters[adapterKey] = hostedMediaExecuteHook{MediaOperationAdapter: service.adapters[adapterKey], before: func() { close(entered); <-release }}
+	service.adapters[adapterKey] = hostedMediaExecuteHook{MediaOperationAdapter: service.adapters[adapterKey], before: func() {
+		if first.CompareAndSwap(false, true) {
+			close(entered)
+			<-release
+		}
+	}}
 	accepted := hostedMediaAdmissionHTTP(t, server, "obsolete-media", "private image prompt", http.StatusAccepted)
 	id := accepted["operation_id"].(string)
 	go func() { defer close(done); service.runOperation("obsolete-worker", id) }()
@@ -255,8 +261,10 @@ func TestHostedMediaWorkerReplacementPreventsObsoleteSubmission(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("obsolete worker did not finish")
 	}
+	// The obsolete worker had not dispatched, so the replacement ran the
+	// operation once and the obsolete worker lost its submission authority.
 	result := hostedMediaWorkerStatus(t, server, id)
-	if result["state"] != MediaOperationStateUncertain || calls.Load() != 0 || read("")["requests"].([]any)[0].(map[string]any)["state"] != string(journalRequestUncertain) {
+	if result["state"] != MediaOperationStateFailed || calls.Load() != 1 || read("")["requests"].([]any)[0].(map[string]any)["state"] != string(journalRequestFailed) {
 		t.Fatalf("obsolete worker result=%v calls=%d", result, calls.Load())
 	}
 }

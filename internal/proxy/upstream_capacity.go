@@ -25,7 +25,8 @@ type UpstreamOriginCapacity struct {
 
 // UpstreamCapacityConfiguration is the explicit network admission contract.
 // Tenant and account limits apply within each origin. Media, status, and transfer
-// limits apply across all origins. Accepted durable jobs have separate limits.
+// limits apply across all origins. Media and tenant admitted limits also bound
+// accepted media operations. An accepted operation waits for admission.
 type UpstreamCapacityConfiguration struct {
 	Global             UpstreamCapacityLimit    `mapstructure:"global" yaml:"global"`
 	Tenant             UpstreamCapacityLimit    `mapstructure:"tenant" yaml:"tenant"`

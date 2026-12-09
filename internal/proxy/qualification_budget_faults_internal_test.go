@@ -441,8 +441,9 @@ func TestQualificationBudgetFaultsTransportConstruction(t *testing.T) {
 		fragment string
 	}{
 		{"missing admission", http.DefaultClient, "admission transport required"},
-		{"nonstandard client", &admissionHTTPDoer{next: qualificationFaultHTTPDoer{}}, "standard HTTP client required"},
-		{"nonstandard round tripper", &admissionHTTPDoer{next: &http.Client{Transport: qualificationFaultRoundTripper{}}}, "standard HTTP transport required"},
+		{"missing dispatch gate", &admissionHTTPDoer{next: http.DefaultClient}, "dispatch gate transport required"},
+		{"nonstandard client", &admissionHTTPDoer{next: dispatchGateHTTPDoer{next: qualificationFaultHTTPDoer{}}}, "standard HTTP client required"},
+		{"nonstandard round tripper", &admissionHTTPDoer{next: dispatchGateHTTPDoer{next: &http.Client{Transport: qualificationFaultRoundTripper{}}}}, "standard HTTP transport required"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			_, err := newQualificationSafeHTTPDoer(scenario.next)
@@ -452,7 +453,7 @@ func TestQualificationBudgetFaultsTransportConstruction(t *testing.T) {
 	// Valid construction must not mutate the caller's HTTP client or transport.
 	original := &http.Transport{ForceAttemptHTTP2: true}
 	client := &http.Client{Transport: original}
-	if _, err := newQualificationSafeHTTPDoer(&admissionHTTPDoer{next: client}); err != nil {
+	if _, err := newQualificationSafeHTTPDoer(&admissionHTTPDoer{next: dispatchGateHTTPDoer{next: client}}); err != nil {
 		t.Fatal(err)
 	}
 	if original.DisableKeepAlives || !original.ForceAttemptHTTP2 || client.CheckRedirect != nil {

@@ -731,12 +731,27 @@ expiry, MIME type, byte count, and stored-byte integrity before provider
 dispatch. The proxy calculates private checksums for integrity validation.
 These checksums are not public asset identity or response fields.
 `server.max_prompt_bytes` applies to compatibility `POST /`. Canonical
-`POST /v2` accepts an encoded JSON envelope of 8 MiB or less. A smaller
+`POST /v2` accepts an encoded JSON envelope of 32 MiB or less. A smaller
 catalog-derived limit applies when its configured text and inline media limits
 have a smaller sum. The proxy applies the selected provider offering's
 published media limits and transport rules.
 Upload larger media through `POST /model/v1/assets` and send its asset
 reference through `/v2`.
+
+Before the proxy reads a `/v2`, `/v1/messages`, `/mcp`, or financial quote
+body, it admits the request against the buffered request memory budget,
+`server.request_memory_budget_bytes`. The default budget is 1 GiB. The proxy
+charges the declared `Content-Length`, or the body limit for a chunked body,
+times 10. A synchronous request keeps its charge until its response ends. An
+asynchronous structured request keeps its charge until its worker ends. When
+the budget cannot admit a request within two seconds, the proxy returns
+`503 Service Unavailable` with `Retry-After: 2` and does not read the body.
+Native `/v2`, `/mcp`, and financial quote routes return
+`{"error":{"code":"request_memory_capacity_exceeded"}}`. The Anthropic
+Messages route returns its `overloaded_error` representation. Retry the same
+request after the `Retry-After` delay. A request whose declared
+`Content-Length` exceeds the route body limit receives the route's `413`
+response at once, without a memory charge or wait.
 
 Upload an asset with the exact media content type:
 

@@ -28,8 +28,9 @@ const (
 	DefaultMaxRequestTimeoutSeconds = 60 * 60
 	// DefaultMaxPromptBytes limits JSON LLM request bodies accepted by POST /.
 	DefaultMaxPromptBytes = 4 * 1024 * 1024
-	// MaxV2RequestBytes limits each buffered canonical message request.
-	MaxV2RequestBytes = 8 * 1024 * 1024
+	// MaxV2RequestBytes limits each buffered canonical message request and MCP request body to 32 MiB.
+	// Each selected route still enforces its smaller catalog inline_request_bytes limit.
+	MaxV2RequestBytes = 32 * 1024 * 1024
 	// DefaultMaxAssetBytes bounds one tenant asset upload at the largest supported provider file size.
 	DefaultMaxAssetBytes int64 = 2_000_000_000
 	// DefaultAssetRetentionSeconds keeps uploaded tenant assets for 48 hours.
@@ -42,12 +43,6 @@ const (
 	DefaultMediaOperationClaimSeconds = 60
 	// DefaultMediaOperationClaimRenewalSeconds is the worker claim renewal interval.
 	DefaultMediaOperationClaimRenewalSeconds = 20
-	// DefaultMediaOperationCapacity is the global accepted-operation capacity.
-	DefaultMediaOperationCapacity = 32
-	// DefaultTenantMediaOperationCapacity is the accepted-operation capacity for one tenant.
-	DefaultTenantMediaOperationCapacity = 4
-	// DefaultMediaOperationWorkers is the bounded media worker count.
-	DefaultMediaOperationWorkers = 2
 	// DefaultDictatorMediaOperationWorkers is the isolated Dictator worker count.
 	DefaultDictatorMediaOperationWorkers = 1
 	DefaultTranscriptionModel            = "gpt-transcribe"
@@ -72,6 +67,7 @@ type Configuration struct {
 	RequestTimeoutSeconds             int
 	MaxRequestTimeoutSeconds          int
 	MaxPromptBytes                    int64
+	RequestMemoryBudgetBytes          int64
 	MaxAssetBytes                     int64
 	AssetRetentionSeconds             int
 	AssetStorePath                    string
@@ -83,10 +79,7 @@ type Configuration struct {
 	ModelCatalog                      ModelCatalog
 	MediaOperationAdapters            map[string]MediaOperationAdapter
 	MediaVoiceProviders               map[string]MediaVoiceProvider
-	MediaOperationWorkers             int
 	DictatorMediaOperationWorkers     int
-	MediaOperationCapacity            int
-	TenantMediaOperationCapacity      int
 	MediaOperationLifetimeSeconds     int
 	MediaOperationClaimSeconds        int
 	MediaOperationClaimRenewalSeconds int
@@ -94,6 +87,7 @@ type Configuration struct {
 	upstreamCapacity                  upstreamCapacity
 	managementSessionValidator        *managementSessionValidator
 	requestTimeoutPolicy              requestTimeoutPolicy
+	requestMemoryGuard                *requestMemoryGuard
 	validated                         bool
 	payments                          *paymentSettings
 	hosted                            *hostedRuntimeSettings
@@ -146,6 +140,10 @@ func NewConfiguration(configuration Configuration) (Configuration, error) {
 	if validationError := validateConfig(configuration); validationError != nil {
 		return Configuration{}, validationError
 	}
+	if budgetError := validateRequestMemoryBudget(configuration.RequestMemoryBudgetBytes); budgetError != nil {
+		return Configuration{}, budgetError
+	}
+	configuration.requestMemoryGuard = newRequestMemoryGuard(configuration.RequestMemoryBudgetBytes, requestMemoryAdmissionWait)
 	mcpIngress, mcpIngressError := newMCPIngressPolicy(configuration.MCPIngress, configuration.Port)
 	if mcpIngressError != nil {
 		return Configuration{}, mcpIngressError
@@ -200,7 +198,7 @@ func validateConfig(configuration Configuration) error {
 	if configuration.ProviderCatalog == nil {
 		return fmt.Errorf("%w: field=provider_catalog", ErrInvalidModelCatalog)
 	}
-	if configuration.MediaOperationWorkers <= 0 || configuration.DictatorMediaOperationWorkers <= 0 || configuration.MediaOperationCapacity <= 0 || configuration.TenantMediaOperationCapacity <= 0 || configuration.TenantMediaOperationCapacity > configuration.MediaOperationCapacity {
+	if configuration.DictatorMediaOperationWorkers <= 0 {
 		return fmt.Errorf("invalid media operation capacity")
 	}
 	if configuration.MediaOperationLifetimeSeconds <= 0 || configuration.MediaOperationClaimSeconds <= 0 || configuration.MediaOperationClaimRenewalSeconds <= 0 || configuration.MediaOperationClaimRenewalSeconds >= configuration.MediaOperationClaimSeconds {
@@ -244,6 +242,9 @@ func (configuration *Configuration) ApplyTunables() {
 	if configuration.MaxPromptBytes <= 0 {
 		configuration.MaxPromptBytes = DefaultMaxPromptBytes
 	}
+	if configuration.RequestMemoryBudgetBytes == 0 {
+		configuration.RequestMemoryBudgetBytes = DefaultRequestMemoryBudgetBytes
+	}
 	if configuration.MaxAssetBytes <= 0 {
 		configuration.MaxAssetBytes = DefaultMaxAssetBytes
 	}
@@ -257,17 +258,8 @@ func (configuration *Configuration) ApplyTunables() {
 	if configuration.MaxInputAudioBytes <= 0 {
 		configuration.MaxInputAudioBytes = DefaultMaxInputAudioBytes
 	}
-	if configuration.MediaOperationWorkers <= 0 {
-		configuration.MediaOperationWorkers = DefaultMediaOperationWorkers
-	}
 	if configuration.DictatorMediaOperationWorkers <= 0 {
 		configuration.DictatorMediaOperationWorkers = DefaultDictatorMediaOperationWorkers
-	}
-	if configuration.MediaOperationCapacity <= 0 {
-		configuration.MediaOperationCapacity = DefaultMediaOperationCapacity
-	}
-	if configuration.TenantMediaOperationCapacity <= 0 {
-		configuration.TenantMediaOperationCapacity = DefaultTenantMediaOperationCapacity
 	}
 	if configuration.MediaOperationLifetimeSeconds <= 0 {
 		configuration.MediaOperationLifetimeSeconds = DefaultMediaOperationLifetimeSeconds

@@ -161,7 +161,9 @@ paths:
         TAuth issues tokens for the API origin with the llm-proxy:use scope.
         Each request requires a bearer token.
         The public ingress has separate quotas for authorized and unauthorized MCP POSTs and for discovery reads.
-        The body must arrive within server.request_timeout_seconds and cannot exceed 8 MiB.
+        The body must arrive within server.request_timeout_seconds and cannot exceed 32 MiB.
+        The server admits the body against the buffered request memory budget before it reads the body.
+        When the budget cannot admit the request within two seconds, the server returns HTTP 503 with Retry-After.
         An upload timeout returns HTTP 408 before tool execution.
         Generation uses a separate request_timeout_seconds budget after the upload.
         The llm_proxy.list_tenants tool provides all owned tenant summaries.
@@ -231,6 +233,17 @@ paths:
           $ref: '#/components/responses/MCPIngressRateLimited'
         '500':
           description: The requested resource is unavailable because of a server error.
+        '503':
+          description: >-
+            The buffered request memory budget cannot admit the request. The server rejects it
+            before the body is read.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RequestMemoryRetryAfter'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProxyErrorEnvelope'
   /healthz:
     get:
       operationId: getHealth
@@ -1573,8 +1586,13 @@ paths:
         route. The selected provider offering owns media admission and transport
         limits. Unsupported media or route capabilities return HTTP 400 before
         an upstream call. Each Gemini Interactions route returns HTTP 400 when
-        any message has the assistant role. The service rejects an encoded request body above 8
-        MiB before JSON decoding. A smaller catalog-derived body limit applies
+        any message has the assistant role. The service rejects an encoded request body above 32
+        MiB before JSON decoding. Before it reads the body, the service admits the request against
+        the buffered request memory budget. It charges the declared Content-Length, or the body limit
+        for a chunked body, times the measured heap multiplier. When the budget cannot admit the
+        request within two seconds, the service returns HTTP 503 with Retry-After and
+        request_memory_capacity_exceeded. An asynchronous structured request keeps its charge until
+        its worker ends. A smaller catalog-derived body limit applies
         when configured. Current Moonshot Kimi image routes preserve attachment
         order and exact bytes through Chat Completions Data URL blocks.
         Customer-owned structured requests may request asynchronous execution
@@ -4876,7 +4894,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FinancialQuoteError'
         '503':
-          description: The hosted financial contract is unavailable.
+          description: The hosted financial contract is unavailable, or the buffered request memory budget cannot admit the request before its body is read. A memory budget rejection uses code request_memory_capacity_exceeded and sets Retry-After in delta seconds.
           headers: *id001
           content:
             application/json:
@@ -5124,7 +5142,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FinancialQuoteError'
         '503':
-          description: The hosted financial contract is unavailable.
+          description: The hosted financial contract is unavailable, or the buffered request memory budget cannot admit the request before its body is read. A memory budget rejection uses code request_memory_capacity_exceeded and sets Retry-After in delta seconds.
           headers: *id006
           content:
             application/json:
@@ -5250,7 +5268,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FinancialQuoteError'
         '503':
-          description: The hosted financial contract is unavailable.
+          description: The hosted financial contract is unavailable, or the buffered request memory budget cannot admit the request before its body is read. A memory budget rejection uses code request_memory_capacity_exceeded and sets Retry-After in delta seconds.
           headers: *id010
           content:
             application/json:
@@ -5762,7 +5780,9 @@ components:
     AnthropicMessagesFailure:
       description: >-
         Anthropic error. An unsupported method returns 405 with Allow. Hosted replay failures
-        include the retained execution state and identifier when available.
+        include the retained execution state and identifier when available. When the buffered
+        request memory budget cannot admit the request, the response is 503 overloaded_error with
+        Retry-After.
       headers:
         request-id:
           $ref: '#/components/headers/AnthropicRequestID'
@@ -6191,12 +6211,18 @@ components:
               - $ref: '#/components/schemas/ProviderErrorEnvelope'
               - $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
     V2Unavailable:
-      description: The request queue is full, financial admission is unavailable, or async work reached a saved unavailable outcome.
+      description: >-
+        The request queue is full, financial admission is unavailable, async work reached a saved
+        unavailable outcome, or the buffered request memory budget cannot admit the request. A
+        memory budget rejection occurs before the body is read, returns
+        request_memory_capacity_exceeded in the proxy error envelope, and sets Retry-After.
       headers:
         Preference-Applied:
           $ref: '#/components/headers/AsyncPreferenceApplied'
         X-LLM-Proxy-Request-Timeout-Seconds:
           $ref: '#/components/headers/ResolvedRequestTimeout'
+        Retry-After:
+          $ref: '#/components/headers/RequestMemoryRetryAfter'
       content:
         text/plain:
           schema:
@@ -6206,6 +6232,7 @@ components:
             oneOf:
               - $ref: '#/components/schemas/ProviderErrorEnvelope'
               - $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
+              - $ref: '#/components/schemas/ProxyErrorEnvelope'
     V2Timeout:
       description: The request or upstream operation timed out. A retained async failure uses the durable error representation.
       headers:
@@ -6664,6 +6691,11 @@ components:
         type: string
         minLength: 1
       x-required: true
+    RequestMemoryRetryAfter:
+      description: Present on a request_memory_capacity_exceeded rejection. The value is delta seconds.
+      schema:
+        type: string
+        pattern: '^[0-9]+$'
     SafeRetryAfter:
       description: Present only when the provider supplied a syntactically valid Retry-After value. Delta seconds are normalized to unsigned decimal form and HTTP dates are normalized to IMF-fixdate.
       schema:
@@ -11710,7 +11742,7 @@ components:
           properties:
             code:
               type: string
-              enum: [provider_error, provider_rate_limited, operation_deadline_exceeded, provider_outcome_unknown, worker_claim_lost, worker_shutdown, asset_publication_failed, provider_result_invalid, media_operation_unavailable, usage_journal_unavailable]
+              enum: [provider_error, provider_rate_limited, operation_deadline_exceeded, operation_not_started, provider_outcome_unknown, worker_claim_lost, worker_shutdown, asset_publication_failed, provider_result_invalid, media_operation_unavailable, usage_journal_unavailable]
         cost:
           type: object
           additionalProperties: false
@@ -12309,6 +12341,7 @@ components:
               enum:
                 - invalid_request_timeout
                 - request_timeout
+                - request_memory_capacity_exceeded
             max_request_timeout_seconds:
               type: integer
               minimum: 1

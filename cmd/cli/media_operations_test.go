@@ -11,10 +11,10 @@ func TestRootCommandRejectsInvalidMediaOperationConfiguration(testingInstance *t
 		serverYAML    string
 		expectedError string
 	}{
-		{name: "zero workers", serverYAML: "  media_operation_workers: 0\n", expectedError: "server.media_operation_workers must be positive"},
+		{name: "removed workers", serverYAML: "  media_operation_workers: 2\n", expectedError: "media_operation_workers"},
 		{name: "zero Dictator workers", serverYAML: "  dictator_media_operation_workers: 0\n", expectedError: "server.dictator_media_operation_workers must be positive"},
-		{name: "zero capacity", serverYAML: "  media_operation_capacity: 0\n", expectedError: "server.media_operation_capacity must be positive"},
-		{name: "zero tenant capacity", serverYAML: "  tenant_media_operation_capacity: 0\n", expectedError: "server.tenant_media_operation_capacity must be positive"},
+		{name: "removed capacity", serverYAML: "  media_operation_capacity: 32\n", expectedError: "media_operation_capacity"},
+		{name: "removed tenant capacity", serverYAML: "  tenant_media_operation_capacity: 4\n", expectedError: "tenant_media_operation_capacity"},
 		{name: "zero lifetime", serverYAML: "  media_operation_lifetime_seconds: 0\n", expectedError: "server.media_operation_lifetime_seconds must be positive"},
 		{name: "zero claim", serverYAML: "  media_operation_claim_seconds: 0\n", expectedError: "server.media_operation_claim_seconds must be positive"},
 		{name: "zero claim renewal", serverYAML: "  media_operation_claim_renewal_seconds: 0\n", expectedError: "server.media_operation_claim_renewal_seconds must be positive"},
