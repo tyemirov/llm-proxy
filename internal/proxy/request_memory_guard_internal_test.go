@@ -289,6 +289,10 @@ func TestRequestMemoryGuardRejectsDeclaredOversizedBodiesWithoutWaiting(t *testi
 		if !errors.As(readError, &tooLarge) || tooLarge.Limit != 10 {
 			t.Errorf("read error=%v", readError)
 		}
+		// The replacement body closes without reading the unread request body.
+		if closeError := ginContext.Request.Body.Close(); closeError != nil {
+			t.Errorf("close error=%v", closeError)
+		}
 		ginContext.Status(http.StatusRequestEntityTooLarge)
 	})
 	started := time.Now()
