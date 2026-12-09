@@ -159,7 +159,11 @@ func TestRequestMemoryGuardKeepsTransferredLeaseUntilItsOwnerReleases(t *testing
 	var transferred *requestMemoryLease
 	engine := requestMemoryTestEngine(guard, func(ginContext *gin.Context) {
 		if transferred == nil {
-			transferred = takeRequestMemoryLease(ginContext)
+			lease, err := takeRequestMemoryLease(ginContext)
+			if err != nil {
+				t.Error(err)
+			}
+			transferred = lease
 		}
 		ginContext.Status(http.StatusAccepted)
 	})
@@ -270,4 +274,165 @@ func TestRouterRejectsARequestMemoryBudgetBelowOneMaximumRequest(t *testing.T) {
 	if _, err := BuildRouterWithManagedTenantsForTest(t, configuration, zap.NewNop().Sugar(), nil); err == nil || !strings.Contains(err.Error(), "request_memory_budget_bytes") {
 		t.Fatalf("router error=%v", err)
 	}
+}
+
+func TestRequestMemoryGuardRejectsDeclaredOversizedBodiesWithoutWaiting(t *testing.T) {
+	guard := newRequestMemoryGuard(10*requestMemoryBodyMultiplier, time.Hour)
+	held, err := guard.acquire(t.Context(), 10*requestMemoryBodyMultiplier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.release()
+	engine := requestMemoryTestEngine(guard, func(ginContext *gin.Context) {
+		_, readError := io.ReadAll(http.MaxBytesReader(ginContext.Writer, ginContext.Request.Body, 10))
+		var tooLarge *http.MaxBytesError
+		if !errors.As(readError, &tooLarge) || tooLarge.Limit != 10 {
+			t.Errorf("read error=%v", readError)
+		}
+		ginContext.Status(http.StatusRequestEntityTooLarge)
+	})
+	started := time.Now()
+	if response := serveRequestMemoryTest(engine, bytes.NewReader(make([]byte, 11)), 11); response.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status=%d", response.Code)
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Fatalf("declared oversized body waited %s for memory", elapsed)
+	}
+}
+
+func TestRequestMemoryGuardReleasesTheLeaseWhenTheHandlerPanics(t *testing.T) {
+	guard := newRequestMemoryGuard(10*requestMemoryBodyMultiplier, requestMemoryTestWait)
+	handler := guard.guarded(10, writeRequestMemoryCapacityExceeded, func(*gin.Context) { panic("handler failure") })
+	ginContext, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ginContext.Request = httptest.NewRequest(http.MethodPost, "/guarded", bytes.NewReader(make([]byte, 10)))
+	func() {
+		defer func() {
+			if recovered := recover(); recovered != "handler failure" {
+				t.Fatalf("recovered=%v", recovered)
+			}
+		}()
+		handler(ginContext)
+	}()
+	assertRequestMemoryAvailable(t, guard, 10*requestMemoryBodyMultiplier)
+}
+
+func TestTakeRequestMemoryLeaseReportsAMissingGuard(t *testing.T) {
+	ginContext, _ := gin.CreateTestContext(httptest.NewRecorder())
+	if lease, err := takeRequestMemoryLease(ginContext); lease != nil || !errors.Is(err, errRequestMemoryLeaseMissing) {
+		t.Fatalf("lease=%v error=%v", lease, err)
+	}
+}
+
+func structuredAsyncMemoryFixture(t *testing.T, key string, adapter structuredRouteAdapter) (*structuredRequestStore, *managedTenantStore, chatRequestParameters, *providerRouter) {
+	t.Helper()
+	store, err := newStructuredRequestStore(t.TempDir(), 3600, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.workers = newStructuredRequestWorkers()
+	managed := newManagedTenantStoreWithDatabase(newFakeManagedTenantDatabase())
+	t.Cleanup(func() { _ = managed.close() })
+	request, providers := structuredSubmitRequest(nil, key, adapter)
+	request.structuredAsync = true
+	return store, managed, request, providers
+}
+
+func TestAsyncStructuredRequestHoldsItsMemoryLeaseUntilTheWorkerEnds(t *testing.T) {
+	release := make(chan struct{})
+	store, managed, request, providers := structuredAsyncMemoryFixture(t, "async-memory-held", func(context.Context, *providerRouter, chatRequestParameters, *zap.SugaredLogger) (textGenerationResult, error) {
+		<-release
+		return textGenerationResult{text: `{"decision":"pass"}`}, nil
+	})
+	defer store.workers.stop()
+	guard := newRequestMemoryGuard(100, requestMemoryTestWait)
+	lease, err := guard.acquire(t.Context(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ginContext, response := structuredSubmitContext(t, t.Context())
+	ginContext.Set(contextKeyRequestMemoryLease, lease)
+	body := []byte(`{"messages":[{"role":"user","content":"review"}]}`)
+	if !submitStructuredChatRequest(ginContext, providers, request, structuredTestTenant(t, "async-memory-held"), body, store, managed, zap.NewNop().Sugar(), time.Now()) || response.Code != http.StatusAccepted {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	if _, err := guard.acquire(t.Context(), 1); !errors.Is(err, errRequestMemoryCapacityExceeded) {
+		t.Fatalf("running async request released its memory: %v", err)
+	}
+	close(release)
+	store.workers.active.Wait()
+	assertRequestMemoryAvailable(t, guard, 100)
+}
+
+func TestAsyncStructuredRequestReleasesItsMemoryLeaseWhenItsWorkerCannotStart(t *testing.T) {
+	for _, testCase := range []struct {
+		name      string
+		withLease bool
+	}{
+		{name: "service shutdown", withLease: true},
+		{name: "route without memory guard", withLease: false},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			store, managed, request, providers := structuredAsyncMemoryFixture(t, "async-memory-"+strings.ReplaceAll(testCase.name, " ", "-"), nil)
+			store.workers.stop()
+			guard := newRequestMemoryGuard(100, requestMemoryTestWait)
+			ginContext, response := structuredSubmitContext(t, t.Context())
+			delete(ginContext.Keys, contextKeyRequestMemoryLease)
+			if testCase.withLease {
+				lease, err := guard.acquire(t.Context(), 100)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ginContext.Set(contextKeyRequestMemoryLease, lease)
+			}
+			body := []byte(`{"messages":[{"role":"user","content":"review"}]}`)
+			if submitStructuredChatRequest(ginContext, providers, request, structuredTestTenant(t, "async-memory-stopped"), body, store, managed, zap.NewNop().Sugar(), time.Now()) || response.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+			}
+			assertRequestMemoryAvailable(t, guard, 100)
+		})
+	}
+}
+
+func TestFinancialQuoteRoutesRejectRequestsAboveTheMemoryBudgetWithTypedError(t *testing.T) {
+	fixture := newQuotedFixture(t)
+	held, err := fixture.runtime.memory.acquire(t.Context(), DefaultRequestMemoryBudgetBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.release()
+	rejected := fixture.exchange(t, http.MethodPost, "", "quote-memory-budget", quoteNativeInput(), http.StatusServiceUnavailable)
+	if rejected["error"].(map[string]any)["code"] != llmproxycontract.ErrorCodeRequestMemoryCapacityExceeded {
+		t.Fatalf("quote rejection=%v", rejected)
+	}
+}
+
+func TestV2RouteRejectsADeclaredOversizedBodyWithoutWaitingForMemory(t *testing.T) {
+	configuration := Configuration{RequestMemoryBudgetBytes: minimumRequestMemoryBudgetBytes(), RequestTimeoutSeconds: 10}
+	router, err := BuildRouterWithManagedTenantsForTest(t, configuration, zap.NewNop().Sugar(), []ManagedTenantTestConfiguration{StandardManagedTenantTestConfiguration("secret-a")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodyReader, bodyWriter := io.Pipe()
+	chunked := testhttp.BearerRequest(http.MethodPost, "/v2", bodyReader, "secret-a")
+	chunked.Header.Set("Content-Type", "application/json")
+	chunked.ContentLength = -1
+	done := make(chan struct{})
+	go func() {
+		router.ServeHTTP(httptest.NewRecorder(), chunked)
+		close(done)
+	}()
+	if _, err := bodyWriter.Write([]byte(`{`)); err != nil {
+		t.Fatal(err)
+	}
+	oversized := testhttp.BearerRequest(http.MethodPost, "/v2", strings.NewReader(`{"messages":[]}`), "secret-a")
+	oversized.Header.Set("Content-Type", "application/json")
+	oversized.ContentLength = MaxV2RequestBytes + 1
+	response := httptest.NewRecorder()
+	started := time.Now()
+	router.ServeHTTP(response, oversized)
+	if response.Code != http.StatusRequestEntityTooLarge || response.Body.String() != errorPromptPayloadTooLarge || time.Since(started) >= requestMemoryAdmissionWait {
+		t.Fatalf("status=%d body=%s elapsed=%s", response.Code, response.Body.String(), time.Since(started))
+	}
+	_ = bodyWriter.Close()
+	<-done
 }

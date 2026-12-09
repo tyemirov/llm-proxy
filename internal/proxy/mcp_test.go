@@ -25,6 +25,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"github.com/tyemirov/tauth/pkg/oauthvalidator"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
@@ -746,6 +747,42 @@ func TestMCPBodyBound(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMCPRejectsRequestsAboveTheMemoryBudgetWithTypedError(t *testing.T) {
+	// A chunked body is charged the 32 MiB route limit times the measured multiplier of 10, which fills this budget.
+	fixture := newMCPFixtureWithConfig(t, nil, proxy.Configuration{RequestMemoryBudgetBytes: proxy.MaxV2RequestBytes * 10})
+	token := fixture.token(t, "memory-owner", nil)
+	newRequest := func(body io.Reader) *http.Request {
+		request, _ := http.NewRequestWithContext(t.Context(), "POST", fixture.server.URL+"/mcp", body)
+		request.Header.Set("Authorization", "Bearer "+token)
+		request.Header.Set("MCP-Protocol-Version", "2026-07-28")
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Accept", "application/json, text/event-stream")
+		return request
+	}
+	bodyReader, bodyWriter := io.Pipe()
+	held := make(chan struct{})
+	go func() {
+		defer close(held)
+		if response, err := fixture.server.Client().Do(newRequest(bodyReader)); err == nil {
+			response.Body.Close()
+		}
+	}()
+	if _, err := bodyWriter.Write([]byte("{")); err != nil {
+		t.Fatal(err)
+	}
+	response, err := fixture.server.Client().Do(newRequest(strings.NewReader(`{}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != http.StatusServiceUnavailable || response.Header.Get("Retry-After") != "2" || string(body) != `{"error":{"code":"`+llmproxycontract.ErrorCodeRequestMemoryCapacityExceeded+`"}}` {
+		t.Fatalf("status=%d retry_after=%q body=%s", response.StatusCode, response.Header.Get("Retry-After"), body)
+	}
+	_ = bodyWriter.CloseWithError(io.ErrUnexpectedEOF)
+	<-held
 }
 
 func TestMCPStalledUploadDeadline(t *testing.T) {

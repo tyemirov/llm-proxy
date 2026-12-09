@@ -30,7 +30,11 @@ const (
 	headerRetryAfter               = "Retry-After"
 )
 
-var errRequestMemoryCapacityExceeded = errors.New("request memory capacity exceeded")
+var (
+	errRequestMemoryCapacityExceeded = errors.New("request memory capacity exceeded")
+	// errRequestMemoryLeaseMissing identifies a background handoff from a route without the request memory guard.
+	errRequestMemoryLeaseMissing = errors.New("request memory lease missing")
+)
 
 // requestMemoryGuard admits buffered request bodies by their estimated peak heap.
 type requestMemoryGuard struct {
@@ -87,10 +91,27 @@ func (lease *requestMemoryLease) release() {
 	lease.once.Do(func() { lease.guard.semaphore.Release(lease.weight) })
 }
 
+// declaredOversizedBody replaces a body whose declared length exceeds the route limit.
+// Its first read reports the route limit, so the route writes its own 413 without reading the body.
+type declaredOversizedBody struct{ limit int64 }
+
+func (body declaredOversizedBody) Read([]byte) (int, error) {
+	return 0, &http.MaxBytesError{Limit: body.limit}
+}
+
+func (declaredOversizedBody) Close() error { return nil }
+
 // guarded admits the request before its body is read and releases the budget when the handler returns.
+// A declared Content-Length above the route limit is rejected by the route without a memory charge or wait.
 // A handler that hands its work to a background worker takes the lease with takeRequestMemoryLease.
 func (guard *requestMemoryGuard) guarded(maximumBodyBytes int64, reject gin.HandlerFunc, next gin.HandlerFunc) gin.HandlerFunc {
 	return func(ginContext *gin.Context) {
+		if ginContext.Request.ContentLength > maximumBodyBytes {
+			ginContext.Request.Body = declaredOversizedBody{limit: maximumBodyBytes}
+			ginContext.Set(contextKeyRequestMemoryLease, &requestMemoryLease{guard: guard})
+			next(ginContext)
+			return
+		}
 		lease, err := guard.acquire(ginContext.Request.Context(), requestMemoryWeight(ginContext.Request.ContentLength, maximumBodyBytes))
 		if err != nil {
 			reject(ginContext)
@@ -107,10 +128,15 @@ func (guard *requestMemoryGuard) guarded(maximumBodyBytes int64, reject gin.Hand
 }
 
 // takeRequestMemoryLease transfers the admitted budget to the caller, which must release it.
-func takeRequestMemoryLease(ginContext *gin.Context) *requestMemoryLease {
-	lease := ginContext.MustGet(contextKeyRequestMemoryLease).(*requestMemoryLease)
-	lease.transferred.Store(true)
-	return lease
+// A route without the request memory guard has no lease and returns errRequestMemoryLeaseMissing.
+func takeRequestMemoryLease(ginContext *gin.Context) (*requestMemoryLease, error) {
+	lease, found := ginContext.Get(contextKeyRequestMemoryLease)
+	if !found {
+		return nil, errRequestMemoryLeaseMissing
+	}
+	admitted := lease.(*requestMemoryLease)
+	admitted.transferred.Store(true)
+	return admitted, nil
 }
 
 // writeRequestMemoryCapacityExceeded writes the typed 503 rejection of a request that the budget cannot admit.
