@@ -341,7 +341,7 @@ func TestProviderServicesDictionariesCancellationKeepsNativeCreationSingle(t *te
 		close(entered)
 		<-release
 		_, _ = io.WriteString(w, dictionaryNativeJSON)
-	})
+	}, oneMediaSubmission)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	first, err := client.CreateMediaOperation(ctx, "dictionary-active", dictionaryOperationInput())
@@ -366,8 +366,8 @@ func TestProviderServicesDictionariesCancellationKeepsNativeCreationSingle(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err = client.CancelMediaOperation(ctx, second.OperationID)
+	result, err = cancelUndispatchedMediaOperation(t, client, second.OperationID)
 	if err != nil || result.State != "cancelled" || posts.Load() != 1 {
-		t.Fatalf("queued cancellation=%+v err=%v posts=%d", result, err, posts.Load())
+		t.Fatalf("undispatched cancellation=%+v err=%v posts=%d", result, err, posts.Load())
 	}
 }

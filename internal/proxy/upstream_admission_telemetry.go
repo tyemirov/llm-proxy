@@ -18,6 +18,7 @@ const (
 	logFieldAdmissionOriginQueued                             = "origin_queued"
 	logFieldAdmissionOperationID                              = "operation_id"
 	upstreamDecisionAdmitted        upstreamAdmissionDecision = "admitted"
+	upstreamDecisionDeferred        upstreamAdmissionDecision = "deferred"
 	upstreamDecisionRejected        upstreamAdmissionDecision = "rejected"
 	upstreamDecisionActive          upstreamAdmissionDecision = "active"
 	upstreamDecisionCapacityWait    upstreamAdmissionDecision = "capacity_wait"

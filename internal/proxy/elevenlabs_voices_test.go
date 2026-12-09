@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,84 @@ import (
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
 )
+
+// The checked-in contracts admit the current ElevenLabs preview origins. Preview
+// reads never carry the provider credential. Only native HTTP transport is injected.
+func TestElevenLabsVoicePreviewsUseCheckedInOrigins(t *testing.T) {
+	for _, origin := range []string{"https://storage.googleapis.com", "https://api.us.elevenlabs.io", "https://api.us.elevenlabs.io.example", "http://api.us.elevenlabs.io", "https://unknown.example"} {
+		t.Run(origin, func(t *testing.T) {
+			allowed := origin == "https://storage.googleapis.com" || origin == "https://api.us.elevenlabs.io"
+			var previewReads atomic.Int32
+			previous := proxy.HTTPClient
+			proxy.HTTPClient = coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
+				respond := func(mime, body string) (*http.Response, error) {
+					return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{mime}}, ContentLength: int64(len(body)), Body: io.NopCloser(strings.NewReader(body)), Request: request}, nil
+				}
+				if request.URL.Host != "api.elevenlabs.io" {
+					previewReads.Add(1)
+					if !allowed || request.Method != http.MethodGet || request.URL.Scheme+"://"+request.URL.Host != origin || request.URL.Path != "/premade/george/preview.mp3" {
+						return nil, fmt.Errorf("unexpected preview transport")
+					}
+					if request.Header.Get("xi-api-key") != "" || request.Header.Get("Authorization") != "" {
+						t.Error("preview request contains provider credentials")
+					}
+					return respond("audio/mpeg", "ID3preview")
+				}
+				if request.Header.Get("xi-api-key") != "eleven-test-key" {
+					t.Error("native provider credential differs")
+				}
+				switch request.Method + " " + request.URL.Path {
+				case "GET /v1/user/subscription":
+					return respond("application/json", elevenQuotaFixture)
+				case "GET /v2/voices":
+					return respond("application/json", strings.ReplaceAll(`{"voices":[{"voice_id":"native-george","name":"George","category":"premade","description":null,"labels":{},"high_quality_base_model_ids":[],"verified_languages":[],"preview_url":"PREVIEW/premade/george/preview.mp3"}],"has_more":false,"total_count":1,"next_page_token":null}`, "PREVIEW", origin))
+				default:
+					return nil, fmt.Errorf("unexpected native protocol route %s %s", request.Method, request.URL.Path)
+				}
+			})
+			t.Cleanup(func() { proxy.HTTPClient = previous })
+			router := newManagementRouterWithDatabasePath(t, checkedInOriginConfiguration(t), filepath.Join(t.TempDir(), "voice-previews.sqlite"))
+			application := httptest.NewServer(router)
+			defer application.Close()
+			owner := managementSessionCookie(t, "voice-preview-owner")
+			tenant := managementDefaultTenantTestID(t, router, owner)
+			secret := generateManagementTenantSecret(t, router, owner, tenant)
+			connection := accountConnectionExchange(t, router, owner, http.MethodPost, "/connections", map[string]any{"name": "Voices", "provider": "elevenlabs", "fields": map[string]string{"api_key": "eleven-test-key"}}, http.StatusCreated)
+			accountConnectionExchange(t, router, owner, http.MethodPut, "/tenants/"+tenant+"/connections/elevenlabs", map[string]string{"kind": "account_connection", "resource_id": connection["id"].(string)}, http.StatusOK)
+			read := func(path string) (int, []byte) {
+				t.Helper()
+				request, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, application.URL+path, nil)
+				request.Header.Set("Authorization", "Bearer "+secret)
+				response, err := application.Client().Do(request)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer response.Body.Close()
+				body, _ := io.ReadAll(response.Body)
+				return response.StatusCode, body
+			}
+			status, body := read("/model/v1/voices?provider=elevenlabs&search=george")
+			if !allowed {
+				if status != http.StatusBadGateway || !strings.Contains(string(body), "media_voice_provider_error") || previewReads.Load() != 0 {
+					t.Fatalf("untrusted preview origin status=%d body=%s preview_reads=%d", status, body, previewReads.Load())
+				}
+				return
+			}
+			var page struct {
+				Voices []struct {
+					Preview string `json:"preview"`
+				} `json:"voices"`
+			}
+			if status != http.StatusOK || json.Unmarshal(body, &page) != nil || len(page.Voices) != 1 || page.Voices[0].Preview == "" {
+				t.Fatalf("voice discovery status=%d body=%s", status, body)
+			}
+			status, body = read(page.Voices[0].Preview)
+			if status != http.StatusOK || string(body) != "ID3preview" || previewReads.Load() != 1 {
+				t.Fatalf("preview status=%d body=%s preview_reads=%d", status, body, previewReads.Load())
+			}
+		})
+	}
+}
 
 func TestElevenLabsVoicesPreservePagesAndPrivateAccountAuthority(t *testing.T) {
 	for _, provider := range []string{"elevenlabs", "voice-resource-fixture"} {

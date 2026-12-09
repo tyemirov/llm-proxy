@@ -1,7 +1,6 @@
 package proxy_test
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -16,7 +15,9 @@ import (
 	"go.uber.org/zap"
 )
 
-func TestImageGenerationAdmissionRejectionIsDefinite(t *testing.T) {
+// An accepted image operation waits for upstream admission instead of failing.
+// It reaches the provider once after the held submission releases capacity.
+func TestImageGenerationWaitsForUpstreamAdmission(t *testing.T) {
 	for _, surface := range []string{"images", "responses"} {
 		for _, capability := range []string{llmproxycontract.MediaCapabilityImageGenerate, llmproxycontract.MediaCapabilityImageEdit} {
 			t.Run(surface+"/"+capability, func(t *testing.T) {
@@ -40,10 +41,10 @@ func TestImageGenerationAdmissionRejectionIsDefinite(t *testing.T) {
 				endpoints := proxy.NewEndpoints()
 				endpoints.SetProviderBaseURL(proxy.ProviderNameOpenAI, upstream.URL)
 				capacity := testfixtures.UpstreamCapacity(4, 4)
-				capacity.Media = proxy.UpstreamCapacityLimit{Active: 1, Admitted: 1}
+				capacity.Media = proxy.UpstreamCapacityLimit{Active: 1, Admitted: 2}
 				router, err := testfixtures.BuildManagedRouter(t, proxy.Configuration{
 					ProviderCatalog: testfixtures.ProviderCatalog(t), AssetStorePath: t.TempDir(), Endpoints: endpoints,
-					UpstreamCapacity: capacity, MediaOperationWorkers: 2,
+					UpstreamCapacity: capacity,
 				}, zap.NewNop().Sugar(), testfixtures.ManagedTenant{
 					Secret: "image-admission-owner", Defaults: proxy.TenantDefaults{Provider: proxy.ProviderNameOpenAI, Model: "gpt-6.2-sol"},
 					ProviderKeys: map[string]string{proxy.ProviderNameOpenAI: "image-admission-provider"},
@@ -86,33 +87,35 @@ func TestImageGenerationAdmissionRejectionIsDefinite(t *testing.T) {
 				}
 				create := func() (llmproxyclient.MediaOperation, error) {
 					if capability == llmproxycontract.MediaCapabilityImageEdit {
-						return client.CreateImageEditing(t.Context(), "rejected-media-capacity", llmproxyclient.ImageEditingInput{ImageGenerationInput: input, ImageAssetIDs: []string{assetID}})
+						return client.CreateImageEditing(t.Context(), "waiting-media-capacity", llmproxyclient.ImageEditingInput{ImageGenerationInput: input, ImageAssetIDs: []string{assetID}})
 					}
-					return client.CreateImageGeneration(t.Context(), "rejected-media-capacity", input)
+					return client.CreateImageGeneration(t.Context(), "waiting-media-capacity", input)
 				}
 				accepted, err := create()
 				if err != nil {
 					t.Fatal(err)
 				}
-				completed := waitForImageGeneration(t, client, accepted)
-				if completed.State != proxy.MediaOperationStateFailed || completed.Error == nil || completed.Error.Code != llmproxycontract.ErrorCodeMediaOperationUnavailable || calls.Load() != 1 {
-					t.Fatalf("local admission rejection: state=%s error=%v provider calls=%d", completed.State, completed.Error, calls.Load())
+				waitUntil := time.Now().Add(200 * time.Millisecond)
+				for time.Now().Before(waitUntil) {
+					waiting, err := client.GetMediaOperation(t.Context(), accepted.OperationID)
+					if err != nil || (waiting.State != proxy.MediaOperationStateQueued && waiting.State != proxy.MediaOperationStateRunning) || calls.Load() != 1 {
+						t.Fatalf("waiting operation: result=%+v error=%v provider calls=%d", waiting, err, calls.Load())
+					}
+					time.Sleep(10 * time.Millisecond)
 				}
 				duplicate, err := create()
-				if err != nil || duplicate.OperationID != accepted.OperationID || duplicate.State != proxy.MediaOperationStateFailed || calls.Load() != 1 {
-					t.Fatalf("repeated rejected intent: result=%+v error=%v calls=%d", duplicate, err, calls.Load())
-				}
-				if assetID != "" {
-					if err := client.DeleteAsset(t.Context(), assetID); err != nil {
-						t.Fatalf("known rejection retained input asset: %v", err)
-					}
+				if err != nil || duplicate.OperationID != accepted.OperationID || calls.Load() != 1 {
+					t.Fatalf("repeated waiting intent: result=%+v error=%v calls=%d", duplicate, err, calls.Load())
 				}
 				releaseProvider()
-				waitContext, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-				defer cancel()
-				unknown, err := client.WaitMediaOperation(waitContext, first.OperationID, time.Millisecond)
-				if err != nil || unknown.State != proxy.MediaOperationStateUncertain || unknown.Error == nil || unknown.Error.Code != "provider_outcome_unknown" {
-					t.Fatalf("dispatched server failure: result=%+v error=%v", unknown, err)
+				for _, operation := range []llmproxyclient.MediaOperation{first, accepted} {
+					unknown := waitForImageGeneration(t, client, operation)
+					if unknown.State != proxy.MediaOperationStateUncertain || unknown.Error == nil || unknown.Error.Code != "provider_outcome_unknown" {
+						t.Fatalf("dispatched server failure: result=%+v", unknown)
+					}
+				}
+				if calls.Load() != 2 {
+					t.Fatalf("provider calls=%d want=2", calls.Load())
 				}
 			})
 		}

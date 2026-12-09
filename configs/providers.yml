@@ -9133,7 +9133,7 @@ providers:
             method: GET
             default_base_url: https://api.elevenlabs.io
             path: /v2/voices
-          artifact_origins: [https://storage.googleapis.com]
+          artifact_origins: [https://storage.googleapis.com, https://api.us.elevenlabs.io]
           components:
             request_codec: {id: elevenlabs_voices}
             response_codec: {id: elevenlabs_voices}

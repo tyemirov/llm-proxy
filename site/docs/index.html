@@ -11,7 +11,7 @@
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/docs/">
     <meta name="twitter:card" content="summary">
-    <meta name="openapi-source-sha256" content="1ccdf693ee2c2d5ee63e9c38179889103fc70d31acc1cf32ec629a1d9b2e09dc">
+    <meta name="openapi-source-sha256" content="1e7f9b375d473699789c55571c55d796c3a1acfb93e545cda4f8c7b8792c8cf9">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css?v=20261204referencefixes">
     <script type="module" src="/assets/llm-proxy/js/ui/apiReference.js?v=20261204referencefixes"></script>
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="1ccdf693ee2c2d5ee63e9c38179889103fc70d31acc1cf32ec629a1d9b2e09dc">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="1e7f9b375d473699789c55571c55d796c3a1acfb93e545cda4f8c7b8792c8cf9">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -4718,7 +4718,7 @@
         <section id="openapi-yaml" aria-labelledby="openapi-yaml-title">
           <h2 id="openapi-yaml-title">Canonical OpenAPI source</h2>
           <p>The sole canonical wire contract for llm-proxy-owned proxy, browser configuration, and management endpoints. Each configured text model owns one explicit upstream wire contract and execution lifecycle. OpenAI Gemini 3.5 Transcribe accepts file dictation through synchronous Interactions. The filename extension selects a supported audio MIME type. An unsupported extension returns HTTP 400 with invalid_audio_input. The upload byte limit applies. Gemini enforces its one-hour audio duration limit. Gemini 3.6 Flash accepts reasoning efforts minimal, low, medium, and high. Gemini 3.7 Flash accepts low, medium, and high. An omitted effort leaves the provider default in effect. Both routes accept text, image, and audio input with a maximum of 65,536 output tokens. Responses and Gemini 3.x Interactions use stored pollable resources. OpenAI-compatible Chat Completions and Anthropic Messages complete synchronously. Generation responses remain synchronous. A hosted duplicate can return an active receipt. The proxy does not expose provider resource identifiers. For customer-owned credentials, OpenAI resource ids remain in memory only. The adapter does not cancel or delete stored Responses. The OpenAI account retention policy applies. For hosted work, the journal keeps private provider resource identifiers. For customer-owned credentials, background Gemini interaction ids are request-local. The adapter cancels active resources and deletes every stored interaction on exit. Each Gemini Interactions route rejects assistant history before provider dispatch. An incomplete Gemini response returns a provider error without replay. TAuth-owned endpoints are outside this contract. Contributors must update this document in the same change as any owned handler or bundled-client wire change.</p>
-          <p>Source SHA-256 <code>1ccdf693ee2c2d5ee63e9c38179889103fc70d31acc1cf32ec629a1d9b2e09dc</code></p>
+          <p>Source SHA-256 <code>1e7f9b375d473699789c55571c55d796c3a1acfb93e545cda4f8c7b8792c8cf9</code></p>
           <pre class="api-schema-source" tabindex="0"><code>openapi: 3.1.0
 info:
   title: LLM Proxy HTTP API
@@ -16431,7 +16431,7 @@ components:
           properties:
             code:
               type: string
-              enum: [provider_error, provider_rate_limited, operation_deadline_exceeded, provider_outcome_unknown, worker_claim_lost, worker_shutdown, asset_publication_failed, provider_result_invalid, media_operation_unavailable, usage_journal_unavailable]
+              enum: [provider_error, provider_rate_limited, operation_deadline_exceeded, operation_not_started, provider_outcome_unknown, worker_claim_lost, worker_shutdown, asset_publication_failed, provider_result_invalid, media_operation_unavailable, usage_journal_unavailable]
         cost:
           type: object
           additionalProperties: false

@@ -57,8 +57,14 @@ connection version, route, image model, and text model. Native identifiers remai
 private. Both surfaces support `stream` and up to three `partial_images`.
 Operation reads expose verified previews in `partial_outputs`.
 
+An accepted operation waits for upstream admission before its first provider request.
+That request rechecks cancellation and the accepted connection version.
+If its deadline passes first, it produces `failed` with `operation_not_started`.
+Cancellation before that request produces `cancelled` without a provider request.
+A shutdown before that request returns the operation to `queued`.
+A hosted operation keeps its funds hold while it is queued.
 Local admission rejection before image submission produces `failed` with `media_operation_unavailable`.
-The service releases input assets after this definite failure.
+The service releases input assets after these definite outcomes.
 The same idempotency key identifies the failed operation without another provider call.
 A transport error after provider dispatch can produce `uncertain` because provider execution is not known.
 
@@ -74,14 +80,18 @@ cancellation requires provider confirmation. The gateway does not submit accepte
 work again. Source tests use local providers. Client
 publication, deployment, and live provider acceptance require separate evidence.
 
+Each accepted cloud operation runs when the service claims it.
+Upstream admission bounds its provider requests.
+Accepted operations use at most `active` minus `interactive_reserve` requests on an origin and no origin queue slots.
+`server.upstream_capacity.media.admitted` limits queued and running accepted operations for the service.
+`server.upstream_capacity.tenant.admitted` limits them for one tenant.
+A request beyond either limit receives `429` with `media_operation_capacity_exceeded`.
+
 The media worker settings are explicit under `server`:
 
 | Setting | Default | Meaning |
 | --- | ---: | --- |
-| `media_operation_workers` | `2` | In-process workers that claim accepted cloud operations. |
 | `dictator_media_operation_workers` | `1` | Isolated workers that claim accepted Dictator operations. |
-| `media_operation_capacity` | `32` | Maximum active accepted operations for the service. |
-| `tenant_media_operation_capacity` | `4` | Maximum active accepted operations for one tenant. |
 | `media_operation_lifetime_seconds` | `900` | Execution authority from acceptance. |
 | `media_operation_claim_seconds` | `60` | Worker claim lifetime. |
 | `media_operation_claim_renewal_seconds` | `20` | Claim renewal and maintenance interval. |

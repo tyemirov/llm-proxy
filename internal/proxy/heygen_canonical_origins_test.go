@@ -20,7 +20,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func heygenCanonicalOriginConfiguration(t *testing.T) proxy.Configuration {
+func checkedInOriginConfiguration(t *testing.T) proxy.Configuration {
 	t.Helper()
 	document, err := os.ReadFile("../../configs/providers.yml")
 	if err != nil {
@@ -106,7 +106,7 @@ func TestHeyGenCanonicalAvatarVideoOutputOrigins(t *testing.T) {
 				}
 			})
 			t.Cleanup(func() { proxy.HTTPClient = previous })
-			configuration := heygenCanonicalOriginConfiguration(t)
+			configuration := checkedInOriginConfiguration(t)
 			router := newManagementRouterWithDatabasePath(t, configuration, filepath.Join(t.TempDir(), "canonical-avatar.sqlite"))
 			application := httptest.NewServer(router)
 			defer application.Close()
@@ -184,7 +184,7 @@ func TestHeyGenCanonicalAvatarVideoOutputOrigins(t *testing.T) {
 }
 
 func TestHeyGenCanonicalOriginAllocationContract(t *testing.T) {
-	configuration := heygenCanonicalOriginConfiguration(t)
+	configuration := checkedInOriginConfiguration(t)
 	old := []string{"https://resource.heygen.ai", "https://files.heygen.ai"}
 	current := append(append([]string{}, old...), "https://files2.heygen.ai", "https://resource2.heygen.ai")
 	for _, provider := range configuration.ProviderCatalog.Schema().Providers {
@@ -214,7 +214,7 @@ func TestHeyGenCanonicalOriginAllocationContract(t *testing.T) {
 		}
 	}
 	capacity := configuration.UpstreamCapacity
-	if capacity.Global != (proxy.UpstreamCapacityLimit{Active: 32, Admitted: 736}) || capacity.Tenant != (proxy.UpstreamCapacityLimit{Active: 8, Admitted: 32}) || capacity.Account != (proxy.UpstreamCapacityLimit{Active: 8, Admitted: 32}) || capacity.Media != (proxy.UpstreamCapacityLimit{Active: 24, Admitted: 256}) || capacity.Status != (proxy.UpstreamCapacityLimit{Active: 8, Admitted: 128}) || capacity.Transfer != (proxy.UpstreamCapacityLimit{Active: 8, Admitted: 128}) || capacity.InteractiveReserve != 1 {
+	if capacity.Global != (proxy.UpstreamCapacityLimit{Active: 32, Admitted: 739}) || capacity.Tenant != (proxy.UpstreamCapacityLimit{Active: 8, Admitted: 32}) || capacity.Account != (proxy.UpstreamCapacityLimit{Active: 8, Admitted: 32}) || capacity.Media != (proxy.UpstreamCapacityLimit{Active: 24, Admitted: 256}) || capacity.Status != (proxy.UpstreamCapacityLimit{Active: 8, Admitted: 128}) || capacity.Transfer != (proxy.UpstreamCapacityLimit{Active: 8, Admitted: 128}) || capacity.InteractiveReserve != 1 {
 		t.Fatal("canonical capacity limits differ from the exact allocation contract")
 	}
 	total := 0

@@ -189,6 +189,12 @@ func TestProviderServicesAlignWithoutInventedModel(t *testing.T) {
 	}
 }
 
+// oneMediaSubmission lets one provider submission run at a time, so a later
+// operation waits in upstream admission before dispatch.
+func oneMediaSubmission(configuration *proxy.Configuration) {
+	configuration.UpstreamCapacity.Media = proxy.UpstreamCapacityLimit{Active: 1, Admitted: 100}
+}
+
 // The fixture keeps real HTTP, storage, credentials, admission, and workers.
 func providerServicesFixture(t *testing.T, native http.HandlerFunc, changes ...func(*proxy.Configuration)) (llmproxyclient.Client, *gorm.DB, func(...func()) llmproxyclient.Client) {
 	t.Helper()
@@ -203,7 +209,7 @@ func providerServicesFixture(t *testing.T, native http.HandlerFunc, changes ...f
 	t.Cleanup(upstream.Close)
 	catalog := elevenResourceCatalog(t, "elevenlabs", upstream.URL)
 	databasePath := filepath.Join(t.TempDir(), "alignment.sqlite")
-	configuration := proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir(), MaxAssetBytes: 128 << 10, UpstreamCapacity: testfixtures.UpstreamCapacity(4, 100), MediaOperationWorkers: 1, MediaOperationClaimSeconds: 7200, MediaOperationClaimRenewalSeconds: 3600}
+	configuration := proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir(), MaxAssetBytes: 128 << 10, UpstreamCapacity: testfixtures.UpstreamCapacity(4, 100), MediaOperationClaimSeconds: 7200, MediaOperationClaimRenewalSeconds: 3600}
 	for _, change := range changes {
 		change(&configuration)
 	}
@@ -413,7 +419,7 @@ func TestProviderServicesInvalidInputsAndQueuedCancellation(t *testing.T) {
 		close(entered)
 		<-release
 		_, _ = io.WriteString(w, `{"characters":[],"words":[{"text":"hello","start":0,"end":1}]}`)
-	})
+	}, oneMediaSubmission)
 	input := providerServicesInput(t, client)
 	for index, body := range []string{`{}`, `{"audio_asset_id":"ast_0123456789abcdef0123456789abcdef","transcript":"hello"}`, `{"transcript":" "}`, `{"transcript":"hello","unknown":1}`} {
 		invalid := input
@@ -450,9 +456,9 @@ func TestProviderServicesInvalidInputsAndQueuedCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	canceled, err = client.CancelMediaOperation(t.Context(), second.OperationID)
+	canceled, err = cancelUndispatchedMediaOperation(t, client, second.OperationID)
 	if err != nil || canceled.State != "cancelled" || canceled.CancellationState != "confirmed" || submissions.Load() != 1 {
-		t.Fatalf("queued cancel=%+v err=%v", canceled, err)
+		t.Fatalf("undispatched cancel=%+v err=%v", canceled, err)
 	}
 }
 

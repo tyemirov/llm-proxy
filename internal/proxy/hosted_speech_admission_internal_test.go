@@ -270,8 +270,19 @@ func testHostedSpeechAuthority(t *testing.T, transition string) {
 			t.Fatalf("gRPC submitted work after authority became %s: %d", transition, upstream.submissions.Load())
 		}
 		replay := hostedSpeechHTTP(t, server, "speech-intent", intent, http.StatusOK)
-		if replay["operation_id"] != id || reservations.Load() != 2 {
-			t.Fatal("rejected dispatch changed accepted identity or reservation")
+		// Authority is checked when the first provider request dispatches, so
+		// the rejected dispatch reserves no funds beyond the accepted operation.
+		if replay["operation_id"] != id || reservations.Load() != 1 {
+			t.Fatalf("rejected dispatch changed accepted identity or reservation: reservations=%d", reservations.Load())
+		}
+		// A revoked grant fails the operation. An obsolete worker cannot change
+		// it, so the operation stays running for the next claim.
+		wantState := MediaOperationStateFailed
+		if transition == "expired" {
+			wantState = MediaOperationStateRunning
+		}
+		if state := hostedMediaWorkerStatus(t, server, id)["state"]; state != wantState {
+			t.Fatalf("rejected dispatch state=%v want=%s", state, wantState)
 		}
 		return
 	}

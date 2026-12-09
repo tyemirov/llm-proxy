@@ -170,8 +170,8 @@ command: [make, ci]`)
 		{"system-one", "/v1/systemone", 90},
 		{"default", "/", 90},
 	}
-	if len(handlers) != len(expectedHandlers)+2 {
-		testingInstance.Fatalf("API handlers=%d want=%d", len(handlers), len(expectedHandlers)+2)
+	if len(handlers) != len(expectedHandlers)+3 {
+		testingInstance.Fatalf("API handlers=%d want=%d", len(handlers), len(expectedHandlers)+3)
 	}
 	for _, expected := range expectedHandlers {
 		handler := currentContractMap(testingInstance, handlers[expected.id])
@@ -185,6 +185,14 @@ command: [make, ci]`)
 	systemOne := currentContractMap(testingInstance, handlers["system-one"])
 	requireCurrentContractValue(testingInstance, "System One caller-owned response duration", systemOne["transport"], nil)
 	requireCurrentContractValue(testingInstance, "System One upstream", systemOne["upstream"], "llm-proxy.http")
+	// Clients poll active media operations, and the status read contract has no 429.
+	mediaOperations := currentContractMap(testingInstance, handlers["media-operations"])
+	mediaOperationsAccess := currentContractMap(testingInstance, mediaOperations["access"])
+	requireCurrentContractValue(testingInstance, "media-operations path", mediaOperations["path_prefix"], "/model/v1/operations")
+	requireCurrentContractValue(testingInstance, "media-operations per-IP limit", mediaOperationsAccess["rate_limit"], nil)
+	requireCurrentContractValue(testingInstance, "media-operations upstream", mediaOperations["upstream"], "llm-proxy.http")
+	requireCurrentContractYAML(testingInstance, "media-operations transport", mediaOperations["transport"], `{protocol: http, dial_timeout_seconds: 10, response_header_timeout_seconds: 3660, read_timeout_seconds: 3660}`)
+	requireCurrentContractYAML(testingInstance, "media-operations browser access", mediaOperationsAccess["browser"], `{allow_credentials: true, allowed_origins: [https://llm-proxy.mprlab.com]}`)
 	for _, expected := range []struct{ id, path string }{
 		{"mcp", "/mcp"},
 		{"mcp-oauth-metadata", "/.well-known/oauth-protected-resource/mcp"},

@@ -45,12 +45,13 @@ func TestHostedMediaDispatchJournalFailuresPreventProviderCalls(t *testing.T) {
 			if !failed.Load() {
 				t.Fatal("dispatch journal failure was not exercised")
 			}
-			fixture.assertFailure(t, MediaOperationStateUncertain, 0)
+			// Authorization precedes dispatch, so the provider outcome is a certain failure.
+			fixture.assertFailure(t, MediaOperationStateFailed, 0)
 			if !reflect.DeepEqual(before, fixture.state(t)) {
 				t.Fatal("dispatch journal failure changed financial resources")
 			}
 			assertFundsCreditRemainder(t, fixture.database, "0", "1")
-			fixture.recover(t, MediaOperationStateUncertain)
+			fixture.recover(t, MediaOperationStateFailed)
 			assertFundsCreditRemainder(t, fixture.database, "0", "1")
 		})
 	}

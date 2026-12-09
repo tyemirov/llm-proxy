@@ -2024,6 +2024,7 @@ public enum MediaOperationErrorCode: String, Codable, Sendable, Equatable {
     case `providerError` = "provider_error"
     case `providerRateLimited` = "provider_rate_limited"
     case `operationDeadlineExceeded` = "operation_deadline_exceeded"
+    case `operationNotStarted` = "operation_not_started"
     case `providerOutcomeUnknown` = "provider_outcome_unknown"
     case `workerClaimLost` = "worker_claim_lost"
     case `workerShutdown` = "worker_shutdown"

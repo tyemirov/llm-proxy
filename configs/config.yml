@@ -4,7 +4,7 @@ server:
   port: 8080
   log_level: info
   upstream_capacity:
-    global: {active: 32, admitted: 736}
+    global: {active: 32, admitted: 739}
     tenant: {active: 8, admitted: 32}
     account: {active: 8, admitted: 32}
     media: {active: 24, admitted: 256}
@@ -21,6 +21,7 @@ server:
       - {origin: https://files2.heygen.ai, active: 4, queued: 24}
       - {origin: https://resource2.heygen.ai, active: 4, queued: 24}
       - {origin: https://storage.googleapis.com, active: 2, queued: 1}
+      - {origin: https://api.us.elevenlabs.io, active: 2, queued: 1}
       - {origin: https://queue.fal.run, active: 4, queued: 24}
       - {origin: https://fal.media, active: 4, queued: 24}
       - {origin: https://v3.fal.media, active: 4, queued: 24}
@@ -44,10 +45,7 @@ server:
   max_prompt_bytes: 4194304
   max_asset_bytes: 2000000000
   asset_retention_seconds: 172800
-  media_operation_workers: 2
   dictator_media_operation_workers: 1
-  media_operation_capacity: 32
-  tenant_media_operation_capacity: 4
   media_operation_lifetime_seconds: 900
   media_operation_claim_seconds: 60
   media_operation_claim_renewal_seconds: 20

@@ -87,8 +87,10 @@ The response uses `Cache-Control: no-store` and `X-Content-Type-Options: nosniff
 
 The gateway checks tenant ownership and current account authority before the native request.
 The native URL must use an artifact origin declared in the voice transport.
-The ElevenLabs transport declares `https://storage.googleapis.com`.
-The gateway sends no provider credential to that origin.
+The ElevenLabs transport declares `https://storage.googleapis.com` and `https://api.us.elevenlabs.io`.
+ElevenLabs returns premade voice previews on both origins. The second origin is the documented US API server.
+The gateway sends no provider credential to a preview origin.
+A page that contains a preview on an undeclared origin returns `502 media_voice_provider_error`.
 Preview downloads use shared transfer admission, a 30-second timeout, and an 8 MiB limit.
 Invalid native responses return a sanitized `502` response.
 
