@@ -6191,7 +6191,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Files: `configs/providers.yml`, provider service and alignment modules, durable operation and usage modules, both clients, OpenAPI, browser views, and public tests.
   Contract: An omitted operation model selects only a declared service. Discovery includes `services`. Model routes retain exact model selection.
   Contract: This source result does not establish deployment, client publication, native provider qualification, or MediaOps consumer acceptance.
-  Runtime evidence (2026-12-09): The deployed public catalog returned HTTP 200 and listed the ElevenLabs `audio_alignment` service. Discovery with the LLM Proxy API keys configured in the MediaOps and Creative Director development environments returned HTTP 200 without `elevenlabs` `audio.align` in `services`. ElevenLabs tenant diagnostics returned `404 provider_diagnostics_not_found` for both keys.
+  Runtime evidence (2026-12-09): The deployed public catalog returned HTTP 200 and listed ElevenLabs `audio_alignment`. With the gateway origin and API key configured in the running MediaOps release `26.1204.110104`, `GET /model/v1/capabilities` returned HTTP 200 without the ElevenLabs `audio.align` service. ElevenLabs diagnostics returned `404 provider_diagnostics_not_found`. The MediaOps and Creative Director development keys produced the same result.
   Consumer handoff: MediaOps I105 switches its alignment workflow to this service. Verify the ElevenLabs connection assignment for the tenant that MediaOps uses. Creative Director I016 verifies the caller path through MediaOps.
   Validation: Start with failing public HTTP and browser tests.
   Validation: Prove one connection across model offerings and services, a second catalog identity, exact dispatch, and no retry of uncertain mutations.
@@ -8574,9 +8574,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Complete the P011 second-provider acceptance procedure for each protocol adapter added or changed in this slice.
   - Prove all read-only, paid, upload, streaming, and recovery paths; bounded
     concurrency; cancellation; exact output order; and artifact integrity.
-  - Run explicitly enabled minimal ElevenLabs live acceptance only after the
-    fake provider suite and repository CI pass.
   - Start with the required failing integration test. Complete validation under the current repository policy.
+  Operational follow-up:
+  - Record separately authorized live provider checks with the consumer's effective tenant.
   Delivery boundary:
   - Separate generation, retained-resource operations, and music into bounded implementation slices when their contracts permit it.
   - Keep each migrated capability on one execution path and preserve current consumer behavior.
