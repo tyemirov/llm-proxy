@@ -22,8 +22,13 @@ import (
 
 func TestStructuredAsyncWorkersStopAcceptedWork(t *testing.T) {
 	workers := newStructuredRequestWorkers()
+	guard := newRequestMemoryGuard(100, time.Millisecond)
+	lease, err := guard.acquire(t.Context(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
 	started, stopped := make(chan struct{}), make(chan struct{})
-	if !workers.start(func(ctx context.Context) {
+	if !workers.start(lease, func(ctx context.Context) {
 		if _, bounded := ctx.Deadline(); bounded {
 			t.Error("admitted model work has an overall deadline")
 		}
@@ -34,11 +39,20 @@ func TestStructuredAsyncWorkersStopAcceptedWork(t *testing.T) {
 		t.Fatal("running application rejected work")
 	}
 	<-started
+	if _, err := guard.acquire(t.Context(), 1); !errors.Is(err, errRequestMemoryCapacityExceeded) {
+		t.Fatalf("running worker released its request memory: %v", err)
+	}
 	workers.stop()
 	<-stopped
-	if workers.start(func(context.Context) { t.Error("stopped application dispatched work") }) {
+	assertRequestMemoryAvailable(t, guard, 100)
+	rejectedLease, err := guard.acquire(t.Context(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if workers.start(rejectedLease, func(context.Context) { t.Error("stopped application dispatched work") }) {
 		t.Fatal("stopped application accepted work")
 	}
+	assertRequestMemoryAvailable(t, guard, 100)
 	workers.stop()
 }
 

@@ -28,8 +28,9 @@ const (
 	DefaultMaxRequestTimeoutSeconds = 60 * 60
 	// DefaultMaxPromptBytes limits JSON LLM request bodies accepted by POST /.
 	DefaultMaxPromptBytes = 4 * 1024 * 1024
-	// MaxV2RequestBytes limits each buffered canonical message request.
-	MaxV2RequestBytes = 8 * 1024 * 1024
+	// MaxV2RequestBytes limits each buffered canonical message request and MCP request body to 32 MiB.
+	// Each selected route still enforces its smaller catalog inline_request_bytes limit.
+	MaxV2RequestBytes = 32 * 1024 * 1024
 	// DefaultMaxAssetBytes bounds one tenant asset upload at the largest supported provider file size.
 	DefaultMaxAssetBytes int64 = 2_000_000_000
 	// DefaultAssetRetentionSeconds keeps uploaded tenant assets for 48 hours.
@@ -66,6 +67,7 @@ type Configuration struct {
 	RequestTimeoutSeconds             int
 	MaxRequestTimeoutSeconds          int
 	MaxPromptBytes                    int64
+	RequestMemoryBudgetBytes          int64
 	MaxAssetBytes                     int64
 	AssetRetentionSeconds             int
 	AssetStorePath                    string
@@ -85,6 +87,7 @@ type Configuration struct {
 	upstreamCapacity                  upstreamCapacity
 	managementSessionValidator        *managementSessionValidator
 	requestTimeoutPolicy              requestTimeoutPolicy
+	requestMemoryGuard                *requestMemoryGuard
 	validated                         bool
 	payments                          *paymentSettings
 	hosted                            *hostedRuntimeSettings
@@ -137,6 +140,10 @@ func NewConfiguration(configuration Configuration) (Configuration, error) {
 	if validationError := validateConfig(configuration); validationError != nil {
 		return Configuration{}, validationError
 	}
+	if budgetError := validateRequestMemoryBudget(configuration.RequestMemoryBudgetBytes); budgetError != nil {
+		return Configuration{}, budgetError
+	}
+	configuration.requestMemoryGuard = newRequestMemoryGuard(configuration.RequestMemoryBudgetBytes, requestMemoryAdmissionWait)
 	mcpIngress, mcpIngressError := newMCPIngressPolicy(configuration.MCPIngress, configuration.Port)
 	if mcpIngressError != nil {
 		return Configuration{}, mcpIngressError
@@ -234,6 +241,9 @@ func (configuration *Configuration) ApplyTunables() {
 	}
 	if configuration.MaxPromptBytes <= 0 {
 		configuration.MaxPromptBytes = DefaultMaxPromptBytes
+	}
+	if configuration.RequestMemoryBudgetBytes == 0 {
+		configuration.RequestMemoryBudgetBytes = DefaultRequestMemoryBudgetBytes
 	}
 	if configuration.MaxAssetBytes <= 0 {
 		configuration.MaxAssetBytes = DefaultMaxAssetBytes

@@ -188,7 +188,7 @@ func submitStructuredChatRequest(
 	}
 	if chatRequest.structuredAsync {
 		requestID, endpoint := record.ProxyRequestID, requestLogPath(ginContext.Request.URL)
-		transferred := store.workers.start(func(ctx context.Context) {
+		transferred := store.workers.start(takeRequestMemoryLease(ginContext), func(ctx context.Context) {
 			defer chatRequest.messages.closeMedia()
 			ctx = requestContextWithIdentifier(ctx, requestID)
 			ctx = requestContextWithTelemetry(ctx, newRequestTelemetry(requestID, endpoint))

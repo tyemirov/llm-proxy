@@ -153,6 +153,10 @@ func (doer *qualificationBudgetHTTPDoer) Do(request *http.Request) (*http.Respon
 	return doer.observe(prepared, logical, attempt, offering)
 }
 
+// qualificationResponseMaximumBytes bounds one buffered provider generation response.
+// It is independent of MaxV2RequestBytes, which bounds the outbound generation request body.
+const qualificationResponseMaximumBytes = 8 * 1024 * 1024
+
 func (budget *qualificationBudget) prepare(request *http.Request, identity qualificationTransportIdentity) (*http.Request, qualificationFrozenOffering, error) {
 	var offering qualificationFrozenOffering
 	if request.Body == nil {
@@ -264,9 +268,9 @@ func (doer *qualificationBudgetHTTPDoer) observe(request *http.Request, logical 
 		}
 		return response, backoff.Permanent(errors.Join(errQualificationBudget, doer.budget.suspend()))
 	}
-	body, readErr := io.ReadAll(io.LimitReader(response.Body, MaxV2RequestBytes+1))
+	body, readErr := io.ReadAll(io.LimitReader(response.Body, qualificationResponseMaximumBytes+1))
 	closeErr := response.Body.Close()
-	if readErr != nil || closeErr != nil || len(body) > MaxV2RequestBytes {
+	if readErr != nil || closeErr != nil || len(body) > qualificationResponseMaximumBytes {
 		return nil, backoff.Permanent(errors.Join(errQualificationBudget, doer.budget.suspend()))
 	}
 	response.Body = io.NopCloser(bytes.NewReader(body))

@@ -446,6 +446,7 @@ func TestMediaOperationServiceRejectsInvalidAdapterCatalog(testingInstance *test
 	}
 	configuration.ApplyTunables()
 	configuration.validated = true
+	configuration.requestMemoryGuard = newRequestMemoryGuard(DefaultRequestMemoryBudgetBytes, requestMemoryAdmissionWait)
 	configuration.Endpoints = NewEndpoints()
 	configuration.ProviderCatalog = internalCanonicalProviderCatalog()
 	configuration.UpstreamCapacity = testUpstreamCapacity(1, 1)

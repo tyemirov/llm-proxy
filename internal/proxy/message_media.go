@@ -214,8 +214,9 @@ func decodeMessageMedia(rawData string) ([]byte, error) {
 	if rawData == constants.EmptyString {
 		return nil, fmt.Errorf("%w: attachment data is empty", ErrInvalidChatMessages)
 	}
-	decodedData, decodeError := base64.StdEncoding.DecodeString(rawData)
-	if decodeError != nil || len(decodedData) == 0 || base64.StdEncoding.EncodeToString(decodedData) != rawData {
+	// Strict padded decoding accepts only canonical text except line breaks, which the decoder skips.
+	decodedData, decodeError := base64.StdEncoding.Strict().DecodeString(rawData)
+	if decodeError != nil || len(decodedData) == 0 || strings.ContainsAny(rawData, "\r\n") {
 		return nil, fmt.Errorf("%w: attachment data is not canonical base64", ErrInvalidChatMessages)
 	}
 	return decodedData, nil

@@ -456,6 +456,8 @@ func TestV2RejectsInvalidOrUnsupportedMediaBeforeUpstreamWork(testingInstance *t
 		{name: "empty data", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": ""}}},
 		{name: "empty decoded data", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": "\n"}}},
 		{name: "noncanonical base64", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": validImage["data"].(string) + "\n"}}},
+		{name: "noncanonical base64 padding bits", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": "eB=="}}},
+		{name: "unpadded base64", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "user", attachments: []any{map[string]any{"type": "image", "mime_type": "image/png", "data": "eA"}}},
 		{name: "system attachment", provider: proxy.ProviderNameGemini, model: proxy.ModelNameGemini36Flash, role: "system", attachments: []any{validImage}},
 		{name: "text-only model", provider: proxy.ProviderNameXAI, model: proxy.ModelNameGrok43, role: "user", attachments: []any{validImage}},
 		{name: "provider MIME", provider: proxy.ProviderNameXAI, model: proxy.ModelNameGrok45, role: "user", attachments: []any{messageMediaPayload("image", "image/webp", []byte("webp"))}},

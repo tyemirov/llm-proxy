@@ -110,6 +110,31 @@ func TestV2RejectsJSONAboveTheBufferedServiceLimit(t *testing.T) {
 	}
 }
 
+func TestV2BufferedServiceLimitAdmitsThirtyTwoMiBAndRejectsOneByteAbove(t *testing.T) {
+	const thirtyTwoMiB = 32 * 1024 * 1024
+	router := mediaAssetRouter(t, "https://provider.invalid", t.TempDir(), testfixtures.ModelCatalog(t), 60)
+	envelope := []byte(`{"messages":[]}`)
+	for _, testCase := range []struct {
+		name      string
+		bodyBytes int
+	}{
+		{name: "just under", bodyBytes: thirtyTwoMiB - 1},
+		{name: "at limit", bodyBytes: thirtyTwoMiB},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			payload := append(append([]byte{}, envelope...), bytes.Repeat([]byte(" "), testCase.bodyBytes-len(envelope))...)
+			response := postV2MediaRequest(t, router, "secret-a", payload)
+			if response.Code != http.StatusBadRequest || strings.Contains(response.Body.String(), "prompt payload too large") {
+				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+			}
+		})
+	}
+	response := postV2MediaRequest(t, router, "secret-a", bytes.Repeat([]byte(" "), thirtyTwoMiB+1))
+	if response.Code != http.StatusRequestEntityTooLarge || !strings.Contains(response.Body.String(), "prompt payload too large") {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
 func TestGeminiImageCountLimitAdmitsBoundaryAndRejectsOneAbove(t *testing.T) {
 	upstreamCalls := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {

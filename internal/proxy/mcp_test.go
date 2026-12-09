@@ -717,19 +717,34 @@ func TestMCPAssetStoreFailure(t *testing.T) {
 }
 
 func TestMCPBodyBound(t *testing.T) {
+	const thirtyTwoMiB = 32 * 1024 * 1024
 	fixture := newMCPFixture(t, nil)
-	request, _ := http.NewRequestWithContext(t.Context(), "POST", fixture.server.URL+"/mcp", strings.NewReader(strings.Repeat(" ", proxy.MaxV2RequestBytes+1)))
-	request.Header.Set("Authorization", "Bearer "+fixture.token(t, "body-owner", nil))
-	request.Header.Set("MCP-Protocol-Version", "2026-07-28")
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Accept", "application/json, text/event-stream")
-	response, err := fixture.server.Client().Do(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != 413 {
-		t.Fatalf("body bound status=%d", response.StatusCode)
+	discover := `{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}`
+	for _, testCase := range []struct {
+		name           string
+		body           string
+		expectedStatus int
+	}{
+		{name: "at limit", body: discover + strings.Repeat(" ", thirtyTwoMiB-len(discover)), expectedStatus: http.StatusOK},
+		{name: "one byte above", body: strings.Repeat(" ", thirtyTwoMiB+1), expectedStatus: http.StatusRequestEntityTooLarge},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			request, _ := http.NewRequestWithContext(t.Context(), "POST", fixture.server.URL+"/mcp", strings.NewReader(testCase.body))
+			request.Header.Set("Authorization", "Bearer "+fixture.token(t, "body-owner", nil))
+			request.Header.Set("MCP-Protocol-Version", "2026-07-28")
+			request.Header.Set("Mcp-Method", "server/discover")
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set("Accept", "application/json, text/event-stream")
+			response, err := fixture.server.Client().Do(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != testCase.expectedStatus {
+				body, _ := io.ReadAll(response.Body)
+				t.Fatalf("body bound status=%d body=%.300s", response.StatusCode, body)
+			}
+		})
 	}
 }
 

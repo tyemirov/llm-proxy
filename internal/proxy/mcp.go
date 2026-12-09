@@ -124,6 +124,15 @@ func registerMCPRoutes(router *gin.Engine, configuration Configuration, service 
 		c.JSON(http.StatusOK, mcpResourceMetadata{Resource: audience, AuthorizationServers: []string{issuer}, ScopesSupported: []string{mcpUseScope}, BearerMethodsSupported: []string{"header"}})
 	})
 	challenge := fmt.Sprintf(`Bearer resource_metadata=%q, scope=%q`, audience+mcpMetadataPath, mcpUseScope)
+	maximumBodyBytes := maximumV2RequestBytes(configuration.MaxPromptBytes, configuration.ModelCatalog)
+	serveMCPBody := configuration.requestMemoryGuard.guarded(maximumBodyBytes, writeRequestMemoryCapacityExceeded, func(c *gin.Context) {
+		if status := readMCPBody(c.Writer, c.Request, configuration.requestTimeoutPolicy.defaultBudget.duration, maximumBodyBytes); status != 0 {
+			c.Header("Connection", "close")
+			c.Status(status)
+			return
+		}
+		transport.ServeHTTP(mcpPrivateResponseWriter{c.Writer}, c.Request)
+	})
 	router.POST(mcpPath, func(c *gin.Context) {
 		c.Header(headerCacheControl, cacheControlNoStore)
 		authorization, classified := c.Request.Context().Value(mcpAuthorizationKey{}).(mcpAuthorization)
@@ -148,13 +157,9 @@ func registerMCPRoutes(router *gin.Engine, configuration Configuration, service 
 			c.Status(http.StatusForbidden)
 			return
 		}
-		if status := readMCPBody(c.Writer, c.Request, configuration.requestTimeoutPolicy.defaultBudget.duration, maximumV2RequestBytes(configuration.MaxPromptBytes, configuration.ModelCatalog)); status != 0 {
-			c.Header("Connection", "close")
-			c.Status(status)
-			return
-		}
 		identity := mcpIdentity{subject: authorization.subject, requestID: requestIDFromContext(c)}
-		transport.ServeHTTP(mcpPrivateResponseWriter{c.Writer}, c.Request.WithContext(context.WithValue(c.Request.Context(), mcpIdentityKey{}, identity)))
+		c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), mcpIdentityKey{}, identity))
+		serveMCPBody(c)
 	})
 	return authorize, nil
 }

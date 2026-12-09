@@ -65,8 +65,13 @@ func readJSONProxyBody(ginContext *gin.Context) ([]byte, bool) {
 	return bodyBytes, true
 }
 
+// skippedJSONValue accepts any JSON value without copying it.
+type skippedJSONValue struct{}
+
+func (*skippedJSONValue) UnmarshalJSON([]byte) error { return nil }
+
 func rejectClientProviderCredentialsFromJSONBody(ginContext *gin.Context, bodyBytes []byte) bool {
-	var bodyFields map[string]json.RawMessage
+	var bodyFields map[string]skippedJSONValue
 	if unmarshalError := json.Unmarshal(bodyBytes, &bodyFields); unmarshalError != nil {
 		return false
 	}

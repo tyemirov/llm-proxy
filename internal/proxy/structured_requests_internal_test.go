@@ -694,5 +694,6 @@ func structuredSubmitContext(testingInstance testing.TB, requestContext context.
 	contextValue.Request = request
 	contextValue.Request = contextValue.Request.WithContext(requestContextWithIdentifier(contextValue.Request.Context(), "proxy-submit"))
 	contextValue.Set(contextKeyRequestTimeoutState, &requestTimeoutState{budget: newRequestTimeoutBudget(10)})
+	contextValue.Set(contextKeyRequestMemoryLease, &requestMemoryLease{guard: newRequestMemoryGuard(DefaultRequestMemoryBudgetBytes, requestMemoryAdmissionWait)})
 	return contextValue, response
 }
