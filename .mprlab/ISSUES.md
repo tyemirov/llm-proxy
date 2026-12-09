@@ -2885,6 +2885,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 - [x] [I368] Reduce Maven Central rate limiting in the Android SDK check.
   Two GitHub Actions jobs stopped before compilation when Maven Central returned HTTP 429. The Android job now caches Gradle dependencies and waits 15 seconds before its first repository retry. A local Gradle 9.9.2 build downloaded the dependency on its second request after an HTTP 429.
 
+- [x] [I369] Cover removal of a tenant connection between media claim and dispatch.
+  The test removes the claimed operation's tenant connection, checks that dispatch returns the unavailable error, and reads the persisted operation to verify that dispatch rolled back. Ten focused runs exercised the previously uncovered error path ten times.
+
 - [ ] [I364] (P2) Charge System One and dictation bodies to the request memory budget.
   The request memory budget charges only `/v2`, `/mcp`, the Anthropic Messages route, and financial quotes. System One (`internal/proxy/system_one.go`) expands gzip or zstd bodies to 32 MiB and then decodes them with `json.Unmarshal` into `any`. Dictation buffers multipart forms through `ParseMultipartForm` up to about 25 MiB. Compatibility `POST /` buffers up to 4 MiB. None of these routes is charged.
   Requirements:

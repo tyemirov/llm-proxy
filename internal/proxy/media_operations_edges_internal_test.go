@@ -978,6 +978,31 @@ func TestMediaOperationCancellationFinalizesQueuedAndRunningWork(testingInstance
 	}
 }
 
+func TestMediaOperationDispatchAfterTenantConnectionRemoval(t *testing.T) {
+	fixture := newMediaOperationInternalFixture(t)
+	queued := fixture.record(MediaOperationStateQueued, MediaProviderExecutionNotDispatched)
+	claimed, generation, _, err := fixture.service.claim("worker", queued.OperationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assignment := managedTenantConnectionRecord{TenantID: claimed.TenantID, ProviderID: claimed.Provider}
+	if err := fixture.database.Delete(&assignment).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	err = fixture.service.markDispatched(claimed.OperationID, generation, claimed, true)
+	if !errors.Is(err, errMediaOperationUnavailable) {
+		t.Fatalf("dispatch after connection removal: got %v, want %v", err, errMediaOperationUnavailable)
+	}
+	persisted := mediaOperationRecord{OperationID: claimed.OperationID}
+	if err := fixture.database.First(&persisted).Error; err != nil {
+		t.Fatal(err)
+	}
+	if persisted.ProviderExecutionState != MediaProviderExecutionNotDispatched {
+		t.Fatalf("provider execution state = %q, want %q", persisted.ProviderExecutionState, MediaProviderExecutionNotDispatched)
+	}
+}
+
 func TestMediaOperationClaimExecutionAndTerminalEdges(testingInstance *testing.T) {
 	fixture := newMediaOperationInternalFixture(testingInstance)
 	queued := fixture.record(MediaOperationStateQueued, MediaProviderExecutionNotDispatched)
