@@ -80,6 +80,14 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Add a catalog test that fails on the old value and passes on the corrected value.
   - Verify that an inline image request above 32 MB and below the service body limit reaches a test Anthropic upstream with unchanged bytes.
 
+- [x] [B401] (P1) Synchronize the MCP memory budget test with server admission.
+  The deployment CI on 2026-12-09 failed when `TestMCPRejectsRequestsAboveTheMemoryBudgetWithTypedError` received HTTP 400 with a JSON-RPC parse error and an empty `Retry-After` header.
+  The test used a client-side pipe write to start the second request. The client could consume the byte before the server admitted the first request.
+  The test waits for the server to read the chunked request body before sending the second request. It checks HTTP 503, `Retry-After: 2`, and `request_memory_capacity_exceeded` through the MCP HTTP route.
+  The MCP suite passed. The memory budget test passed 32 runs under the Go race detector with `GOMAXPROCS` set to one and two.
+  Local `make ci` passed all 16 gates with 100.0% Go statement coverage.
+  Changed `internal/proxy/mcp_test.go`.
+
 - [x] [B394] {I341} Expose empty API reference status regions.
   The search, copy, and public catalog status regions entered the accessibility tree only when populated. The initial search status lookup found no element. The change to `resources.css` keeps all three empty regions accessible in Chromium.
 
@@ -2873,6 +2881,12 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Blocked: The operator must publish the qualified shared UI assets and complete cache convergence under mpr-ui I009.
 
 ## Improvements
+
+- [x] [I368] Reduce Maven Central rate limiting in the Android SDK check.
+  Two GitHub Actions jobs stopped before compilation when Maven Central returned HTTP 429. The Android job now caches Gradle dependencies and waits 15 seconds before its first repository retry. A local Gradle 9.9.2 build downloaded the dependency on its second request after an HTTP 429.
+
+- [x] [I369] Cover removal of a tenant connection between media claim and dispatch.
+  The test removes the claimed operation's tenant connection, checks that dispatch returns the unavailable error, and reads the persisted operation to verify that dispatch rolled back. Ten focused runs exercised the previously uncovered error path ten times.
 
 - [ ] [I364] (P2) Charge System One and dictation bodies to the request memory budget.
   The request memory budget charges only `/v2`, `/mcp`, the Anthropic Messages route, and financial quotes. System One (`internal/proxy/system_one.go`) expands gzip or zstd bodies to 32 MiB and then decodes them with `json.Unmarshal` into `any`. Dictation buffers multipart forms through `ParseMultipartForm` up to about 25 MiB. Compatibility `POST /` buffers up to 4 MiB. None of these routes is charged.
