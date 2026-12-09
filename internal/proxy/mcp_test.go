@@ -752,9 +752,18 @@ func TestMCPBodyBound(t *testing.T) {
 func TestMCPRejectsRequestsAboveTheMemoryBudgetWithTypedError(t *testing.T) {
 	// A chunked body is charged the 32 MiB route limit times the measured multiplier of 10, which fills this budget.
 	fixture := newMCPFixtureWithConfig(t, nil, proxy.Configuration{RequestMemoryBudgetBytes: proxy.MaxV2RequestBytes * 10})
+	readingHeldBody := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.ContentLength == -1 {
+			request.Body = &observedClientBody{ReadCloser: request.Body, reading: readingHeldBody}
+		}
+		fixture.router.ServeHTTP(writer, request)
+	}))
+	defer server.Close()
+
 	token := fixture.token(t, "memory-owner", nil)
 	newRequest := func(body io.Reader) *http.Request {
-		request, _ := http.NewRequestWithContext(t.Context(), "POST", fixture.server.URL+"/mcp", body)
+		request, _ := http.NewRequestWithContext(t.Context(), "POST", server.URL+"/mcp", body)
 		request.Header.Set("Authorization", "Bearer "+token)
 		request.Header.Set("MCP-Protocol-Version", "2026-07-28")
 		request.Header.Set("Content-Type", "application/json")
@@ -763,16 +772,25 @@ func TestMCPRejectsRequestsAboveTheMemoryBudgetWithTypedError(t *testing.T) {
 	}
 	bodyReader, bodyWriter := io.Pipe()
 	held := make(chan struct{})
+	defer func() {
+		_ = bodyWriter.CloseWithError(io.ErrUnexpectedEOF)
+		<-held
+	}()
 	go func() {
 		defer close(held)
-		if response, err := fixture.server.Client().Do(newRequest(bodyReader)); err == nil {
+		if response, err := server.Client().Do(newRequest(bodyReader)); err == nil {
 			response.Body.Close()
 		}
 	}()
-	if _, err := bodyWriter.Write([]byte("{")); err != nil {
-		t.Fatal(err)
+	// The router acquires the memory budget before it reads the upload.
+	select {
+	case <-readingHeldBody:
+	case <-held:
+		t.Fatal("chunked MCP request ended before the server read its body")
+	case <-time.After(3 * time.Second):
+		t.Fatal("server did not start reading the chunked MCP request")
 	}
-	response, err := fixture.server.Client().Do(newRequest(strings.NewReader(`{}`)))
+	response, err := server.Client().Do(newRequest(strings.NewReader(`{}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -781,8 +799,6 @@ func TestMCPRejectsRequestsAboveTheMemoryBudgetWithTypedError(t *testing.T) {
 	if response.StatusCode != http.StatusServiceUnavailable || response.Header.Get("Retry-After") != "2" || string(body) != `{"error":{"code":"`+llmproxycontract.ErrorCodeRequestMemoryCapacityExceeded+`"}}` {
 		t.Fatalf("status=%d retry_after=%q body=%s", response.StatusCode, response.Header.Get("Retry-After"), body)
 	}
-	_ = bodyWriter.CloseWithError(io.ErrUnexpectedEOF)
-	<-held
 }
 
 func TestMCPStalledUploadDeadline(t *testing.T) {
