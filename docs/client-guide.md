@@ -749,7 +749,9 @@ the budget cannot admit a request within two seconds, the proxy returns
 Native `/v2`, `/mcp`, and financial quote routes return
 `{"error":{"code":"request_memory_capacity_exceeded"}}`. The Anthropic
 Messages route returns its `overloaded_error` representation. Retry the same
-request after the `Retry-After` delay.
+request after the `Retry-After` delay. A request whose declared
+`Content-Length` exceeds the route body limit receives the route's `413`
+response at once, without a memory charge or wait.
 
 Upload an asset with the exact media content type:
 

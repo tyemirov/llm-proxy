@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
   Before the proxy reads a body on these routes, it charges the declared `Content-Length`, or the body limit for a chunked body, times 10.
   When the budget cannot admit a request within two seconds, the proxy returns `503` with `Retry-After: 2` and `request_memory_capacity_exceeded`, or the Anthropic `overloaded_error`.
   An asynchronous structured request keeps its charge until its worker ends, so the budget also bounds running workers.
+  A declared `Content-Length` above the route limit receives the route's `413` at once, without a memory charge or wait.
   Operator note: the production manifest sets `GOMEMLIMIT=1536MiB`. A budget below one maximum request (320 MiB) is rejected at startup.
 
 - Assigning a provider connection or prepaid access to a tenant now sets each unset text, transcription, and speech default to that provider's default model.
