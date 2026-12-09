@@ -288,6 +288,9 @@ test('checkout link resumes the owned transaction after sign-in without creating
  await expect.poll(async()=>(await (await context.request.get(root+`/funding-orders/${order.id}`,{headers})).json()).state).toBe('pending');
  const transaction=processor.transactions.find(item=>item.custom_data.funding_order_id===order.id);
  const orderIDs=(await allFundingOrders(context,root,headers)).map(order=>order.id).sort();
+ // Leave the app before signing out: a live app that loses its session returns to the public page,
+ // and that navigation would abort the checkout-link navigation below.
+ await page.goto('about:blank');
  await context.clearCookies();
  await page.goto(`${stack.frontendOrigin}/?funding_order_id=${order.id}&_ptxn=${transaction.id}`);
  await expect(page).not.toHaveURL(/_ptxn=|funding_order_id=/);
@@ -360,6 +363,7 @@ test('checkout link resumes the owned transaction after sign-in without creating
  expect(terminalOffersReads).toBe(0);
  await page.unroute(root+'/funding-offers',closedOffers);
  // A second authenticated account cannot resolve the original account's order.
+ await page.goto('about:blank');
  await context.clearCookies();
  await prepareManagementPage(page,context,stack,localManagementProfile.secondOperatorEmail);
  await page.goto(stack.frontendOrigin);
