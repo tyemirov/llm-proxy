@@ -141,6 +141,8 @@ const (
 	ErrorCodeProviderMediaLimitExceeded = "provider_media_limit_exceeded"
 	// ErrorCodeRequestTimeout identifies expiration of the accepted proxy work budget.
 	ErrorCodeRequestTimeout = "request_timeout"
+	// ErrorCodeRequestMemoryCapacityExceeded identifies a request that the buffered request memory budget cannot admit.
+	ErrorCodeRequestMemoryCapacityExceeded = "request_memory_capacity_exceeded"
 	// ErrorCodeServiceUnavailable identifies a failure to admit structured work.
 	ErrorCodeServiceUnavailable = "service_unavailable"
 	// ErrorCodeInvalidIdempotencyKey identifies a missing or malformed idempotency key.
