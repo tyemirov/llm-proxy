@@ -1,440 +1,175 @@
 // @ts-check
 import {expect,test} from '@playwright/test';
-import {readFile} from 'node:fs/promises';
-import path from 'node:path';
-import {assets,directory} from './sharedUIAssets.mjs';
-import {localManagementProfile,startLocalManagementStack} from './localManagementStack.mjs';
+import {prepareManagementPage} from './authenticatedManagementPage.mjs';
+import {startLocalManagementStack} from './localManagementStack.mjs';
 import {startDictatorProtocolFixture} from './dictatorProtocolFixture.mjs';
 
 let stack;
 test.beforeAll(async()=>{stack=await startLocalManagementStack();});
 test.afterAll(async()=>{if(stack)await stack.stop();});
 
-test('account connection dashboard links Social Threader explicitly and preserves tenant defaults',async({page,context})=>{
+test('account connection dashboard verifies provider connections, links Social Threader explicitly, and preserves tenant defaults',async({page,context})=>{
  page.setDefaultTimeout(10000);
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+ await prepareManagementPage(page,context,stack);
+ await page.route('https://fonts.googleapis.com/css2?*',route=>route.fulfill({body:'',contentType:'text/css'}));
+ // One connection per page makes every inventory read follow the real cursor contract.
  await page.route('**/api/management/connections{,?*}',route=>{
   if(route.request().method()!=='GET')return route.continue();
   const url=new URL(route.request().url());url.searchParams.set('limit','1');
   return route.continue({url:url.href});
  });
- for(const name of Object.keys(assets)){
-  const body=await readFile(path.join(directory,name));
-  await page.route(`https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/${name}*`,route=>route.fulfill({body,contentType:name.endsWith('.css')?'text/css':'application/javascript'}));
- }
- for(const [pattern,file] of [
-  ['**/alpinejs@3.17.1/dist/module.esm.js','node_modules/alpinejs/dist/module.esm.js'],
-  ['**/js-yaml@5.4.1/dist/browser/js-yaml.umd.min.js','node_modules/js-yaml/dist/browser/js-yaml.umd.min.js'],
-  ['https://accounts.google.com/gsi/client','tests/blackbox/googleIdentityFixture.js']
- ]){const body=await readFile(file);await page.route(pattern,route=>route.fulfill({body,contentType:'application/javascript'}));}
- await page.route('https://fonts.googleapis.com/css2?*',route=>route.fulfill({body:'',contentType:'text/css'}));
- await page.route('https://loopaware.mprlab.com/**',route=>route.fulfill({body:'',contentType:'application/javascript'}));
- await page.route(`${stack.tAuthOrigin}/auth/google`,async route=>{
-  const login=await context.request.post(`${stack.tAuthOrigin}/auth/password/login`,{headers:{Origin:stack.frontendOrigin,'X-TAuth-Tenant':localManagementProfile.tenantID},data:{email:localManagementProfile.operatorEmail,password:localManagementProfile.operatorPassword}});
-  expect(login.ok()).toBeTruthy();
-  await route.fulfill({status:login.status(),contentType:'application/json',body:await login.body()});
- });
- await page.setViewportSize({width:1440,height:1050});
+ const defaultsSaved=response=>response.request().method()==='PUT' && response.url().endsWith('/defaults');
  await page.goto(`${stack.frontendOrigin}/`);
  await page.getByRole('button',{name:'Sign in with Google',exact:true}).click();
  await expect(page).toHaveURL(`${stack.frontendOrigin}/app/`);
  const dashboard=page.locator('connection-dashboard');
- await expect(dashboard.getByRole('heading',{name:'Tenants → connections → models'})).toBeVisible();
- await expect(page.getByRole('heading',{name:'Usage overview',exact:true})).toHaveCount(0);
- await expect(dashboard.locator('.cw-header .eyebrow')).toHaveCount(0);
- await expect(page.locator('.public-resource-link')).toHaveCount(0);
- await expect(page.locator('mpr-footer').getByRole('link',{name:'Resources',exact:true})).toHaveAttribute('href','/resources/');
- const toolbar=dashboard.locator('.cw-header');
- const search=toolbar.getByRole('searchbox',{name:'Search dashboard'});
- await expect(toolbar.locator('.cw-search svg')).toBeVisible();
- const searchBounds=await search.boundingBox();
- const copyBounds=await toolbar.getByRole('button',{name:'Copy MCP URL',exact:true}).boundingBox();
- expect(copyBounds.x).toBeGreaterThan(searchBounds.x+searchBounds.width);
- await expect(page.locator('settings-overlay')).not.toBeVisible();
- await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:stack.frontendOrigin});
- await dashboard.getByRole('button',{name:'Copy MCP URL',exact:true}).click();
- expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(`${stack.llmProxyOrigin}/mcp`);
+ const connection=name=>dashboard.locator('[data-connection-node]').filter({hasText:name});
+
+ // The first creation response is lost after the real backend stores the connection; the retry replays it.
+ const creationKeys=[];
+ let loseCreationResponse=true;
+ await page.route('**/api/management/connections',async route=>{
+  if(route.request().method()!=='POST')return route.fallback();
+  creationKeys.push(route.request().headers()['idempotency-key']);
+  if(!loseCreationResponse)return route.fallback();
+  loseCreationResponse=false;
+  const response=await route.fetch();
+  expect(response.status()).toBe(201);
+  return route.abort('failed');
+ });
  await dashboard.getByRole('button',{name:'Create connection',exact:true}).click();
  let dialog=page.getByRole('dialog');
  await dialog.getByLabel('Connection name').fill('Production');
  await dialog.getByLabel('Provider',{exact:true}).selectOption('openai');
- await dialog.getByLabel('API key',{exact:false}).fill('sk-dashboard-key');
- const retryKeys=[];
- let loseCreationResponse=true;
- await page.route('**/api/management/connections',async route=>{
-  if(route.request().method()!=='POST')return route.continue();
-  retryKeys.push(route.request().headers()['idempotency-key']);
-  if(loseCreationResponse){
-   loseCreationResponse=false;
-   const response=await route.fetch();
-   expect(response.status()).toBe(201);
-   return route.abort('failed');
-  }
-  return route.continue();
- });
+ await dialog.getByLabel('OpenAI API key',{exact:true}).fill('sk-dashboard-key');
  await dialog.getByRole('button',{name:'Create connection',exact:true}).click();
- await expect(dialog).toBeVisible();
  await expect(dialog.getByRole('alert')).toBeVisible();
- await expect(dialog.getByLabel('Connection name')).toHaveValue('Production');
  await dialog.getByRole('button',{name:'Create connection',exact:true}).click();
  await expect(dialog).not.toBeVisible();
- expect(retryKeys).toHaveLength(2);
- expect(retryKeys[0]).toBeTruthy();
- expect(retryKeys[1]).toBe(retryKeys[0]);
  await page.unroute('**/api/management/connections');
- await expect(dialog).not.toBeVisible();
- await expect(dashboard.locator('[data-connection-node]').filter({hasText:'Production'})).toContainText('Connected');
- const selectionHeader=dashboard.locator('[data-details] > header');
- await expect(selectionHeader.getByRole('button',{name:'Tenant details and API access',exact:true})).toBeVisible();
- await expect(dashboard.locator('.cw-detail-footer')).toHaveCount(0);
- const editBounds=await selectionHeader.getByRole('button',{name:'Edit connection',exact:true}).boundingBox();
- const detachBounds=await selectionHeader.getByRole('button',{name:'Detach from Default',exact:true}).boundingBox();
- expect(detachBounds.x-(editBounds.x+editBounds.width)).toBeLessThanOrEqual(10);
- await search.fill('Production');
+ expect(creationKeys).toHaveLength(2);
+ expect(creationKeys[0]).toBeTruthy();
+ expect(creationKeys[1]).toBe(creationKeys[0]);
+ const production=connection('Production');
+ await expect(production).toContainText('Connected');
  await expect(dashboard.locator('[data-connection-node]')).toHaveCount(1);
- await search.fill('no matching connection');
- await expect(dashboard.locator('[data-connection-node]')).toHaveCount(0);
- await search.fill('');
- await dashboard.locator('[data-model="gpt-6.2-sol"]').click();
- for (const width of [1440,899,803,390,320]) {
-  await page.setViewportSize({width,height:1050});
-  await expect(dashboard.getByRole('button',{name:'Copy MCP URL',exact:true})).toBeVisible();
-  await expect(dashboard.getByLabel('Provider system prompt for Default')).toBeHidden();
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
-  for (const control of [search, toolbar.getByRole('button',{name:'Copy MCP URL',exact:true}), selectionHeader.getByRole('button',{name:'Edit connection',exact:true}), selectionHeader.getByRole('button',{name:'Detach from Default',exact:true}), selectionHeader.getByRole('button',{name:'Tenant details and API access',exact:true})]) {
-   const bounds=await control.boundingBox();
-   expect(bounds.x).toBeGreaterThanOrEqual(0);
-   expect(bounds.x+bounds.width).toBeLessThanOrEqual(width);
-  }
-  await page.evaluate(()=>scrollTo(0,0));
-  await page.screenshot({path:`/tmp/llm-proxy-annotations/connections-${width}.png`});
-  await selectionHeader.screenshot({path:`/tmp/llm-proxy-annotations/connection-header-${width}.png`});
- }
- await page.setViewportSize({width:1440,height:1050});
+ await expect(dashboard).not.toContainText('sk-dashboard-key');
+
  await dashboard.getByRole('button',{name:'Create tenant',exact:true}).click();
  dialog=page.getByRole('dialog');
  await dialog.getByLabel('Tenant name').fill('Social Threader');
  await dialog.getByRole('button',{name:'Create tenant',exact:true}).click();
  await expect(dialog).not.toBeVisible();
  await expect(dashboard.locator('[data-tenant][aria-pressed=true]')).toContainText('Social Threader');
- await expect(dashboard.locator('[data-map]')).toContainText('Connect to choose models');
- const production=dashboard.locator('[data-connection-node]').filter({hasText:'Production'});
- await expect(production.getByRole('button',{name:'Connect',exact:true})).toBeVisible();
  await production.getByRole('button',{name:'Connect',exact:true}).click();
- await expect(production).toContainText('Connected');
  await expect(production).toContainText('Used by 2 tenants');
- await expect(dashboard.getByRole('status')).toContainText('Connected Social Threader to Production. Defaults set: text gpt-6.2-sol');
- await expect(dashboard.locator('[data-model="gpt-6.2-sol"]').getByText('★ Tenant default',{exact:true})).toBeVisible();
- await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).toContainText('Provider text default');
- await expect(dashboard.locator('[data-model="gpt-6.2-sol"] img[data-brand-id="gpt-6"]')).toBeVisible();
- await dashboard.locator('[data-model="gpt-6.2-sol"]').click();
- await expect(dashboard.locator('.cw-wires path.preview')).toHaveCount(0);
- await expect(dashboard.locator('[data-default-form]')).toContainText('Current text default for Social Threader.');
- await expect(dashboard.getByLabel('Tenant system prompt')).toBeHidden();
- await expect(dashboard.getByLabel('Provider system prompt for Social Threader')).toBeHidden();
- const tenantDisclosure=dashboard.locator('summary').filter({hasText:'Tenant system prompt'});
- await tenantDisclosure.focus();
- await page.keyboard.press('Enter');
- await expect(dashboard.getByLabel('Tenant system prompt')).toBeVisible();
+ const textModel=dashboard.locator('[data-model="gpt-6.2-sol"]');
+ await expect(textModel.getByText('★ Tenant default',{exact:true})).toBeVisible();
+
+ await textModel.click();
+ const tenantPrompt=dashboard.getByRole('textbox',{name:'Tenant system prompt',exact:true});
+ const providerPrompt=dashboard.getByRole('textbox',{name:'Provider system prompt for Social Threader',exact:true});
+ await dashboard.locator('summary').filter({hasText:'Tenant system prompt'}).click();
  await dashboard.locator('summary').filter({hasText:'Provider system prompt for Social Threader'}).click();
- await dashboard.getByLabel('Tenant system prompt').fill('Keep answers concise.');
- const providerPrompt=dashboard.getByLabel('Provider system prompt for Social Threader');
  await providerPrompt.fill('Keep the provider draft.');
- const profileRoute='**/api/management/tenants/*/provider-profiles/openai';
- await page.route(profileRoute,route=>route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({error:{code:'managed_tenant_store_persist_failed'}})}));
- await dashboard.getByRole('button',{name:'Save provider prompt',exact:true}).click();
- await expect(dashboard.getByRole('alert')).toContainText('500');
- await expect(providerPrompt).toHaveValue('Keep the provider draft.');
- await expect(dashboard.getByLabel('Tenant system prompt')).toHaveValue('Keep answers concise.');
- await page.unroute(profileRoute);
  const profileSave=page.waitForResponse(response=>response.request().method()==='PUT' && response.url().includes('/provider-profiles/openai'));
  await dashboard.getByRole('button',{name:'Save provider prompt',exact:true}).click();
  expect((await profileSave).status()).toBe(200);
- await expect(dashboard.getByRole('status')).toContainText('Provider prompt saved for this tenant.');
- await expect(providerPrompt).toHaveValue('Keep the provider draft.');
- await dashboard.getByLabel('Tenant system prompt').fill('Keep answers concise.');
- const defaultRoute='**/api/management/tenants/*/defaults';
- await providerPrompt.fill('Another provider draft.');
- await page.route(defaultRoute,route=>route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({error:{code:'managed_tenant_store_persist_failed'}})}));
+ await expect(dashboard).toHaveAttribute('aria-busy','false');
+ await tenantPrompt.fill('Keep answers concise.');
+ const textSave=page.waitForResponse(defaultsSaved);
  await dashboard.getByRole('button',{name:'Use as default',exact:true}).click();
- await expect(dashboard.getByRole('alert')).toContainText('500');
- await expect(providerPrompt).toHaveValue('Another provider draft.');
- await expect(dashboard.getByLabel('Tenant system prompt')).toHaveValue('Keep answers concise.');
- await page.unroute(defaultRoute);
- await dashboard.getByRole('button',{name:'Use as default',exact:true}).click();
- await expect(dashboard.locator('[data-model="gpt-6.2-sol"]').getByText('★ Tenant default',{exact:true})).toBeVisible();
- await dashboard.locator('[data-model="gpt-6.2-sol"]').click();
- await expect(dashboard.locator('.cw-wires path.preview')).toHaveCount(0);
- await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).not.toHaveClass(/preview/);
- await expect(page.getByRole('heading',{name:'Usage · Social Threader',exact:true})).toBeVisible();
- const allTenants=page.getByRole('button',{name:'All tenants',exact:true});
- const accountUsage=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/management/usage');
- await allTenants.click();
- expect((await accountUsage).ok()).toBeTruthy();
- await expect(allTenants).toHaveAttribute('aria-pressed','true');
- await expect(dashboard.locator('[data-tenant][aria-pressed=true]')).toContainText('Social Threader');
- await expect(dashboard.locator('[data-connection-node].selected')).toContainText('Production');
- await allTenants.click();
- await expect(page.getByRole('heading',{name:'Usage · Social Threader',exact:true})).toBeVisible();
- await dashboard.locator('[data-model="gpt-6-sol"]').click();
- await expect(dashboard.getByLabel('Tenant system prompt')).toBeHidden();
- await expect(providerPrompt).toBeHidden();
- await dashboard.locator('[data-model="gpt-6.2-sol"]').click();
- await dashboard.locator('summary').filter({hasText:'Tenant system prompt'}).click();
- await expect(dashboard.getByLabel('Tenant system prompt')).toHaveValue('Keep answers concise.');
- await dashboard.locator('summary').filter({hasText:'Provider system prompt for Social Threader'}).click();
- await expect(providerPrompt).toHaveValue('Keep the provider draft.');
- await production.getByRole('button',{name:'Production',exact:true}).click();
- await expect(providerPrompt).toBeHidden();
- await dashboard.locator('[data-tenant]').filter({hasText:'Default'}).click();
- await expect(dashboard.getByLabel('Provider system prompt for Default')).toBeHidden();
- await dashboard.locator('[data-tenant]').filter({hasText:'Social Threader'}).click();
- await expect(providerPrompt).toBeHidden();
+ expect((await (await textSave).json()).tenant.defaults).toMatchObject({provider:'openai',model:'gpt-6.2-sol',system_prompt:'Keep answers concise.'});
+ await expect(dashboard).toHaveAttribute('aria-busy','false');
+
  await page.reload();
  await dashboard.locator('[data-tenant]').filter({hasText:'Social Threader'}).click();
- // Selecting a tenant resets the model selection when its profile arrives.
  await expect(dashboard.locator('[data-tenant][aria-pressed=true]')).toContainText('Social Threader');
  await expect(dashboard.locator('[data-connection-node].selected')).toContainText('Production');
- await dashboard.locator('[data-model="gpt-6.2-sol"]').click();
- await expect(dashboard.getByLabel('Tenant system prompt')).toBeHidden();
- await expect(providerPrompt).toBeHidden();
+ await expect(textModel.getByText('★ Tenant default',{exact:true})).toBeVisible();
+ await textModel.click();
  await dashboard.locator('summary').filter({hasText:'Tenant system prompt'}).click();
- await expect(dashboard.getByLabel('Tenant system prompt')).toHaveValue('Keep answers concise.');
+ await expect(tenantPrompt).toHaveValue('Keep answers concise.');
  await dashboard.locator('summary').filter({hasText:'Provider system prompt for Social Threader'}).click();
  await expect(providerPrompt).toHaveValue('Keep the provider draft.');
 
- await dashboard.getByRole('button',{name:'Tenant details and API access'}).click();
+ await dashboard.getByRole('button',{name:'Tenant details and API access',exact:true}).click();
  await dashboard.getByRole('button',{name:'API access',exact:true}).click();
  await page.getByRole('dialog').getByRole('button',{name:'Create API key',exact:true}).click();
- dialog=page.getByRole('dialog');
+ dialog=page.getByRole('dialog',{name:'Save your tenant API key'});
  const secret=await dialog.getByLabel('Tenant API key').inputValue();
  const example=await dialog.locator('pre').textContent();
- const route=example.match(/curl '([^']+)'/)[1];
- const payload=JSON.parse(example.match(/-d '([^']+)'/)[1]);
- expect(new URL(route).searchParams.has('key')).toBe(false);
- expect(example).toContain('-H "Authorization: Bearer $LLM_PROXY_API_KEY"');
- expect(example).not.toContain(secret);
- expect(payload).not.toHaveProperty('key');
- const routed=await context.request.post(route,{headers:{Authorization:`Bearer ${secret}`},data:payload});
- expect(routed.status()).toBe(200);
- await expect(dialog.getByRole('button',{name:'Copy request example'})).toBeVisible();
+ const routed=await context.request.post(example.match(/curl '([^']+)'/)[1],{headers:{Authorization:`Bearer ${secret}`},data:JSON.parse(example.match(/-d '([^']+)'/)[1])});
+ expect(routed.status(),await routed.text()).toBe(200);
  await dialog.getByRole('button',{name:'Close dialog',exact:true}).click();
+
  await production.getByRole('button',{name:'Production',exact:true}).click();
- await dashboard.getByRole('button',{name:'Detach from Social Threader'}).click();
- dialog=page.getByRole('dialog');await expect(dialog).toContainText('default routes will be cleared');
- await dialog.getByRole('button',{name:'Confirm',exact:true}).click();
+ await dashboard.getByRole('button',{name:'Detach from Social Threader',exact:true}).click();
+ await page.getByRole('dialog').getByRole('button',{name:'Confirm',exact:true}).click();
  await expect(production).toContainText('Used by 1 tenant');
  await expect(production.getByRole('button',{name:'Connect',exact:true})).toBeVisible();
- await page.setViewportSize({width:390,height:844});
- await expect(dashboard.getByRole('button',{name:'Create tenant',exact:true})).toBeVisible();
- expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
- await page.evaluate(()=>scrollTo(0,0));
- await page.setViewportSize({width:1440,height:1050});
- await page.evaluate(()=>scrollTo(0,0));
- const bounds=await production.getByRole('button',{name:'Connect',exact:true}).boundingBox();
- const cardBounds=await production.boundingBox();
- expect(bounds.x+bounds.width).toBeLessThanOrEqual(cardBounds.x+cardBounds.width);
- let creates=0;
- page.on('request',request=>{if(request.method()==='POST' && new URL(request.url()).pathname==='/api/management/connections')creates+=1;});
- let failAssignment=true;
- await page.route('**/api/management/tenants/*/connections/openai',route=>{
-  if(failAssignment){failAssignment=false;return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{code:'assignment_unavailable'}})});}
-  return route.continue();
- });
- await dashboard.getByRole('button',{name:'Create connection',exact:true}).click();
- dialog=page.getByRole('dialog');
- await dialog.getByLabel('Connection name').fill('New connection');
- await dialog.getByLabel('Provider',{exact:true}).selectOption('openai');
- await dialog.getByLabel('API key',{exact:false}).fill('sk-new-dashboard-key');
- await dialog.getByRole('button',{name:'Create connection',exact:true}).click();
- await expect(dialog).not.toBeVisible();
- await expect(dashboard.getByRole('alert')).toContainText('Connection created');
- const unassigned=dashboard.locator('[data-connection-node]').filter({hasText:'New connection'});
- await expect(unassigned).toContainText('Unassigned');
- await unassigned.getByRole('button',{name:'Connect',exact:true}).click();
- await expect(unassigned).toContainText('Connected');
- await expect(dashboard.locator('[data-connection-node]')).toHaveCount(2);
- expect(creates).toBe(1);
- await page.unroute('**/api/management/connections');
+
  const dictator=await startDictatorProtocolFixture();
  try {
-  await dashboard.getByRole('button',{name:'Create connection',exact:true}).click();
-  dialog=page.getByRole('dialog');
-  await dialog.getByLabel('Connection name').fill('Private speech server');
-  await dialog.getByLabel('Provider',{exact:true}).selectOption('dictator');
-  await dialog.getByLabel('Dictator gRPC address',{exact:true}).fill(dictator.address);
-  await dialog.getByLabel('Dictator gRPC bearer token',{exact:true}).fill('browser-dictator-token');
-  await dialog.getByLabel('Dictator gRPC TLS',{exact:true}).selectOption('false');
-  await dialog.getByRole('button',{name:'Create connection',exact:true}).click();
-  await expect(dialog).not.toBeVisible();
-  const speech=dashboard.locator('[data-connection-node]').filter({hasText:'Private speech server'});
-  await expect(speech).toContainText('Connected');
-  await expect(dashboard.locator('[data-provider-profile]')).toHaveCount(0);
-  await expect(dashboard.locator('[data-task][aria-pressed="true"]')).toHaveCount(0);
-  await expect(dashboard.locator('[data-model="qwen3-tts"]')).toBeVisible();
-  await expect(dashboard.locator('[data-model="silero-ru"]')).toBeVisible();
+  await createConnection(page,dashboard,{name:'Private speech server',provider:'dictator',fill:{'Dictator gRPC address':dictator.address,'Dictator gRPC bearer token':'browser-dictator-token'},select:{'Dictator gRPC TLS':'false'},secret:'browser-dictator-token'});
+  await selectModelTask(dashboard,'transcription');
   await dashboard.locator('[data-model="whisper-base"]').click();
-  await expect(dashboard.locator('[data-media-details]')).toContainText('Transcription');
-  await expect(dashboard.locator('[data-media-details]')).toContainText('Voice extraction');
-  await expect(dashboard.locator('[data-media-details]')).not.toContainText('Speech synthesis');
-  await expect(dashboard.locator('[data-model="whisper-base"]')).toHaveClass(/preview/);
+  const transcriptionSave=page.waitForResponse(defaultsSaved);
   await dashboard.getByRole('button',{name:'Use as default',exact:true}).click();
-  await expect(dashboard.locator('[data-model="whisper-base"]')).toHaveClass(/selected/);
-  await selectModelTask(dashboard, 'speech_generation');
-  for (const width of [320,390]) {
-   await page.setViewportSize({width,height:844});
-   const picker=dashboard.locator('[data-task-filter]');
-   await expect(picker).toBeVisible();
-   const bounds=await picker.boundingBox();
-   expect(bounds.x).toBeGreaterThanOrEqual(0);
-   expect(bounds.x+bounds.width).toBeLessThanOrEqual(width);
-  }
-  await selectModelTask(dashboard,'voice_extraction');
-  await dashboard.locator('[data-model="whisper-base"]').click();
-  await expect(dashboard.locator('[data-default-form]')).toHaveCount(0);
+  expect((await (await transcriptionSave).json()).tenant.defaults).toMatchObject({transcription_provider:'dictator',transcription_model:'whisper-base'});
+  await expect(dashboard).toHaveAttribute('aria-busy','false');
   await selectModelTask(dashboard,'speech_generation');
   await dashboard.locator('[data-model="qwen3-tts"]').click();
-  await expect(dashboard.locator('[data-media-details]')).toContainText('Speech synthesis');
-  await expect(dashboard.locator('[data-media-details]')).not.toContainText('Voice extraction');
-  const speechSave=page.waitForResponse(response=>response.request().method()==='PUT' && response.url().endsWith('/defaults'));
+  const speechSave=page.waitForResponse(defaultsSaved);
   await dashboard.getByRole('button',{name:'Use as default',exact:true}).click();
-  const speechProfile=await (await speechSave).json();
-  expect(speechProfile.tenant.defaults.speech_model).toBe('qwen3-tts');
-  expect(speechProfile.tenant.defaults.transcription_model).toBe('whisper-base');
-  await expect(dashboard.locator('[data-model="qwen3-tts"]')).toHaveClass(/selected/);
-  await page.setViewportSize({width:1440,height:1050});
-  await selectModelTask(dashboard, 'transcription');
-  await expect(dashboard.locator('[data-model="whisper-base"]')).toHaveClass(/selected/);
-  await expect(dashboard).not.toContainText('browser-dictator-token');
-  await page.reload();
-  await expect(dashboard.locator('[data-connection-node]').filter({hasText:'Private speech server'})).toBeVisible();
-  await dashboard.getByRole('button',{name:'Create connection',exact:true}).click();
-  dialog=page.getByRole('dialog');
-  await dialog.getByLabel('Connection name').fill('Second speech server');
-  await dialog.getByLabel('Provider',{exact:true}).selectOption('speech-fixture');
-  await dialog.getByLabel('Speech endpoint',{exact:true}).fill(dictator.address);
-  await dialog.getByLabel('Speech bearer credential',{exact:true}).fill('browser-dictator-token');
-  await dialog.getByLabel('Dictator gRPC TLS',{exact:true}).selectOption('false');
-  await dialog.getByRole('button',{name:'Create connection',exact:true}).click();
-  await expect(dialog).not.toBeVisible();
-  await expect(dashboard.locator('[data-connection-node]').filter({hasText:'Second speech server'})).toContainText('Connected');
-  await selectModelTask(dashboard, 'transcription');
-  await dashboard.locator('[data-model="speech-fixture-v1"]').click();
-  await expect(dashboard.locator('[data-media-details]')).toContainText('Transcription');
-  await expect(dashboard.locator('[data-media-details]')).toContainText('Voice extraction');
-  await expect(dashboard).not.toContainText('browser-dictator-token');
-  await dashboard.getByRole('button',{name:'Create connection',exact:true}).click();
-  dialog=page.getByRole('dialog');
-  await dialog.getByLabel('Connection name').fill('Resource-only server');
-  await dialog.getByLabel('Provider',{exact:true}).selectOption('resource-fixture');
-  await dialog.getByLabel('Speech endpoint',{exact:true}).fill(dictator.address);
-  await dialog.getByLabel('Speech bearer credential',{exact:true}).fill('browser-dictator-token');
-  await dialog.getByLabel('Dictator gRPC TLS',{exact:true}).selectOption('false');
-  await dialog.getByRole('button',{name:'Create connection',exact:true}).click();
-  await expect(dialog).not.toBeVisible();
-  await expect(dashboard.locator('[data-connection-node]').filter({hasText:'Resource-only server'})).toContainText('Connected');
-  await expect(dashboard.locator('[data-provider-resources]')).toContainText('Voices');
-  await expect(dashboard.locator('[data-model]')).toHaveCount(0);
-  await page.reload();
-  await expect(dashboard.locator('[data-connection-node]').filter({hasText:'Resource-only server'})).toContainText('Connected');
+  expect((await (await speechSave).json()).tenant.defaults).toMatchObject({speech_provider:'dictator',speech_model:'qwen3-tts',transcription_provider:'dictator',transcription_model:'whisper-base'});
+  await expect(dashboard).toHaveAttribute('aria-busy','false');
+
+  await dashboard.locator('[data-tenant]').filter({hasText:'Default'}).click();
+  await expect(dashboard.locator('[data-tenant][aria-pressed=true]')).toContainText('Default');
+  await createConnection(page,dashboard,{name:'Second speech server',provider:'speech-fixture',fill:{'Speech endpoint':dictator.address,'Speech bearer credential':'browser-dictator-token'},select:{'Dictator gRPC TLS':'false'},secret:'browser-dictator-token'});
+  await createConnection(page,dashboard,{name:'Resource-only server',provider:'resource-fixture',fill:{'Speech endpoint':dictator.address,'Speech bearer credential':'browser-dictator-token'},select:{'Dictator gRPC TLS':'false'},secret:'browser-dictator-token'});
  } finally { await dictator.stop(); }
- await dashboard.getByRole('button',{name:'Create connection',exact:true}).click();
- dialog=page.getByRole('dialog');
- await dialog.getByLabel('Connection name').fill('Media-only account');
- await dialog.getByLabel('Provider',{exact:true}).selectOption('media-fixture');
- await expect(dialog.locator('[data-credential-fields] input')).toHaveCount(1);
- await dialog.getByLabel('Media account token',{exact:true}).fill('browser-media-token');
- await dialog.getByRole('button',{name:'Create connection',exact:true}).click();
- await expect(dialog).not.toBeVisible();
- await expect(dashboard.locator('[data-connection-node]').filter({hasText:'Media-only account'})).toContainText('Connected');
- await expect(dashboard.locator('[data-task="video_generation"]')).toHaveAttribute('aria-pressed','false');
- await expect(dashboard.locator('[data-provider-profile]')).toHaveCount(0);
- await expect(dashboard).not.toContainText('browser-media-token');
- await page.reload();
- await expect(dashboard.locator('[data-connection-node]').filter({hasText:'Media-only account'})).toContainText('Connected');
- await dashboard.getByRole('button',{name:'Create connection',exact:true}).click();
- dialog=page.getByRole('dialog');
- await dialog.getByLabel('Connection name').fill('FAL images');
- await dialog.getByLabel('Provider',{exact:true}).selectOption('fal');
- await expect(dialog.getByLabel('Provider',{exact:true}).locator('option[value="fal"]')).toHaveCount(1);
- await dialog.getByLabel('FAL API key',{exact:true}).fill('local-fal-key');
- await dialog.getByRole('button',{name:'Create connection',exact:true}).click();
- await expect(dialog).not.toBeVisible();
- await expect(dashboard.locator('[data-connection-node]').filter({hasText:'FAL images'})).toContainText('Connected');
- await expect(dashboard.locator('[data-model="reve-2.1"]')).toBeVisible();
- await expect(dashboard).not.toContainText('local-fal-key');
- await page.reload();
- await expect(dashboard.locator('[data-connection-node]').filter({hasText:'FAL images'})).toContainText('Connected');
- await dashboard.getByRole('button',{name:'Create connection',exact:true}).click();
- dialog=page.getByRole('dialog');
- await dialog.getByLabel('Connection name').fill('ElevenLabs account');
- await dialog.getByLabel('Provider',{exact:true}).selectOption('elevenlabs');
- await expect(dialog.getByLabel('Provider',{exact:true}).locator('option[value="elevenlabs"]')).toHaveCount(1);
- await expect(dialog.locator('[data-credential-fields] input')).toHaveCount(1);
- await dialog.getByLabel('ElevenLabs API key',{exact:true}).fill('local-eleven-key');
- await dialog.getByRole('button',{name:'Create connection',exact:true}).click();
- await expect(dialog).not.toBeVisible();
- await expect(dashboard.locator('[data-connection-node]').filter({hasText:'ElevenLabs account'})).toContainText('Connected');
- await expect(dashboard.locator('[data-provider-resources]')).toContainText('Provider information');
- await expect(dashboard.locator('[data-provider-resources]')).toContainText('Quotas');
- await expect(dashboard.locator('[data-provider-resources]')).toContainText('Voices');
- await expect(dashboard.locator('[data-provider-services]')).toContainText('Transcript alignment');
- await selectModelTask(dashboard,'speech_generation');
- const elevenSpeechModels=['eleven_multilingual_v2','eleven_flash_v2_5','eleven_turbo_v2_5','eleven_v3','eleven_v4','eleven_v4_turbo'];
- await expect(dashboard.locator('[data-model]')).toHaveCount(elevenSpeechModels.length);
- for(const model of elevenSpeechModels){
-  await expect(dashboard.locator(`[data-model="${model}"]`)).toBeVisible();
- }
- await selectModelTask(dashboard,'speech_conversion');
- await dashboard.locator('[data-model="eleven_multilingual_sts_v2"]').click();
- await expect(dashboard.locator('[data-media-details]')).toContainText('Voice conversion');
- await expect(dashboard.locator('[data-default-form]')).toHaveCount(0);
+ await createConnection(page,dashboard,{name:'Media-only account',provider:'media-fixture',fill:{'Media account token':'browser-media-token'},secret:'browser-media-token'});
+ await createConnection(page,dashboard,{name:'FAL images',provider:'fal',fill:{'FAL API key':'local-fal-key'},secret:'local-fal-key'});
+ await createConnection(page,dashboard,{name:'ElevenLabs account',provider:'elevenlabs',fill:{'ElevenLabs API key':'local-eleven-key'},secret:'local-eleven-key'});
  await selectModelTask(dashboard,'speech_generation');
  await dashboard.locator('[data-model="eleven_flash_v2_5"]').click();
- await expect(dashboard.locator('[data-media-details]')).toContainText('Speech synthesis');
- let releaseDefaultSave;
- const defaultSaveGate=new Promise(resolve=>{releaseDefaultSave=resolve;});
- const defaultSavePath=/\/api\/management\/tenants\/[^/?]+\/defaults$/;
- await page.route(defaultSavePath,async route=>{
-  if(route.request().method()!=='PUT')return route.continue();
-  const response=await route.fetch();
-  await defaultSaveGate;
-  return route.fulfill({response});
- });
- const elevenDefaultSave=page.waitForResponse(response=>response.request().method()==='PUT' && response.url().endsWith('/defaults'));
+ const elevenSave=page.waitForResponse(defaultsSaved);
  await dashboard.getByRole('button',{name:'Use as default',exact:true}).click();
- await expect(dashboard).toHaveAttribute('aria-busy','true');
- await expect(dashboard.getByRole('button',{name:'ElevenLabs account',exact:true})).toBeDisabled();
- releaseDefaultSave();
- const elevenProfile=await (await elevenDefaultSave).json();
- await page.unroute(defaultSavePath);
- await expect(dashboard.getByRole('button',{name:'ElevenLabs account',exact:true})).toBeEnabled();
- expect(elevenProfile.tenant.defaults.speech_provider).toBe('elevenlabs');
- expect(elevenProfile.tenant.defaults.speech_model).toBe('eleven_flash_v2_5');
- await expect(dashboard.locator('[data-model="eleven_flash_v2_5"]')).toHaveClass(/selected/);
- await expect(dashboard).not.toContainText('local-eleven-key');
- let releaseTenantProfile;
- const tenantProfileGate=new Promise(resolve=>{releaseTenantProfile=resolve;});
- await page.route(/\/api\/management\/tenants\/[^/?]+$/,async route=>{
-  if(route.request().method()!=='GET')return route.continue();
-  const response=await route.fetch();
-  await tenantProfileGate;
-  return route.fulfill({response});
- });
- await page.reload();
- await expect(dashboard.locator('[data-connection-node]').filter({hasText:'ElevenLabs account'})).toContainText('Connected');
- await expect(dashboard).toHaveAttribute('aria-busy','true');
- const elevenConnection=dashboard.getByRole('button',{name:'ElevenLabs account',exact:true});
- await expect(elevenConnection).toBeDisabled();
- releaseTenantProfile();
+ expect((await (await elevenSave).json()).tenant.defaults).toMatchObject({speech_provider:'elevenlabs',speech_model:'eleven_flash_v2_5'});
  await expect(dashboard).toHaveAttribute('aria-busy','false');
- await expect(elevenConnection).toBeEnabled();
- await elevenConnection.click();
+
+ await page.reload();
+ for(const name of ['Production','Second speech server','Resource-only server','Media-only account','FAL images','ElevenLabs account'])await expect(connection(name),name).toContainText('Connected');
+ await expect(connection('Private speech server')).toBeVisible();
+ await expect(dashboard.locator('[data-connection-node]')).toHaveCount(7);
+ await connection('ElevenLabs account').getByRole('button',{name:'ElevenLabs account',exact:true}).click();
  await expect(dashboard.locator('[data-route]')).toContainText('ElevenLabs account');
- await selectModelTask(dashboard, 'speech_generation');
+ await selectModelTask(dashboard,'speech_generation');
  await expect(dashboard.locator('[data-model="eleven_flash_v2_5"]')).toHaveClass(/selected/);
  expect(errors).toEqual([]);
 });
+
+/**
+ * Create a connection through the dashboard dialog, wait for the real provider verification, and confirm the secret stays hidden.
+ * @param {import('@playwright/test').Page} page
+ * @param {import('@playwright/test').Locator} dashboard
+ * @param {{name:string, provider:string, fill:Record<string,string>, select?:Record<string,string>, secret:string}} connection
+ */
+async function createConnection(page,dashboard,{name,provider,fill,select={},secret}) {
+ await dashboard.getByRole('button',{name:'Create connection',exact:true}).click();
+ const dialog=page.getByRole('dialog');
+ await dialog.getByLabel('Connection name').fill(name);
+ await dialog.getByLabel('Provider',{exact:true}).selectOption(provider);
+ for(const [label,value] of Object.entries(fill))await dialog.getByLabel(label,{exact:true}).fill(value);
+ for(const [label,value] of Object.entries(select))await dialog.getByLabel(label,{exact:true}).selectOption(value);
+ await dialog.getByRole('button',{name:'Create connection',exact:true}).click();
+ await expect(dialog).not.toBeVisible();
+ await expect(dashboard.locator('[data-connection-node]').filter({hasText:name})).toContainText('Connected');
+ await expect(dashboard).not.toContainText(secret);
+}
 
 async function selectModelTask(root, task) {
  const target = root.locator(`[data-task="${task}"]`);
