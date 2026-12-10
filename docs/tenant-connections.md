@@ -62,9 +62,14 @@ A dashed amber path identifies a model preview.
 A branch appears when both of its rows are visible. The rails follow the cards as the columns scroll or filter.
 Model selection alone does not save a default.
 
+A button never occupies a row alone. Each button shares its row with the heading, text, field, or other button that it acts on.
+Narrow layouts wrap button labels and keep a button group on one row instead of moving one button to its own row.
+Selectable cards and task and filter options are list items, not buttons. Text-styled actions read as links.
+This rule applies to the dashboard, Billing history, dialogs, and the public site. The browser suite checks it at the end of every test.
+
 The Task filter shows compact rectangular buttons for tasks in the selected connection inventory.
 Each button shows one task icon and a visible text label. Hover over a button to read its task description.
-The buttons sit in one row beside the Models title. The row scrolls when space is limited.
+The buttons sit beside the Models title and wrap when space is limited.
 
 Text generates text. Vision interprets images and produces text. Images generates images. Editing changes images.
 
@@ -147,21 +152,23 @@ The section header puts Set up prepaid balance beside its title. The section sho
 With a billing account, the section shows the provider panel when a provider accepts prepaid balance, the tenant uses prepaid balance for a provider, or the access read fails.
 Otherwise it shows one status line: `No providers accept prepaid balance yet.`
 The account label replaces the creation action when the account exists.
-Funding history and the Usage journal stay hidden until they have a record or a read failure. Their automatic updates continue while they are hidden.
+The dashboard shows no billing records. `Billing history` in the account menu opens a separate view with Funding history, Balance activity, and the Usage journal.
+Each of these panels states when it has no records. `Connections and usage` returns to the dashboard.
 Each provider shows `Use prepaid balance`, or `Uses prepaid balance` and `Stop using prepaid balance` after selection.
 A provider with an assigned account connection shows that the tenant uses its own API key.
-An assigned provider shows one prepaid default selector for each domain with enabled offerings. Each selector lists only enabled models and shares a row with its save action when space permits.
+An assigned provider shows one prepaid default selector for each domain with enabled offerings. Each selector lists only enabled models and shares a row with its save action.
 
-The Prepaid balance panel puts the USD input, Save limit, Remove limit when available, and View financial history on one row when space permits.
-The Add funds header puts checkout actions on the right. The Usage journal header puts `Load charges` on the right.
-Funding history and Usage journal group each record's details beside any record action.
-When a record list has another page, its `Load more` button follows the last row.
+The Prepaid balance panel puts the USD input, Save limit, and Remove limit when available on one row.
+`Add funds` sits beside the Prepaid balance title. It shows an Amount row with the funding amounts, the funding minimum, and the Paddle terms. Select `Add funds` again to hide them.
+A retained order replaces `Add funds` with `Resume checkout`. Its status line holds `Check payment status`. The Usage journal header puts `Load charges` on the right.
+Funding history and Usage journal keep each record's details beside its record action.
+When a record list has another page, a row after the last record shows the loaded count beside its `Load more` button.
 
 1. Select `Set up prepaid balance` to create the USD account.
 2. Add funds, then select `Use prepaid balance` for a provider.
 3. Open tenant details. Select `API access` to get the API key.
 
-Access, balance, payment history, and request history update every 30 seconds while visible.
+Access, balance, payment history, balance activity, and request history update every 30 seconds while visible.
 They also update when the application receives focus or becomes visible.
 The application has no Refresh action for these resources.
 Updates stop when the component is removed.
