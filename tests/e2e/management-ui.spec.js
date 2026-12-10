@@ -5554,13 +5554,14 @@ test("checkout re-checks the address for payment identifiers at the Paddle scrip
   const prepaid = await installPrepaidAccountRoutes(page);
   const checkout = await installFundingCheckoutRoutes(page, prepaid.accountPath);
   const view = fundingCheckoutView(page, prepaid.accountID);
+  const unverifiedLink = "The payment link could not be verified. Reopen this page before checkout.";
   const retained = checkout.add("pending");
   await page.goto(baseURL + applicationPath);
   const placeIdentifiers = () => page.evaluate(search => history.replaceState(history.state, "", search), `?funding_order_id=${retained.order.id}&_ptxn=txn_${"z".repeat(26)}`);
   // Identifiers that reach the address after the early capture stop checkout before the script downloads.
   await placeIdentifiers();
   await view.continueOrder(retained).click();
-  await expect(view.funding.getByRole("alert")).toBeVisible();
+  await expect(view.funding.getByRole("alert")).toHaveText(unverifiedLink);
   expect(checkout.sdkRequests).toBe(0);
   await page.evaluate(() => history.replaceState(history.state, "", location.pathname));
   // Identifiers that reach the address during the download stop checkout before Paddle initializes.
@@ -5573,7 +5574,7 @@ test("checkout re-checks the address for payment identifiers at the Paddle scrip
     download.release();
   }
   await expect(view.funding).toHaveAttribute("aria-busy", "false");
-  await expect(view.funding.getByRole("alert")).toBeVisible();
+  await expect(view.funding.getByRole("alert")).toHaveText(unverifiedLink);
   expect(checkout.sdkRequests).toBe(1);
   expect(await page.evaluate(() => ({ initializations: window.paddleFixture.initializations, opened: window.paddleFixture.opened }))).toEqual({ initializations: 0, opened: [] });
   await expect(view.paddle).toHaveCount(0);

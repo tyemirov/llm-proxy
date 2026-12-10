@@ -3,6 +3,10 @@ import {FUNDING_ORDER_QUERY_PARAMETER,PADDLE_TRANSACTION_QUERY_PARAMETER} from '
 const SDK_URL='https://cdn.paddle.com/paddle/v2/paddle.js';
 const COMPLETED='checkout.completed',CLOSED='checkout.closed';
 /** @typedef {{Environment:{set:(environment:string)=>void},Initialize:(options:{token:string,eventCallback:(event:unknown)=>void})=>void,Checkout:{open:(options:{transactionId:string,settings:{displayMode:string,allowLogout:boolean,showAddDiscounts:boolean}})=>void,close:()=>void}}} PaddleClient */
+/** The address still carries payment link identifiers at the Paddle script boundary. Its message is user guidance. */
+export class PaymentLinkAddressError extends Error {
+  constructor() {super('The payment link could not be verified. Reopen this page before checkout.');this.name='PaymentLinkAddressError';}
+}
 /** @type {Promise<PaddleClient>|null} */ let loaded=null;
 /** @type {{token:string,environment:string}|null} */ let initialized=null;
 /** @type {{transactionID:string,callback:(name:string)=>void}|null} */ let active=null;
@@ -18,7 +22,7 @@ function checkoutEvent(input) {
 function assertCleanCheckoutURL() {
   // Check the current URL at the SDK boundary even after the page's early capture.
   const query=new URL(window.location.href).searchParams;
-  if(query.has(PADDLE_TRANSACTION_QUERY_PARAMETER) || query.has(FUNDING_ORDER_QUERY_PARAMETER))throw new Error('The payment link could not be verified. Reopen this page before checkout.');
+  if(query.has(PADDLE_TRANSACTION_QUERY_PARAMETER) || query.has(FUNDING_ORDER_QUERY_PARAMETER))throw new PaymentLinkAddressError();
 }
 /** @returns {Promise<PaddleClient>} */
 function loadPaddle() {
