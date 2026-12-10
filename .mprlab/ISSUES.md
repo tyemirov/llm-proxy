@@ -88,6 +88,16 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Local `make ci` passed all 16 gates with 100.0% Go statement coverage.
   Changed `internal/proxy/mcp_test.go`.
 
+- [x] [B402] (P2) Show the payment link guidance when checkout stops at the Paddle script boundary.
+  Evidence: `openPaddleCheckout` stops checkout when the address contains `funding_order_id` or `_ptxn` before or after the Paddle script loads. It throws `The payment link could not be verified. Reopen this page before checkout.` The funding checkout widget replaces every error that is not a `BackendClientError` with `Unable to complete checkout. Retry this funding request or check its payment status.` The user does not see the instruction to reopen the page.
+  Requirements:
+  - Show the payment link guidance when checkout stops at the Paddle script boundary, both before and after the script download.
+  - Keep the generic checkout message for other failures that do not come from the backend client, such as a failed Paddle script download.
+  - Use a typed error contract. Do not compare message text.
+  Validation:
+  - The routine test `checkout re-checks the address for payment identifiers at the Paddle script boundary` asserts the exact guidance text. It fails before the fix.
+  Resolved: `paddleCheckout.js` throws the typed `PaymentLinkAddressError` at the Paddle script boundary, and the funding checkout widget shows its message. Other errors that do not come from the backend client keep the generic message. The boundary test failed before the fix with the generic message and passes after it. The 16 routine checkout tests, the module revision test, and `make frontend-lint` pass.
+
 - [x] [B394] {I341} Expose empty API reference status regions.
   The search, copy, and public catalog status regions entered the accessibility tree only when populated. The initial search status lookup found no element. The change to `resources.css` keeps all three empty regions accessible in Chromium.
 

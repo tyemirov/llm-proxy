@@ -431,6 +431,9 @@ func generateManagementTenantSecret(t *testing.T, router http.Handler, sessionCo
 	if response.Code != http.StatusOK {
 		t.Fatalf("generate secret tenant=%s status=%d body=%q", tenantID, response.Code, response.Body.String())
 	}
+	if response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("generate secret tenant=%s cache-control=%q want=no-store", tenantID, response.Header().Get("Cache-Control"))
+	}
 	var payload managementTenantSecretTestResponse
 	if decodeError := json.Unmarshal(response.Body.Bytes(), &payload); decodeError != nil {
 		t.Fatalf("decode secret: %v", decodeError)
