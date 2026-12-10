@@ -3104,6 +3104,50 @@ test("assigned connections lead the map before the connection list scrolls", asy
   await expect(branches).toHaveCount(5);
 });
 
+test("scrolling dashboard lists keep every card's content inside its own card", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai", "deepseek", "gemini", "anthropic"]});
+  await installConnectionInventoryRoute(page, () => [profile], body => ({
+    ...body,
+    connections: body.connections.flatMap(connection => [
+      connection,
+      ...Array.from({length: 3}, (_, index) => ({
+        ...connection,
+        id: fixtureConnectionID(profile, `${connection.provider}-spare-${index}`),
+        name: `Spare ${connection.provider} ${index + 1}`,
+        tenant_ids: [],
+      })),
+    ]),
+  }));
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const list = dashboard.locator('.cw-list[data-scroll-context^="connections:"]');
+  await expect(list.locator("[data-connection-node]")).toHaveCount(16);
+  for (const width of [1440, 633, 468, 320]) {
+    await page.setViewportSize({width, height: 900});
+    const cards = await dashboard.evaluate(element => [...element.querySelectorAll(".cw-list")].flatMap(cardList => {
+      const nodes = [...cardList.querySelectorAll(":scope > .cw-node")];
+      return nodes.map((node, index) => {
+        const bounds = node.getBoundingClientRect();
+        const content = [...node.children].map(child => child.getBoundingClientRect()).filter(box => box.height > 0);
+        const next = nodes[index + 1]?.getBoundingClientRect();
+        return {
+          name: `${cardList.dataset.scrollContext.split(":")[0]} ${node.textContent.trim().slice(0, 32)}`,
+          contentBottom: Math.max(...content.map(box => box.bottom)) - bounds.bottom,
+          nextGap: next ? next.top - bounds.bottom : 0,
+        };
+      });
+    }));
+    expect(cards.length, `cards at ${width}px`).toBeGreaterThan(16);
+    for (const card of cards) {
+      expect(card.contentBottom, `${card.name} content at ${width}px`).toBeLessThanOrEqual(0);
+      expect(card.nextGap, `${card.name} gap at ${width}px`).toBeGreaterThanOrEqual(0);
+    }
+  }
+});
+
 test("F122 connecting a provider reports the tenant defaults the assignment set", async ({ page }) => {
   await installAssetRoutes(page);
   const profile = managementProfile();
