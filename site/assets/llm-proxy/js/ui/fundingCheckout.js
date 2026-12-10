@@ -1,12 +1,19 @@
 // @ts-check
 import * as backend from '../core/backendClient.js?v=20261208f132';
 import {readPaymentContinuation,clearPaymentContinuation} from '../core/paymentContinuation.js?v=20261208f132';
-import {openPaddleCheckout} from '../core/paddleCheckout.js?v=20261208f132';
+import {openPaddleCheckout,PaymentLinkAddressError} from '../core/paddleCheckout.js?v=20261208f132';
 import {profileFailureMessage} from '../core/managementProfile.js?v=20261208f132';
 import {FUNDING_CHANGED_EVENT,FUNDING_RESUME_EVENT,APP_INTEGRITY_ERROR} from '../constants.js?v=20261208f132';
 
 const INTENT_PREFIX='llm-proxy:funding-intent:';
 const POLL_MILLISECONDS=1000,POLL_LIMIT=30;
+const CHECKOUT_FAILURE='Unable to complete checkout. Retry this funding request or check its payment status.';
+/** @param {unknown} error @returns {string} */
+function checkoutFailureMessage(error) {
+  if (error instanceof backend.BackendClientError) return backend.managementFailureMessage(error);
+  if (error instanceof PaymentLinkAddressError) return error.message;
+  return CHECKOUT_FAILURE;
+}
 /** @param {unknown} value */
 function escapeHTML(value) {return String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character] || character));}
 /** @param {string} cents */
@@ -66,7 +73,7 @@ class FundingCheckout extends HTMLElement {
   async run(action) {
     this.busy=true;this.failure='';this.message='';this.render();
     try {await action();}
-    catch(error) {if (!this.controller.signal.aborted) this.failure=error instanceof backend.BackendClientError?backend.managementFailureMessage(error):'Unable to complete checkout. Retry this funding request or check its payment status.';}
+    catch(error) {if (!this.controller.signal.aborted) this.failure=checkoutFailureMessage(error);}
     finally {if (this.isConnected) {this.busy=false;this.render();if(this.statusRequested) {this.statusRequested=false;if(this.intent?.order_id)void this.run(()=>this.checkStatus());}}}
   }
   async loadOffers() {this.offers=null;this.offers=await backend.fetchFundingOffers(this.accountID,this.controller.signal);return this.offers;}
