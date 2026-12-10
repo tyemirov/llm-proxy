@@ -1,5 +1,5 @@
 // @ts-check
-import { MENU_ACTIONS } from '../constants.js?v=20261208f132';
+import { DASHBOARD_VIEWS, MENU_ACTIONS } from '../constants.js?v=20261208f132';
 
 /** @typedef {ReturnType<typeof import('./managementApplicationState.js').createManagementApplicationState> & {
  * openAdminDashboard:()=>Promise<void>,
@@ -20,10 +20,16 @@ export function createConnectionContextResponsibility() {
   handleUserMenuItem(event) {
    const action=/** @type {CustomEvent<{action:string}>} */(event).detail?.action;
    if(action===MENU_ACTIONS.OPEN_ADMIN)void this.openAdminDashboard();
+   if(action===MENU_ACTIONS.OPEN_BILLING_HISTORY)this.openBillingHistory();
    if(action===MENU_ACTIONS.OPEN_SETTINGS) {
     this.openUsageDashboard();
     requestAnimationFrame(()=>{const dashboard=document.querySelector('connection-dashboard');dashboard?.scrollIntoView({block:'start'});dashboard?.querySelector('button')?.focus();});
    }
+  },
+  openBillingHistory() {
+   this.clearUsageDetails(false);
+   this.dashboardView=DASHBOARD_VIEWS.BILLING;
+   requestAnimationFrame(()=>window.scrollTo({top:0}));
   },
   /** @param {CustomEvent<{tenantID:string,tenants:import('../types.d.js').ManagementTenantSummary[],profile:import('../types.d.js').ManagementTenantProfile|null}>} event */
   async applyConnectionContext(event) {

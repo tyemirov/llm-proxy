@@ -433,7 +433,7 @@ Financial admission, usage extraction for all operations, execution recovery, an
 
 ### Customer Journal Views
 
-The browser dashboard reads hosted request history from the owned billing account.
+Billing history reads hosted request history from the owned billing account.
 Each request has separate collections for attempts, usage observations, and reconciliation cases.
 The collections use ascending opaque identifiers and cursor pagination with at most 100 records per response.
 The browser loads each additional page only when the customer requests it.
@@ -1442,7 +1442,7 @@ Private metadata and idempotency keys remain outside these responses.
 The existing dashboard shows available, reserved, spent, pending, and posted amounts for its billing account.
 The browser formats integer cents without conversion to floating point.
 It shows the USD 5 funding minimum and the zero balance floor.
-Financial history provides reservation and Ledger pages with separate continuation controls.
+Balance activity in Billing history provides reservation and Ledger pages with separate continuation controls.
 
 A failed balance refresh removes prior financial values and provides an error with a retry control.
 Malformed financial responses do not produce displayed balances.
@@ -1556,7 +1556,7 @@ The browser must open this URL directly, without an iframe.
 
 ### Browser Payment History
 
-The billing dashboard shows funding orders and verified receipts for the owned account.
+Billing history shows funding orders and verified receipts for the owned account. The account menu opens Billing history.
 The view refreshes payment records automatically. The customer can request each additional page.
 Each order shows its state, credit amount, environment, identifier, and creation time.
 Pending orders have no receipt. A browser return URL cannot grant funds.
@@ -1565,7 +1565,7 @@ The receipt shows original and current payment amounts, taxes, customer credit, 
 The browser keeps cent amounts as decimal strings and formats them with integer arithmetic.
 It rejects invalid amounts, currencies, and receipt identities before display.
 A failed refresh removes the affected records and shows a retry message.
-Financial history accepts opaque Ledger reservation identifiers, including payment refund holds.
+Balance activity accepts opaque Ledger reservation identifiers, including payment refund holds.
 A balance refresh disables its actions in place and exposes its busy state.
 The refresh preserves focused inputs and unsaved spending-limit text.
 
@@ -1606,7 +1606,8 @@ A closed checkout retains the order for later use.
 Automatic status reads stop after 30 attempts. The customer can request another status check.
 Disconnecting the component cancels its requests and timers and closes its active checkout.
 
-The funding view links to the Paddle Buyer Terms, Refund Policy, and buyer support.
+Add funds shows the funding amounts with links to the Paddle Buyer Terms, Refund Policy, and buyer support.
+A retained order shows `Resume checkout` beside the Prepaid balance title and `Check payment status` in its status line.
 The controlled browser tests cover response loss, reload, duplicate events, delayed confirmation, SDK failure, and checkout closure.
 The tests also verify recovery from funding history without a retained browser intent.
 Actual Paddle connectivity remains a separate qualification step.
@@ -1653,7 +1654,7 @@ The public shell generator emits one synchronous inline capture in both browser 
 The capture removes order and `_ptxn` query parameters before external scripts run.
 Authenticated continuation verifies the owned order and its exact retained transaction through the normal APIs before opening checkout.
 The Paddle.js adapter requires a clean current URL both before it requests the SDK and before it initializes the SDK.
-Customers can select another known order from funding history or a checkout link. An unresolved creation request retains its original idempotency key. Transient continuation failures remain recoverable. Actual live acceptance remains F101 work.
+Customers can select another known order from funding history or a checkout link. `Continue payment` in funding history returns to the dashboard and continues that order in Add funds. An unresolved creation request retains its original idempotency key. Transient continuation failures remain recoverable. Actual live acceptance remains F101 work.
 Use an HTTPS test host for the sandbox default payment link. The November 19 dashboard rejected localhost. Production requires Paddle domain verification.
 See the [default payment link contract](https://developer.paddle.com/build/transactions/default-payment-link/).
 The [transaction checkout prerequisites](https://developer.paddle.com/build/transactions/pass-transaction-checkout/) define this processor setup requirement.

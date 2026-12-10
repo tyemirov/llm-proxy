@@ -6,6 +6,7 @@ import { failApplicationStartup } from "./ui/applicationStartup.js?v=20261208f13
 import { createManagementApplication } from "./ui/managementApplication.js?v=20261208f132";
 
 import './ui/connectionDashboard.js?v=20261208f132';
+import './ui/billingHistory.js?v=20261208f132';
 
 initializeMprShell();
 

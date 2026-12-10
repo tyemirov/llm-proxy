@@ -6,6 +6,7 @@ import {
   DASHBOARD_VIEWS,
   DEFAULT_USAGE_INTERVAL,
   EVENTS,
+  FUNDING_RESUME_EVENT,
   NOTICE_KINDS,
   NOTICE_SURFACES,
   PUBLIC_SITE_PATH,
@@ -44,6 +45,7 @@ const MAX_TIMER_DELAY_MS = 2147483647;
  *   startAutoRefresh: () => void,
  *   stopAutoRefresh: () => void,
  *   handleUserMenuItem: (event: Event) => void,
+ *   openUsageDashboard: () => void,
  *   loadUsageSummary: () => Promise<void>,
  *   setNotice: (kind: string, message: string, surface: string) => void,
  *   setPageNotice: (kind: string, message: string) => void
@@ -86,6 +88,10 @@ export function createAuthenticationLifecycleResponsibility() {
       }, { signal: lifetime.signal });
       document.addEventListener(EVENTS.USER_MENU_ITEM, (event) => {
         this.handleUserMenuItem(event);
+      }, { signal: lifetime.signal });
+      // Billing history continues a payment in the dashboard's Add funds checkout.
+      window.addEventListener(FUNDING_RESUME_EVENT, () => {
+        this.openUsageDashboard();
       }, { signal: lifetime.signal });
       window.addEventListener("focus", () => void this.scheduleLoadRecovery("event"), { signal: lifetime.signal });
       window.addEventListener("online", () => void this.scheduleLoadRecovery("event"), { signal: lifetime.signal });

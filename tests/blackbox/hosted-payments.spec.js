@@ -1,6 +1,6 @@
 // @ts-check
 import {expect,test} from '@playwright/test';
-import {prepareManagementPage} from './authenticatedManagementPage.mjs';
+import {openBillingHistory,prepareManagementPage} from './authenticatedManagementPage.mjs';
 import {localManagementProfile,startLocalManagementStack} from './localManagementStack.mjs';
 import {startPaddleProtocolFixture} from './paddleProtocolFixture.mjs';
 
@@ -28,6 +28,7 @@ test('funding history and receipts follow verified payments and refund holds thr
   await expect.poll(async()=>processor.transactions.length).toBe(1);
   await expect.poll(()=>orderState(order.id)).toBe('pending');
   await page.reload();
+  await openBillingHistory(page);
   const row=payments.locator(`[data-payment-order="${order.id}"]`);
   await expect(row).toContainText('Pending · $5.00 account credit');
   const completed=processor.complete(order.id);
@@ -37,8 +38,9 @@ test('funding history and receipts follow verified payments and refund holds thr
   await processor.event(stack.llmProxyOrigin,'transaction.completed',completed);
   await expect.poll(()=>orderState(order.id)).toBe('paid');
   await page.reload();
-  await expect(row).toContainText('Paid');
   await expect(available).toHaveText('$5.00');
+  await openBillingHistory(page);
+  await expect(row).toContainText('Paid');
   const viewReceipt=()=>row.getByRole('button',{name:'View receipt',exact:true}).click();
   const receipt=payments.getByRole('region',{name:'Payment receipt',exact:true});
   await viewReceipt();
@@ -49,13 +51,14 @@ test('funding history and receipts follow verified payments and refund holds thr
   await expect(receipt).toContainText('Pending credit reversal: $2.00');
   await page.reload();
   await expect(available).toHaveText('$3.00');
-  const funds=page.getByRole('region',{name:'Prepaid balance',exact:true});
-  await funds.getByRole('button',{name:'View financial history',exact:true}).click();
-  await expect(funds).toContainText('payment-adjustment:');
-  await expect(funds.getByRole('alert')).toHaveCount(0);
+  await openBillingHistory(page);
+  const activity=page.getByRole('region',{name:'Balance activity',exact:true});
+  await expect(activity).toContainText('payment-adjustment:');
+  await expect(activity.getByRole('alert')).toHaveCount(0);
   await processor.event(stack.llmProxyOrigin,'adjustment.updated',processor.refund(order.id,'approved',2));
   await expect.poll(()=>orderState(order.id)).toBe('partially_refunded');
   await page.reload();
+  await openBillingHistory(page);
   await expect(row).toContainText('Partially refunded');
   await viewReceipt();
   for(const fact of ['Current payment: $3.30','Credit reversed: $2.00','Pending credit reversal: $0.00'])await expect(receipt).toContainText(fact);
@@ -72,6 +75,7 @@ test('funding history and receipts follow verified payments and refund holds thr
     expect(response.status()).toBe(201);
   }
   await page.reload();
+  await openBillingHistory(page);
   const rows=payments.locator('[data-payment-order]');
   await expect(rows).toHaveCount(50);
   await payments.getByRole('button',{name:'Load more payments',exact:true}).click();
@@ -92,7 +96,7 @@ test('browser checkout keeps one order through a lost response and credits funds
   const funding=page.getByRole('region',{name:'Add funds',exact:true});
   const available=page.locator('[data-funds-value="available_cents"]');
   const checkout=page.getByRole('dialog',{name:'Controlled Paddle checkout'});
-  await funding.getByRole('button',{name:'Choose funding amount',exact:true}).click();
+  await funding.getByRole('button',{name:'Add funds',exact:true}).click();
   const headers={Origin:stack.frontendOrigin,'X-Requested-With':'XMLHttpRequest','X-TAuth-Tenant':localManagementProfile.tenantID};
   const billing=await (await context.request.get(`${stack.llmProxyOrigin}/api/management/billing-accounts`,{headers})).json();
   const root=`${stack.llmProxyOrigin}/api/management/billing-accounts/${billing.billing_accounts[0].id}`;
@@ -123,15 +127,16 @@ test('browser checkout keeps one order through a lost response and credits funds
   await processor.event(stack.llmProxyOrigin,'transaction.completed',processor.complete(order.id));
   await expect(funding).toContainText('Payment verified');
   await expect(available).toHaveText('$5.00');
+  await expect(funding.getByRole('alert')).toHaveCount(0);
+  await openBillingHistory(page);
   const history=page.getByRole('region',{name:'Funding history',exact:true});
   await expect(history).toContainText('Paid');
-  await expect(funding.getByRole('alert')).toHaveCount(0);
   // A repeated verified event credits nothing more.
   await processor.event(stack.llmProxyOrigin,'transaction.completed',processor.complete(order.id));
   await page.reload();
   await expect(available).toHaveText('$5.00');
   // A canceled payment fails its order and adds no funds.
-  await funding.getByRole('button',{name:'Choose funding amount',exact:true}).click();
+  await funding.getByRole('button',{name:'Add funds',exact:true}).click();
   await funding.getByRole('button',{name:'Add $5.00',exact:true}).click();
   await expect(checkout).toBeVisible();
   await page.getByRole('button',{name:'Close controlled checkout',exact:true}).click();
@@ -140,6 +145,7 @@ test('browser checkout keeps one order through a lost response and credits funds
   await funding.getByRole('button',{name:'Check payment status',exact:true}).click();
   await expect(funding).toContainText('Payment failed.');
   await expect(available).toHaveText('$5.00');
+  await openBillingHistory(page);
   await expect(history.locator(`[data-payment-order="${unfinished.id}"]`)).toContainText('Failed');
   await expect(history.getByRole('button',{name:'Continue payment',exact:true})).toHaveCount(0);
   expect(processor.failures).toEqual([]);
@@ -195,6 +201,8 @@ test('checkout link resumes the owned transaction after sign-in without another 
  const foreignFunding=page.getByRole('region',{name:'Add funds',exact:true});
  await expect(foreignFunding).toBeVisible();await expect(foreignFunding).toHaveAttribute('aria-busy','false');
  expect(await page.evaluate(()=>window.paddleFixture?.opened || [])).toEqual([]);
+ await openBillingHistory(page);
+ await expect(page.getByRole('region',{name:'Funding history',exact:true})).toBeVisible();
  await expect(page.locator(`[data-payment-order="${order.id}"]`)).toHaveCount(0);
  const foreignRoot=`${stack.llmProxyOrigin}/api/management/billing-accounts/${(await (await context.request.get(`${stack.llmProxyOrigin}/api/management/billing-accounts`,{headers})).json()).billing_accounts[0].id}`;
  expect((await context.request.get(foreignRoot+`/funding-orders/${order.id}`,{headers})).status()).toBe(404);

@@ -54,11 +54,13 @@ export const EVENTS = Object.freeze({
 export const MENU_ACTIONS = Object.freeze({
   OPEN_ADMIN: "open-admin",
   OPEN_SETTINGS: "open-settings",
+  OPEN_BILLING_HISTORY: "open-billing-history",
 });
 
 export const DASHBOARD_VIEWS = Object.freeze({
   USAGE: "usage",
   ADMIN: "admin",
+  BILLING: "billing",
 });
 
 export const USAGE_INTERVALS = Object.freeze([
@@ -195,6 +197,10 @@ export const USER_MENU_ITEMS = Object.freeze([
     label: "Manage tenants",
     action: MENU_ACTIONS.OPEN_SETTINGS,
   }),
+  Object.freeze({
+    label: "Billing history",
+    action: MENU_ACTIONS.OPEN_BILLING_HISTORY,
+  }),
 ]);
 
 export const ADMIN_USER_MENU_ITEMS = Object.freeze([
@@ -274,6 +280,8 @@ export const COPY = Object.freeze({
   adminDashboardEyebrow: "Admin",
   adminDashboardTitle: "All users",
   openUsageDashboard: "Connections and usage",
+  billingHistoryEyebrow: "Account",
+  billingHistoryTitle: "Billing history",
   usageRequests: "Requests",
   usageTokens: "Tokens",
   usageTokensUnknown: "Unknown",

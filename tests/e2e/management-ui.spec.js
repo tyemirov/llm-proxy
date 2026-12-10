@@ -486,6 +486,11 @@ for (const surface of ["management", "public"]) {
   });
 }
 
+// A button never stands alone on its row. Every test ends by checking the state it reached.
+test.afterEach(async ({ page }) => {
+  expect(await loneButtons(page)).toEqual([]);
+});
+
 test("brand icons preserve public model and provider identities", async ({ page }) => {
   await installAssetRoutes(page, { initialAuthStatus: "unauthenticated" });
   await page.goto(baseURL);
@@ -3104,6 +3109,50 @@ test("assigned connections lead the map before the connection list scrolls", asy
   await expect(branches).toHaveCount(5);
 });
 
+test("scrolling dashboard lists keep every card's content inside its own card", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai", "deepseek", "gemini", "anthropic"]});
+  await installConnectionInventoryRoute(page, () => [profile], body => ({
+    ...body,
+    connections: body.connections.flatMap(connection => [
+      connection,
+      ...Array.from({length: 3}, (_, index) => ({
+        ...connection,
+        id: fixtureConnectionID(profile, `${connection.provider}-spare-${index}`),
+        name: `Spare ${connection.provider} ${index + 1}`,
+        tenant_ids: [],
+      })),
+    ]),
+  }));
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const list = dashboard.locator('.cw-list[data-scroll-context^="connections:"]');
+  await expect(list.locator("[data-connection-node]")).toHaveCount(16);
+  for (const width of [1440, 633, 468, 320]) {
+    await page.setViewportSize({width, height: 900});
+    const cards = await dashboard.evaluate(element => [...element.querySelectorAll(".cw-list")].flatMap(cardList => {
+      const nodes = [...cardList.querySelectorAll(":scope > .cw-node")];
+      return nodes.map((node, index) => {
+        const bounds = node.getBoundingClientRect();
+        const content = [...node.children].map(child => child.getBoundingClientRect()).filter(box => box.height > 0);
+        const next = nodes[index + 1]?.getBoundingClientRect();
+        return {
+          name: `${cardList.dataset.scrollContext.split(":")[0]} ${node.textContent.trim().slice(0, 32)}`,
+          contentBottom: Math.max(...content.map(box => box.bottom)) - bounds.bottom,
+          nextGap: next ? next.top - bounds.bottom : 0,
+        };
+      });
+    }));
+    expect(cards.length, `cards at ${width}px`).toBeGreaterThan(16);
+    for (const card of cards) {
+      expect(card.contentBottom, `${card.name} content at ${width}px`).toBeLessThanOrEqual(0);
+      expect(card.nextGap, `${card.name} gap at ${width}px`).toBeGreaterThanOrEqual(0);
+    }
+  }
+});
+
 test("F122 connecting a provider reports the tenant defaults the assignment set", async ({ page }) => {
   await installAssetRoutes(page);
   const profile = managementProfile();
@@ -4536,8 +4585,28 @@ test("I344 offers prepaid setup only to an account without a billing account", a
   const hosted = page.locator("connection-dashboard").getByRole("region", { name: "Prepaid provider access" });
   await expect(hosted.getByRole("button", { name: "Set up prepaid balance", exact: true })).toBeVisible();
   await expect(hosted).not.toContainText("No prepaid provider access");
+  await openBillingHistory(page);
+  await expect(page.locator("billing-history")).toHaveText("No prepaid balance yet. Set one up on the dashboard.");
   await expect(page.locator("payment-history")).toHaveCount(0);
   await expect(page.locator("usage-journal")).toHaveCount(0);
+});
+
+test("Billing history reads the account again after a failed read", async ({ page }) => {
+  await installPrepaidAccountRoutes(page);
+  let unavailable = false;
+  await page.route(`${baseURL}/api/management/billing-accounts`, route => unavailable ?
+    route.fulfill({ status: 503, json: { error: { code: "billing_unavailable", detail: "private database diagnostic" } } }) : route.fallback());
+  await page.goto(baseURL + applicationPath);
+  await expect(page.getByRole("region", { name: "Prepaid balance", exact: true })).toBeVisible();
+  unavailable = true;
+  await openBillingHistory(page);
+  const history = page.locator("billing-history");
+  await expect(history.getByRole("alert")).toBeVisible();
+  await expect(history).not.toContainText("diagnostic");
+  unavailable = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(history.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Funding history", exact: true })).toBeVisible();
 });
 
 test("the prepaid setup offer stays a compact header action without a refresh control at each width", async ({ page }) => {
@@ -4559,7 +4628,7 @@ test("the prepaid setup offer stays a compact header action without a refresh co
   }
 });
 
-test("I344 hides billing records until they exist and keeps one prepaid status line", async ({ page }) => {
+test("I344 keeps billing records in Billing history with empty states and keeps one prepaid status line", async ({ page }) => {
   const accountID = `billing-${"a".repeat(32)}`;
   await installAssetRoutes(page);
   await installManagementRoutes(page, { savedProviderIDs: ["openai"] });
@@ -4567,18 +4636,29 @@ test("I344 hides billing records until they exist and keeps one prepaid status l
   let orders = [];
   await page.route(`${baseURL}/api/management/billing-accounts/${accountID}/funding-orders?*`, route => route.fulfill({ json: { orders, next_cursor: "" } }));
   await page.route(`${baseURL}/api/management/billing-accounts/${accountID}/requests?*`, route => route.fulfill({ json: { requests: [], next_cursor: "" } }));
+  await page.route(`${baseURL}/api/management/billing-accounts/${accountID}/reservations?*`, route => route.fulfill({ json: { reservations: [], next_cursor: "" } }));
+  await page.route(`${baseURL}/api/management/billing-accounts/${accountID}/ledger-entries?*`, route => route.fulfill({ json: { entries: [], next_cursor: "" } }));
   await page.goto(baseURL + applicationPath);
   const dashboard = page.locator("connection-dashboard");
   const hosted = dashboard.getByRole("region", { name: "Prepaid provider access" });
   await expect(hosted).toHaveText("No providers accept prepaid balance yet.");
-  const history = page.locator("payment-history");
-  await expect(history).toBeAttached();
-  await expect(history).toBeHidden();
-  await expect(page.locator("usage-journal")).toBeHidden();
+  await expect(dashboard.getByRole("region", { name: "Add funds", exact: true })).toBeVisible();
+  for (const element of ["payment-history", "funds-history", "usage-journal"]) await expect(page.locator(element), element).toHaveCount(0);
+  await openBillingHistory(page);
+  const history = page.getByRole("region", { name: "Funding history", exact: true });
+  const journal = page.getByRole("region", { name: "Usage journal", exact: true });
+  const activity = page.getByRole("region", { name: "Balance activity", exact: true });
+  await expect(history).toContainText("No payments yet.");
+  await expect(journal).toContainText("No prepaid requests yet.");
+  for (const text of ["No reservations yet.", "No ledger entries yet."]) await expect(activity).toContainText(text);
+  await expect(page.locator("connection-dashboard")).toHaveCount(0);
   orders = [{ id: `funding-${"b".repeat(32)}`, currency: "USD", environment: "sandbox", state: "paid", funding_cents: "1000", offer_code: "starter", created_at: "2026-12-02T10:00:00Z" }];
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByRole("region", { name: "Funding history", exact: true })).toContainText("Paid · $10.00 account credit");
-  await expect(page.locator("usage-journal")).toBeHidden();
+  await expect(history).toContainText("Paid · $10.00 account credit");
+  await expect(history).not.toContainText("No payments yet.");
+  await expect(journal).toContainText("No prepaid requests yet.");
+  await page.getByRole("button", { name: "Connections and usage", exact: true }).click();
+  await expect(hosted).toHaveText("No providers accept prepaid balance yet.");
 });
 
 test("F132 lets an account select prepaid access and a prepaid default for each provider", async ({ page }) => {
@@ -4629,7 +4709,7 @@ test("F132 lets an account select prepaid access and a prepaid default for each 
   await expect(selector.locator("option")).toHaveText(["Choose a model", prepaidModel]);
   await page.setViewportSize({ width: 320, height: 554 });
   const defaultRow = await controlLayoutSnapshot(page, { "prepaid default": ['[data-prepaid-provider="openai"] select', '[data-prepaid-provider="openai"] [data-save-prepaid-default]'] });
-  expectControlRow("wrap", "prepaid default", defaultRow.rows["prepaid default"]);
+  expectControlRow("row", "prepaid default", defaultRow.rows["prepaid default"]);
   await selector.selectOption(prepaidModel);
   await card.getByRole("button", { name: "Use as prepaid text default", exact: true }).click();
   await expect(card).toContainText(`Current text default: ${prepaidModel}`);
@@ -4683,41 +4763,99 @@ test("F132 keeps an assigned prepaid provider after its offerings are disabled",
 test("prepaid billing widgets keep their controls aligned at each width", async ({ page }) => {
   await installPrepaidAccountRoutes(page);
   await page.goto(baseURL + applicationPath);
-  const funding = page.getByRole("region", { name: "Add funds", exact: true });
+  const funds = page.getByRole("region", { name: "Prepaid balance", exact: true });
+  const funding = funds.getByRole("region", { name: "Add funds", exact: true });
   await expect(page.locator('[data-funds-value="available_cents"]')).toHaveText("$4.99");
-  await expect(page.getByRole("region", { name: "Usage journal", exact: true }).getByRole("button", { name: "View request", exact: true })).toBeEnabled();
-  await expect(page.getByRole("region", { name: "Funding history", exact: true }).getByRole("button", { name: "View receipt", exact: true })).toBeEnabled();
   await expect(page.locator("usage-metrics > usage-card")).not.toHaveCount(0);
+  // Add funds starts as one action beside the balance title; its terms appear with the amounts.
+  await expect(funding.getByRole("button")).toHaveText(["Add funds"]);
+  await expect(funding.getByRole("button", { name: "Add funds", exact: true })).toHaveAttribute("aria-expanded", "false");
+  await expect(funding).not.toContainText("Paddle");
+  for (const element of ["payment-history", "funds-history", "usage-journal"]) await expect(page.locator(element), element).toHaveCount(0);
   const dashboardRows = {
-    "spending limit": ["prepaid-balance input", 'prepaid-balance [data-funds-action="save-limit"]', 'prepaid-balance [data-funds-action="history"]'],
-    "add funds": ["funding-checkout header h3", "funding-checkout header button"],
+    "balance header": ["prepaid-balance .billing-card-title", "prepaid-balance .funding-primary"],
+    "spending limit": ["prepaid-balance .billing-currency-input", 'prepaid-balance [data-funds-action="save-limit"]'],
     "funds totals": ["prepaid-balance .funds-totals dd"],
-    "usage journal": ["usage-journal > section > header h3", 'usage-journal [data-journal-action="charges"]'],
-    "journal request": ["usage-journal .journal-list > li > .cw-facts", "usage-journal [data-journal-request]"],
-    "funding order": ["payment-history [data-payment-order] > .cw-facts", 'payment-history [data-payment-action="receipt"]'],
   };
-  const fundingOfferRows = { "funding offers": ["funding-checkout header h3", 'funding-checkout [data-funding-action="create"]'] };
-  const widths = [[320, "wrap", 2], [467, "row", 3], [1280, "row", 4]];
-  for (const [width, layout, metricColumns] of widths) {
+  const historyRows = {
+    "usage journal": ["usage-journal > section > header h3", 'usage-journal [data-journal-action="charges"]'],
+    "journal request": ["usage-journal .journal-list > li > .billing-record-main", "usage-journal [data-journal-request]"],
+    "funding order": ["payment-history [data-payment-order] > .billing-record-main", 'payment-history [data-payment-action="receipt"]'],
+  };
+  const fundingOfferRows = { "funding offers": ["funding-checkout .funding-offers .billing-label", 'funding-checkout [data-funding-action="create"]'] };
+  const widths = [[320, 2], [467, 3], [1280, 4]];
+  const placement = () => page.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect();
+    const [card, action, amount, limit] = [box("prepaid-balance .billing-card"), box("prepaid-balance .funding-primary"), box(".funds-summary"), box(".funds-limit")];
+    const offers = document.querySelector(".funding-offers")?.getBoundingClientRect();
+    return { inside: action.left >= card.left && action.right <= card.right && action.top >= card.top, aboveAmount: action.bottom <= amount.top,
+      offers: offers ? offers.top >= amount.bottom && offers.bottom <= limit.top : "closed" };
+  });
+  for (const [width, metricColumns] of widths) {
     await page.setViewportSize({ width, height: 554 });
+    expect(await placement(), `add funds beside the balance title at ${width}px`).toEqual({ inside: true, aboveAmount: true, offers: "closed" });
     const snapshot = await controlLayoutSnapshot(page, dashboardRows);
-    for (const [name, row] of Object.entries(snapshot.rows)) expectControlRow(layout, `${name} at ${width}px`, row);
+    for (const [name, row] of Object.entries(snapshot.rows)) expectControlRow(name === "funds totals" && width === 320 ? "wrap" : "row", `${name} at ${width}px`, row);
     const columns = Math.min(metricColumns, snapshot.metrics.count);
     expect(snapshot.metrics).toEqual({ count: snapshot.metrics.count, columns, rows: Math.ceil(snapshot.metrics.count / columns) });
     expect(snapshot.scrollWidth).toBeLessThanOrEqual(width);
   }
-  await funding.getByRole("button", { name: "Choose funding amount", exact: true }).click();
+  await funding.getByRole("button", { name: "Add funds", exact: true }).click();
   await expect(funding.getByRole("button", { name: "Add $5.00", exact: true })).toBeVisible();
-  for (const [width, layout] of widths) {
+  await expect(funding.getByRole("button", { name: "Add funds", exact: true })).toHaveAttribute("aria-expanded", "true");
+  await expect(funding.getByRole("link", { name: "Paddle Buyer Terms", exact: true })).toBeVisible();
+  for (const [width] of widths) {
     await page.setViewportSize({ width, height: 554 });
+    expect(await placement(), `add funds amounts between the amount and the limit at ${width}px`).toEqual({ inside: true, aboveAmount: true, offers: true });
     const snapshot = await controlLayoutSnapshot(page, fundingOfferRows);
-    for (const [name, row] of Object.entries(snapshot.rows)) expectControlRow(layout, `${name} at ${width}px`, row);
+    for (const [name, row] of Object.entries(snapshot.rows)) expectControlRow("row", `${name} at ${width}px`, row);
+    expect(await loneButtons(page), `lone buttons at ${width}px`).toEqual([]);
+  }
+  // The same action hides the amounts and terms again.
+  await funding.getByRole("button", { name: "Add funds", exact: true }).click();
+  await expect(funding.getByRole("button")).toHaveText(["Add funds"]);
+  await expect(funding).not.toContainText("Paddle");
+  await openBillingHistory(page);
+  await expect(page.getByRole("region", { name: "Usage journal", exact: true }).getByRole("button", { name: "View request", exact: true })).toBeEnabled();
+  await expect(page.getByRole("region", { name: "Funding history", exact: true }).getByRole("button", { name: "View receipt", exact: true })).toBeEnabled();
+  for (const [width] of widths) {
+    await page.setViewportSize({ width, height: 554 });
+    const snapshot = await controlLayoutSnapshot(page, historyRows);
+    for (const [name, row] of Object.entries(snapshot.rows)) expectControlRow("row", `${name} at ${width}px`, row);
+    expect(snapshot.scrollWidth).toBeLessThanOrEqual(width);
+    expect(await loneButtons(page), `lone buttons at ${width}px`).toEqual([]);
+  }
+});
+
+test("a pending payment and paged history keep every button beside its content at each width", async ({ page }) => {
+  const prepaid = await installPrepaidAccountRoutes(page);
+  const checkout = await installFundingCheckoutRoutes(page, prepaid.accountPath);
+  const pending = checkout.add("pending");
+  checkout.add("paid");
+  checkout.historyPageSize = 1;
+  await page.addInitScript(([key, value]) => sessionStorage.setItem(key, value), [`llm-proxy:funding-intent:${prepaid.accountID}`,
+    JSON.stringify({ key: "0".repeat(8) + "-0000-4000-8000-" + "0".repeat(12), offer_code: "five", order_id: pending.order.id })]);
+  await page.goto(baseURL + applicationPath);
+  const funding = page.getByRole("region", { name: "Add funds", exact: true });
+  await expect(funding.getByRole("button", { name: "Resume checkout", exact: true })).toBeVisible();
+  await expect(funding.getByRole("status")).toHaveText("This payment is not finished.");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    expect(await loneButtons(page), `dashboard at ${width}px`).toEqual([]);
+  }
+  await openBillingHistory(page);
+  await expect(page.getByRole("button", { name: "Load more payments", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Funding history", exact: true })).toContainText("Showing 1");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 700 });
+    expect(await loneButtons(page), `billing history at ${width}px`).toEqual([]);
   }
 });
 
 test("request evidence and itemized charges show exact amounts without overflow at each width", async ({ page }) => {
   await installPrepaidAccountRoutes(page);
   await page.goto(baseURL + applicationPath);
+  await openBillingHistory(page);
   const journal = page.getByRole("region", { name: "Usage journal", exact: true });
   await journal.getByRole("button", { name: "View request", exact: true }).click();
   const summary = journal.getByRole("region", { name: "Request charges", exact: true });
@@ -4743,7 +4881,6 @@ test("a tenant spending limit saves, removes, and keeps its keyboard order", asy
   const limitInput = funds.getByLabel("Limit in USD", { exact: true });
   const saveLimit = funds.getByRole("button", { name: "Save limit", exact: true });
   const removeLimit = funds.getByRole("button", { name: "Remove limit", exact: true });
-  const viewFinancialHistory = funds.getByRole("button", { name: "View financial history", exact: true });
   await expect(funds.getByText("No tenant limit", { exact: true })).toBeVisible();
   await expect(removeLimit).toHaveCount(0);
   await limitInput.fill("10.00");
@@ -4751,12 +4888,11 @@ test("a tenant spending limit saves, removes, and keeps its keyboard order", asy
   await expect(removeLimit).toBeEnabled();
   await expect(funds).toContainText("Remaining allowance: $10.00");
   const snapshot = await controlLayoutSnapshot(page, { "spending limit": [
-    "prepaid-balance input", 'prepaid-balance [data-funds-action="save-limit"]',
-    'prepaid-balance [data-funds-action="remove-limit"]', 'prepaid-balance [data-funds-action="history"]',
+    "prepaid-balance input", 'prepaid-balance [data-funds-action="save-limit"]', 'prepaid-balance [data-funds-action="remove-limit"]',
   ] });
   expectControlRow("wrap", "spending limit", snapshot.rows["spending limit"]);
   await limitInput.focus();
-  for (const action of [saveLimit, removeLimit, viewFinancialHistory]) {
+  for (const action of [saveLimit, removeLimit]) {
     await page.keyboard.press("Tab");
     await expect(action).toBeFocused();
   }
@@ -4770,6 +4906,7 @@ test("funding history blocks receipts while an automatic refresh is in flight", 
   await page.clock.install({ time: new Date("2026-12-03T10:00:00Z") });
   const fixture = await installPrepaidAccountRoutes(page);
   await page.goto(baseURL + applicationPath);
+  await openBillingHistory(page);
   const history = page.getByRole("region", { name: "Funding history", exact: true });
   const receiptButton = history.getByRole("button", { name: "View receipt", exact: true });
   await expect(receiptButton).toBeEnabled();
@@ -4836,25 +4973,26 @@ test("prepaid balance shows exact totals and the state of each account", async (
     {
       name: "an unfunded account",
       balance: { state: "active", posted_cents: "0", available_cents: "0", reserved_cents: "0", spent_cents: "0", pending_cents: "0", unsettled_fraction: { numerator: "0", denominator: "1" } },
-      values: { available_cents: "$0.00", posted_cents: "$0.00" }, shows: [unfunded], hides: [suspended, "Unsettled usage"],
+      values: { available_cents: "$0.00", posted_cents: "$0.00" }, shows: [unfunded], hides: [suspended, "Unsettled usage", "pending reconciliation"],
     },
     {
       name: "an account above the safe integer range",
       balance: { state: "active", posted_cents: "9007199254740993", available_cents: "9007199254740493", reserved_cents: "500", spent_cents: "123", pending_cents: "200", unsettled_fraction: { numerator: "91", denominator: "25000" } },
       values: { available_cents: "$90071992547404.93", reserved_cents: "$5.00", spent_cents: "$1.23", pending_cents: "$2.00", posted_cents: "$90071992547409.93" },
-      shows: ["Unsettled usage: 91/25000 USD"], hides: [unfunded, suspended],
+      shows: ["Unsettled usage: 91/25000 USD", "Reserved includes $2.00 pending reconciliation."], hides: [unfunded, suspended],
     },
     {
       name: "a suspended account",
       balance: { state: "suspended", posted_cents: "499", available_cents: "499", reserved_cents: "0", spent_cents: "1", pending_cents: "0", unsettled_fraction: { numerator: "0", denominator: "1" } },
-      values: { available_cents: "$4.99" }, shows: ["Account: Suspended"], hides: [unfunded], alert: suspended,
+      values: { available_cents: "$4.99" }, shows: ["Suspended"], hides: [unfunded], alert: suspended,
     },
   ];
   for (const account of accounts) {
     prepaid.overrides.balance = { json: { currency: "USD", ...account.balance } };
     await page.goto(baseURL + applicationPath);
     for (const [field, amount] of Object.entries(account.values)) await expect(funds.locator(`[data-funds-value="${field}"]`), `${account.name} ${field}`).toHaveText(amount);
-    for (const text of ["Minimum funding: $5.00", ...account.shows]) await expect(funds, account.name).toContainText(text);
+    await expect(funds.getByRole("region", { name: "Add funds", exact: true }).getByRole("button", { name: "Add funds", exact: true }), account.name).toBeEnabled();
+    for (const text of account.shows) await expect(funds, account.name).toContainText(text);
     for (const text of account.hides) await expect(funds, account.name).not.toContainText(text);
     if (account.alert) await expect(funds.getByRole("alert"), account.name).toHaveText(account.alert);
     else await expect(funds.getByRole("alert"), account.name).toHaveCount(0);
@@ -4862,12 +5000,17 @@ test("prepaid balance shows exact totals and the state of each account", async (
   }
 });
 
-test("financial history pages reservations and ledger entries without overflow at each width", async ({ page }) => {
-  await installPrepaidAccountRoutes(page);
+test("balance activity pages reservations and ledger entries, keeps its pages through refresh, and fits each width", async ({ page }) => {
+  const prepaid = await installPrepaidAccountRoutes(page);
   await page.goto(baseURL + applicationPath);
-  const funds = page.getByRole("region", { name: "Prepaid balance", exact: true });
-  await openFinancialHistory(funds);
-  for (const record of ["Held · $3.00", "Reconciliation required · $2.00", "Grant · $5.00", "Spend · -$0.01"]) await expect(funds).toContainText(record);
+  const activity = await openBalanceActivity(page);
+  for (const record of ["Held · $3.00", "Reconciliation required · $2.00", "Grant · $5.00", "Spend · -$0.01"]) await expect(activity).toContainText(record);
+  await expect(activity.locator('[data-funds-reservation] time[datetime="2026-12-02T10:02:01Z"]').first()).toHaveText("Dec 2, 2026, 10:02:01 AM UTC");
+  prepaid.fundsHistory.spendCents = "-2";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(activity).toContainText("Spend · -$0.02");
+  await expect(activity.locator("[data-funds-reservation]")).toHaveCount(2);
+  await expect(activity.locator("[data-funds-entry]")).toHaveCount(2);
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `page width at ${width}px`).toBeLessThanOrEqual(width);
@@ -4880,29 +5023,30 @@ test("prepaid balance refresh waits for a limit edit, resumes after blur or wind
   await page.goto(baseURL + applicationPath);
   const funds = page.getByRole("region", { name: "Prepaid balance", exact: true });
   const limitDraft = funds.getByLabel("Limit in USD", { exact: true });
-  await openFinancialHistory(funds);
+  const available = funds.locator('[data-funds-value="available_cents"]');
+  const balanceAt = cents => ({ json: { currency: "USD", state: "active", posted_cents: cents, available_cents: cents, reserved_cents: "0", spent_cents: String(500 - Number(cents)), pending_cents: "0", unsettled_fraction: { numerator: "0", denominator: "1" } } });
+  await expect(available).toHaveText("$4.99");
   await limitDraft.fill("19.25");
   const editingReads = prepaid.balanceReads;
-  prepaid.fundsHistory.spendCents = "-2";
+  prepaid.overrides.balance = balanceAt("498");
   await page.clock.fastForward(30_001);
   // A started refresh stays busy until its balance read is served, so an idle widget with an unchanged read count skipped the refresh.
   await expect(funds).toHaveAttribute("aria-busy", "false");
   expect(prepaid.balanceReads).toBe(editingReads);
+  await expect(available).toHaveText("$4.99");
   await expect(limitDraft).toHaveValue("19.25");
   const resumptions = [
-    { name: "blur", spendCents: "-2", spend: "-$0.02", resume: async () => {
+    { name: "blur", cents: "498", amount: "$4.98", resume: async () => {
       await funds.getByRole("heading", { name: "Prepaid balance", exact: true }).click();
       await page.clock.fastForward(30_001);
     } },
-    { name: "window focus", spendCents: "-3", spend: "-$0.03", resume: () => page.evaluate(() => window.dispatchEvent(new Event("focus"))) },
+    { name: "window focus", cents: "497", amount: "$4.97", resume: () => page.evaluate(() => window.dispatchEvent(new Event("focus"))) },
   ];
   for (const resumption of resumptions) {
-    prepaid.fundsHistory.spendCents = resumption.spendCents;
+    prepaid.overrides.balance = balanceAt(resumption.cents);
     await resumption.resume();
-    await expect(funds, resumption.name).toContainText(`Spend · ${resumption.spend}`);
+    await expect(available, resumption.name).toHaveText(resumption.amount);
     await expect(limitDraft, resumption.name).toHaveValue("19.25");
-    await expect(funds.locator("[data-funds-reservation]"), resumption.name).toHaveCount(2);
-    await expect(funds.locator("[data-funds-entry]"), resumption.name).toHaveCount(2);
   }
   const balance = await page.locator("prepaid-balance").elementHandle();
   await page.locator("connection-dashboard").evaluate(element => element.remove());
@@ -4942,6 +5086,7 @@ test("usage journal pages requests and evidence and keeps the loaded pages throu
   const { accountPath } = await installPrepaidAccountRoutes(page);
   const records = await installJournalEvidenceRoutes(page, accountPath);
   await page.goto(baseURL + applicationPath);
+  await openBillingHistory(page);
   const journal = page.getByRole("region", { name: "Usage journal", exact: true });
   const requests = journal.locator("[data-journal-request]");
   const loadMoreRequests = journal.getByRole("button", { name: "Load more requests", exact: true });
@@ -4962,7 +5107,7 @@ test("usage journal pages requests and evidence and keeps the loaded pages throu
   const evidence = journal.getByRole("region", { name: "Request evidence", exact: true });
   for (const fact of ["9007199254740993 token", "0 token", "Unknown (not reported)", "Included in input tokens", "Charge unresolved"]) await expect(evidence).toContainText(fact);
   for (const kind of ["attempts", "observations", "cases"]) {
-    const nextPage = evidence.locator(".journal-list + button").and(evidence.getByRole("button", { name: `Load more ${kind}`, exact: true }));
+    const nextPage = evidence.locator(".journal-list + .action-row > button").and(evidence.getByRole("button", { name: `Load more ${kind}`, exact: true }));
     await nextPage.click();
     await expect(nextPage, kind).toHaveCount(0);
   }
@@ -4983,6 +5128,7 @@ test("request charge summaries show each charge state with exact amounts", async
   const { accountPath } = await installPrepaidAccountRoutes(page);
   const records = await installJournalEvidenceRoutes(page, accountPath);
   await page.goto(baseURL + applicationPath);
+  await openBillingHistory(page);
   const journal = page.getByRole("region", { name: "Usage journal", exact: true });
   const summary = journal.getByRole("region", { name: "Request charges", exact: true });
   const usd = (numerator, denominator) => ({ numerator, denominator });
@@ -5011,12 +5157,13 @@ test("itemized charges page and leave an unresolved charge without an amount", a
   const { accountPath } = await installPrepaidAccountRoutes(page);
   await installJournalEvidenceRoutes(page, accountPath);
   await page.goto(baseURL + applicationPath);
+  await openBillingHistory(page);
   const journal = page.getByRole("region", { name: "Usage journal", exact: true });
   await journal.getByRole("button", { name: "Load charges", exact: true }).click();
   const charges = journal.getByRole("region", { name: "Itemized charges", exact: true });
   const rated = charges.locator(`[data-charge-id="charge-${"1".repeat(32)}"]`);
   for (const fact of ["Charge complete", "input tokens: 10 token", "Provider cost: $0.01", "Customer charge: $0.013", "Credit: $0.001 · Approved correction", "Net charge: $0.012"]) await expect(rated).toContainText(fact);
-  const loadMoreCharges = charges.locator(".journal-list + button").and(charges.getByRole("button", { name: "Load more charges", exact: true }));
+  const loadMoreCharges = charges.locator(".journal-list + .action-row > button").and(charges.getByRole("button", { name: "Load more charges", exact: true }));
   await loadMoreCharges.click();
   await expect(loadMoreCharges).toHaveCount(0);
   await expect(charges.locator("[data-charge-id]")).toHaveCount(2);
@@ -5034,6 +5181,7 @@ test("billing widgets replace a failed or invalid read with an alert that hides 
   const prepaid = await installPrepaidAccountRoutes(page);
   const records = await installJournalEvidenceRoutes(page, prepaid.accountPath);
   await page.goto(baseURL + applicationPath);
+  await openBillingHistory(page);
   const funds = page.getByRole("region", { name: "Prepaid balance", exact: true });
   const history = page.getByRole("region", { name: "Funding history", exact: true });
   const journal = page.getByRole("region", { name: "Usage journal", exact: true });
@@ -5066,7 +5214,13 @@ test("billing widgets replace a failed or invalid read with an alert that hides 
     { name: "a funding order with a numeric amount", overrides: prepaid.overrides, resource: "fundingOrders", trigger: refresh, region: history, records: history.locator("[data-payment-order]"), restored: history.locator("[data-payment-order]"),
       response: { json: { orders: [{ id: prepaid.fundingOrderID, offer_code: "five", funding_cents: 500, currency: "USD", environment: "sandbox", state: "paid", created_at: recordedAt }], next_cursor: "" } } },
   ];
+  // Record failures run in Billing history; balance failures run after the return to the dashboard.
+  failures.sort((first, second) => Number(first.region === funds) - Number(second.region === funds));
   for (const failure of failures) {
+    if (failure.region === funds && await funds.count() === 0) {
+      await page.getByRole("button", { name: "Connections and usage", exact: true }).click();
+      await expect(funds.locator('[data-funds-value="available_cents"]')).toBeVisible();
+    }
     failure.overrides[failure.resource] = failure.response;
     await failure.trigger();
     await expect(failure.region.getByRole("alert"), failure.name).toBeVisible();
@@ -5084,20 +5238,22 @@ test("prepaid balance disables its actions during an automatic refresh and keeps
   const prepaid = await installPrepaidAccountRoutes(page);
   await page.goto(baseURL + applicationPath);
   const funds = page.getByRole("region", { name: "Prepaid balance", exact: true });
-  const viewFinancialHistory = funds.getByRole("button", { name: "View financial history", exact: true });
+  const saveLimit = funds.getByRole("button", { name: "Save limit", exact: true });
+  const addFunds = funds.getByRole("region", { name: "Add funds", exact: true }).getByRole("button", { name: "Add funds", exact: true });
   const limitInput = funds.getByLabel("Limit in USD", { exact: true });
-  await expect(viewFinancialHistory).toBeEnabled();
+  await expect(saveLimit).toBeEnabled();
   const release = prepaid.holdBalance();
   try {
     await page.clock.fastForward(30_001);
     await expect(funds).toHaveAttribute("aria-busy", "true");
-    await expect(viewFinancialHistory).toBeDisabled();
+    await expect(saveLimit).toBeDisabled();
+    await expect(addFunds).toBeEnabled();
     await limitInput.fill("19.25");
   } finally {
     release();
   }
   await expect(funds).toHaveAttribute("aria-busy", "false");
-  await expect(viewFinancialHistory).toBeEnabled();
+  await expect(saveLimit).toBeEnabled();
   await expect(limitInput).toHaveValue("19.25");
   await expect(limitInput).toBeFocused();
 });
@@ -5139,6 +5295,7 @@ test("funding history shows each order state with its actions and pages with the
   const records = states.map(({ state }) => checkout.add(state));
   checkout.historyPageSize = 4;
   await page.goto(baseURL + applicationPath);
+  await openBillingHistory(page);
   const rows = history.locator("[data-payment-order]");
   const loadMore = history.getByRole("button", { name: "Load more payments", exact: true });
   await expect(rows).toHaveCount(4);
@@ -5166,6 +5323,7 @@ test("payment receipts show exact payment, tax, and credit reversal amounts and 
   let receipt = refunded;
   await page.route(`${prepaid.accountPath}/funding-orders/${prepaid.fundingOrderID}/receipt`, route => route.fulfill({ json: receipt }));
   await page.goto(baseURL + applicationPath);
+  await openBillingHistory(page);
   const { history } = fundingCheckoutView(page, prepaid.accountID);
   const shown = history.getByRole("region", { name: "Payment receipt", exact: true });
   // Rejected receipts come first so that each accepted receipt also proves recovery; the first fact of each accepted receipt is unique to it.
@@ -5205,6 +5363,7 @@ test("Paddle invoices open the portal session in a new tab and close the tab whe
   await context.route("https://customer-portal.paddle.com/**", route => route.fulfill({ body: "<h1>Controlled Paddle invoice portal</h1>", contentType: "text/html" }));
   await page.route(`${prepaid.accountPath}/payment-portal-sessions`, route => route.fulfill(session));
   await page.goto(baseURL + applicationPath);
+  await openBillingHistory(page);
   const { history } = fundingCheckoutView(page, prepaid.accountID);
   const outcomes = [
     { name: "an open session", session, opens: true },
@@ -5329,7 +5488,7 @@ test("a payment link for a verified order shows its status after the tenant load
   } finally {
     tenantLoaded.resolve();
   }
-  await expect(view.funding).toContainText("Payment verified: paid. View its receipt in funding history.");
+  await expect(view.funding).toContainText("Payment verified: paid. View its receipt in billing history.");
   expect(await view.continuation()).toBeNull();
   await page.goto(`${baseURL}${applicationPath}?funding_order_id=${paid.order.id}&_ptxn=txn_${"z".repeat(26)}`);
   await expect(view.funding.getByRole("alert")).toBeVisible();
@@ -5383,18 +5542,18 @@ test("funding history continues each pending order only with open funding offers
   const first = checkout.add("pending");
   const second = checkout.add("pending");
   await page.goto(baseURL + applicationPath);
-  await view.continueOrder(first).click();
+  await view.continueOrder(first);
   await expect(view.paddle).toBeVisible();
   await view.closePaddle();
   const firstIntent = await view.intent();
   expect(JSON.parse(firstIntent)).toMatchObject({ order_id: first.order.id });
   checkout.overrides.offers = { status: 503, json: { error: { code: "funding_unavailable", detail: "controlled closed funding" } } };
-  await view.continueOrder(second).click();
+  await view.continueOrder(second);
   await expect(view.funding.getByRole("alert")).toHaveText("Payments are unavailable. Try again later.");
   await expect(view.paddle).toHaveCount(0);
   expect(await view.intent()).toBe(firstIntent);
   delete checkout.overrides.offers;
-  await view.continueOrder(second).click();
+  await view.continueOrder(second);
   await expect(view.paddle).toBeVisible();
   expect(await view.opened()).toEqual([first.transactionID, second.transactionID]);
   expect(JSON.parse(await view.intent())).toMatchObject({ order_id: second.order.id });
@@ -5404,6 +5563,19 @@ test("funding history continues each pending order only with open funding offers
   expect(await view.opened()).toEqual([first.transactionID]);
   await expect(view.funding.getByRole("button", { name: "Retry payment link", exact: true })).toHaveCount(0);
   expect(checkout.creationKeys).toEqual([]);
+});
+
+test("a payment continued from Billing history on a phone keeps its checkout controls in view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  const prepaid = await installPrepaidAccountRoutes(page);
+  const checkout = await installFundingCheckoutRoutes(page, prepaid.accountPath);
+  const view = fundingCheckoutView(page, prepaid.accountID);
+  const pending = checkout.add("pending");
+  await page.goto(baseURL + applicationPath);
+  await view.continueOrder(pending);
+  await expect(view.paddle).toBeVisible();
+  await view.closePaddle();
+  await expect(view.funding.getByRole("button", { name: "Resume checkout", exact: true })).toBeInViewport();
 });
 
 test("a preparing order chosen from funding history replaces the saved order and stays resumable after reload", async ({ page }) => {
@@ -5416,7 +5588,7 @@ test("a preparing order chosen from funding history replaces the saved order and
   await expect(view.paddle).toBeVisible();
   await view.closePaddle();
   const firstIntent = JSON.parse(await view.intent());
-  await view.continueOrder(selected).click();
+  await view.continueOrder(selected);
   await expect(view.funding).toContainText("Preparing checkout. Your funding order is retained.");
   const selectedIntent = await view.intent();
   expect(JSON.parse(selectedIntent)).toEqual({ key: expect.any(String), offer_code: "five", order_id: selected.order.id });
@@ -5437,10 +5609,10 @@ test("an unresolved funding request keeps its key while other payment links reso
   const prepaid = await installPrepaidAccountRoutes(page);
   const checkout = await installFundingCheckoutRoutes(page, prepaid.accountPath);
   const view = fundingCheckoutView(page, prepaid.accountID);
-  const finishRequest = "Finish the retained funding request before continuing this payment link.";
+  const finishRequest = "Finish the retained funding request before continuing another payment.";
   checkout.loseCreationResponses = 1;
   await page.goto(baseURL + applicationPath);
-  await view.funding.getByRole("button", { name: "Choose funding amount", exact: true }).click();
+  await view.funding.getByRole("button", { name: "Add funds", exact: true }).click();
   await view.funding.getByRole("button", { name: "Add $5.00", exact: true }).click();
   await expect(view.funding.getByRole("alert")).toBeVisible();
   const original = await view.intent();
@@ -5452,13 +5624,14 @@ test("an unresolved funding request keeps its key while other payment links reso
   const pending = checkout.add("pending");
   await page.reload();
   // Neither a preparing history order nor another link may displace the unresolved creation key.
-  await view.continueOrder(preparing).click();
+  await view.continueOrder(preparing);
   await expect(view.funding).toContainText(finishRequest);
   expect(await view.intent()).toBe(original);
   // The verified order is beyond the first history page, and its link still resolves.
   checkout.historyPageSize = 1;
   await page.goto(paid.link);
   await expect(view.funding).toContainText("Payment verified: paid");
+  await view.showHistory();
   await expect(view.history.getByRole("button", { name: "Load more payments", exact: true })).toBeVisible();
   await expect(view.history.locator(`[data-payment-order="${paid.order.id}"]`)).toHaveCount(0);
   expect(await view.intent()).toBe(original);
@@ -5493,7 +5666,7 @@ test("a payment link for another order leaves the open checkout and its saved or
   const checkout = await installFundingCheckoutRoutes(page, prepaid.accountPath);
   const view = fundingCheckoutView(page, prepaid.accountID);
   await page.goto(baseURL + applicationPath);
-  await view.funding.getByRole("button", { name: "Choose funding amount", exact: true }).click();
+  await view.funding.getByRole("button", { name: "Add funds", exact: true }).click();
   await view.funding.getByRole("button", { name: "Add $5.00", exact: true }).click();
   await expect(view.paddle).toBeVisible();
   const [own] = checkout.created.values();
@@ -5532,7 +5705,7 @@ test("a malformed saved funding intent blocks link and history continuation with
       await page.goto(baseURL + applicationPath);
       await expect(view.funding.getByRole("alert")).toBeVisible();
       await page.evaluate(([key, value]) => sessionStorage.setItem(key, value), [paymentContinuationKey, JSON.stringify(candidate)]);
-      await view.continueOrder(retained).click();
+      await view.continueOrder(retained);
     } },
   ];
   await page.goto(baseURL + applicationPath);
@@ -5560,7 +5733,7 @@ test("checkout re-checks the address for payment identifiers at the Paddle scrip
   const placeIdentifiers = () => page.evaluate(search => history.replaceState(history.state, "", search), `?funding_order_id=${retained.order.id}&_ptxn=txn_${"z".repeat(26)}`);
   // Identifiers that reach the address after the early capture stop checkout before the script downloads.
   await placeIdentifiers();
-  await view.continueOrder(retained).click();
+  await view.continueOrder(retained);
   await expect(view.funding.getByRole("alert")).toHaveText(unverifiedLink);
   expect(checkout.sdkRequests).toBe(0);
   await page.evaluate(() => history.replaceState(history.state, "", location.pathname));
@@ -5585,7 +5758,7 @@ test("a retained checkout resumes its own transaction only with open funding off
   const checkout = await installFundingCheckoutRoutes(page, prepaid.accountPath);
   const view = fundingCheckoutView(page, prepaid.accountID);
   await page.goto(baseURL + applicationPath);
-  await view.funding.getByRole("button", { name: "Choose funding amount", exact: true }).click();
+  await view.funding.getByRole("button", { name: "Add funds", exact: true }).click();
   await view.funding.getByRole("button", { name: "Add $5.00", exact: true }).click();
   await expect(view.paddle).toBeVisible();
   const [own] = checkout.created.values();
@@ -5617,7 +5790,7 @@ test("a retained checkout resumes its own transaction only with open funding off
     expect(await page.evaluate(() => window.paddleFixture.initializations), interruption.name).toBe(1);
     await view.closePaddle();
   }
-  const retainedRow = { "retained checkout": ["funding-checkout header h3", 'funding-checkout [data-funding-action="resume"]', 'funding-checkout [data-funding-action="status"]'] };
+  const retainedRow = { "retained checkout": ['funding-checkout [data-funding-action="resume"]', 'funding-checkout [data-funding-action="status"]'] };
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 });
     const snapshot = await controlLayoutSnapshot(page, retainedRow);
@@ -5626,7 +5799,9 @@ test("a retained checkout resumes its own transaction only with open funding off
   }
   own.order.state = "failed";
   await view.funding.getByRole("button", { name: "Check payment status", exact: true }).click();
-  await expect(view.funding).toContainText("Payment failed. You can choose a funding amount again.");
+  await expect(view.funding).toContainText("Payment failed. You can add funds again.");
+  expect(await view.intent()).toBeNull();
+  await view.showHistory();
   await expect(view.history.locator(`[data-payment-order="${own.order.id}"]`)).toContainText("Failed");
   await expect(view.history.getByRole("button", { name: "Continue payment", exact: true })).toHaveCount(0);
   expect(await view.intent()).toBeNull();
@@ -7203,6 +7378,54 @@ async function installFundingCheckoutRoutes(page, accountPath) {
 }
 
 /**
+ * Open Billing history from the account menu.
+ * @param {import("@playwright/test").Page} page
+ */
+async function openBillingHistory(page) {
+  await page.getByTestId("avatar-menu").click();
+  await page.getByTestId("avatar-menu-item").getByText("Billing history", { exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Billing history", exact: true })).toBeVisible();
+}
+
+/**
+ * List each visible action button that occupies its row alone.
+ * A button passes when a heading, text, field, or another control in its section overlaps its row.
+ * Selectable cards and pressed-state options are list items, not actions; text-styled buttons read as links.
+ * @param {import("@playwright/test").Page} page
+ * @returns {Promise<string[]>}
+ */
+async function loneButtons(page) {
+  return page.evaluate(() => {
+    const visible = element => {
+      const box = element.getBoundingClientRect();
+      return box.width > 1 && box.height > 1 && getComputedStyle(element).visibility !== "hidden";
+    };
+    const textStyled = element => {
+      const style = getComputedStyle(element);
+      return style.borderTopStyle === "none" && style.backgroundColor === "rgba(0, 0, 0, 0)";
+    };
+    const content = element => ["INPUT", "SELECT", "TEXTAREA", "BUTTON", "IMG", "svg", "A", "CODE", "TIME", "LABEL"].includes(element.tagName) ||
+      [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+    const section = button => {
+      let node = button.parentElement;
+      while (!node.matches("section, li, form, dialog, header, footer, article, nav, aside, main, body") || getComputedStyle(node).display === "contents") node = node.parentElement;
+      return node;
+    };
+    return [...document.querySelectorAll("button, a.button")]
+      .filter(button => visible(button) && !button.matches(".cw-node, .cw-name, .routing-tree__branch, [aria-pressed]") && !textStyled(button))
+      .filter(button => {
+        const box = button.getBoundingClientRect();
+        return ![...section(button).querySelectorAll("*")].some(element => {
+          if (button.contains(element) || element.contains(button) || !content(element) || !visible(element)) return false;
+          const other = element.getBoundingClientRect();
+          return Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 4;
+        });
+      })
+      .map(button => `${button.textContent.trim().replace(/\s+/g, " ") || button.getAttribute("aria-label")} at ${innerWidth}px`);
+  });
+}
+
+/**
  * Locate the funding checkout controls of a prepaid account page and read its saved checkout state.
  * @param {import("@playwright/test").Page} page
  * @param {string} accountID
@@ -7214,8 +7437,18 @@ function fundingCheckoutView(page, accountID) {
     history: page.getByRole("region", { name: "Funding history", exact: true }),
     paddle: page.getByRole("dialog", { name: "Controlled Paddle checkout", exact: true }),
     closePaddle: () => page.getByRole("button", { name: "Close controlled checkout", exact: true }).click(),
-    /** @param {{ order: { id: string } }} record */
-    continueOrder: record => page.locator(`payment-history [data-payment-order="${record.order.id}"]`).getByRole("button", { name: "Continue payment", exact: true }),
+    /** Open Billing history, where funding history lists every order. */
+    showHistory: () => openBillingHistory(page),
+    /**
+     * Continue a funding order from Billing history, which returns to the dashboard checkout and brings its controls into view.
+     * @param {{ order: { id: string } }} record
+     */
+    continueOrder: async record => {
+      await openBillingHistory(page);
+      await page.locator(`payment-history [data-payment-order="${record.order.id}"]`).getByRole("button", { name: "Continue payment", exact: true }).click();
+      await expect(page.locator("connection-dashboard")).toBeVisible();
+      await expect(page.locator("funding-checkout .funding-primary")).toBeInViewport();
+    },
     /** Transaction identifiers that the controlled Paddle overlay opened on this page, in order. */
     opened: () => page.evaluate(() => (window.paddleFixture?.opened ?? []).map(options => options.transactionId)),
     /** The saved funding intent exactly as stored. */
@@ -7318,16 +7551,21 @@ async function installJournalEvidenceRoutes(page, accountPath) {
   return fixture;
 }
 
-/** Open the financial history and load the second page of reservations and of ledger entries. */
-async function openFinancialHistory(funds) {
-  await funds.getByRole("button", { name: "View financial history", exact: true }).click();
+/**
+ * Open Balance activity in Billing history and load the second page of reservations and of ledger entries.
+ * @param {import("@playwright/test").Page} page
+ */
+async function openBalanceActivity(page) {
+  await openBillingHistory(page);
+  const activity = page.getByRole("region", { name: "Balance activity", exact: true });
   for (const name of ["Load more reservations", "Load more ledger entries"]) {
-    const nextPage = funds.locator(".funds-history + button").and(funds.getByRole("button", { name, exact: true }));
+    const nextPage = activity.locator(".funds-history + .action-row > button").and(activity.getByRole("button", { name, exact: true }));
     await nextPage.click();
     await expect(nextPage).toHaveCount(0);
   }
-  await expect(funds.locator("[data-funds-reservation]")).toHaveCount(2);
-  await expect(funds.locator("[data-funds-entry]")).toHaveCount(2);
+  await expect(activity.locator("[data-funds-reservation]")).toHaveCount(2);
+  await expect(activity.locator("[data-funds-entry]")).toHaveCount(2);
+  return activity;
 }
 
 /** Read the named control rows, the usage metric grid, and page overflow in one synchronous page read. */
@@ -9434,7 +9672,9 @@ test("model task taxonomy separates vision from image generation", async ({ page
   const taskBounds = await textTask.boundingBox();
   expect(taskBounds.height).toBeLessThanOrEqual(32);
   const headingBounds = await dashboard.getByRole('heading', {name:'Models', exact:true}).boundingBox();
-  expect(taskBounds.y).toBeGreaterThanOrEqual(headingBounds.y + headingBounds.height);
+  // The task filters share the Models heading row.
+  expect(taskBounds.x).toBeGreaterThanOrEqual(headingBounds.x + headingBounds.width);
+  expect(taskBounds.y).toBeLessThan(headingBounds.y + headingBounds.height);
   await selectModelTask(dashboard,'vision');
   await expect(dashboard.locator('[data-task="vision"]')).toHaveAttribute('aria-pressed','true');
   await expect(dashboard.locator('[data-task="text"]')).toHaveAttribute('aria-pressed','false');

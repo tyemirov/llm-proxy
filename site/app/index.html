@@ -92,8 +92,10 @@
       >
         <p id="llm-proxy-runtime-failure-eyebrow" class="eyebrow"></p>
         <h1 id="llm-proxy-runtime-failure-title"></h1>
-        <p id="llm-proxy-runtime-failure-description" class="runtime-failure-copy"></p>
-        <button id="llm-proxy-runtime-failure-reload" class="resource-button" type="button"></button>
+        <div class="runtime-failure-body">
+          <p id="llm-proxy-runtime-failure-description" class="runtime-failure-copy"></p>
+          <button id="llm-proxy-runtime-failure-reload" class="resource-button" type="button"></button>
+        </div>
       </section>
 
       <llm-proxy-management-application x-bind:data-auth-state="authState">
@@ -121,6 +123,22 @@
                 </dashboard-actions>
               </header>
             </section>
+
+            <section class="dashboard-hero" x-cloak x-show="dashboardView === dashboardViews.BILLING">
+              <header class="section-header">
+                <div>
+                  <p class="eyebrow" x-text="copy.billingHistoryEyebrow"></p>
+                  <h1 x-text="copy.billingHistoryTitle"></h1>
+                </div>
+                <dashboard-actions>
+                  <button type="button" x-on:click="openUsageDashboard()" x-text="copy.openUsageDashboard"></button>
+                </dashboard-actions>
+              </header>
+            </section>
+
+            <template x-if="dashboardView === dashboardViews.BILLING">
+              <billing-history class="billing-history"></billing-history>
+            </template>
 
             <template x-if="dashboardView === dashboardViews.USAGE">
               <usage-dashboard>
@@ -499,6 +517,7 @@
                   </usage-failure-list>
 
                   <footer class="usage-failures-footer" x-show="canLoadMoreUsageDetails && !usageDetailsError">
+                    <span x-text="usageDetailsShownCopy"></span>
                     <button
                       type="button"
                       x-on:click="loadMoreUsageDetails()"

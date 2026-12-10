@@ -1,6 +1,6 @@
 // @ts-check
 import {expect,test} from '@playwright/test';
-import {prepareManagementPage} from './authenticatedManagementPage.mjs';
+import {openBillingHistory,prepareManagementPage} from './authenticatedManagementPage.mjs';
 import {localManagementProfile,startLocalManagementStack} from './localManagementStack.mjs';
 import {startPaddleProtocolFixture} from './paddleProtocolFixture.mjs';
 
@@ -64,7 +64,7 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     const denied=await request();
     expect(denied.status(),await denied.text()).toBe(402);
     expect(stack.providerRequests).toHaveLength(callsBefore);
-    await funding.getByRole('button',{name:'Choose funding amount',exact:true}).click();
+    await funding.getByRole('button',{name:'Add funds',exact:true}).click();
     await funding.getByRole('button',{name:'Add $5.00',exact:true}).click();
     await expect(page.getByRole('dialog',{name:'Controlled Paddle checkout'})).toBeVisible();
     const orders=await (await context.request.get(root+'/funding-orders',{headers})).json();
@@ -85,6 +85,7 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     expect(balance).toMatchObject({posted_cents:'499',available_cents:'499',reserved_cents:'0',unsettled_fraction:{numerator:'3',denominator:'1000'}});
     await page.reload();
     await expect(available).toHaveText('$4.99');
+    await openBillingHistory(page);
     const viewRequest=journal.getByRole('button',{name:'View request',exact:true});
     await viewRequest.click();
     const summary=journal.getByRole('region',{name:'Request charges',exact:true});
@@ -113,6 +114,7 @@ test('a customer funds hosted access and reads the real settled charge',async({p
     }
     await page.reload();
     await expect(available).toHaveText('$5.00');
+    await openBillingHistory(page);
     await loadCharges.click();
     await expect(charges).toContainText('Customer charge: $0.013');
     expect(stack.providerRequests).toHaveLength(callsBefore+1);
