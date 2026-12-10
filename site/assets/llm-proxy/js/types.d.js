@@ -225,7 +225,7 @@
  */
 
 /**
- * @typedef {"usage" | "admin"} DashboardView
+ * @typedef {"usage" | "admin" | "billing"} DashboardView
  */
 
 /**

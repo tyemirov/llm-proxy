@@ -3,7 +3,8 @@ import * as backend from '../core/backendClient.js?v=20261208f132';
 import {readPaymentContinuation,clearPaymentContinuation} from '../core/paymentContinuation.js?v=20261208f132';
 import {openPaddleCheckout,PaymentLinkAddressError} from '../core/paddleCheckout.js?v=20261208f132';
 import {profileFailureMessage} from '../core/managementProfile.js?v=20261208f132';
-import {FUNDING_CHANGED_EVENT,FUNDING_RESUME_EVENT,APP_INTEGRITY_ERROR} from '../constants.js?v=20261208f132';
+import {takeFundingResume} from '../core/fundingResume.js?v=20261208f132';
+import {FUNDING_CHANGED_EVENT,APP_INTEGRITY_ERROR} from '../constants.js?v=20261208f132';
 
 const INTENT_PREFIX='llm-proxy:funding-intent:';
 const POLL_MILLISECONDS=1000,POLL_LIMIT=30;
@@ -45,6 +46,7 @@ class FundingCheckout extends HTMLElement {
   /** @type {()=>void} */ closeCheckout=()=>{};
   connectedCallback() {
     this.accountID=this.getAttribute('billing-account-id') || '';this.controller=new AbortController();
+    const resumeOrderID=takeFundingResume(this.accountID);
     try {this.intent=readIntent(this.accountID);}
     catch(error) {this.storageFailure=true;this.failure=profileFailureMessage(error);this.render();return;}
     this.addEventListener('click',event=>{
@@ -52,21 +54,22 @@ class FundingCheckout extends HTMLElement {
       const button=event.target.closest('button');
       switch(button?.dataset.fundingAction) {
         case 'link':void this.run(()=>this.continueSavedLink());break;
-        case 'offers':void this.run(()=>this.loadOffers());break;
+        case 'offers':
+          if(this.offers) {this.offers=null;this.message='';this.failure='';this.render();}
+          else void this.run(()=>this.loadOffers());
+          break;
         case 'create':void this.run(()=>this.create(button.dataset.offer || ''));break;
         case 'resume':void this.run(()=>this.resume());break;
         case 'status':void this.run(()=>this.checkStatus());break;
       }
     },{signal:this.controller.signal});
-    window.addEventListener(FUNDING_RESUME_EVENT,event=>{
-      if (!(event instanceof CustomEvent) || event.detail.accountID!==this.accountID || this.busy) return;
-      void this.run(()=>this.resumeOrder(event.detail.orderID));
-    },{signal:this.controller.signal});
     this.render();
-    try {
-      this.continuation=readPaymentContinuation();
-      if(this.continuation)void this.run(()=>this.continueSavedLink());
-    } catch(error) {clearPaymentContinuation();this.failure=profileFailureMessage(error);this.render();}
+    try {this.continuation=readPaymentContinuation();}
+    catch(error) {clearPaymentContinuation();this.failure=profileFailureMessage(error);this.render();return;}
+    if(resumeOrderID) {
+      /** @type {HTMLElement} */(this.querySelector('.funding-primary')).scrollIntoView({block:'center'});
+      void this.run(()=>this.resumeOrder(resumeOrderID));
+    } else if(this.continuation)void this.run(()=>this.continueSavedLink());
   }
   disconnectedCallback() {this.controller.abort();this.closeCheckout();}
   /** @param {()=>Promise<unknown>} action */
@@ -186,7 +189,7 @@ class FundingCheckout extends HTMLElement {
   finish(order) {
     if(['created','pending'].includes(order.state))return false;
     if(this.intent?.order_id===order.id) {this.closeCheckout();this.saveIntent(null);}
-    this.message=order.state==='failed'?'Payment failed. You can choose a funding amount again.':`Payment verified: ${order.state.replaceAll('_',' ')}. View its receipt in funding history.`;
+    this.message=order.state==='failed'?'Payment failed. You can add funds again.':`Payment verified: ${order.state.replaceAll('_',' ')}. View its receipt in billing history.`;
     window.dispatchEvent(new CustomEvent(FUNDING_CHANGED_EVENT,{detail:{accountID:this.accountID}}));return true;
   }
   async checkStatus() {
@@ -198,22 +201,27 @@ class FundingCheckout extends HTMLElement {
     }
     this.message='Payment is still pending. Check payment status again later.';
   }
+  /** The checkout shows its terms and progress once the customer starts funding or a payment needs attention. */
+  get expanded() {return Boolean(this.offers || this.intent || this.continuation || this.message || this.failure);}
+  /** The single next step for this balance. The balance card shows it beside its title. */
+  primaryAction() {
+    const disabled=this.busy||this.storageFailure?'disabled':'';
+    if(this.intent)return `<button class="cw-primary funding-primary" data-funding-action="resume" ${disabled}>${this.intent.order_id?'Resume checkout':'Retry funding request'}</button>`;
+    if(this.continuation)return `<button class="cw-primary funding-primary" data-funding-action="link" ${disabled}>Retry payment link</button>`;
+    return `<button class="cw-primary funding-primary" data-funding-action="offers" aria-expanded="${Boolean(this.offers)}" ${disabled}>Add funds</button>`;
+  }
   render() {
     const disabled=this.busy||this.storageFailure?'disabled':'';
-    this.innerHTML=`<section class="prepaid-balance cw-details" aria-label="Add funds" aria-busy="${this.busy}">
-      <header class="cw-row"><h3>Add funds</h3>
-        <div class="cw-actions">
-          ${this.continuation?`<button data-funding-action="link" ${disabled}>Retry payment link</button>`:''}
-          ${this.intent?`<button data-funding-action="resume" ${disabled}>${this.intent.order_id?'Resume checkout':'Retry funding request'}</button>
-            ${this.intent.order_id?`<button data-funding-action="status" ${disabled}>Check payment status</button>`:''}`:
-            this.offers?this.offers.offers.map(offer=>`<button data-funding-action="create" data-offer="${escapeHTML(offer.code)}" ${disabled}>Add ${dollars(offer.funding_cents)}</button>`).join(' '):
-            `<button data-funding-action="offers" ${disabled}>Choose funding amount</button>`}
-        </div>
-      </header>
-      <p>Paddle handles payment. Taxes and the final payment total appear in checkout.</p>
-      <p><a href="https://www.paddle.com/legal/buyer-terms" target="_blank" rel="noopener noreferrer">Paddle Buyer Terms</a> · <a href="https://www.paddle.com/legal/refund-policy" target="_blank" rel="noopener noreferrer">Paddle Refund Policy</a> · <a href="https://paddle.net" target="_blank" rel="noopener noreferrer">Payment and refund support</a></p>
-      ${this.failure?`<p role="alert">${escapeHTML(this.failure)}</p>`:''}
-      ${this.message?`<p role="status">${escapeHTML(this.message)}</p>`:''}
+    const pendingOrder=Boolean(this.intent?.order_id);
+    this.innerHTML=`<section class="funding-checkout" aria-label="Add funds" aria-busy="${this.busy}" data-expanded="${this.expanded}">
+      ${this.primaryAction()}
+      ${pendingOrder?`<div class="action-row billing-callout"><p role="status">${escapeHTML(this.message || 'This payment is not finished.')}</p><button data-funding-action="status" ${disabled}>Check payment status</button></div>`:
+        this.message?`<p class="billing-callout" role="status">${escapeHTML(this.message)}</p>`:''}
+      ${this.intent&&this.continuation?`<div class="action-row billing-callout"><p>A payment link is also waiting.</p><button data-funding-action="link" ${disabled}>Retry payment link</button></div>`:''}
+      ${this.offers&&!this.intent?`<div class="funding-offers"><span class="billing-label">Amount</span>${this.offers.offers.map(offer=>`<button class="cw-primary" data-funding-action="create" data-offer="${escapeHTML(offer.code)}" ${disabled}>Add ${dollars(offer.funding_cents)}</button>`).join('')}</div>`:''}
+      ${this.failure?`<p class="billing-callout" data-tone="danger" role="alert">${escapeHTML(this.failure)}</p>`:''}
+      ${this.expanded?`<p class="billing-hint">Minimum funding: $5.00. You can spend the full balance. Paddle handles payment. Taxes and the final payment total appear in checkout.</p>
+        <p class="billing-legal"><a href="https://www.paddle.com/legal/buyer-terms" target="_blank" rel="noopener noreferrer">Paddle Buyer Terms</a><a href="https://www.paddle.com/legal/refund-policy" target="_blank" rel="noopener noreferrer">Paddle Refund Policy</a><a href="https://paddle.net" target="_blank" rel="noopener noreferrer">Payment and refund support</a></p>`:''}
     </section>`;
   }
 }

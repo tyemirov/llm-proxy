@@ -1,8 +1,9 @@
 // @ts-check
-import {startAutomaticUpdates, updateManagementData, reloadVisibleCollection} from '../core/automaticUpdates.js?v=20261208f132';
-import {FUNDING_CHANGED_EVENT} from '../constants.js?v=20261208f132';
+import {startAutomaticUpdates, updateManagementData} from '../core/automaticUpdates.js?v=20261208f132';
+import {FUNDING_CHANGED_EVENT,APP_INTEGRITY_ERROR} from '../constants.js?v=20261208f132';
 import * as backend from '../core/backendClient.js?v=20261208f132';
 import {profileFailureMessage} from '../core/managementProfile.js?v=20261208f132';
+import './fundingCheckout.js?v=20261208f132';
 
 /** @param {unknown} value */
 function escapeHTML(value) { return String(value).replace(/[&<>"']/g, character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character] || character)); }
@@ -14,6 +15,11 @@ function dollars(cents) {
 /** @param {string} value */
 function title(value) { const text=value.replaceAll('_',' ');return text.charAt(0).toUpperCase()+text.slice(1); }
 
+const TENANT_LIMIT_INPUT_ID='funds-tenant-limit';
+const SUMMARY_SELECTOR='[data-balance-summary]',LIMIT_SELECTOR='[data-balance-limit]';
+
+/** The account balance with its Add funds checkout and the selected tenant's spending limit. */
+
 class PrepaidBalance extends HTMLElement {
   accountID='';
   tenantID='';
@@ -24,11 +30,8 @@ class PrepaidBalance extends HTMLElement {
   controller=new AbortController();
   busy=false;
   failure='';
-  historyLoaded=false;
   refreshRequested=false;
   /** @type {import('../types.d.js').FundsBalance|null} */ balance=null;
-  /** @type {import('../types.d.js').FundsReservationPage} */ reservations={reservations:[],next_cursor:''};
-  /** @type {import('../types.d.js').FundsEntryPage} */ entries={entries:[],next_cursor:''};
 
   connectedCallback() {
     this.accountID=this.getAttribute('billing-account-id') || '';
@@ -46,18 +49,20 @@ class PrepaidBalance extends HTMLElement {
     this.addEventListener('click',event=>{
       if (!(event.target instanceof Element) || this.busy) return;
       switch(event.target.closest('button')?.dataset.fundsAction) {
-        case 'history':void this.run(()=>this.loadHistory());break;
-        case 'reservations':void this.run(()=>this.moreReservations());break;
-        case 'entries':void this.run(()=>this.moreEntries());break;
         case 'save-limit':void this.run(()=>this.saveLimit(false));break;
         case 'remove-limit':void this.run(()=>this.saveLimit(true));break;
       }
     },{signal:this.controller.signal});
+    // The checkout keeps its own payment state, so balance updates render around it.
+    this.innerHTML=`<section class="prepaid-balance billing-card" aria-label="Prepaid balance" aria-busy="false">
+      <div class="billing-card-region" data-balance-summary></div>
+      <funding-checkout billing-account-id="${escapeHTML(this.accountID)}"></funding-checkout>
+      <div class="billing-card-region" data-balance-limit></div>
+    </section>`;
     startAutomaticUpdates(this,this.controller.signal,()=>this.updateLiveData());
     void this.run(()=>this.loadBalance());
   }
-  disconnectedCallback() { this.controller.abort();this.balance=null;this.clearHistory(); }
-  clearHistory() { this.historyLoaded=false;this.reservations={reservations:[],next_cursor:''};this.entries={entries:[],next_cursor:''}; }
+  disconnectedCallback() { this.controller.abort();this.balance=null; }
   /** @param {()=>Promise<void>} action */
   async run(action) {
     const focused=document.activeElement instanceof HTMLButtonElement ? document.activeElement.dataset.fundsAction : '';
@@ -81,30 +86,22 @@ class PrepaidBalance extends HTMLElement {
         backend.fetchFundsBalance(this.accountID,this.controller.signal),
         this.tenantID?backend.fetchFundsTenantLimit(this.accountID,this.tenantID,this.controller.signal):Promise.resolve(null),
       ]);
-      if (this.historyLoaded) {
-        const [reservations,entries]=await Promise.all([
-          reloadVisibleCollection(async cursor=>{const page=await backend.fetchFundsReservations(this.accountID,cursor,this.controller.signal);return {items:page.reservations,next_cursor:page.next_cursor};},this.reservations.reservations.length),
-          reloadVisibleCollection(async cursor=>{const page=await backend.fetchFundsEntries(this.accountID,cursor,this.controller.signal);return {items:page.entries,next_cursor:page.next_cursor};},this.entries.entries.length),
-        ]);
-        this.reservations={reservations:reservations.items,next_cursor:reservations.next_cursor};
-        this.entries={entries:entries.items,next_cursor:entries.next_cursor};
-      }
       const saved=this.tenantLimit?.limit_cents;
       const savedDraft=saved===null || saved===undefined?'':dollars(saved).slice(1);
       const dirty=this.limitDraft!==savedDraft || Boolean(this.limitFailure);
       this.balance=balance;if(limit && !dirty)this.setTenantLimit(limit);this.failure='';
-    },()=>this.render(),error=>{this.balance=null;this.clearHistory();this.failure=error instanceof backend.BackendClientError?backend.managementFailureMessage(error):profileFailureMessage(error);});
+    },()=>this.render(),error=>{this.balance=null;this.failure=error instanceof backend.BackendClientError?backend.managementFailureMessage(error):profileFailureMessage(error);});
     this.renderBusyState();
     await updating;
     this.renderBusyState();
     if(this.refreshRequested && !this.controller.signal.aborted){this.refreshRequested=false;void this.updateLiveData();}
   }
   renderBusyState() {
-    this.querySelector('[aria-busy]')?.setAttribute('aria-busy',String(this.busy));
-    for(const button of this.querySelectorAll('button'))button.disabled=this.busy;
+    this.querySelector('.prepaid-balance')?.setAttribute('aria-busy',String(this.busy));
+    for(const button of this.querySelectorAll(`${SUMMARY_SELECTOR} button,${LIMIT_SELECTOR} button`))if(button instanceof HTMLButtonElement)button.disabled=this.busy;
   }
   async loadBalance() {
-    this.balance=null;this.tenantLimit=null;this.clearHistory();
+    this.balance=null;this.tenantLimit=null;
     this.balance=await backend.fetchFundsBalance(this.accountID,this.controller.signal);
     if (this.tenantID) this.setTenantLimit(await backend.fetchFundsTenantLimit(this.accountID,this.tenantID,this.controller.signal));
   }
@@ -129,80 +126,46 @@ class PrepaidBalance extends HTMLElement {
       this.limitFailure='The limit changed in another session. Review the current value before saving again.';
     }
   }
-  async loadHistory() {
-    this.clearHistory();
-    const [reservations,entries]=await Promise.all([
-      backend.fetchFundsReservations(this.accountID,'',this.controller.signal),
-      backend.fetchFundsEntries(this.accountID,'',this.controller.signal),
-    ]);
-    this.reservations=reservations;this.entries=entries;this.historyLoaded=true;
-  }
-  async moreReservations() {
-    const page=await backend.fetchFundsReservations(this.accountID,this.reservations.next_cursor,this.controller.signal);
-    this.reservations={reservations:[...this.reservations.reservations,...page.reservations],next_cursor:page.next_cursor};
-  }
-  async moreEntries() {
-    const page=await backend.fetchFundsEntries(this.accountID,this.entries.next_cursor,this.controller.signal);
-    this.entries={entries:[...this.entries.entries,...page.entries],next_cursor:page.next_cursor};
-  }
   render() {
-    const balance=this.balance,disabled=this.busy?'disabled':'';
-    const historyAction=balance?`<button data-funds-action="history" ${disabled}>View financial history</button>`:'';
-    this.innerHTML=`<section class="prepaid-balance cw-details" aria-label="Prepaid balance" aria-busy="${this.busy}">
-      <header class="cw-row"><h3>Prepaid balance</h3>
-        <div class="cw-actions">${balance?`<span>Account: ${escapeHTML(title(balance.state))}</span>`:''}
-          ${this.tenantLimit?'':historyAction}</div>
+    const balance=this.balance,summary=this.querySelector(SUMMARY_SELECTOR),limit=this.querySelector(LIMIT_SELECTOR);
+    if (!summary || !limit) throw new Error(APP_INTEGRITY_ERROR);
+    this.querySelector('.prepaid-balance')?.setAttribute('aria-busy',String(this.busy));
+    summary.innerHTML=`<header class="billing-card-title"><h3>Prepaid balance</h3>
+        ${balance?`<span class="billing-pill" data-tone="${balance.state==='active'?'good':'danger'}">${escapeHTML(title(balance.state))}</span>`:''}
       </header>
-      <p>Minimum funding: $5.00. You can spend your balance down to $0.00.</p>
-      ${this.failure?`<p role="alert">${escapeHTML(this.failure)}</p>`:''}
-      ${this.busy?'<p role="status">Loading funds…</p>':''}
-      ${balance?this.renderBalance(balance):''}
-      ${this.tenantID?this.renderTenantLimit(historyAction):''}
-      ${this.historyLoaded?this.renderHistory():''}
-    </section>`;
+      ${this.failure?`<p class="billing-callout" data-tone="danger" role="alert">${escapeHTML(this.failure)}</p>`:''}
+      ${this.busy?'<p class="billing-status" role="status">Loading funds…</p>':''}
+      ${balance?this.renderBalance(balance):''}`;
+    limit.innerHTML=this.tenantID?this.renderTenantLimit():'';
   }
-  /** @param {string} historyAction */
-  renderTenantLimit(historyAction) {
+  renderTenantLimit() {
     const value=this.tenantLimit,disabled=this.busy?'disabled':'';
-    return `<section aria-label="Tenant spending limit">
-      <header class="cw-row"><h4>Spending limit · ${escapeHTML(this.tenantName)}</h4>
-        ${value?`<span>${value.remaining_cents===null?'No tenant limit':`Remaining allowance: ${dollars(value.remaining_cents)}`}</span>`:''}
+    const remaining=value?.remaining_cents;
+    return `<section class="funds-limit" aria-label="Tenant spending limit">
+      <header class="billing-section-header"><h4>Spending limit for ${escapeHTML(this.tenantName)}</h4>
+        ${value?`<span class="billing-pill" data-tone="${remaining===null || remaining===undefined?'muted':'accent'}">${remaining===null || remaining===undefined?'No tenant limit':`Remaining allowance: ${dollars(remaining)}`}</span>`:''}
       </header>
-      <p>This optional limit covers total net usage and active reservations. It does not reset automatically. Existing reservations remain authorized.</p>
-      ${this.limitFailure?`<p role="alert">${escapeHTML(this.limitFailure)}</p>`:''}
-      ${value?`<div class="cw-row">
-        <label class="cw-inline-field funds-limit-field"><span>Limit in USD</span> <input name="tenant-limit" inputmode="decimal" value="${escapeHTML(this.limitDraft)}" ${disabled}></label>
-        <div class="cw-actions">
-          <button data-funds-action="save-limit" ${disabled}>Save limit</button>
-          ${value.limit_cents!==null?`<button data-funds-action="remove-limit" ${disabled}>Remove limit</button>`:''}
-          ${historyAction}
-        </div>
+      <p class="billing-hint">Caps this tenant’s net usage and active reservations. It does not reset automatically, and lowering it keeps existing reservations authorized.</p>
+      ${this.limitFailure?`<p class="billing-callout" data-tone="danger" role="alert">${escapeHTML(this.limitFailure)}</p>`:''}
+      ${value?`<div class="funds-limit-form">
+        <label class="visually-hidden" for="${TENANT_LIMIT_INPUT_ID}">Limit in USD</label>
+        <span class="billing-currency-input"><span aria-hidden="true">$</span><input id="${TENANT_LIMIT_INPUT_ID}" name="tenant-limit" inputmode="decimal" placeholder="No limit" value="${escapeHTML(this.limitDraft)}" ${disabled}></span>
+        <button class="cw-primary" data-funds-action="save-limit" ${disabled}>Save limit</button>
+        ${value.limit_cents!==null?`<button data-funds-action="remove-limit" ${disabled}>Remove limit</button>`:''}
       </div>`:''}
     </section>`;
   }
   /** @param {import('../types.d.js').FundsBalance} balance */
   renderBalance(balance) {
-    /** @type {[keyof Pick<import('../types.d.js').FundsBalance,'posted_cents'|'available_cents'|'reserved_cents'|'spent_cents'|'pending_cents'>,string][]} */
-    const fields=[['available_cents','Available'],['reserved_cents','Reserved'],['spent_cents','Spent before credits'],['pending_cents','Pending reconciliation'],['posted_cents','Posted balance']];
-    return `<dl class="funds-totals">${fields.map(([field,label])=>`<div><dt>${label}</dt><dd data-funds-value="${field}">${dollars(balance[field])}</dd></div>`).join('')}</dl>
-      <div class="cw-facts">
-        <p>Pending reconciliation is included in reserved funds.</p>
-        ${balance.state!=='active'?'<p role="alert">Prepaid usage is suspended for this account.</p>':BigInt(balance.available_cents)<=0n?'<p>No funds available for prepaid usage.</p>':''}
+    /** @type {[keyof Pick<import('../types.d.js').FundsBalance,'posted_cents'|'reserved_cents'|'spent_cents'>,string][]} */
+    const fields=[['reserved_cents','Reserved'],['spent_cents','Spent before credits'],['posted_cents','Posted balance']];
+    return `<div class="funds-summary">
+        <p class="funds-available"><strong data-funds-value="available_cents">${dollars(balance.available_cents)}</strong><span>Available</span></p>
+        <dl class="funds-totals">${fields.map(([field,label])=>`<div><dt>${label}</dt><dd data-funds-value="${field}">${dollars(balance[field])}</dd></div>`).join('')}</dl>
       </div>
-      ${balance.unsettled_fraction.numerator!=='0'?`<p>Unsettled usage: ${escapeHTML(balance.unsettled_fraction.numerator)}/${escapeHTML(balance.unsettled_fraction.denominator)} USD (less than $0.01), carried to the next settlement.</p>`:''}`;
-  }
-  renderHistory() {
-    const disabled=this.busy?'disabled':'';
-    return `<section aria-label="Financial history">
-      <h4>Reservations</h4>
-      ${!this.reservations.reservations.length?'<p>No reservations yet.</p>':''}
-      <ul class="funds-history">${this.reservations.reservations.map(record=>`<li class="cw-facts" data-funds-reservation="${escapeHTML(record.id)}"><strong>${escapeHTML(title(record.state))} · ${dollars(record.maximum_cents)}</strong><code>${escapeHTML(record.id)}</code><time datetime="${escapeHTML(record.updated_at)}">${escapeHTML(record.updated_at)}</time></li>`).join('')}</ul>
-      ${this.reservations.next_cursor?`<button data-funds-action="reservations" ${disabled}>Load more reservations</button>`:''}
-      <h4>Ledger entries</h4>
-      ${!this.entries.entries.length?'<p>No ledger entries yet.</p>':''}
-      <ul class="funds-history">${this.entries.entries.map(record=>`<li class="cw-facts" data-funds-entry="${escapeHTML(record.id)}"><strong>${escapeHTML(title(record.type))} · ${dollars(record.amount_cents)}</strong><code>${escapeHTML(record.id)}</code><time datetime="${escapeHTML(record.created_at)}">${escapeHTML(record.created_at)}</time>${record.reservation_id?`<span>Reservation: <code>${escapeHTML(record.reservation_id)}</code></span>`:''}${record.refund_of_entry_id?`<span>Credit for entry: <code>${escapeHTML(record.refund_of_entry_id)}</code></span>`:''}</li>`).join('')}</ul>
-      ${this.entries.next_cursor?`<button data-funds-action="entries" ${disabled}>Load more ledger entries</button>`:''}
-    </section>`;
+      ${balance.pending_cents!=='0'?`<p class="billing-hint">Reserved includes <span data-funds-value="pending_cents">${dollars(balance.pending_cents)}</span> pending reconciliation.</p>`:''}
+      ${balance.state!=='active'?'<p class="billing-callout" data-tone="danger" role="alert">Prepaid usage is suspended for this account.</p>':BigInt(balance.available_cents)<=0n?'<p class="billing-callout">No funds available for prepaid usage.</p>':''}
+      ${balance.unsettled_fraction.numerator!=='0'?`<p class="billing-hint">Unsettled usage: ${escapeHTML(balance.unsettled_fraction.numerator)}/${escapeHTML(balance.unsettled_fraction.denominator)} USD (less than $0.01), carried to the next settlement.</p>`:''}`;
   }
 }
 customElements.define('prepaid-balance',PrepaidBalance);

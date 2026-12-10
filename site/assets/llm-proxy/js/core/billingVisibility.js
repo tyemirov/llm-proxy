@@ -22,14 +22,3 @@ export function prepaidAccessView(hasBillingAccount, prepaidProviderCount, failu
   if (!hasBillingAccount) return PREPAID_ACCESS_VIEWS.SETUP;
   return prepaidProviderCount > 0 || failure !== "" ? PREPAID_ACCESS_VIEWS.PROVIDERS : PREPAID_ACCESS_VIEWS.STATUS;
 }
-
-/**
- * Report whether a billing record panel applies: it has records or a failure to report.
- *
- * @param {number} recordCount
- * @param {string} failure Failure message, or an empty string.
- * @returns {boolean}
- */
-export function showsRecordPanel(recordCount, failure) {
-  return recordCount > 0 || failure !== "";
-}

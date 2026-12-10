@@ -165,6 +165,10 @@ export function createUsageDashboardResponsibility() {
       return this.usageDetailsAreFailures ? COPY.usageFailuresEmpty : COPY.usageRejectionsEmpty;
     },
 
+    get usageDetailsShownCopy() {
+      return `Showing ${this.usageDetailRows.length}`;
+    },
+
     get usageDetailsCloseCopy() {
       return this.usageDetailsAreFailures ? COPY.closeUsageFailures : COPY.closeUsageRejections;
     },
@@ -288,6 +292,9 @@ export function createUsageDashboardResponsibility() {
           return;
         }
         await this.loadAdminUsers();
+        return;
+      }
+      if (this.dashboardView === DASHBOARD_VIEWS.BILLING) {
         return;
       }
       if (this.usageLoading) {

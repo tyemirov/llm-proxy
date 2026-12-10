@@ -4,7 +4,6 @@ import * as backend from '../core/backendClient.js?v=20261208f132';
 import {profileFailureMessage} from '../core/managementProfile.js?v=20261208f132';
 import {formatExactUSD} from '../core/exactMoney.js?v=20261208f132';
 import {formatUTCTimestamp} from '../core/timestamps.js?v=20261208f132';
-import {showsRecordPanel} from '../core/billingVisibility.js?v=20261208f132';
 
 /** @param {unknown} value */
 function escapeHTML(value) { return String(value).replace(/[&<>"']/g, character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character] || character)); }
@@ -21,6 +20,7 @@ export class UsageJournal extends HTMLElement {
   accountID='';
   controller=new AbortController();
   busy=false;
+  loaded=false;
   failure='';
   /** @type {import('../types.d.js').JournalRequestPage} */ page={requests:[],next_cursor:''};
   /** @type {import('../types.d.js').JournalEvidence|null} */ evidence=null;
@@ -91,8 +91,8 @@ export class UsageJournal extends HTMLElement {
         const values=await reloadVisibleCollection(async cursor=>{const value=await backend.fetchCustomerCharges(this.accountID,cursor,this.controller.signal);return {items:value.charges,next_cursor:value.next_cursor};},charges?.charges.length || 0);
         charges={charges:values.items,next_cursor:values.next_cursor};
       }
-      this.page={requests:page.items,next_cursor:page.next_cursor};this.evidence=evidence;this.charges=charges;this.failure='';
-    },()=>this.render(),error=>{this.page={requests:[],next_cursor:''};this.evidence=null;this.charges=null;this.failure=profileFailureMessage(error);});
+      this.page={requests:page.items,next_cursor:page.next_cursor};this.evidence=evidence;this.charges=charges;this.failure='';this.loaded=true;
+    },()=>this.render(),error=>{this.page={requests:[],next_cursor:''};this.evidence=null;this.charges=null;this.loaded=true;this.failure=profileFailureMessage(error);});
   }
   /** @param {string} [cursor] */
   async loadRequests(cursor='') {
@@ -135,27 +135,24 @@ export class UsageJournal extends HTMLElement {
     const page=await backend.fetchCustomerCharges(this.accountID,cursor,this.controller.signal);
     this.charges={charges:[...(this.charges?.charges || []),...page.charges],next_cursor:page.next_cursor};
   }
-  /** @param {string} kind @param {string} cursor */
-  moreButton(kind,cursor) { return cursor?`<button data-journal-action="${kind}" ${this.busy?'disabled':''}>Load more ${kind}</button>`:''; }
+  /** @param {string} kind @param {string} cursor @param {number} shown */
+  moreButton(kind,cursor,shown) { return cursor?`<div class="action-row"><span class="billing-hint">Showing ${shown}</span><button data-journal-action="${kind}" ${this.busy?'disabled':''}>Load more ${kind}</button></div>`:''; }
   render() {
-    this.hidden=!showsRecordPanel(this.page.requests.length,this.failure);
-    this.innerHTML=`<section class="usage-journal cw-details" aria-label="Usage journal" aria-busy="${this.busy}">
-      <header class="cw-row"><h3>Usage journal</h3>
-        <div class="cw-actions">
-          ${!this.chargesRequested?`<button data-journal-action="charges" ${this.busy?'disabled':''}>Load charges</button>`:''}
-        </div>
+    this.innerHTML=`<section class="usage-journal billing-card" aria-label="Usage journal" aria-busy="${this.busy}">
+      <header class="billing-card-header"><h3>Usage journal</h3>
+        ${!this.chargesRequested?`<button data-journal-action="charges" ${this.busy?'disabled':''}>Load charges</button>`:''}
       </header>
-      ${this.failure?`<p role="alert">${escapeHTML(this.failure)}</p>`:''}
-      ${this.busy?'<p role="status">Loading journal…</p>':''}
-      <ul class="journal-list">${this.page.requests.map(request=>`<li class="cw-row">
-        <div class="cw-facts">
-          <strong>${escapeHTML(request.provider)} · ${escapeHTML(request.model || 'Provider service')}</strong>
-          <p>${escapeHTML(label(request.operation))} · ${escapeHTML(title(request.state))} · Usage ${escapeHTML(request.usage_state)}</p>
-          <p>Tenant: ${escapeHTML(this.tenantNames.get(request.tenant_id) ?? 'Deleted tenant')}</p><code>${escapeHTML(request.id)}</code>
+      ${this.failure?`<p class="billing-callout" data-tone="danger" role="alert">${escapeHTML(this.failure)}</p>`:''}
+      ${this.busy?'<p class="billing-status" role="status">Loading journal…</p>':''}
+      ${this.loaded && !this.busy && !this.failure && !this.page.requests.length?'<p class="billing-hint">No prepaid requests yet.</p>':''}
+      <ul class="journal-list billing-records">${this.page.requests.map(request=>`<li class="billing-record">
+        <div class="billing-record-main">
+          <p class="billing-record-title"><strong>${escapeHTML(request.provider)} · ${escapeHTML(request.model || 'Provider service')}</strong></p>
+          <p class="billing-record-meta"><span>${escapeHTML(label(request.operation))} · ${escapeHTML(title(request.state))} · Usage ${escapeHTML(request.usage_state)}</span><span>Tenant: ${escapeHTML(this.tenantNames.get(request.tenant_id) ?? 'Deleted tenant')}</span><code>${escapeHTML(request.id)}</code></p>
         </div>
-        <button class="cw-trailing" data-journal-request="${escapeHTML(request.id)}" ${this.busy?'disabled':''}>View request</button>
+        <button data-journal-request="${escapeHTML(request.id)}" ${this.busy?'disabled':''}>View request</button>
       </li>`).join('')}</ul>
-      ${this.moreButton('requests',this.page.next_cursor)}
+      ${this.moreButton('requests',this.page.next_cursor,this.page.requests.length)}
       ${this.evidence?this.renderEvidence(this.evidence):''}
       ${this.chargesRequested?this.renderCharges():''}
     </section>`;
@@ -177,18 +174,18 @@ export class UsageJournal extends HTMLElement {
       <h4>Attempts</h4>
       ${!attempts.attempts.length?'<p>No provider attempts recorded.</p>':''}
       <ul class="journal-list">${attempts.attempts.map(attempt=>`<li class="cw-facts"><strong>Attempt ${attempt.number} · ${escapeHTML(title(attempt.state))}</strong><code>${escapeHTML(attempt.id)}</code>${timestamp(attempt.created_at)}</li>`).join('')}</ul>
-      ${this.moreButton('attempts',attempts.next_cursor)}
+      ${this.moreButton('attempts',attempts.next_cursor,attempts.attempts.length)}
       <h4>Usage observations</h4>
       ${!observations.observations.length?'<p>No usage measurements recorded.</p>':''}
       <ul class="journal-list">${observations.observations.map(observation=>`<li>
         <div class="cw-facts"><strong>${escapeHTML(title(observation.completeness))} usage</strong><code>${escapeHTML(observation.id)}</code><p>Attempt: <code>${escapeHTML(observation.attempt_id)}</code></p></div>
         <dl>${observation.quantities.map(quantity=>`<dt>${escapeHTML(label(quantity.dimension))}</dt><dd>${quantity.value===undefined?`Unknown (${escapeHTML(label(quantity.unknown_reason || ''))})`:`${escapeHTML(quantity.value)} ${escapeHTML(quantity.unit)}`}${quantity.included_in?`<p class="cw-muted">Included in ${escapeHTML(label(quantity.included_in))}</p>`:''}</dd>`).join('')}</dl>
       </li>`).join('')}</ul>
-      ${this.moreButton('observations',observations.next_cursor)}
+      ${this.moreButton('observations',observations.next_cursor,observations.observations.length)}
       <h4>Reconciliation cases</h4>
       ${!cases.cases.length?'<p>No reconciliation cases recorded.</p>':''}
       <ul class="journal-list">${cases.cases.map(record=>`<li class="cw-facts"><strong>${escapeHTML(title(record.reason))} · ${escapeHTML(title(record.state))}</strong><code>${escapeHTML(record.id)}</code>${record.resolved_at?timestamp(record.resolved_at):''}</li>`).join('')}</ul>
-      ${this.moreButton('cases',cases.next_cursor)}
+      ${this.moreButton('cases',cases.next_cursor,cases.cases.length)}
     </section>`;
   }
   renderCharges() {
@@ -210,7 +207,7 @@ export class UsageJournal extends HTMLElement {
         ${charge.rating.unresolved_dimensions.length?`<p>Unresolved usage: ${escapeHTML(charge.rating.unresolved_dimensions.map(label).join(', '))}</p>`:''}
         <ul>${charge.customer_adjustments.map(credit=>`<li>Credit: ${money(credit.credit)} · ${escapeHTML(credit.reason)}</li>`).join('')}</ul>
       </li>`).join('')}</ul>
-      ${this.charges?.next_cursor?`<button data-journal-action="more-charges" ${this.busy?'disabled':''}>Load more charges</button>`:''}
+      ${this.charges?.next_cursor?`<div class="action-row"><span class="billing-hint">Showing ${this.charges.charges.length}</span><button data-journal-action="more-charges" ${this.busy?'disabled':''}>Load more charges</button></div>`:''}
       </section>`;
   }
 }

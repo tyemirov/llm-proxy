@@ -1,7 +1,7 @@
 // @ts-check
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { PREPAID_ACCESS_VIEWS, prepaidAccessView, showsRecordPanel } from "./billingVisibility.js";
+import { PREPAID_ACCESS_VIEWS, prepaidAccessView } from "./billingVisibility.js";
 
 describe("prepaidAccessView", () => {
   const cases = [
@@ -16,16 +16,4 @@ describe("prepaidAccessView", () => {
       assert.equal(prepaidAccessView(testCase.hasBillingAccount, testCase.prepaidProviderCount, testCase.failure), testCase.view);
     });
   }
-});
-
-describe("showsRecordPanel", () => {
-  it("hides a panel without records or a failure", () => {
-    assert.equal(showsRecordPanel(0, ""), false);
-  });
-  it("shows a panel with records", () => {
-    assert.equal(showsRecordPanel(1, ""), true);
-  });
-  it("shows a panel with a failure", () => {
-    assert.equal(showsRecordPanel(0, "Request failed"), true);
-  });
 });
