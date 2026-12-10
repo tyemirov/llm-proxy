@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>OpenAI, Anthropic, and Native SDK Quickstarts | LLM Proxy</title>
+    <meta name="description" content="Connect your OpenAI or Anthropic SDK to LLM Proxy, choose a supported model, or set up an LLM Proxy client with opt-in retries and request recovery.">
+    <link rel="canonical" href="https://llm-proxy.mprlab.com/developers/">
+    <meta property="og:title" content="OpenAI, Anthropic, and Native SDK Quickstarts | LLM Proxy">
+    <meta property="og:description" content="Connect your OpenAI or Anthropic SDK to LLM Proxy, choose a supported model, or set up an LLM Proxy client with opt-in retries and request recovery.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://llm-proxy.mprlab.com/developers/">
+    <meta name="twitter:card" content="summary">
+    <meta name="theme-color" content="#0f1114">
+    <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
+    <link rel="apple-touch-icon" href="/assets/llm-proxy/img/apple-touch-icon.png">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
+    <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/js-yaml@5.4.1/dist/browser/js-yaml.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui-config.js"></script>
+    <script
+      id="mpr-ui-bundle"
+      type="application/json"
+      data-mpr-ui-bundle-src="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.js"
+    ></script>
+    <link rel="stylesheet" href="/assets/llm-proxy/styles.css">
+    <link rel="stylesheet" href="/assets/llm-proxy/developers.css">
+    <script defer src="/assets/llm-proxy/js/googleAnalytics.js"></script>
+    <script defer src="https://loopaware.mprlab.com/pixel.js?site_id=543d2796-d616-4080-99e7-0720ae438440"></script>
+  </head>
+  <body class="developer-page">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <mpr-header
+      class="public-site-header"
+      data-config-url="https://llm-proxy-api.mprlab.com/config-ui.yaml"
+      brand-label="LLM Proxy"
+      brand-href="/"
+      logout-url="/"
+      settings="false"
+      sign-in-label="Log In"
+      sign-in-redirect-url="/app/"
+      size="small"
+      sticky="true"
+      auth-transition='{"title":"Opening LLM Proxy","message":"Loading your app."}'
+      horizontal-links='{"alignment":"right","links":[{"label":"Capabilities","href":"/#capabilities"},{"label":"Models","href":"/#models"},{"label":"API","href":"/docs/"},{"label":"Resources","href":"/resources/"}]}'
+    >
+      <a slot="brand" class="public-site-brand" href="/" aria-label="LLM Proxy home">
+        <img src="/assets/llm-proxy/img/llm-proxy-icon.svg" alt="" width="24" height="24" aria-hidden="true">
+        <span>LLM Proxy</span>
+      </a>
+    </mpr-header>
+    <main id="main-content" class="develop-doc">
+      <header class="develop-hero">
+        <h1>OpenAI, Anthropic, and LLM Proxy quickstarts</h1>
+        <p>Route text and media requests through LLM Proxy with one tenant API key.</p>
+        <div class="develop-paths">
+          <section class="develop-path develop-path--primary" aria-labelledby="native-path">
+            <h2 id="native-path">Use an LLM Proxy client</h2>
+            <p>Choose Go, Python, Node.js, Swift, or Kotlin for typed operations, opt-in retries, and request recovery.</p>
+            <a class="develop-action develop-action--primary" href="#clients">Choose a language</a>
+          </section>
+          <section class="develop-path" aria-labelledby="openai-path">
+            <h2 id="openai-path">Keep your OpenAI or Anthropic SDK</h2>
+            <p>Set the base URL and the tenant's API key for your SDK. Use Chat Completions, Responses, or Anthropic Messages with a supported model ID.</p>
+            <a class="develop-action" href="#openai-client">Configure an OpenAI client</a>
+            <a class="develop-action" href="#anthropic-client">Configure an Anthropic client</a>
+          </section>
+        </div>
+      </header>
+
+      <div class="develop-layout">
+        <nav class="develop-toc" aria-label="On this page">
+          <p>On this page</p>
+          <ul>
+            <li><a href="#api-key">Get an API key</a></li>
+            <li><a href="#clients">LLM Proxy clients</a></li>
+            <li><a href="#openai-client">OpenAI compatibility</a></li>
+            <li><a href="#anthropic-client">Anthropic Messages</a></li>
+            <li><a href="#mobile-backend">Mobile backend</a></li>
+            <li><a href="#recovery">Retries and recovery</a></li>
+            <li><a href="/docs/">API reference</a></li>
+          </ul>
+        </nav>
+
+        <div class="develop-sections">
+          <section id="api-key" aria-labelledby="key-heading">
+            <h2 id="key-heading">Get an API key</h2>
+            <ol class="develop-steps">
+              <li>Sign in to LLM Proxy. Select a tenant, connect a provider, and choose a default text model.</li>
+              <li>Open <strong>API access</strong> on the tenant and select <strong>Create API key</strong>. Store it as <code>LLM_PROXY_API_KEY</code> in your server's secret configuration.</li>
+              <li>Verify your key and discover the model IDs available to your tenant.</li>
+            </ol>
+            <pre class="develop-code" tabindex="0" aria-label="Verify your key and list models"><code>curl --fail-with-body \
+  -H "Authorization: Bearer $LLM_PROXY_API_KEY" \
+  "https://llm-proxy-api.mprlab.com/v1/models?operation=text"</code></pre>
+            <p>Use the tenant's default route for the LLM Proxy client examples. For the OpenAI and Anthropic text examples, call <code>GET /v1/models?operation=text</code> and set <code>LLM_PROXY_MODEL</code> to any returned <code>id</code>.</p>
+            <p>The examples use an account-owned provider connection. For hosted text, send a stable <code>Idempotency-Key</code> for each request intent. <a href="/docs/#operation-getV2StructuredRequest">Hosted request identity and status</a></p>
+            <a href="/resources/llm-proxy-client-authentication/">Tenant and key setup guide</a>
+          </section>
+
+          <section id="clients" aria-labelledby="clients-heading">
+            <h2 id="clients-heading">LLM Proxy clients</h2>
+            <p>Send a message using the tenant's default model. Backend clients use the API origin and a <a href="#api-key">tenant API key</a>. Mobile clients use your <a href="#mobile-backend">application origin and app access token</a>.</p>
+            <p>Use the <a href="https://github.com/tyemirov/llm-proxy/tree/v1.12.28">v1.12.28 source tree</a> to build the Node.js and Kotlin previews.</p>
+            <div class="develop-client-list">
+              <details id="go" class="develop-disclosure">
+                <summary><span>Go</span><small>Published release</small></summary>
+                <div class="develop-disclosure-body">
+                  <p>Use Go 1.26.5 or later. Add the client from the release to your Go module.</p>
+                  <pre id="go-install" class="develop-code" tabindex="0" aria-label="Install the Go client"><code>go get github.com/tyemirov/llm-proxy/pkg/llmproxyclient@v1.12.28</code></pre>
+                  <p>Save as <code>main.go</code> and run <code>go run .</code>.</p>
+                  <pre class="develop-code" tabindex="0" aria-label="First Go request"><code>package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+
+	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
+)
+
+func main() {
+	config, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{
+		BaseURL: "https://llm-proxy-api.mprlab.com",
+		Secret:  os.Getenv("LLM_PROXY_API_KEY"),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	client, err := llmproxyclient.NewClient(config, http.DefaultClient)
+	if err != nil {
+		log.Fatal(err)
+	}
+	request, err := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequestInput{
+		Messages: []llmproxyclient.MessageInput{
+			{Role: "user", Content: "Reply with Hello."},
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	text, err := client.PostMessages(context.Background(), request)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(text)
+}</code></pre>
+                  <a href="/resources/go-client-v2-only-llm-proxy/">Go client guide</a>
+                </div>
+              </details>
+              <details id="python" class="develop-disclosure">
+                <summary><span>Python</span><small>Published release</small></summary>
+                <div class="develop-disclosure-body">
+                  <p>Use Python 3.11 or later in your app's environment. Install the client from a release tag.</p>
+                  <pre id="python-install" class="develop-code" tabindex="0" aria-label="Install the Python client"><code>python -m pip install "llm-proxy-client @ git+https://github.com/tyemirov/llm-proxy.git@v1.12.28#subdirectory=python"</code></pre>
+                  <p>Save as <code>greet.py</code> and run <code>python greet.py</code>.</p>
+                  <pre class="develop-code" tabindex="0" aria-label="First Python request"><code>import os
+
+from llm_proxy_client import Client, ClientConfig, ClientMessage, ClientMessagesRequest
+
+client = Client(ClientConfig(
+    base_url="https://llm-proxy-api.mprlab.com",
+    secret=os.environ["LLM_PROXY_API_KEY"],
+))
+request = ClientMessagesRequest(
+    messages=(ClientMessage(role="user", content="Reply with Hello."),),
+)
+print(client.post_messages(request))</code></pre>
+                  <a href="/resources/python-client-v2-only-llm-proxy/">Python client guide</a>
+                </div>
+              </details>
+              <details id="nodejs" class="develop-disclosure">
+                <summary><span>Node.js and TypeScript</span><small>Source preview</small></summary>
+                <div class="develop-disclosure-body">
+                  <p id="nodejs-install">Use Node.js 22 or later on the server. Run <code>make node-sdk-artifacts</code> in the source checkout, then install the tarball from <code>node/dist</code> in your app.</p>
+                  <pre class="develop-code" tabindex="0" aria-label="Install the Node.js client"><code>npm install /path/to/llm-proxy/node/dist/llm-proxy-client-0.1.0.tgz</code></pre>
+                  <p>Save as <code>greet.mjs</code> and run <code>node greet.mjs</code>. The package includes TypeScript declarations.</p>
+                  <pre class="develop-code" tabindex="0" aria-label="First Node.js request"><code>import { Client, ClientConfig, Operation } from "llm-proxy-client";
+
+const client = new Client(new ClientConfig({
+  baseURL: "https://llm-proxy-api.mprlab.com",
+  secret: process.env.LLM_PROXY_API_KEY,
+}));
+const response = await client.call(Operation.PostV2Messages, {
+  query: { format: "text/plain" },
+  contentType: "application/json",
+  body: { json: { messages: [{ role: "user", content: "Reply with Hello." }] } },
+});
+console.log(response.text());</code></pre>
+                  <a href="/resources/nodejs-llm-proxy-client/">Node.js and TypeScript client guide</a>
+                </div>
+              </details>
+              <details id="ios" class="develop-disclosure">
+                <summary><span>iOS with Swift</span><small>Source preview</small></summary>
+                <div class="develop-disclosure-body">
+                  <p><a href="https://github.com/tyemirov/llm-proxy/tree/ae6cee49aa3752e1e6982610219737d1492bc04b">Get the pinned Swift source from GitHub</a> and add the checkout root to Xcode as a local Swift package. Link the <code>LLMProxyClient</code> product. The app deployment target is iOS 16 or later. Pass your app backend origin and an async callback that supplies the current app access token.</p>
+                  <pre class="develop-code" tabindex="0" aria-label="First Swift request"><code>import Foundation
+import LLMProxyClient
+
+func greet(
+    origin: URL,
+    accessToken: @escaping @Sendable () async throws -&gt; String
+) async throws -&gt; String {
+    let client = try Client(applicationURL: origin, accessToken: accessToken)
+    let response = try await client.call(.postV2Messages, SDKRequest(
+        query: ["format": "text/plain"],
+        contentType: "application/json",
+        body: .json(.object([
+            "messages": .array([.object([
+                "role": .string("user"),
+                "content": .string("Reply with Hello.")
+            ])])
+        ]))
+    ))
+    return try response.text()
+}</code></pre>
+                  <a href="/resources/ios-swift-llm-proxy-client/">Swift client guide for iOS</a>
+                </div>
+              </details>
+              <details id="android" class="develop-disclosure">
+                <summary><span>Android with Kotlin</span><small>Source preview</small></summary>
+                <div class="develop-disclosure-body">
+                  <p>From the repository root, prepare the Node.js build dependencies and build the local Maven artifact. Use Node.js 22 or later, JDK 17, and Android SDK 36.</p>
+                  <pre class="develop-code" tabindex="0" aria-label="Build the Android client"><code>make node-dependencies
+cd sdk/android
+bash gradlew :library:publishReleasePublicationToConformanceRepository</code></pre>
+                  <p>Add <code>sdk/android/build/repository</code> as a Maven repository in your app, and add <code>implementation("com.mprlab:llm-proxy-client:1.0.0")</code> in your module. Use Android API 26 or later and give your app internet access.</p>
+                  <pre class="develop-code" tabindex="0" aria-label="First Kotlin request"><code>import com.mprlab.llmproxy.sdk.Client
+import com.mprlab.llmproxy.sdk.ClientConfig
+import com.mprlab.llmproxy.sdk.Operation
+import com.mprlab.llmproxy.sdk.SDKRequest
+import org.json.JSONObject
+
+suspend fun greet(origin: String, accessToken: suspend () -&gt; String): String {
+    val client = Client(ClientConfig(origin, accessToken))
+    val body = JSONObject(
+        """{"messages":[{"role":"user","content":"Reply with Hello."}]}"""
+    )
+    val request = SDKRequest.json(body, query = mapOf("format" to "text/plain"))
+    return client.call(Operation.POST_V2_MESSAGES, request).text()
+}</code></pre>
+                  <a href="/resources/android-kotlin-llm-proxy-client/">Kotlin client guide for Android</a>
+                </div>
+              </details>
+            </div>
+            <p class="develop-note">See the <a href="/docs/#operation-postV2Messages">native messages schema</a> for the JSON fields shared by the five clients.</p>
+          </section>
+
+          <section id="openai-client" aria-labelledby="openai-heading">
+            <h2 id="openai-heading">Use an existing OpenAI client</h2>
+            <dl class="develop-config">
+              <div><dt>Base URL</dt><dd><code>https://llm-proxy-api.mprlab.com/v1</code></dd></div>
+              <div><dt>API key</dt><dd>Your <a href="#api-key">LLM Proxy tenant API key</a></dd></div>
+              <div><dt>Text model</dt><dd>Any <code>id</code> returned by <code>GET /v1/models?operation=text</code> in the <a href="/docs/#operation-listClientModels">Tenant model list</a></dd></div>
+            </dl>
+            <p>Set <code>LLM_PROXY_MODEL</code> to the ID you selected. Keep your existing SDK calls for operations and fields covered by the compatibility API.</p>
+            <div class="develop-client-list">
+              <details id="openai-javascript" class="develop-disclosure" open>
+                <summary><span>JavaScript example</span><small>OpenAI SDK</small></summary>
+                <div class="develop-disclosure-body">
+                  <pre class="develop-code" tabindex="0" aria-label="OpenAI JavaScript configuration"><code>import OpenAI from "openai";
+
+const client = new OpenAI({
+  baseURL: "https://llm-proxy-api.mprlab.com/v1",
+  apiKey: process.env.LLM_PROXY_API_KEY,
+});
+
+const result = await client.chat.completions.create({
+  model: process.env.LLM_PROXY_MODEL,
+  messages: [{ role: "user", content: "Reply with Hello." }],
+});
+console.log(result.choices[0].message.content);</code></pre>
+                </div>
+              </details>
+              <details class="develop-disclosure">
+                <summary><span>Python example</span><small>OpenAI SDK</small></summary>
+                <div class="develop-disclosure-body">
+                  <pre class="develop-code" tabindex="0" aria-label="OpenAI Python configuration"><code>import os
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://llm-proxy-api.mprlab.com/v1",
+    api_key=os.environ["LLM_PROXY_API_KEY"],
+)
+
+result = client.chat.completions.create(
+    model=os.environ["LLM_PROXY_MODEL"],
+    messages=[{"role": "user", "content": "Reply with Hello."}],
+)
+print(result.choices[0].message.content)</code></pre>
+                </div>
+              </details>
+            </div>
+            <ul class="develop-links" aria-label="OpenAI-compatible API operations">
+              <li><a href="/docs/#operation-createChatCompletion">Chat Completions</a></li>
+              <li><a href="/docs/#operation-createResponse">Responses</a></li>
+              <li><a href="/docs/#operation-createTranscription">Audio transcription</a></li>
+              <li><a href="https://github.com/tyemirov/llm-proxy/blob/master/docs/client-protocols.md#supported-fields">Supported fields</a></li>
+            </ul>
+            <ul class="develop-links" aria-label="Upstream OpenAI API references">
+              <li><a href="https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create">OpenAI Chat Completions reference</a></li>
+              <li><a href="https://developers.openai.com/api/reference/resources/responses/methods/create">OpenAI Responses reference</a></li>
+            </ul>
+          </section>
+
+          <section id="anthropic-client" aria-labelledby="anthropic-heading">
+            <h2 id="anthropic-heading">Use an existing Anthropic client</h2>
+            <dl class="develop-config">
+              <div><dt>Base URL</dt><dd><code>https://llm-proxy-api.mprlab.com</code></dd></div>
+              <div><dt>API key</dt><dd>Your <a href="#api-key">LLM Proxy tenant API key</a></dd></div>
+              <div><dt>API version</dt><dd><code>anthropic-version: 2023-06-01</code></dd></div>
+              <div><dt>Text model</dt><dd>Any <code>id</code> returned by <code>GET /v1/models?operation=text</code> in the <a href="/docs/#operation-listClientModels">Tenant model list</a></dd></div>
+            </dl>
+            <p>Set <code>LLM_PROXY_MODEL</code> to the ID you selected. Use <code>@anthropic-ai/sdk</code> and keep calling <code>messages.create</code> for supported requests. The SDK adds <code>/v1/messages</code> to the base URL. Include <code>max_tokens</code> and the conversation history.</p>
+            <pre class="develop-code" tabindex="0" aria-label="Anthropic JavaScript configuration"><code>import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({
+  baseURL: "https://llm-proxy-api.mprlab.com",
+  apiKey: process.env.LLM_PROXY_API_KEY,
+  defaultHeaders: { "anthropic-version": "2023-06-01" },
+});
+
+const request = {
+  model: process.env.LLM_PROXY_MODEL,
+  max_tokens: 256,
+  messages: [{ role: "user", content: "Reply with Hello." }],
+};
+const message = await client.messages.create(request);
+console.log(message.content);</code></pre>
+            <p>The selected offering determines support for images, caller tools, and controls. Streaming returns buffered Messages events after generation.</p>
+            <ul class="develop-links" aria-label="Anthropic Messages API references">
+              <li><a href="/docs/#operation-createAnthropicMessage">LLM Proxy Messages reference</a></li>
+              <li><a href="https://platform.claude.com/docs/en/api/messages/create">Anthropic Messages API reference</a></li>
+              <li><a href="https://github.com/tyemirov/llm-proxy/blob/master/docs/client-protocols.md#connect-an-anthropic-client">Supported fields and streaming</a></li>
+            </ul>
+          </section>
+
+          <section id="mobile-backend" aria-labelledby="mobile-heading">
+            <h2 id="mobile-heading">Connect a mobile app</h2>
+            <p>Swift and Kotlin call your application backend with an app access token. Your backend holds the tenant's LLM Proxy API key.</p>
+            <ol class="develop-steps">
+              <li>In the Go backend, initialize <code>llmproxyapp.NewStore</code> with your GORM connection. Create an <code>llmproxyapp.NewAdapter</code> with that store, a request body limit, and the operations your app exposes.</li>
+              <li>Supply <code>Authenticate</code> to validate the session and resolve the application, user, tenant, and gateway client. Supply <code>Authorize</code> to check the user's access to the requested operation and route.</li>
+              <li>Route <code>/api/llm/</code> to the adapter with the full request path. Configure your mobile client with the app's origin, such as <code>https://api.example.com</code>. The SDK adds the <code>/api/llm</code> prefix.</li>
+            </ol>
+            <ul class="develop-links" aria-label="Mobile client setup">
+              <li><a href="#ios">Swift setup</a></li>
+              <li><a href="#android">Kotlin setup</a></li>
+            </ul>
+          </section>
+
+          <section id="recovery" aria-labelledby="recovery-heading">
+            <h2 id="recovery-heading">Recover an accepted request</h2>
+            <p>Go, Python, Node.js, Swift, and Kotlin support opt-in recovery for eligible structured requests and media operations. Set a recovery policy to limit the wait and the number of status checks.</p>
+            <ol class="develop-steps">
+              <li>Save the <code>Idempotency-Key</code> for each structured or durable submission.</li>
+              <li>After an interrupted request, look up structured work by the original key. For accepted media work, read the operation by its ID.</li>
+              <li>For a pending result such as <code>202 Accepted</code>, wait for <code>Retry-After</code> when present and check status again.</li>
+            </ol>
+            <p>For eligible native requests, opt into one repeat submission with the same key and request when the status response includes <code>X-LLM-Proxy-Retry-Allowed: same-intent</code>.</p>
+            <ul class="develop-links" aria-label="Request recovery reference">
+              <li><a href="/docs/#operation-getV2StructuredRequest">Look up a structured request</a></li>
+              <li><a href="/docs/#operation-getTenantMediaOperation">Read media status</a></li>
+              <li><a href="https://github.com/tyemirov/llm-proxy/blob/master/docs/request-execution.md#status-codes">Status codes and troubleshooting</a></li>
+            </ul>
+          </section>
+
+          <section class="develop-reference" aria-labelledby="reference-heading">
+            <h2 id="reference-heading">API reference by task</h2>
+            <ul class="develop-links">
+              <li><a href="/docs/#operation-postV2Messages">Send native messages</a></li>
+              <li><a href="/docs/#operation-uploadTenantAsset">Upload an asset</a></li>
+              <li><a href="/docs/#operation-createTenantMediaOperation">Start a media operation</a></li>
+              <li><a href="/docs/#operation-getPublicCapabilities">Discover model capabilities</a></li>
+              <li><a href="/docs/">Browse all API operations</a></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </main>
+    <mpr-footer
+      class="public-site-footer"
+      size="small"
+      sticky="true"
+      wrapper-class="public-site-footer-layout"
+      prefix-class="public-site-footer-prefix"
+      privacy-link-label="Privacy"
+      privacy-link-href="/privacy/"
+      theme-control='{"kind":"quadrant","choices":{"topLeft":"default-light","topRight":"sunrise-light","bottomLeft":"default-dark","bottomRight":"forest-dark"}}'
+      theme-config='{"storageKey":"llm-proxy:theme","attribute":"data-mpr-theme","targets":["document","body"],"initialMode":"default-dark","modes":[{"value":"default-light","attributeValue":"light","dataset":{"data-llm-proxy-palette":"default"}},{"value":"sunrise-light","attributeValue":"light","dataset":{"data-llm-proxy-palette":"sunrise"}},{"value":"default-dark","attributeValue":"dark","dataset":{"data-llm-proxy-palette":"default"}},{"value":"forest-dark","attributeValue":"dark","dataset":{"data-llm-proxy-palette":"forest"}}]}'
+      horizontal-links='{"alignment":"left","links":[{"label":"Terms","href":"/terms/"},{"label":"Resources","href":"/resources/"},{"label":"GitHub","href":"https://github.com/tyemirov/llm-proxy"}]}'
+      menu='{"label":"Built by Marco Polo Research Lab","placement":"top","sections":[{"id":"mpr-projects","label":"Projects","mode":"static","links":[{"label":"Marco Polo Research Lab","href":"https://mprlab.com"},{"label":"Gravity Notes","href":"https://gravity.mprlab.com"},{"label":"LoopAware","href":"https://loopaware.mprlab.com"},{"label":"Allergy Wheel","href":"https://allergy.mprlab.com"},{"label":"Social Threader","href":"https://threader.mprlab.com"},{"label":"RSVP","href":"https://rsvp.mprlab.com"},{"label":"Countdown Calendar","href":"https://countdown.mprlab.com"},{"label":"LLM Crossword","href":"https://llm-crossword.mprlab.com"},{"label":"Prompt Bubbles","href":"https://prompts.mprlab.com"},{"label":"Wallpapers","href":"https://wallpapers.mprlab.com"}]}]}'
+    >
+      <footer class="public-site-footer-fallback" role="contentinfo">
+        <nav class="public-site-footer-fallback__nav" aria-label="Footer">
+          <a href="/privacy/">Privacy</a>
+          <a href="/terms/">Terms</a>
+          <a href="/resources/">Resources</a>
+          <a href="https://github.com/tyemirov/llm-proxy">GitHub</a>
+        </nav>
+        <details class="public-site-footer-fallback__projects">
+          <summary>Built by Marco Polo Research Lab</summary>
+          <ul>
+            <li><a href="https://mprlab.com">Marco Polo Research Lab</a></li>
+            <li><a href="https://gravity.mprlab.com">Gravity Notes</a></li>
+            <li><a href="https://loopaware.mprlab.com">LoopAware</a></li>
+            <li><a href="https://allergy.mprlab.com">Allergy Wheel</a></li>
+            <li><a href="https://threader.mprlab.com">Social Threader</a></li>
+            <li><a href="https://rsvp.mprlab.com">RSVP</a></li>
+            <li><a href="https://countdown.mprlab.com">Countdown Calendar</a></li>
+            <li><a href="https://llm-crossword.mprlab.com">LLM Crossword</a></li>
+            <li><a href="https://prompts.mprlab.com">Prompt Bubbles</a></li>
+            <li><a href="https://wallpapers.mprlab.com">Wallpapers</a></li>
+          </ul>
+        </details>
+      </footer>
+    </mpr-footer>
+  </body>
+</html>
