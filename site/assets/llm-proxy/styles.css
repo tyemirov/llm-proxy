@@ -2090,6 +2090,8 @@ connection-dashboard button:focus-visible,connection-dashboard input:focus-visib
 .cw-model-header .task-filter button svg { flex: none; width: 0.8rem; height: 0.8rem; }
 .cw-list {
   display: grid;
+  /* Size each card to its content; auto rows shrink to min-height when a scrolling list reaches max-height. */
+  grid-auto-rows: max-content;
   gap: 4px;
   align-content: start;
   max-height: 16rem;
