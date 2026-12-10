@@ -4,6 +4,13 @@ import path from 'node:path';
 import {assets,directory} from './sharedUIAssets.mjs';
 import {localManagementProfile} from './localManagementStack.mjs';
 
+/** Open Billing history from the account menu. @param {import('@playwright/test').Page} page */
+export async function openBillingHistory(page) {
+  await page.locator('[data-mpr-user="trigger"]').click();
+  await page.getByRole('menuitem',{name:'Billing history',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Billing history',exact:true})).toBeVisible();
+}
+
 export async function prepareManagementPage(page,context,stack,email=localManagementProfile.operatorEmail) {
   for(const name of Object.keys(assets)) {
     await page.route(`https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/${name}*`,route=>route.fulfill({path:path.join(directory,name),contentType:name.endsWith('.css')?'text/css':'application/javascript'}));

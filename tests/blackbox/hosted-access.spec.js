@@ -1,6 +1,6 @@
 // @ts-check
 import {expect, test} from '@playwright/test';
-import {prepareManagementPage} from './authenticatedManagementPage.mjs';
+import {openBillingHistory,prepareManagementPage} from './authenticatedManagementPage.mjs';
 import {localManagementProfile, startLocalManagementStack} from './localManagementStack.mjs';
 
 let stack;
@@ -33,9 +33,12 @@ test('hosted onboarding creates tenant access without provider credentials', asy
   await expect(tenantLimit).toContainText('Remaining allowance: $12.34');
   await page.reload();
   await expect(limitInput).toHaveValue('12.34');
-  await funds.getByRole('button',{name:'View financial history',exact:true}).click();
-  await expect(funds).toContainText('No reservations yet.');
-  await expect(funds).toContainText('No ledger entries yet.');
+  await openBillingHistory(page);
+  const activity=page.getByRole('region',{name:'Balance activity',exact:true});
+  await expect(activity).toContainText('No reservations yet.');
+  await expect(activity).toContainText('No ledger entries yet.');
+  await page.getByRole('button',{name:'Connections and usage',exact:true}).click();
+  await expect(limitInput).toHaveValue('12.34');
   const base=`${stack.llmProxyOrigin}/api/management`;
   const account=await (await context.request.get(`${base}/account`,{headers})).json();
   const billing=await (await context.request.get(`${base}/billing-accounts`,{headers})).json();
