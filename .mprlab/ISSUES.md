@@ -98,6 +98,10 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - The routine test `checkout re-checks the address for payment identifiers at the Paddle script boundary` asserts the exact guidance text. It fails before the fix.
   Resolved: `paddleCheckout.js` throws the typed `PaymentLinkAddressError` at the Paddle script boundary, and the funding checkout widget shows its message. Other errors that do not come from the backend client keep the generic message. The boundary test failed before the fix with the generic message and passes after it. The 16 routine checkout tests, the module revision test, and `make frontend-lint` pass.
 
+- [x] [B403] (P1) Keep connection card content inside each card when the dashboard stacks its columns.
+  Evidence: On 2026-12-10, below the 48em breakpoint, the Connections list with 16 provider connections drew each card 28px high. The provider label and tenant count of each card overlapped the next card, and the connector rails ended between cards. The list rows resolved to the `min-height` of the card instead of its content height. The `auto` grid rows of a scrolling list stop growing at the list `max-height`. At 1440px the same rows had their 52px content height.
+  Resolved: `.cw-list` sizes its rows with `grid-auto-rows: max-content`, so each tenant, connection, and model card keeps its content height in a scrolling list. The routine test `scrolling dashboard lists keep every card's content inside its own card` checks every card at 1440px, 633px, 468px, and 320px. It failed at 633px before the fix and passes after it.
+
 - [x] [B394] {I341} Expose empty API reference status regions.
   The search, copy, and public catalog status regions entered the accessibility tree only when populated. The initial search status lookup found no element. The change to `resources.css` keeps all three empty regions accessible in Chromium.
 
