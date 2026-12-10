@@ -96,8 +96,14 @@ class PrepaidBalance extends HTMLElement {
     this.renderBusyState();
     if(this.refreshRequested && !this.controller.signal.aborted){this.refreshRequested=false;void this.updateLiveData();}
   }
+  /** @param {string} selector @returns {Element} A part of the card that connectedCallback rendered. */
+  cardPart(selector) {
+    const element=this.querySelector(selector);
+    if (!element) throw new Error(APP_INTEGRITY_ERROR);
+    return element;
+  }
   renderBusyState() {
-    this.querySelector('.prepaid-balance')?.setAttribute('aria-busy',String(this.busy));
+    this.cardPart('.prepaid-balance').setAttribute('aria-busy',String(this.busy));
     for(const button of this.querySelectorAll(`${SUMMARY_SELECTOR} button,${LIMIT_SELECTOR} button`))if(button instanceof HTMLButtonElement)button.disabled=this.busy;
   }
   async loadBalance() {
@@ -127,9 +133,8 @@ class PrepaidBalance extends HTMLElement {
     }
   }
   render() {
-    const balance=this.balance,summary=this.querySelector(SUMMARY_SELECTOR),limit=this.querySelector(LIMIT_SELECTOR);
-    if (!summary || !limit) throw new Error(APP_INTEGRITY_ERROR);
-    this.querySelector('.prepaid-balance')?.setAttribute('aria-busy',String(this.busy));
+    const balance=this.balance,summary=this.cardPart(SUMMARY_SELECTOR),limit=this.cardPart(LIMIT_SELECTOR);
+    this.cardPart('.prepaid-balance').setAttribute('aria-busy',String(this.busy));
     summary.innerHTML=`<header class="billing-card-title"><h3>Prepaid balance</h3>
         ${balance?`<span class="billing-pill" data-tone="${balance.state==='active'?'good':'danger'}">${escapeHTML(title(balance.state))}</span>`:''}
       </header>
@@ -140,10 +145,9 @@ class PrepaidBalance extends HTMLElement {
   }
   renderTenantLimit() {
     const value=this.tenantLimit,disabled=this.busy?'disabled':'';
-    const remaining=value?.remaining_cents;
     return `<section class="funds-limit" aria-label="Tenant spending limit">
       <header class="billing-section-header"><h4>Spending limit for ${escapeHTML(this.tenantName)}</h4>
-        ${value?`<span class="billing-pill" data-tone="${remaining===null || remaining===undefined?'muted':'accent'}">${remaining===null || remaining===undefined?'No tenant limit':`Remaining allowance: ${dollars(remaining)}`}</span>`:''}
+        ${value?`<span class="billing-pill" data-tone="${value.remaining_cents===null?'muted':'accent'}">${value.remaining_cents===null?'No tenant limit':`Remaining allowance: ${dollars(value.remaining_cents)}`}</span>`:''}
       </header>
       <p class="billing-hint">Caps this tenant’s net usage and active reservations. It does not reset automatically, and lowering it keeps existing reservations authorized.</p>
       ${this.limitFailure?`<p class="billing-callout" data-tone="danger" role="alert">${escapeHTML(this.limitFailure)}</p>`:''}

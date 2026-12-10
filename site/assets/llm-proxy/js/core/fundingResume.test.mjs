@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 
 const dispatched = [];
 globalThis.window = /** @type {any} */ ({ dispatchEvent: (/** @type {Event} */ event) => dispatched.push(event.type) });
-const { requestFundingResume, takeFundingResume } = await import("./fundingResume.js");
+const { requestFundingResume, takeFundingResume, cancelFundingResume } = await import("./fundingResume.js");
 const { FUNDING_RESUME_EVENT } = await import("../constants.js");
 
 describe("funding resume handoff", () => {
   beforeEach(() => {
-    takeFundingResume("");
+    cancelFundingResume();
     dispatched.length = 0;
   });
   it("announces the request so the application can show the dashboard", () => {
@@ -30,5 +30,10 @@ describe("funding resume handoff", () => {
     requestFundingResume("billing-1", "funding-1");
     requestFundingResume("billing-1", "funding-2");
     assert.equal(takeFundingResume("billing-1"), "funding-2");
+  });
+  it("drops a request that no checkout took when it is canceled", () => {
+    requestFundingResume("billing-1", "funding-1");
+    cancelFundingResume();
+    assert.equal(takeFundingResume("billing-1"), "");
   });
 });

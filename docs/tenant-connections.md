@@ -153,7 +153,7 @@ With a billing account, the section shows the provider panel when a provider acc
 Otherwise it shows one status line: `No providers accept prepaid balance yet.`
 The account label replaces the creation action when the account exists.
 The dashboard shows no billing records. `Billing history` in the account menu opens a separate view with Funding history, Balance activity, and the Usage journal.
-Each of these panels states when it has no records. `Connections and usage` returns to the dashboard.
+Each of these panels states when it has no records. When the account read fails, Billing history reads it again on each automatic update. `Connections and usage` returns to the dashboard.
 Each provider shows `Use prepaid balance`, or `Uses prepaid balance` and `Stop using prepaid balance` after selection.
 A provider with an assigned account connection shows that the tenant uses its own API key.
 An assigned provider shows one prepaid default selector for each domain with enabled offerings. Each selector lists only enabled models and shares a row with its save action.

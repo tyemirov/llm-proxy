@@ -4591,6 +4591,24 @@ test("I344 offers prepaid setup only to an account without a billing account", a
   await expect(page.locator("usage-journal")).toHaveCount(0);
 });
 
+test("Billing history reads the account again after a failed read", async ({ page }) => {
+  await installPrepaidAccountRoutes(page);
+  let unavailable = false;
+  await page.route(`${baseURL}/api/management/billing-accounts`, route => unavailable ?
+    route.fulfill({ status: 503, json: { error: { code: "billing_unavailable", detail: "private database diagnostic" } } }) : route.fallback());
+  await page.goto(baseURL + applicationPath);
+  await expect(page.getByRole("region", { name: "Prepaid balance", exact: true })).toBeVisible();
+  unavailable = true;
+  await openBillingHistory(page);
+  const history = page.locator("billing-history");
+  await expect(history.getByRole("alert")).toBeVisible();
+  await expect(history).not.toContainText("diagnostic");
+  unavailable = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(history.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Funding history", exact: true })).toBeVisible();
+});
+
 test("the prepaid setup offer stays a compact header action without a refresh control at each width", async ({ page }) => {
   await installAssetRoutes(page);
   await installManagementRoutes(page, { savedProviderIDs: ["openai"] });
@@ -5547,6 +5565,19 @@ test("funding history continues each pending order only with open funding offers
   expect(checkout.creationKeys).toEqual([]);
 });
 
+test("a payment continued from Billing history on a phone keeps its checkout controls in view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  const prepaid = await installPrepaidAccountRoutes(page);
+  const checkout = await installFundingCheckoutRoutes(page, prepaid.accountPath);
+  const view = fundingCheckoutView(page, prepaid.accountID);
+  const pending = checkout.add("pending");
+  await page.goto(baseURL + applicationPath);
+  await view.continueOrder(pending);
+  await expect(view.paddle).toBeVisible();
+  await view.closePaddle();
+  await expect(view.funding.getByRole("button", { name: "Resume checkout", exact: true })).toBeInViewport();
+});
+
 test("a preparing order chosen from funding history replaces the saved order and stays resumable after reload", async ({ page }) => {
   const prepaid = await installPrepaidAccountRoutes(page);
   const checkout = await installFundingCheckoutRoutes(page, prepaid.accountPath);
@@ -5578,7 +5609,7 @@ test("an unresolved funding request keeps its key while other payment links reso
   const prepaid = await installPrepaidAccountRoutes(page);
   const checkout = await installFundingCheckoutRoutes(page, prepaid.accountPath);
   const view = fundingCheckoutView(page, prepaid.accountID);
-  const finishRequest = "Finish the retained funding request before continuing this payment link.";
+  const finishRequest = "Finish the retained funding request before continuing another payment.";
   checkout.loseCreationResponses = 1;
   await page.goto(baseURL + applicationPath);
   await view.funding.getByRole("button", { name: "Add funds", exact: true }).click();
@@ -7406,17 +7437,17 @@ function fundingCheckoutView(page, accountID) {
     history: page.getByRole("region", { name: "Funding history", exact: true }),
     paddle: page.getByRole("dialog", { name: "Controlled Paddle checkout", exact: true }),
     closePaddle: () => page.getByRole("button", { name: "Close controlled checkout", exact: true }).click(),
-    /** @param {{ order: { id: string } }} record */
     /** Open Billing history, where funding history lists every order. */
     showHistory: () => openBillingHistory(page),
     /**
-     * Continue a funding order from Billing history, which returns to the dashboard checkout.
+     * Continue a funding order from Billing history, which returns to the dashboard checkout and brings its controls into view.
      * @param {{ order: { id: string } }} record
      */
     continueOrder: async record => {
       await openBillingHistory(page);
       await page.locator(`payment-history [data-payment-order="${record.order.id}"]`).getByRole("button", { name: "Continue payment", exact: true }).click();
       await expect(page.locator("connection-dashboard")).toBeVisible();
+      await expect(page.locator("funding-checkout .funding-primary")).toBeInViewport();
     },
     /** Transaction identifiers that the controlled Paddle overlay opened on this page, in order. */
     opened: () => page.evaluate(() => (window.paddleFixture?.opened ?? []).map(options => options.transactionId)),

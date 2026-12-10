@@ -15,6 +15,11 @@ export function requestFundingResume(accountID,orderID) {
   window.dispatchEvent(new CustomEvent(FUNDING_RESUME_EVENT));
 }
 
+/** Drop a continuation request that no checkout took. Billing history drops it when it opens again. */
+export function cancelFundingResume() {
+  requested=null;
+}
+
 /**
  * Remove the pending continuation request and return its order when it belongs to this account.
  * @param {string} accountID

@@ -67,7 +67,8 @@ class FundingCheckout extends HTMLElement {
     try {this.continuation=readPaymentContinuation();}
     catch(error) {clearPaymentContinuation();this.failure=profileFailureMessage(error);this.render();return;}
     if(resumeOrderID) {
-      /** @type {HTMLElement} */(this.querySelector('.funding-primary')).scrollIntoView({block:'center'});
+      // The dashboard fills the sections above this card after it mounts the card.
+      requestAnimationFrame(()=>{if(!this.controller.signal.aborted)/** @type {HTMLElement} */(this.querySelector('.funding-primary')).scrollIntoView({block:'center'});});
       void this.run(()=>this.resumeOrder(resumeOrderID));
     } else if(this.continuation)void this.run(()=>this.continueSavedLink());
   }
@@ -112,7 +113,7 @@ class FundingCheckout extends HTMLElement {
    */
   selectRetainedOrder(order) {
     if(this.intent?.order_id===null) {
-      this.message='Finish the retained funding request before continuing this payment link.';
+      this.message='Finish the retained funding request before continuing another payment.';
       return false;
     }
     if(this.intent?.order_id!==order.id) {
