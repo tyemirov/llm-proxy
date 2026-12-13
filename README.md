@@ -143,7 +143,8 @@ OpenCode has recorded local acceptance. The [MCP client map](docs/mcp-clients.md
 | Use speech and media workflows | [Speech workflows](docs/speech-workflows.md) |
 
 Local browser execution uses `make up` and `make down`.
-Repository validation uses `make ci`. Live-provider checks remain separate and can incur charges.
+Repository validation uses `make ci`. GitHub Actions runs `make test` for every pull request and every push to `master`.
+Live-provider checks remain separate and can incur charges.
 Release, publication, and deployment use the installed MPR Lab Gateway and have distinct results.
 
 ## License

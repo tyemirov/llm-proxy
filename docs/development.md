@@ -6,13 +6,13 @@ Run commands from the repository root. Live-provider checks can incur provider c
 
 This repository exposes the standard local targets used by MPR app repos:
 
-Hosted CI runs Go coverage, backend supporting checks, frontend qualification, iOS simulator conformance, and Android emulator conformance in separate jobs.
-The coverage job has a 60-minute limit for setup, compilation, and tests.
+GitHub Actions runs the full unit suite with `make test` for every pull request and every push to `master`.
+The [unit test workflow](../.github/workflows/unit-tests.yml) prepares the Python SDK bindings and then runs `make test` in one job with a 60-minute limit.
+It does not require a private Gateway release or operator credentials, and it does not replace the final `make ci` gate.
 Go coverage uses nine passes across every package: funds, payments, media, runtime, two other hosted groups, and three remaining groups.
 Each pass retains the existing ten-minute Go test limit. The coverage gate combines all profiles and the executable probes.
-The protocol acceptance job exercises the pinned OpenCode executable against a local gateway for Chat Completions and Responses. The test uses an offline npm cache and captures startup logs on failure.
-These jobs run every portable gate from local `make ci`.
-They do not require a private Gateway release or operator credentials.
+The protocol acceptance gate exercises the pinned OpenCode executable against a local gateway for Chat Completions and Responses. The test uses an offline npm cache and captures startup logs on failure.
+Run the iOS and Android SDK conformance targets locally. GitHub Actions does not run them.
 Local and lifecycle CI also require the real installed Gateway qualification.
 `make ci` runs this gate before the other stages.
 The gate fails when the selected executable is absent.
@@ -26,15 +26,11 @@ Frontend tests use `test-results/frontend/`. Authentication tests use `test-resu
 These ignored directories preserve failure screenshots and traces from both CI stages.
 Playwright clears each output directory before the next run of that suite.
 
-The required `Test / test` check passes only when all five jobs succeed.
-A failed, cancelled, skipped, or missing job result prevents success.
-
 | Command | Purpose |
 |---------|---------|
 | `make frontend-dependencies` | Install the pinned npm graph and Chromium into ignored project-local state. Focused frontend validation, `make lint`, `make test`, and `make ci` invoke this target automatically. |
 | `make check-brand-icons` | Validate local SVG assets and all provider and family mappings. See [Provider and model icons](provider-model-icons.md). |
 | `make test-brand-icons` | Run browser and build checks for management and public catalog icons. |
-| `make ci-backend` | Run the portable Go suite and require 100% statement coverage. |
 | `make test-installed-gateway` | Require an installed Gateway executable and run the real selected-manifest planner plus the portable facade test. |
 | `make test-coverage-contract` | Verify all Go test groups, merged coverage counts, and executable probe inputs. |
 | `make test-client-protocols` | Run the OpenAI SDK and OpenCode protocol acceptance tests against local gateway fixtures. |
@@ -45,10 +41,9 @@ A failed, cancelled, skipped, or missing job result prevents success.
 | `make python-sdk-artifacts` | Generate Python bindings and build the SDK wheel and source distribution. |
 | `make node-sdk-artifacts` | Generate Node.js bindings and declarations and build the SDK tarball. |
 | `make test-structured-poll-wire` | Verify that the Go client retains `Retry-After` when a local HTTP server sends a truncated status response. |
-| `make ci-backend-checks` | Run release checks, Go and Python analysis, protocol acceptance, admission race tests, Python tests, and local provider preflight. |
-| `make ci-frontend` | Run frontend analysis, browser tests, the Pages artifact check, and the management authentication test. |
 | `make up` | Require the ignored private `configs/.env.local`, then build and run the complete local browser orchestration: ghttp static UI and same-origin TAuth routes on `localhost:4179`, plus the API on `localhost:8080`. It waits for Compose startup before verifying the static/config/auth/API boundaries and reporting ready. |
 | `make down` | Stop the exact local Compose project started by `make up`, including orphaned services and its project network, while retaining the named local TAuth and management data volumes. |
+| `make test` | Run Go coverage, client protocol, Python, frontend, Pages artifact, management authentication, and provider harness checks. GitHub Actions runs this target. |
 | `make ci` | Require the installed Gateway qualification and all portable gates. Require 100% Go statement coverage. Report each gate and the final `CI PASSED` receipt. |
 | `make test-dictator` | Run speech protocol acceptance with local providers and the official client. |
 | `make test-dictator-live` | Run all six speech capabilities against the selected live service. See [Dictator live acceptance](dictator-live-acceptance.md). |
