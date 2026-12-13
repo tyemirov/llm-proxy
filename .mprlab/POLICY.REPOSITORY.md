@@ -35,6 +35,8 @@ Apply this section to deployment or publication work for a browser frontend.
 
 Implementation changes require final full CI. Use equivalent passing pull-request CI for the same validated state or run `make ci` locally at the selected final checkpoint.
 
+GitHub Actions runs the full unit suite with `make test` for every pull request and every push to `master` through `.github/workflows/unit-tests.yml`. Keep this workflow. It is routine unit validation and does not replace the final `make ci` gate.
+
 For read-only work, inspect source facts. For documentation-only work, run the applicable document and repository checks. For changes confined to `.mprlab/`, run the Governor check and `git diff --check`, and review changed prose.
 
 When `make ci` covers format, lint, and test targets, reuse that result. Run additional focused targets only for required coverage outside that gate. Keep artifact, signing, and platform release checks for their additional coverage.

@@ -358,13 +358,6 @@ ci:
 	@MAKE_BIN="$(MAKE)" GO="$(GO)" GOFMT="$(GOFMT)" NPM="$(NPM)" UV="$(UV)" \
 		PYTHON_PROJECT_DIR="$(PYTHON_PROJECT_DIR)" ./scripts/run_ci.sh
 
-.PHONY: ci-backend ci-backend-checks ci-frontend
-ci-backend: go-test
-
-ci-backend-checks: test-release-policy check-format go-lint python-lint test-protocol-acceptance test-upstream-admission-race python-test test-sdk-conformance-server test-live-provider-harness
-
-ci-frontend: frontend-lint frontend-test test-openapi-pages-artifact test-management-auth-blackbox
-
 MPRLAB_GATEWAY_EXECUTABLE ?= mprlab-gateway
 
 .PHONY: release publish deploy

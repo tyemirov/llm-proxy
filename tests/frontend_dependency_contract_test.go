@@ -42,24 +42,6 @@ func TestOperationalFrontendValidationPreparesPinnedDependencies(testingInstance
 			},
 		},
 		{
-			name:             "hosted-backend",
-			target:           "ci-backend",
-			makeArguments:    []string{"PLAYWRIGHT_INSTALL_FLAGS="},
-			expectedCommands: []string{"ci", "playwright install chromium"},
-		},
-		{
-			name:             "hosted-backend-checks",
-			target:           "ci-backend-checks",
-			makeArguments:    []string{"PLAYWRIGHT_INSTALL_FLAGS="},
-			expectedCommands: []string{"ci", "playwright install chromium"},
-		},
-		{
-			name:             "hosted-frontend",
-			target:           "ci-frontend",
-			makeArguments:    []string{"PLAYWRIGHT_INSTALL_FLAGS="},
-			expectedCommands: []string{"ci", "playwright install chromium", "run frontend:lint", "run frontend:test", "run frontend:test:blackbox"},
-		},
-		{
 			name:   "frontend-lint",
 			target: "frontend-lint",
 			expectedCommands: []string{
@@ -175,17 +157,12 @@ func TestOperationalFrontendValidationPreparesPinnedDependencies(testingInstance
 		})
 	}
 
-	workflowBytes, readError := os.ReadFile(filepath.Join(repositoryRoot, ".github", "workflows", "test.yml"))
-	if readError != nil {
-		testingInstance.Fatalf("read hosted CI workflow: %v", readError)
-	}
-	workflow := string(workflowBytes)
+	workflow := string(readUnitTestWorkflow(testingInstance, repositoryRoot))
 	for _, duplicateSetup := range []string{"run: npm ci", "run: npx playwright install"} {
 		if strings.Contains(workflow, duplicateSetup) {
-			testingInstance.Fatalf("hosted CI duplicates Make-owned frontend setup %q", duplicateSetup)
+			testingInstance.Fatalf("unit test workflow duplicates Make-owned frontend setup %q", duplicateSetup)
 		}
 	}
-	assertHostedCIWorkflow(testingInstance, repositoryRoot, workflowBytes)
 }
 
 func frontendDependencyFixtureEnvironment() []string {
