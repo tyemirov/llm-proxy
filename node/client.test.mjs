@@ -128,14 +128,52 @@ test("all operation bindings construct their declared method, route and credenti
   }
 });
 
-test("asset uploads forward new media types and exact bytes to the API", async () => {
-  const client = new Client(new ClientConfig({baseURL:"https://proxy.example",secret:"fixture-secret"}), async (_url, options) => {
-    assert.equal(options.headers.get("Content-Type"), "audio/x-future");
-    assert.deepEqual([...options.body], [0, 255, 3]);
-    return new Response("{}", {status:201});
+test("asset uploads preserve declarations and opaque bytes, including JSON assets", async () => {
+  for (const contentType of ["Audio/X-Future; profile=MixedCase", "application/json"]) {
+    const asset = {
+      asset_id:"ast_01234567890123456789012345678901", mime_type:contentType, size_bytes:3, state:"available",
+      created_at:"2026-08-11T10:00:00Z", expires_at:"2026-08-13T10:00:00Z",
+    };
+    const client = new Client(new ClientConfig({baseURL:"https://proxy.example",secret:"fixture-secret"}), async (_url, options) => {
+      assert.equal(new Headers(options.headers).get("Content-Type"), contentType);
+      assert.deepEqual(options.body, new Uint8Array([0, 255, 3]));
+      return Response.json(asset, {status:201});
+    });
+    const result = await client.callTyped(Operation.UploadTenantAsset, {contentType, body:{base64:"AP8D"}});
+    assert.equal(result.status, 201);
+    assert.deepEqual(result.value, asset);
+  }
+});
+
+test("asset uploads preserve the API rejection status, error code and body", async () => {
+  const failure = '{"error":{"code":"asset_invalid"}}';
+  for (const contentType of ["audio/x-future", "invalid", "audio/wav, audio/mpeg", ";profile=MixedCase"]) {
+    const client = new Client(new ClientConfig({baseURL:"https://proxy.example",secret:"fixture-secret"}), async (_url, options) => {
+      assert.equal(new Headers(options.headers).get("Content-Type"), contentType);
+      assert.deepEqual(options.body, new Uint8Array([0, 255, 3]));
+      return new Response(failure, {status:400, headers:{"Content-Type":"application/json"}});
+    });
+    await assert.rejects(client.call(Operation.UploadTenantAsset, {contentType, body:{base64:"AP8D"}}), (error) => {
+      assert.ok(error instanceof LLMProxyHTTPError, contentType);
+      assert.equal(error.status, 400);
+      assert.equal(error.code, "asset_invalid");
+      assert.deepEqual(error.response.bytes, new TextEncoder().encode(failure));
+      return true;
+    });
+  }
+});
+
+test("missing and unsafe upload headers and unsupported message representations fail before transport", async () => {
+  let calls = 0;
+  const client = new Client(new ClientConfig({baseURL:"https://proxy.example",secret:"fixture-secret"}), async () => {
+    calls++;
+    return new Response("{}");
   });
-  const result = await client.call(Operation.UploadTenantAsset, {contentType:"audio/x-future",body:{base64:"AP8D"}});
-  assert.equal(result.status, 201);
+  for (const contentType of [undefined, "", " \t", "audio/wav\r\n", "audio/wav\0", "\x01audio/wav", "audio/wav\x7f"]) {
+    await assert.rejects(client.call(Operation.UploadTenantAsset, {contentType, body:{base64:"AP8D"}}), LLMProxyClientError);
+  }
+  await assert.rejects(client.call(Operation.PostV2Messages, {contentType:"audio/x-future", body:{json:{}}}), LLMProxyClientError);
+  assert.equal(calls, 0);
 });
 
 test("multipart files preserve bytes and scalar fields while Fetch supplies the boundary", async () => {
