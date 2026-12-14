@@ -128,6 +128,16 @@ test("all operation bindings construct their declared method, route and credenti
   }
 });
 
+test("asset uploads forward new media types and exact bytes to the API", async () => {
+  const client = new Client(new ClientConfig({baseURL:"https://proxy.example",secret:"fixture-secret"}), async (_url, options) => {
+    assert.equal(options.headers.get("Content-Type"), "audio/x-future");
+    assert.deepEqual([...options.body], [0, 255, 3]);
+    return new Response("{}", {status:201});
+  });
+  const result = await client.call(Operation.UploadTenantAsset, {contentType:"audio/x-future",body:{base64:"AP8D"}});
+  assert.equal(result.status, 201);
+});
+
 test("multipart files preserve bytes and scalar fields while Fetch supplies the boundary", async () => {
   let captured;
   const client=new Client(new ClientConfig({baseURL:"https://proxy.example",secret:"fixture-secret"}),async(url,options)=>{
