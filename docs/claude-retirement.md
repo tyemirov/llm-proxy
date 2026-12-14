@@ -72,16 +72,14 @@ GROUP BY model_id;
 
 2. Record each affected profile's inherited effort and required behavior.
 3. Replace retired IDs in external clients and operational scripts with `claude-opus-5`.
-4. Verify the selected database backup before activation.
-5. Use the operator-owned deployment procedure to start the approved release.
-6. If startup reports a profile conflict, resolve the stated decision before another activation attempt.
-7. Verify that Settings shows Opus 5 for each migrated selection.
-8. Verify that public discovery excludes both retired IDs.
-9. Run one request with each affected tenant default.
-10. Compare historical usage counts, tokens, and model IDs with the recorded state.
+4. Use the operator-owned deployment procedure to start the approved release.
+5. If startup reports a profile conflict, resolve the stated decision before another activation attempt.
+6. Verify that Settings shows Opus 5 for each migrated selection.
+7. Verify that public discovery excludes both retired IDs.
+8. Run one request with each affected tenant default.
+9. Compare historical usage counts, tokens, and model IDs with the recorded state.
 
 A failed migration rolls back its database changes and prevents startup.
-Restore the verified database backup with its matching release when an operator rollback is required.
 
 ### Acceptance evidence
 

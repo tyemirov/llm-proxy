@@ -19,7 +19,6 @@ No retained database changed.
 
 The production volume contains one database file.
 The inventory covers that volume, the local Compose data volume, and the ignored database in this checkout.
-It does not establish the state of operator backups or undeclared database copies.
 
 The production inspection used the installed Gateway host inventory and its existing private deployment input.
 It used SSH and read-only SQLite connections through the host's existing privileged command path.
@@ -110,20 +109,17 @@ The local input requires an ownership or disposal decision first.
 I271 implementation does not authorize an application deployment or disposal of retained data.
 
 1. Resolve the local retention and ownership decision.
-2. Identify every retained backup that must remain usable after bridge removal.
-3. Select the exact application artifact that contains the required transfer code.
-4. Stop application writers before the production transfer.
-5. Create an operator-owned SQLite backup with all committed records.
-6. Apply the selected artifact to a disposable backup with the matching provider-key encryption key and canonical provider catalog.
-7. Verify credentials through decryption without disclosure of their values.
-8. Compare account ownership, tenant identifiers, access-key digests, defaults, prompts, timestamps, and usage with the input.
-9. Verify one account connection and original-tenant assignment for each predecessor provider profile.
-10. Verify separate connection identities for equal credentials from separate configurations.
-11. Verify that failure leaves the input database unchanged.
-12. After separate deployment authorization, run the same bounded transfer against the retained production database.
-13. Verify current startup and public account, tenant, routing, and usage behavior.
-14. Record the input digest, artifact identity, before-and-after counts, preserved-value comparisons, and public acceptance results.
-15. Remove the completed transfer code after all retained inputs have completion receipts.
+2. Select the exact application artifact that contains the required transfer code.
+3. Stop application writers before the production transfer.
+4. Record account ownership, tenant identifiers, access-key digests, defaults, prompts, timestamps, and usage counts.
+5. After separate deployment authorization, run the bounded transfer against the retained production database with the matching provider-key encryption key and canonical provider catalog.
+6. Verify credentials through decryption without disclosure of their values.
+7. Compare the transferred values with the values recorded in step 4.
+8. Verify one account connection and original-tenant assignment for each predecessor provider profile.
+9. Verify separate connection identities for equal credentials from separate configurations.
+10. Verify current startup and public account, tenant, routing, and usage behavior.
+11. Record the artifact identity, before-and-after counts, preserved-value comparisons, and public acceptance results.
+12. Remove the completed transfer code after all retained inputs have completion receipts.
 
 The existing startup transaction performs the predecessor transfer.
 The procedure introduces no second importer or compatibility interface.
@@ -156,9 +152,8 @@ the owner, tenant, endpoint, provider, and model context.
 F014 upgrades the previous one-tenant-per-user database to schema version 1
 as one bounded startup transaction:
 
-1. Drain every old llm-proxy instance and take an operator-owned database
-   backup. Never run the old and new binaries against the same database during
-   this migration.
+1. Drain every old llm-proxy instance. Never run the old and new binaries
+   against the same database during this migration.
 2. Exercise the exact SQLite migration on a disposable database through the
    repository `make ci` gate.
 3. Start one new instance. Preflight reads all legacy tenant, provider-key, and
@@ -175,8 +170,8 @@ as one bounded startup transaction:
    and removes the bounded legacy tables.
 5. Verify account, tenant, provider, secret, routing, and usage behavior
    before adding capacity. A failed stage rolls the transaction back to the
-   untouched legacy schema and prevents startup. Correct the source data or
-   restore the backup; do not hand-edit a partially migrated shape.
+   untouched legacy schema and prevents startup. Correct the source data; do
+   not hand-edit a partially migrated shape.
 
 The subsequent bounded schema-version-2 migration preflights every schema-1
 usage row, maps successful rows to `success`, and maps historical `400`, `413`,

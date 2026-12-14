@@ -238,6 +238,8 @@ The SDK recovery policy bounds elapsed time and the number of status reads acros
 
 A synchronous customer-owned request can return `X-LLM-Proxy-Retry-Allowed: same-intent` on its status read after a recorded `429 provider_rate_limited`, `503 service_unavailable`, or `504 request_timeout`. A caller can opt into one additional submission with the same key, validated intent, and execution preference. A terminal provider output failure returns `502 structured_request_failed` with `error.cause` set to `provider_error` and omits the retry header. An absent or uncertain record preserves its identity for later reconciliation. Hosted and asynchronous records retain their attempt after a terminal failure.
 
+For a synchronous structured request, the initial `POST /v2` can report `502` for several upstream failures. The status read distinguishes a confirmed temporary submission failure (`503 service_unavailable`) or upstream timeout (`504 request_timeout`) from an invalid result (`502 provider_error`). Use the recorded cause and retry header before repeating a submission.
+
 An identical `POST /v2` submission reuses a succeeded or active record.
 For customer-owned credentials, a failed synchronous record permits an explicit new attempt with the same request intent.
 Hosted failed records retain their execution identity and do not start another provider call.

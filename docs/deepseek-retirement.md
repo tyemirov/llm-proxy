@@ -58,12 +58,11 @@ env -u DEEPSEEK_API_KEY \
   make test-live-providers
 ```
 
-5. Verify the selected tenant database backup before production activation.
-6. Start the approved release through the operator-owned deployment procedure.
-7. If startup reports a profile conflict, resolve the stated behavior decision before another activation attempt.
-8. Verify the migrated defaults and profile selections through Settings.
-9. Verify public model discovery and one request with each affected tenant default.
-10. Compare historical usage identities and counts with the recorded database state.
+5. Start the approved release through the operator-owned deployment procedure.
+6. If startup reports a profile conflict, resolve the stated behavior decision before another activation attempt.
+7. Verify the migrated defaults and profile selections through Settings.
+8. Verify public model discovery and one request with each affected tenant default.
+9. Compare historical usage identities and counts with the recorded database state.
 
 ## Acceptance evidence
 
@@ -124,7 +123,7 @@ This inventory did not audit deployment fences or establish release readiness.
 At inventory time, live replacement-model acceptance required a DeepSeek key.
 The process, all six application environment files, and the canonical gateway environment had no configured `DEEPSEEK_API_KEY`.
 The inventory clears the production selection decision requirement for this snapshot.
-Database backup verification and production activation remain operator steps after provider acceptance.
+Production activation remains an operator step after provider acceptance.
 
 ## Live qualification on September 7, 2026
 
@@ -141,4 +140,4 @@ The command above cleared the inherited key and used that file directly.
 Evidence: `/tmp/llm-proxy-i245-live-20260907.log`.
 I245 development, production selection inventory, and live provider qualification are completed.
 The test used a disposable local proxy and database.
-Production backup verification, deployment, and migration acceptance remain separate operator steps.
+Deployment and migration acceptance remain separate operator steps.
