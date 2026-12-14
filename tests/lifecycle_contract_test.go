@@ -235,7 +235,7 @@ command: [make, ci]`)
 	}
 }
 
-func TestOperationalProductionLifecycleKeepsPolicyInAppAndDelegatesToInstalledGateway(testingInstance *testing.T) {
+func TestOperationalProductionLifecycleKeepsPolicyInAppAndDelegatesToInstalledFwd(testingInstance *testing.T) {
 	repositoryRoot := operationalRepositoryRoot(testingInstance)
 	makefileBytes, readError := os.ReadFile(filepath.Join(repositoryRoot, "Makefile"))
 	if readError != nil {

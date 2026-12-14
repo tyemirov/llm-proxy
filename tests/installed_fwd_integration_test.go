@@ -1,4 +1,4 @@
-//go:build installed_gateway
+//go:build installed_fwd
 
 package tests_test
 
@@ -22,7 +22,7 @@ export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_COUNT=0
 exec </dev/null
 repository_root="$1"
-gateway_command="${FWD_EXECUTABLE:-fwd}"
+fwd_command="${FWD_EXECUTABLE:-fwd}"
 fixture_root="$(mktemp -d)"
 trap 'rm -rf "$fixture_root"' EXIT
 fixture_root="$(cd "$fixture_root" && pwd -P)"
@@ -43,20 +43,20 @@ unset LLM_PROXY_MANAGEMENT_ADMIN_EMAILS LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID \
   DEPLOY_SUDO_PASSWORD_TUTOSH LLM_PROXY_QUALIFICATION_BUDGET \
   PADDLE_API_KEY PADDLE_CLIENT_TOKEN PADDLE_WEBHOOK_SECRET
 cat >"$application_root/.mprlab/deploy/.env" <<'ENVIRONMENT'
-LLM_PROXY_MANAGEMENT_ADMIN_EMAILS=installed-gateway@example.invalid
-LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID=installed-gateway.apps.googleusercontent.com
-LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY=synthetic-installed-gateway-signing-key
-LLM_PROXY_MANAGEMENT_PROVIDER_KEY_ENCRYPTION_KEY=synthetic-installed-gateway-encryption-key
-DEPLOY_SUDO_PASSWORD_TUTOSH=synthetic-installed-gateway-sudo-password
+LLM_PROXY_MANAGEMENT_ADMIN_EMAILS=installed-fwd@example.invalid
+LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID=installed-fwd.apps.googleusercontent.com
+LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY=synthetic-installed-fwd-signing-key
+LLM_PROXY_MANAGEMENT_PROVIDER_KEY_ENCRYPTION_KEY=synthetic-installed-fwd-encryption-key
+DEPLOY_SUDO_PASSWORD_TUTOSH=synthetic-installed-fwd-sudo-password
 LLM_PROXY_QUALIFICATION_BUDGET=null
-PADDLE_API_KEY=synthetic-installed-gateway-paddle-key
-PADDLE_CLIENT_TOKEN=live_InstalledGatewayFixture
-PADDLE_WEBHOOK_SECRET=synthetic-installed-gateway-paddle-webhook-secret
+PADDLE_API_KEY=synthetic-installed-fwd-paddle-key
+PADDLE_CLIENT_TOKEN=live_InstalledFwdFixture
+PADDLE_WEBHOOK_SECRET=synthetic-installed-fwd-paddle-webhook-secret
 ENVIRONMENT
 git -C "$application_root" check-ignore --quiet .mprlab/deploy/.env
 git -C "$application_root" add --all
 git -C "$application_root" -c core.hooksPath=/dev/null -c commit.gpgsign=false \
-  -c user.name='Gateway integration test' -c user.email='gateway-test@example.invalid' \
+  -c user.name='fwd integration test' -c user.email='fwd-test@example.invalid' \
   commit --quiet -m 'Selected manifest integration fixture'
 git clone --quiet --bare "$application_root" "$fixture_root/origin.git"
 cat >"$fixture_root/ssh-transport.sh" <<EOF
@@ -74,10 +74,10 @@ git -C "$application_root" config branch.master.remote origin
 git -C "$application_root" config branch.master.merge refs/heads/master
 git -C "$application_root" fetch --quiet origin
 git -C "$application_root" remote set-head origin master
-"$gateway_command" app-plan-release --app-root "$application_root" --operator-root "$fixture_root/operator" --ansible-inventory localhost,
+"$fwd_command" app-plan-release --app-root "$application_root" --operator-root "$fixture_root/operator" --ansible-inventory localhost,
 `
 
-func TestOperationalInstalledGatewayPlansCurrentTrackedManifest(testingInstance *testing.T) {
+func TestOperationalInstalledFwdPlansCurrentTrackedManifest(testingInstance *testing.T) {
 	trapPath := filepath.Join(testingInstance.TempDir(), "inherited-transport.sh")
 	globalConfigPath := filepath.Join(testingInstance.TempDir(), "inherited-gitconfig")
 	for path, content := range map[string]string{
@@ -95,7 +95,7 @@ func TestOperationalInstalledGatewayPlansCurrentTrackedManifest(testingInstance 
 			testingInstance.Fatalf("close competing Git input: %v", closeError)
 		}
 	}
-	command := exec.Command("bash", "-c", lifecycleInstalledPlanFixture, "installed-gateway-plan", operationalRepositoryRoot(testingInstance))
+	command := exec.Command("bash", "-c", lifecycleInstalledPlanFixture, "installed-fwd-plan", operationalRepositoryRoot(testingInstance))
 	command.Env = append(os.Environ(), "CI=1", "GIT_TERMINAL_PROMPT=0",
 		"GIT_SSH_COMMAND=sh '"+strings.ReplaceAll(trapPath, "'", "'\\''")+"'",
 		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=url.ssh://fixture.invalid/.insteadOf",
@@ -103,6 +103,6 @@ func TestOperationalInstalledGatewayPlansCurrentTrackedManifest(testingInstance 
 	)
 	output, commandError := command.CombinedOutput()
 	if commandError != nil {
-		testingInstance.Fatalf("installed Gateway selected-manifest plan: %v\n%s", commandError, output)
+		testingInstance.Fatalf("installed fwd selected-manifest plan: %v\n%s", commandError, output)
 	}
 }

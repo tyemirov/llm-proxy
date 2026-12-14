@@ -78,8 +78,8 @@ for argument in "$@"; do
   target="${argument}"
 done
 builtin printf '%s\n' "${target}" >>"${CI_TARGET_LOG:?}"
-if [[ "${target}" == "test-installed-gateway" && -n "${CI_REAL_MAKE:-}" ]]; then
-  exec "${CI_REAL_MAKE}" --no-print-directory -C "${CI_REPOSITORY_ROOT:?}" test-installed-gateway GO="${CI_REAL_GO:?}"
+if [[ "${target}" == "test-installed-fwd" && -n "${CI_REAL_MAKE:-}" ]]; then
+  exec "${CI_REAL_MAKE}" --no-print-directory -C "${CI_REPOSITORY_ROOT:?}" test-installed-fwd GO="${CI_REAL_GO:?}"
 fi
 if [[ -n "${CI_OVERLAP_DIRECTORY:-}" && ( "${target}" == "test-upstream-admission-race" || "${target}" == "go-test" || "${target}" == "python-test" ) ]]; then
   builtin printf 'started\n' >"${CI_OVERLAP_DIRECTORY}/${target}"
@@ -121,7 +121,7 @@ builtin printf 'total:\t(statements)\t%s\n' "${CI_COVERAGE_TOTAL:-100.0%}"
 `, 0o755)
 
 	expectedTargets := strings.Join([]string{
-		"test-installed-gateway",
+		"test-installed-fwd",
 		"test-release-policy",
 		"check-format",
 		"go-lint",
@@ -161,15 +161,15 @@ builtin printf 'total:\t(statements)\t%s\n' "${CI_COVERAGE_TOTAL:-100.0%}"
 			t.Fatal(err)
 		}
 		targetLogPath := filepath.Join(t.TempDir(), "targets")
-		command := exec.Command(realMake, "ci", "MAKE="+fakeMakePath)
+		absent := filepath.Join(t.TempDir(), "absent-fwd")
+		command := exec.Command(realMake, "ci", "MAKE="+fakeMakePath, "FWD_EXECUTABLE="+absent)
 		command.Dir = repositoryRoot
 		command.Env = append(os.Environ(), "CI=1", "GO="+fakeGoPath,
 			"CI_REAL_MAKE="+realMake, "CI_REAL_GO="+realGo, "CI_REPOSITORY_ROOT="+repositoryRoot,
-			"CI_TARGET_LOG="+targetLogPath,
-			"FWD_EXECUTABLE="+filepath.Join(t.TempDir(), "absent-gateway"))
+			"CI_TARGET_LOG="+targetLogPath)
 		output, err := command.CombinedOutput()
-		if err == nil || !strings.Contains(string(output), "Gateway runtime is unavailable:") ||
-			!strings.Contains(string(output), "CI FAILED: stopped during Installed Gateway qualification") ||
+		if err == nil || !strings.Contains(string(output), `fwd executable "`+absent+`" is unavailable`) ||
+			!strings.Contains(string(output), "CI FAILED: stopped during Installed fwd qualification") ||
 			strings.Contains(string(output), "CI PASSED") {
 			t.Fatalf("absent runtime did not fail canonical CI at the installed stage: %v\n%s", err, output)
 		}
@@ -177,7 +177,7 @@ builtin printf 'total:\t(statements)\t%s\n' "${CI_COVERAGE_TOTAL:-100.0%}"
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(targets) != "test-installed-gateway\n" {
+		if string(targets) != "test-installed-fwd\n" {
 			t.Fatalf("CI started downstream stages after the absent runtime: %s", targets)
 		}
 	})
@@ -235,6 +235,7 @@ builtin printf 'total:\t(statements)\t%s\n' "${CI_COVERAGE_TOTAL:-100.0%}"
 		outputText := string(output)
 		for _, expectedFragment := range []string{
 			"CI summary",
+			"Installed fwd qualification",
 			"Go coverage verification",
 			"100.0%",
 			"CI PASSED: all 16 gates completed; Go statement coverage 100.0%.",
