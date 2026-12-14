@@ -44,6 +44,31 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B414] (P2) Accept supported mixed-case attachment types in OpenAPI.
+  The gateway accepts an image declared as `IMAGE/PNG`. The published
+  attachment schema rejects it. Match the gateway for inline and stored
+  image and audio declarations while keeping each media family distinct.
+  The four attachment schemas now share two case-aware type definitions.
+  The OpenAPI tests accept supported ASCII spellings and reject the wrong
+  media family, unlisted types and non-ASCII lookalikes.
+
+- [x] [B415] (P2) Preserve exact bytes in JSON-labeled asset transfers.
+  The adapter accepts arbitrary bytes under `application/json`. Typed
+  mobile asset downloads try to decode them as JSON. Preserve the bytes
+  on upload and download and keep JSON error objects typed.
+  The schema now identifies both file bodies as binary. Shared fixtures
+  verified the bytes on all five packaged SDKs. Swift and Android tests
+  also verified typed JSON errors.
+
+- [x] [B416] (P2) Reject blank MIME declarations in generated SDK models.
+  Whitespace passes the SDK schema and reaches message authorization.
+  Swift also decodes assets with an empty type. Require a nonblank string
+  while letting the API determine format support.
+  The SDK schema and Swift codecs now reject blank strings, including
+  Unicode whitespace. Tests verified rejection before authorization in
+  the adapter and preservation of unfamiliar declarations in both mobile
+  clients.
+
 - [x] [B412] (P2) Return HTTP 400 for invalid application asset uploads.
   An empty upload with a declared audio type returns HTTP 502 and records
   an uncertain attempt even though the gateway received no request.
