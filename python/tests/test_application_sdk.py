@@ -62,6 +62,40 @@ def test_application_sdk_preserves_binary_results_and_operation_authentication()
     assert observed == [("/model/v1/assets/asset%2Fone/content", "Bearer private-key")]
 
 
+def test_application_sdk_forwards_new_media_type_for_api_validation() -> None:
+    observed: list[tuple[str | None, bytes]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            observed.append((self.headers.get("Content-Type"), self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"error":{"code":"asset_invalid"}}')
+
+    with service(Handler) as origin:
+        client = Client(ClientConfig(base_url=origin, secret="private-key"))
+        with pytest.raises(SDKHTTPError) as failure:
+            client.call(Operation.UPLOAD_TENANT_ASSET, SDKRequest(body=b"sample", content_type="audio/x-future"))
+    assert observed == [("audio/x-future", b"sample")]
+    assert failure.value.response.status_code == 400
+    assert failure.value.proxy_error_code == "asset_invalid"
+
+
+def test_asset_response_preserves_new_media_type() -> None:
+    asset_id = "ast_0123456789abcdef0123456789abcdef"
+
+    def transport(request: object, *, timeout: float | None = None) -> SDKResponse:
+        body = json.dumps({
+            "asset_id": asset_id, "mime_type": "audio/x-future", "size_bytes": 6, "state": "available",
+            "created_at": "2026-08-11T10:00:00Z", "expires_at": "2026-08-13T10:00:00Z",
+        })
+        return SDKResponse(200, body.encode(), {"Content-Type": "application/json"})
+
+    client = Client(ClientConfig(base_url="https://proxy.invalid", secret="private-key"), sdk_transport=transport)
+    assert client.get_asset(asset_id).mime_type == "audio/x-future"
+
+
 def test_application_sdk_retains_pending_and_sanitizes_http_errors() -> None:
     requests: list[bytes | None] = []
     outcomes = [

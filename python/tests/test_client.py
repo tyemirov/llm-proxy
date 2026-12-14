@@ -137,7 +137,7 @@ def test_client_upload_asset_validates_exact_response_without_exposing_bytes() -
 @pytest.mark.parametrize("query", ["", "?key=obsolete&key=duplicate"])
 @pytest.mark.parametrize("mime_type", [
     "image/jpeg", "image/png", "image/webp", "audio/m4a", "audio/mp4", "audio/mpeg", "audio/wav",
-    "audio/flac", "audio/ogg", "video/mp4", "video/webm", "application/json", "application/x-subrip", "application/octet-stream",
+    "audio/x-future", "audio/flac", "audio/ogg", "video/mp4", "video/webm", "application/json", "application/x-subrip", "application/octet-stream",
 ])
 def test_client_upload_asset_uses_bearer_authentication_over_http(query: str, mime_type: str) -> None:
     data = b"asset-image"
@@ -174,17 +174,21 @@ def test_client_upload_asset_uses_bearer_authentication_over_http(query: str, mi
         thread.join()
 
 
-@pytest.mark.parametrize("mime_type", [
-    "audio/flac", "audio/ogg", "video/mp4", "video/webm", "application/json", "application/x-subrip", "application/octet-stream",
-])
-def test_asset_types_do_not_expand_message_attachment_types(mime_type: str) -> None:
+@pytest.mark.parametrize("mime_type", ["audio/x-future", "audio/ogg", "video/mp4", "image/gif"])
+def test_api_decides_attachment_types(mime_type: str) -> None:
     asset_id = "ast_0123456789abcdef0123456789abcdef"
-    with pytest.raises(LLMProxyClientError, match="unsupported attachment MIME type"):
+    for inline, stored in ((audio_attachment, audio_asset_attachment), (image_attachment, image_asset_attachment)):
+        assert inline(b"data", mime_type).body()["mime_type"] == mime_type
+        assert stored(asset_id, mime_type).body()["mime_type"] == mime_type
+
+
+@pytest.mark.parametrize("mime_type", [" ", "audio/wav\r\nX-Extra: value"])
+def test_media_type_requires_a_single_nonempty_value(mime_type: str) -> None:
+    client = Client(ClientConfig(base_url="https://proxy.invalid", secret="private-key"))
+    with pytest.raises(LLMProxyClientError, match="MIME type"):
+        client.upload_asset(b"data", mime_type)
+    with pytest.raises(LLMProxyClientError, match="MIME type"):
         audio_attachment(b"data", mime_type)
-    with pytest.raises(LLMProxyClientError):
-        audio_asset_attachment(asset_id, mime_type)
-    with pytest.raises(LLMProxyClientError):
-        image_asset_attachment(asset_id, mime_type)
 
 
 def test_image_preview_resources_over_http() -> None:

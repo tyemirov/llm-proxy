@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Mapping, Protocol, Sequence, cast
+from typing import TYPE_CHECKING, Any, Mapping, Protocol, Sequence, TypeGuard, cast
 
 from .completion import CompletionResult, completion_from_headers
 
@@ -72,11 +72,6 @@ POST_BODY_QUERY_KEYS = frozenset(
     }
 )
 MESSAGE_ROLES = frozenset({"system", "user", "assistant", "tool"})
-IMAGE_MIME_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
-AUDIO_MIME_TYPES = frozenset({"audio/m4a", "audio/mp4", "audio/mpeg", "audio/wav"})
-ASSET_MIME_TYPES = IMAGE_MIME_TYPES | AUDIO_MIME_TYPES | frozenset({
-    "audio/flac", "audio/ogg", "video/mp4", "video/webm", "application/json", "application/x-subrip", "application/octet-stream",
-})
 ASSET_ID_PATTERN = re.compile(r"^ast_[0-9a-f]{32}$")
 MEDIA_OPERATION_ID_PATTERN = re.compile(r"^mop_[0-9a-f]{32}$")
 MEDIA_VOICE_ID_PATTERN = re.compile(r"^voi_[0-9a-f]{32}$")
@@ -476,6 +471,17 @@ def asset_endpoint_path(base_path: str) -> str:
     return f"{trimmed_path}{ASSET_ENDPOINT_PATH}"
 
 
+def _valid_media_type_value(value: object) -> TypeGuard[str]:
+    """Check only the type/subtype structure and single-line header value."""
+    return isinstance(value, str) and value.isprintable() and re.fullmatch(r"[^\s/;]+/[^\s/;]+", value.partition(";")[0].strip()) is not None
+
+
+def _normalized_media_type(value: str) -> str:
+    if not _valid_media_type_value(value):
+        raise LLMProxyClientError("llm_proxy_client_invalid_request: invalid MIME type")
+    return value.strip().lower()
+
+
 @dataclass(frozen=True)
 class ClientAttachment:
     """One exact inline or tenant media attachment."""
@@ -488,9 +494,7 @@ class ClientAttachment:
     def __post_init__(self) -> None:
         if self.attachment_type not in {"image", "audio"}:
             raise LLMProxyClientError("llm_proxy_client_invalid_request: unsupported attachment type")
-        supported_mime_types = IMAGE_MIME_TYPES if self.attachment_type == "image" else AUDIO_MIME_TYPES
-        if self.mime_type not in supported_mime_types:
-            raise LLMProxyClientError("llm_proxy_client_invalid_request: unsupported attachment MIME type")
+        object.__setattr__(self, "mime_type", _normalized_media_type(self.mime_type))
         if (self.data is None) == (self.asset_id is None):
             raise LLMProxyClientError("llm_proxy_client_invalid_request: attachment requires data or asset_id")
         if self.data is not None:
@@ -513,56 +517,25 @@ class ClientAttachment:
 def image_attachment(data: bytes, mime_type: str) -> ClientAttachment:
     """Construct one exact inline image attachment."""
 
-    return _inline_attachment("image", data, mime_type, IMAGE_MIME_TYPES)
+    return ClientAttachment("image", mime_type, data=data)
 
 
 def audio_attachment(data: bytes, mime_type: str) -> ClientAttachment:
     """Construct one exact inline audio attachment."""
 
-    return _inline_attachment("audio", data, mime_type, AUDIO_MIME_TYPES)
+    return ClientAttachment("audio", mime_type, data=data)
 
 
 def image_asset_attachment(asset_id: str, mime_type: str) -> ClientAttachment:
     """Construct one tenant image asset attachment."""
 
-    return _asset_attachment("image", asset_id, mime_type, IMAGE_MIME_TYPES)
+    return ClientAttachment("image", mime_type, asset_id=asset_id)
 
 
 def audio_asset_attachment(asset_id: str, mime_type: str) -> ClientAttachment:
     """Construct one tenant audio asset attachment."""
 
-    return _asset_attachment("audio", asset_id, mime_type, AUDIO_MIME_TYPES)
-
-
-def _inline_attachment(
-    attachment_type: str, data: bytes, mime_type: str, supported_mime_types: frozenset[str]
-) -> ClientAttachment:
-    normalized_mime_type = mime_type.strip().lower()
-    if normalized_mime_type not in supported_mime_types:
-        raise LLMProxyClientError("llm_proxy_client_invalid_request: unsupported attachment MIME type")
-    if not isinstance(data, bytes) or not data:
-        raise LLMProxyClientError("llm_proxy_client_invalid_request: attachment data is empty")
-    return ClientAttachment(
-        attachment_type=attachment_type,
-        mime_type=normalized_mime_type,
-        data=data,
-    )
-
-
-def _asset_attachment(
-    attachment_type: str,
-    asset_id: str,
-    mime_type: str,
-    supported_mime_types: frozenset[str],
-) -> ClientAttachment:
-    normalized_mime_type = mime_type.strip().lower()
-    if normalized_mime_type not in supported_mime_types:
-        raise LLMProxyClientError("llm_proxy_client_invalid_request: unsupported attachment MIME type")
-    return ClientAttachment(
-        attachment_type=attachment_type,
-        mime_type=normalized_mime_type,
-        asset_id=asset_id,
-    )
+    return ClientAttachment("audio", mime_type, asset_id=asset_id)
 
 
 FUNCTION_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -1349,9 +1322,7 @@ class Client:
     def upload_asset(self, data: bytes, mime_type: str) -> ClientAsset:
         """Upload exact tenant media bytes and return their asset record."""
 
-        normalized_mime_type = mime_type.strip().lower()
-        if normalized_mime_type not in ASSET_MIME_TYPES:
-            raise LLMProxyClientError("llm_proxy_client_invalid_request: unsupported asset MIME type")
+        normalized_mime_type = _normalized_media_type(mime_type)
         if not isinstance(data, bytes) or not data:
             raise LLMProxyClientError("llm_proxy_client_invalid_request: asset data is empty")
         prepared_request = urllib.request.Request(

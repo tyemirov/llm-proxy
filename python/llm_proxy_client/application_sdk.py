@@ -19,13 +19,13 @@ from typing import TYPE_CHECKING, Any, Mapping, Protocol, cast
 from ._sdk_operations import Operation
 from .client import (
     ASSET_ID_PATTERN,
-    ASSET_MIME_TYPES,
     ClientAsset,
     JSONValue,
     LLMProxyClientError,
     LLMProxyTransportError,
     _asset_timestamp,
     _NoRedirect,
+    _valid_media_type_value,
 )
 from .completion import CompletionMetadata, completion_from_headers
 
@@ -264,7 +264,7 @@ def call(client: Client, operation: Operation, request: SDKRequest) -> SDKRespon
             raise LLMProxyClientError("sdk_request_body_required")
         if request.body is not None:
             media_type = request.content_type.split(";", 1)[0].strip().lower()
-            if media_type not in body_metadata["contentTypes"]:
+            if not media_type or (operation != Operation.UPLOAD_TENANT_ASSET and media_type not in body_metadata["contentTypes"]):
                 raise LLMProxyClientError("sdk_request_content_type_unsupported")
             headers["content-type"] = request.content_type
     base = urllib.parse.urlsplit(client.config.base_url.strip())
@@ -305,7 +305,7 @@ def asset(response: SDKResponse) -> ClientAsset:
     size = value["size_bytes"]
     if type(size) is not int or size <= 0 or not all(isinstance(value[name], str) for name in ("asset_id", "mime_type", "state", "created_at", "expires_at")):
         raise LLMProxyTransportError("sdk_asset_response_invalid")
-    if not ASSET_ID_PATTERN.fullmatch(cast(str, value["asset_id"])) or value["mime_type"] not in ASSET_MIME_TYPES or value["state"] != "available":
+    if not ASSET_ID_PATTERN.fullmatch(cast(str, value["asset_id"])) or not _valid_media_type_value(value["mime_type"]) or value["state"] != "available":
         raise LLMProxyTransportError("sdk_asset_response_invalid")
     if _asset_timestamp(value["expires_at"]) <= _asset_timestamp(value["created_at"]):
         raise LLMProxyTransportError("sdk_asset_response_invalid")
