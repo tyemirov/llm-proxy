@@ -347,7 +347,7 @@ func (contract *Contract) ValidateRequest(path string, method string, request *h
 	if schemaError != nil {
 		return schemaError
 	}
-	if mediaType != "application/json" {
+	if mediaType != "application/json" || schema["format"] == "binary" {
 		return nil
 	}
 	var value any
@@ -444,7 +444,7 @@ func (contract *Contract) ValidateResponse(path string, method string, statusCod
 	if mediaType == "text/event-stream" {
 		return contract.validateEventStream(mediaContract, body)
 	}
-	if mediaType != "application/json" {
+	if mediaType != "application/json" || schema["format"] == "binary" {
 		return contract.validateValue(schema, string(body), strings.ToUpper(method)+" "+path+" response "+status+" body")
 	}
 	var value any
