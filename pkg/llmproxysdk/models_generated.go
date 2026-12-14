@@ -1933,10 +1933,10 @@ type DownloadTenantAssetPathFields struct {
 type DownloadTenantAssetInput = TypedRequest[DownloadTenantAssetPathFields, NoFields, NoFields, NoBody]
 
 // DownloadTenantAssetResult contains the typed response representations of downloadTenantAsset.
-type DownloadTenantAssetResult = TypedResult[json.RawMessage, NoBody]
+type DownloadTenantAssetResult = TypedResult[NoBody, NoBody]
 
 // TypedDownloadTenantAsset executes downloadTenantAsset with its declared input and result types.
-var TypedDownloadTenantAsset = typedOperation[DownloadTenantAssetPathFields, NoFields, NoFields, NoBody, json.RawMessage, NoBody]{id: DownloadTenantAsset}
+var TypedDownloadTenantAsset = typedOperation[DownloadTenantAssetPathFields, NoFields, NoFields, NoBody, NoBody, NoBody]{id: DownloadTenantAsset}
 
 // GetApplicationFinancialRequestPathFields contains the declared path fields.
 type GetApplicationFinancialRequestPathFields struct {

@@ -268,6 +268,8 @@ func TestApplicationAdapterScopesResourcesAndStableRequestKeys(t *testing.T) {
 		`{"messages":[{"role":"user","content":"Read"}],"model":"first","model":"second"}`,
 		`{"messages":[]}`,
 		`{"messages":[{"role":"user","content":"Read","attachments":[{"type":"image","data":"AA=="}]}]}`,
+		`{"messages":[{"role":"user","content":"Read","attachments":[{"type":"image","mime_type":" \t ","data":"AA=="}]}]}`,
+		`{"messages":[{"role":"user","content":"Read","attachments":[{"type":"audio","mime_type":"\u00a0","asset_id":"` + testAsset + `"}]}]}`,
 		`{"messages":[{"role":"user","content":"Read","attachments":[{"type":"image","mime_type":"image/x-future","data":"AA==","asset_id":"` + testAsset + `"}]}]}`,
 	} {
 		if response := perform(adapter, "POST", "/api/llm/v2", "alice", body, "application/json", "invalid-shape"); response.Code != 400 || authorizations != 0 || len(calls) != 0 {
