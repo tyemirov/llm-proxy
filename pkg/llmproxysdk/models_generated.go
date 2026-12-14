@@ -2656,6 +2656,17 @@ func (value PostV2MessagesStatus504Error) AsProxyErrorEnvelope() (ProxyErrorEnve
 	return decodeJSONUnion[ProxyErrorEnvelope](value.JSONUnion, "ProxyErrorEnvelope")
 }
 
+// NewPostV2MessagesStatus504ErrorFromProviderErrorEnvelope selects the ProviderErrorEnvelope representation.
+func NewPostV2MessagesStatus504ErrorFromProviderErrorEnvelope(value ProviderErrorEnvelope) (PostV2MessagesStatus504Error, error) {
+	encoded, err := makeJSONUnion(value)
+	return PostV2MessagesStatus504Error{encoded}, err
+}
+
+// AsProviderErrorEnvelope decodes the union as ProviderErrorEnvelope.
+func (value PostV2MessagesStatus504Error) AsProviderErrorEnvelope() (ProviderErrorEnvelope, error) {
+	return decodeJSONUnion[ProviderErrorEnvelope](value.JSONUnion, "ProviderErrorEnvelope")
+}
+
 // NewPostV2MessagesStatus504ErrorFromStructuredRequestErrorEnvelope selects the StructuredRequestErrorEnvelope representation.
 func NewPostV2MessagesStatus504ErrorFromStructuredRequestErrorEnvelope(value StructuredRequestErrorEnvelope) (PostV2MessagesStatus504Error, error) {
 	encoded, err := makeJSONUnion(value)

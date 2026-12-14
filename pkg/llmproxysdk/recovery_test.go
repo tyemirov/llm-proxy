@@ -5,11 +5,34 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxysdk"
 )
+
+func TestRecoveryContractDeclaresRetryAfter(t *testing.T) {
+	operations, err := llmproxysdk.Operations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, operation := range []llmproxysdk.Operation{llmproxysdk.GetV2StructuredRequest, llmproxysdk.PostV2Messages} {
+		for _, status := range []int{http.StatusTooManyRequests, http.StatusServiceUnavailable, http.StatusGatewayTimeout} {
+			response, ok := operations[operation].ResponseFor(status)
+			if !ok || !slices.Contains(response.Headers, "Retry-After") {
+				t.Errorf("%s %d missing Retry-After in %v", operation, status, response.Headers)
+			}
+		}
+	}
+	for _, status := range []int{http.StatusRequestEntityTooLarge, http.StatusBadGateway} {
+		response, ok := operations[llmproxysdk.GetV2StructuredRequest].ResponseFor(status)
+		if !ok || slices.Contains(response.Headers, "Retry-After") || slices.Contains(response.Headers, llmproxycontract.HeaderRetryAllowed) {
+			t.Errorf("unexpected terminal response contract for %d: %v", status, response.Headers)
+		}
+	}
+}
 
 type recoveryCaller func(context.Context, llmproxysdk.Operation, llmproxysdk.Request) (llmproxysdk.Response, error)
 
