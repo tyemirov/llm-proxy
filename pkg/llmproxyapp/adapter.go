@@ -119,11 +119,21 @@ func serveOperation(config Config, prefix string, operation llmproxysdk.Operatio
 		writeFailure(w, r.Method, http.StatusBadRequest, "invalid_request")
 		return
 	}
-	validateResources := hasResourceInput(operation)
-	decodedBody, err := jsonInput(input, config.MaxBodyBytes, validateResources)
-	if err != nil || (validateResources && binding.Request.ValidateJSON(decodedBody) != nil) {
-		writeFailure(w, r.Method, http.StatusBadRequest, "invalid_request")
-		return
+	var decodedBody any
+	if operation == llmproxysdk.UploadTenantAsset {
+		// Assets are opaque bytes even when their declared type is application/json.
+		if len(input.Body) == 0 || len(input.Query) != 0 ||
+			len(r.Header.Values("Content-Type")) != 1 || !llmproxycontract.ValidMediaTypeHeader(input.ContentType) {
+			writeFailure(w, r.Method, http.StatusBadRequest, "invalid_request")
+			return
+		}
+	} else {
+		validateResources := hasResourceInput(operation)
+		decodedBody, err = jsonInput(input, config.MaxBodyBytes, validateResources)
+		if err != nil || (validateResources && binding.Request.ValidateJSON(decodedBody) != nil) {
+			writeFailure(w, r.Method, http.StatusBadRequest, "invalid_request")
+			return
+		}
 	}
 	references, err := inputReferences(operation, input, decodedBody)
 	if err != nil {

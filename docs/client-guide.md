@@ -19,6 +19,12 @@ Backend clients take the tenant's API key from application configuration. Mobile
 
 The adapter authorizes resource-bearing JSON using the documented field names. A provider-specific `video.generate` input can reference a gateway asset through the exact top-level `asset_id` field. Its other input fields and controls carry provider data.
 
+For `uploadTenantAsset`, send the file bytes and set `Content-Type`. Use the raw request interface for a format that has no named upload variant in your SDK. All five SDKs accept new MIME strings in message attachments, asset metadata, partial outputs, and the image formats in the public catalog. Supply at least one non-whitespace character in each declaration. In Swift and Kotlin, the attachment and asset `mimeType` fields and each entry in `imageMimeTypes` use `String`.
+
+Uploads and successful `downloadTenantAsset` responses preserve the exact file bytes, even for `application/json`. Use `Data` in Swift and `ByteArray` in Kotlin for these files. The SDKs decode asset metadata and JSON errors separately.
+
+The application adapter returns HTTP 400 with `invalid_request` for an empty upload or a missing, blank, or repeated `Content-Type` header. The gateway checks MIME syntax and format support. A malformed or unsupported upload declaration returns HTTP 400 with `asset_invalid`. The adapter passes this response through to the caller.
+
 When the application adapter rejects a request, Swift and Kotlin decode an `ApplicationErrorEnvelope` with a stable code, message, and request ID. For `HEAD`, the adapter sends those fields in response headers. The typed result preserves the observed status, headers, and bytes. Gateway errors keep the representations declared for the operation.
 
 Call `GET /v1/models?operation=text` through the typed `listClientModels` operation for tenant-authorized text offerings, and use any returned `id` as the exact model ID. Each record's `llm_proxy_text_offering` describes its controls, reasoning values, and limits. Native completion metadata includes the resolved provider and model, request ID, completion state, and measured token counts when available.
@@ -164,17 +170,25 @@ if err != nil {
 text, err := client.PostMessages(ctx, request)
 ```
 
-`NewImageAttachment` accepts `image/jpeg`, `image/png`, or `image/webp`.
-`NewAudioAttachment` accepts `audio/m4a`, `audio/mp4`, `audio/mpeg`, or `audio/wav`.
-Both constructors copy the supplied nonempty bytes and serialize canonical
-base64. Attachment values cannot be constructed directly. The proxy decodes
-the bytes at the HTTP edge and preserves attachment order. It rejects media on
-non-user messages or unsupported model routes before upstream work. It never
-echoes media bytes in response metadata.
+The API decides which formats it can store and which a model can receive.
+A format can be valid for storage and still be rejected in a message.
+For example, the API stores Ogg audio and rejects Ogg message attachments
+with HTTP 400 before contacting a provider.
+
+`UploadAsset` sends the supplied bytes under the declared MIME type.
+`NewImageAttachment` and `NewAudioAttachment` copy nonempty bytes and encode
+them as base64. The asset constructors send the asset ID and declared type.
+The clients require a nonblank declaration. For uploads, they also check
+that the HTTP transport can send the header. They preserve case, parameter
+values, and attachment order. The API validates the declaration, checks
+the media bytes and message roles, and determines model support before
+dispatch. It accepts any ASCII letter case for supported bare attachment
+types such as `IMAGE/PNG` and `Audio/MP4`. It stores these types in lowercase.
+Use the type returned by the API for a stored asset. A different type on the
+attachment can cause HTTP 400 with `asset_mime_mismatch`.
 
 For Gemini Interactions, send audio-only AAC recordings in M4A containers as
 [`audio/mp4`](https://www.rfc-editor.org/rfc/rfc4337#section-2) in either attachment form.
-Use the MIME type returned by `UploadAsset` when you reference a stored recording.
 The proxy checks the MP4 tracks before dispatch and reports HTTP 400 for video,
 unsupported audio codecs, or malformed container metadata. It sends the same
 bytes as [`audio/m4a` to Gemini](https://aistudio.google.com/api-reference/interactions-api#Resource:AudioContent).

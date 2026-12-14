@@ -317,6 +317,35 @@ func TestOpenAPIContractEnforcesV2MediaRelationships(t *testing.T) {
 			wantValid: true,
 		},
 		{
+			name: "mixed-case image and audio inline and stored",
+			body: `{"messages":[{"role":"user","content":"Inspect.","attachments":[
+				{"type":"image","mime_type":"IMAGE/PNG","data":"YQ=="},
+				{"type":"image","mime_type":"Image/JpEg","data":"YQ=="},
+				{"type":"image","mime_type":"ImAgE/WeBp","asset_id":"ast_0123456789abcdef0123456789abcdef"},
+				{"type":"audio","mime_type":"Audio/MP4","data":"YQ=="},
+				{"type":"audio","mime_type":"AUDIO/MPEG","data":"YQ=="},
+				{"type":"audio","mime_type":"Audio/Wav","data":"YQ=="},
+				{"type":"audio","mime_type":"AUDIO/M4a","asset_id":"ast_fedcba9876543210fedcba9876543210"}
+			]}]}`,
+			wantValid: true,
+		},
+		{
+			name: "unsupported mixed-case image type",
+			body: `{"messages":[{"role":"user","content":"Inspect.","attachments":[{"type":"image","mime_type":"Image/GIF","data":"YQ=="}]}]}`,
+		},
+		{
+			name: "audio attachment with a parameter",
+			body: `{"messages":[{"role":"user","content":"Inspect.","attachments":[{"type":"audio","mime_type":"Audio/MP4; codecs=aac","data":"YQ=="}]}]}`,
+		},
+		{
+			name: "audio asset with mixed-case image type",
+			body: `{"messages":[{"role":"user","content":"Inspect.","attachments":[{"type":"audio","mime_type":"IMAGE/PNG","asset_id":"ast_0123456789abcdef0123456789abcdef"}]}]}`,
+		},
+		{
+			name: "non-ASCII spelling is not a supported type",
+			body: `{"messages":[{"role":"user","content":"Inspect.","attachments":[{"type":"image","mime_type":"\u0130mage/png","data":"YQ=="}]}]}`,
+		},
+		{
 			name:      "assistant text",
 			body:      `{"messages":[{"role":"assistant","content":"Text only."}]}`,
 			wantValid: true,

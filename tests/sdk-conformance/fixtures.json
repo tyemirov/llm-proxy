@@ -85,6 +85,51 @@
       }
     },
     {
+      "id": "asset-upload-json-exact-binary",
+      "operationId": "uploadTenantAsset",
+      "request": {
+        "contentType": "application/json",
+        "body": {
+          "base64": "AP8D"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-LLM-Proxy-Request-Timeout-Seconds": "300"
+        },
+        "body": {
+          "json": {
+            "asset_id": "ast_00000000000000000000000000000002",
+            "mime_type": "application/json",
+            "size_bytes": 3,
+            "state": "available",
+            "created_at": "2026-12-03T00:00:00Z",
+            "expires_at": "2026-12-04T00:00:00Z"
+          }
+        }
+      }
+    },
+    {
+      "id": "asset-download-json-exact-binary",
+      "operationId": "downloadTenantAsset",
+      "request": {
+        "path": {
+          "asset_id": "ast_00000000000000000000000000000002"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "base64": "AP8D"
+        }
+      }
+    },
+    {
       "id": "dictionary-model-omission",
       "operationId": "createTenantMediaOperation",
       "variant": "ProviderDictionaryOperationRequest",

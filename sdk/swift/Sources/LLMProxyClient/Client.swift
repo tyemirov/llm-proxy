@@ -168,6 +168,11 @@ public actor Client {
     private let session: URLSession
 
     public init(applicationURL: URL, accessToken: @escaping @Sendable () async throws -> String) throws {
+        try self.init(applicationURL: applicationURL, accessToken: accessToken, configuration: .ephemeral)
+    }
+
+    init(applicationURL: URL, accessToken: @escaping @Sendable () async throws -> String,
+         configuration: URLSessionConfiguration) throws {
         guard ["https", "http"].contains(applicationURL.scheme),
               applicationURL.host != nil, applicationURL.user == nil, applicationURL.password == nil,
               applicationURL.query == nil, applicationURL.fragment == nil else {
@@ -176,14 +181,14 @@ public actor Client {
         self.applicationURL = applicationURL
         self.accessToken = accessToken
         self.profile = try Profile.load()
-        self.session = URLSession(configuration: .ephemeral, delegate: RedirectGuard(), delegateQueue: nil)
+        self.session = URLSession(configuration: configuration, delegate: RedirectGuard(), delegateQueue: nil)
     }
 
     public static func operationIDs() throws -> Set<String> {
         Set(try Profile.load().operations.keys)
     }
 
-    public func call(_ operation: Operation, _ input: SDKRequest = SDKRequest()) async throws -> SDKResponse {
+    func makeRequest(_ operation: Operation, _ input: SDKRequest) async throws -> URLRequest {
         guard let binding = profile.operations[operation.rawValue] else {
             throw SDKError.invalidRequest("operation has no SDK binding")
         }
@@ -227,10 +232,16 @@ public actor Client {
                 if case .json = body { return "application/json" }
                 return ""
             }()
-            let mediaType = contentType.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased()
-            guard contentType.rangeOfCharacter(from: .newlines) == nil,
-                  binding.request?.contentTypes.contains(mediaType) == true else {
+            guard !contentType.trimmingCharacters(in: .whitespaces).isEmpty,
+                  contentType.utf8.allSatisfy({ $0 == 9 || ($0 >= 32 && $0 != 127) }),
+                  let declared = binding.request?.contentTypes else {
                 throw SDKError.invalidRequest("operation does not accept the request content type")
+            }
+            if operation != .uploadTenantAsset {
+                let mediaType = contentType.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased()
+                guard declared.contains(mediaType) else {
+                    throw SDKError.invalidRequest("operation does not accept the request content type")
+                }
             }
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
             switch body {
@@ -242,6 +253,11 @@ public actor Client {
                 request.httpBody = try multipart(parts, boundary)
             }
         }
+        return request
+    }
+
+    public func call(_ operation: Operation, _ input: SDKRequest = SDKRequest()) async throws -> SDKResponse {
+        let request = try await makeRequest(operation, input)
         do {
             let (bytes, rawResponse) = try await session.data(for: request)
             guard let response = rawResponse as? HTTPURLResponse else {

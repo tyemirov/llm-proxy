@@ -155,6 +155,15 @@ func TestMediaOperationClientValidatesCapabilitiesAndAssets(testingInstance *tes
 	if _, assetError := invalidAssetClient.GetAsset(context.Background(), "ast_0123456789abcdef0123456789abcdef"); !errors.Is(assetError, ErrClientHTTPFailure) {
 		testingInstance.Fatal(assetError)
 	}
+	for _, declaration := range []string{"Audio/X-Future; profile=MixedCase", "future", "  "} {
+		client := mediaOperationTestClient(mediaOperationDoer(func(*http.Request) (*http.Response, error) {
+			return mediaOperationTestResponse(http.StatusOK, `{"asset_id":"ast_0123456789abcdef0123456789abcdef","mime_type":"`+declaration+`","size_bytes":3,"state":"available","created_at":"2026-08-11T10:00:00Z","expires_at":"2026-08-13T10:00:00Z"}`), nil
+		}))
+		asset, err := client.GetAsset(testingInstance.Context(), "ast_0123456789abcdef0123456789abcdef")
+		if (err == nil) != (declaration != "  ") || (err == nil && asset.MIMEType != declaration) {
+			testingInstance.Fatalf("declaration=%q asset=%+v err=%v", declaration, asset, err)
+		}
+	}
 }
 
 func TestMediaOperationClientValidatesDownloadedBytes(testingInstance *testing.T) {

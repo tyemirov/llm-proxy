@@ -199,7 +199,7 @@ enum FixtureRunner {
     }
     private static func uploadBody(_ request: Fixture.Request) throws -> UploadTenantAssetBody {
         switch request.contentType {
-        case "application/json": return .applicationJson(try decode(request.body?.json))
+        case "application/json": return .applicationJson(try binary(request.body))
         case "application/octet-stream": return .applicationOctetStream(try binary(request.body))
         case "application/x-subrip": return .applicationXSubrip(try binary(request.body))
         case "audio/flac": return .audioFlac(try binary(request.body))

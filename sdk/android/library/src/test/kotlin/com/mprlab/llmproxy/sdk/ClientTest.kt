@@ -46,6 +46,152 @@ class ClientTest {
     }
 
     @Test
+    fun uploadAndMessageForwardNewMediaTypes() = runBlocking {
+        val calls = mutableListOf<WireRequest>()
+        val client = Client(ClientConfig("https://app.example") { "token" }, Transport { request ->
+            calls.add(request)
+            SDKResponse(200, byteArrayOf(), emptyMap())
+        })
+        val data = byteArrayOf(0, -1, 3)
+        val type = "Audio/X-Future; profile=MixedCase"
+        for (declaration in listOf(type, "application/json")) {
+            client.call(Operation.UPLOAD_TENANT_ASSET, SDKRequest(contentType = declaration, body = data))
+            assertEquals(declaration, calls.last().headers["Content-Type"])
+            assertArrayEquals(data, calls.last().body)
+        }
+        val message = """{"messages":[{"role":"user","content":"Review","attachments":[{"type":"audio","mime_type":"$type","data":"AP8D"}]}]}"""
+        client.call(Operation.POST_V2_MESSAGES, SDKRequest(contentType = "application/json", body = message.toByteArray()))
+        assertArrayEquals(message.toByteArray(), calls.last().body)
+    }
+
+    @Test
+    fun typedJsonAssetUploadPreservesBytes() {
+        val bytes = byteArrayOf(0, -1, 3)
+        val request = UploadTenantAssetRequest(body = UploadTenantAssetBody.ApplicationJson(bytes))
+        val wire = request.wire()
+        assertEquals("application/json", wire.contentType)
+        assertArrayEquals(bytes, wire.body)
+        val decoded = UploadTenantAssetRequest.fromWire(wire).body as UploadTenantAssetBody.ApplicationJson
+        assertArrayEquals(bytes, decoded.value)
+    }
+
+    @Test
+    fun typedJsonAssetDownloadPreservesBytesAndDecodesErrors() {
+        val headers = mapOf("Content-Type" to "application/json")
+        val bytes = byteArrayOf(0, -1, 3)
+        val result = DownloadTenantAssetResult.decode(SDKResponse(200, bytes, headers))
+        assertArrayEquals(bytes, (result as DownloadTenantAssetResult.Status200ApplicationJson).body)
+        assertNull(result.jsonBody)
+        val error = """{"error":{"code":"asset_not_found"}}"""
+        val failure = DownloadTenantAssetResult.decode(SDKResponse(404, error.toByteArray(), headers))
+        assertTrue(failure is DownloadTenantAssetResult.Status404ApplicationJson)
+        assertEquals(JSONValue.parse(error), failure.jsonBody)
+    }
+
+    @Test
+    fun typedAssetMetadataRequiresNonblankMediaType() {
+        val id = "ast_0123456789abcdef0123456789abcdef"
+        for (type in listOf("", "   ", "\u00a0")) {
+            val metadata = """{"asset_id":"$id","mime_type":"$type","size_bytes":3,"state":"available","created_at":"2026-01-01T00:00:00Z","expires_at":"2026-01-02T00:00:00Z"}"""
+            assertThrows(SDKTransportException::class.java) {
+                GetTenantAssetResult.decode(SDKResponse(200, metadata.toByteArray(), mapOf("Content-Type" to "application/json")))
+            }
+        }
+    }
+
+    @Test
+    fun typedMessageReusesNewMediaTypeFromAssetMetadata() = runBlocking {
+        val id = "ast_0123456789abcdef0123456789abcdef"
+        val type = "Audio/X-Future; profile=MixedCase"
+        val metadata = """{"asset_id":"$id","mime_type":"$type","size_bytes":3,"state":"available","created_at":"2026-01-01T00:00:00Z","expires_at":"2026-01-02T00:00:00Z"}"""
+        val client = Client(ClientConfig("https://app.example") { "token" }, Transport { request ->
+            if (request.method == "GET") {
+                SDKResponse(200, metadata.toByteArray(), mapOf("Content-Type" to "application/json"))
+            } else {
+                val message = """{"messages":[{"role":"user","content":"Review","attachments":[{"type":"audio","mime_type":"$type","asset_id":"$id"}]}]}"""
+                assertEquals(JSONValue.parse(message), JSONValue.parse(requireNotNull(request.body).decodeToString()))
+                SDKResponse(200, byteArrayOf(), emptyMap())
+            }
+        })
+        val result = client.getTenantAsset(GetTenantAssetRequest(GetTenantAssetPath(id)))
+        val asset = (result as GetTenantAssetResult.Status200ApplicationJson).body
+        val attachment = MessageAttachment.AsAudioAssetMessageAttachment(AudioAssetMessageAttachment(asset.mimeType, asset.assetId))
+        val message = V2UserChatMessage(content = "Review", attachments = Field.Present(listOf(attachment)))
+        val body = V2Request(messages = listOf(V2ChatMessage.AsV2UserChatMessage(message)))
+        assertEquals(200, client.postV2Messages(PostV2MessagesRequest(body = body)).statusCode)
+    }
+
+    @Test
+    fun uploadPreservesGatewayRejectionsForMalformedDeclarations() = runBlocking {
+        val data = byteArrayOf(0, -1, 3)
+        val rejection = """{"error":{"code":"asset_invalid"}}""".toByteArray()
+        for (declaration in listOf("invalid", "audio/wav, audio/mpeg", "; profile=MixedCase")) {
+            val client = Client(ClientConfig("https://app.example") { "token" }, Transport { request ->
+                assertEquals(declaration, request.headers["Content-Type"])
+                assertArrayEquals(data, request.body)
+                SDKResponse(400, rejection, mapOf("Content-Type" to "application/json"))
+            })
+            try {
+                client.call(Operation.UPLOAD_TENANT_ASSET, SDKRequest(contentType = declaration, body = data))
+                fail("expected gateway rejection for $declaration")
+            } catch (failure: SDKHTTPException) {
+                assertEquals(Operation.UPLOAD_TENANT_ASSET, failure.operation)
+                assertEquals(400, failure.response.statusCode)
+                assertArrayEquals(rejection, failure.response.body)
+            }
+        }
+    }
+
+    @Test
+    fun unsafeOrMissingUploadHeadersAndUndeclaredMessageTypesFailLocally() {
+        val client = Client(ClientConfig("https://app.example") { "token" }, Transport { error("unexpected transport") })
+        for (declaration in listOf("", " \t", "audio/wav\r", "audio/wav\n", "audio/\u0000wav", "audio/\u001fwav", "audio/wav\u007f")) {
+            assertThrows(SDKInputException::class.java) {
+                runBlocking {
+                    client.call(Operation.UPLOAD_TENANT_ASSET, SDKRequest(contentType = declaration, body = byteArrayOf(1)))
+                }
+            }
+        }
+        assertThrows(SDKInputException::class.java) {
+            runBlocking { client.call(Operation.UPLOAD_TENANT_ASSET, SDKRequest(contentType = "audio/x-future")) }
+        }
+        assertThrows(SDKInputException::class.java) {
+            runBlocking {
+                client.call(Operation.POST_V2_MESSAGES, SDKRequest(contentType = "audio/x-future", body = byteArrayOf(1)))
+            }
+        }
+    }
+
+    @Test
+    fun emptyTypedMessagesFailBeforeTransport() {
+        val client = Client(ClientConfig("https://app.example") { "token" }, Transport { error("unexpected transport") })
+        assertThrows(SDKInputException::class.java) {
+            runBlocking { client.postV2Messages(PostV2MessagesRequest(body = V2Request(messages = emptyList()))) }
+        }
+    }
+
+    @Test
+    fun invalidMessageAndAttachmentShapesFailBeforeTransport() {
+        val client = Client(ClientConfig("https://app.example") { "token" }, Transport { error("unexpected transport") })
+        val invalidMessages = listOf(
+            """{"role":"unknown","content":"Review"}""",
+            """{"role":"user","attachments":[]}""",
+            """{"role":"user","content":"Review","attachments":[{"type":"audio","data":"AP8D"}]}""",
+            """{"role":"user","content":"Review","attachments":[{"type":"audio","mime_type":"","data":"AP8D"}]}""",
+            """{"role":"user","content":"Review","attachments":[{"type":"audio","mime_type":"   ","data":"AP8D"}]}""",
+            """{"role":"user","content":"Review","attachments":[{"type":"audio","mime_type":"\u00a0","data":"AP8D"}]}""",
+            """{"role":"user","content":"Review","attachments":[{"type":"audio","mime_type":"audio/x-future","asset_id":"bad"}]}""",
+            """{"role":"user","content":"Review","attachments":[{"type":"audio","mime_type":"audio/x-future","data":"AP8D","asset_id":"ast_0123456789abcdef0123456789abcdef"}]}""",
+        )
+        for (message in invalidMessages) {
+            val request = SDKRequest(contentType = "application/json", body = """{"messages":[$message]}""".toByteArray())
+            assertThrows(message, SDKInputException::class.java) {
+                runBlocking { client.call(Operation.POST_V2_MESSAGES, request) }
+            }
+        }
+    }
+
+    @Test
     fun authOverridesFailBeforeTransport() = runBlocking {
         val client = Client(ClientConfig("https://app.example") { "token" }, Transport { error("unexpected transport") })
         try {

@@ -879,7 +879,7 @@ public struct DownloadTenantAssetRequest: Sendable {
 public enum DownloadTenantAssetRepresentation: Sendable {
     case applicationFailure(ApplicationErrorEnvelope)
     case unrepresentedHTTPFailure(Data)
-    case status200ApplicationJson(JSONValue)
+    case status200ApplicationJson(Data)
     case status200ApplicationOctetStream(Data)
     case status200ApplicationXSubrip(Data)
     case status200AudioFlac(Data)
@@ -904,7 +904,7 @@ public enum DownloadTenantAssetRepresentation: Sendable {
         case .applicationFailure(let value): return .json(try wireJSON(value))
         case .unrepresentedHTTPFailure(let bytes):
             if let text = String(data: bytes, encoding: .utf8) { return .text(text) }; return .binary(bytes)
-        case .status200ApplicationJson(let value): return .json(try wireJSON(value))
+        case .status200ApplicationJson(let value): return .binary(value)
         case .status200ApplicationOctetStream(let value): return .binary(value)
         case .status200ApplicationXSubrip(let value): return .binary(value)
         case .status200AudioFlac(let value): return .binary(value)
@@ -943,7 +943,7 @@ public struct DownloadTenantAssetResult: TypedOperationResult {
         }
         if response.status >= 400 && response.bytes.isEmpty { representation = .unrepresentedHTTPFailure(response.bytes); return }
         switch (response.status, media) {
-        case (200, "application/json"): representation = .status200ApplicationJson(try JSONDecoder().decode(JSONValue.self, from: response.bytes))
+        case (200, "application/json"): representation = .status200ApplicationJson(response.bytes)
         case (200, "application/octet-stream"): representation = .status200ApplicationOctetStream(response.bytes)
         case (200, "application/x-subrip"): representation = .status200ApplicationXSubrip(response.bytes)
         case (200, "audio/flac"): representation = .status200AudioFlac(response.bytes)
@@ -2975,7 +2975,7 @@ public extension Client {
 }
 
 public enum UploadTenantAssetBody: Sendable {
-    case `applicationJson`(JSONValue)
+    case `applicationJson`(Data)
     case `applicationOctetStream`(Data)
     case `applicationXSubrip`(Data)
     case `audioFlac`(Data)
@@ -2991,7 +2991,7 @@ public enum UploadTenantAssetBody: Sendable {
     case `videoWebm`(Data)
     func wire() throws -> (String, SDKBody) {
         switch self {
-        case .`applicationJson`(let value): return ("application/json", .json(try wireJSON(value)))
+        case .`applicationJson`(let value): return ("application/json", .bytes(value))
         case .`applicationOctetStream`(let value): return ("application/octet-stream", .bytes(value))
         case .`applicationXSubrip`(let value): return ("application/x-subrip", .bytes(value))
         case .`audioFlac`(let value): return ("audio/flac", .bytes(value))

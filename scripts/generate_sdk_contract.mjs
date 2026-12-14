@@ -11,6 +11,19 @@ const AUDIENCE_FIELD = "x-llm-proxy-sdk-audience";
 const APPLICATION_FIELD = "x-llm-proxy-sdk-application";
 const AUDIENCES = new Set(["application", "management", "mcp", "runtime"]);
 const HTTP_METHODS = new Set(["get", "post", "put", "patch", "delete", "head", "options", "trace"]);
+const MEDIA_DECLARATIONS = new Set([
+  "ImageMessageAttachment", "AudioMessageAttachment",
+  "ImageAssetMessageAttachment", "AudioAssetMessageAttachment", "TenantAsset",
+]);
+
+// Use Unicode White_Space explicitly because the SDK regex engines define \s differently.
+export const NONBLANK_PATTERN = "[^\t-\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]";
+const MEDIA_DECLARATION = { type: "string", minLength: 1, pattern: NONBLANK_PATTERN };
+
+/** @param {{format?: string, contentEncoding?: string} | null} schema */
+export function isBinarySchema(schema) {
+  return schema?.format === "binary" || schema?.contentEncoding === "binary";
+}
 
 /** @typedef {Record<string, any>} JSONObject */
 /** @typedef {{name: string, required: boolean, schema: JSONObject}} Parameter */
@@ -136,8 +149,15 @@ function reachableSchemas(document, operations, mediaVariants, applicationError)
   while (pending.length > 0) {
     const name = /** @type {string} */ (pending.pop());
     if (Object.hasOwn(schemas, name)) continue;
-    schemas[name] = object(definitions[name], `schema ${name}`);
-    collect(schemas[name]);
+    const schema = structuredClone(object(definitions[name], `schema ${name}`));
+    // The API owns the format lists. SDKs require a declaration and retain the surrounding schema.
+    if (MEDIA_DECLARATIONS.has(name)) {
+      schema.properties.mime_type = { ...MEDIA_DECLARATION };
+    } else if (name === "PublicProviderOffering") {
+      schema.properties.image_mime_types.items = { ...MEDIA_DECLARATION };
+    }
+    schemas[name] = schema;
+    collect(schema);
   }
   return Object.fromEntries(Object.keys(schemas).sort().map((name) => [name, schemas[name]]));
 }

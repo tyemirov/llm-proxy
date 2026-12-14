@@ -199,6 +199,10 @@ const (
 	ErrorCodeMediaVoiceProvider = "media_voice_provider_error"
 	// ErrorCodeMediaVoiceStore identifies a durable voice-store failure.
 	ErrorCodeMediaVoiceStore = "media_voice_store_error"
+	// ErrorCodeAssetInvalid identifies an invalid asset upload.
+	ErrorCodeAssetInvalid = "asset_invalid"
+	// ErrorCodeAssetMIMEMismatch identifies an attachment that declares a different type from its stored asset.
+	ErrorCodeAssetMIMEMismatch = "asset_mime_mismatch"
 	// ErrorCodeAssetInUse identifies an asset protected by an active durable operation reference.
 	ErrorCodeAssetInUse = "asset_in_use"
 )

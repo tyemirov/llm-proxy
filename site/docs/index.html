@@ -11,7 +11,7 @@
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/docs/">
     <meta name="twitter:card" content="summary">
-    <meta name="openapi-source-sha256" content="dc22d2a93eeaed6ab059ad12e5c3042b10523d34b5cd1ab136b3858b69e3dedd">
+    <meta name="openapi-source-sha256" content="e645a851d77e9c12792eeac39d03c2d9f294800aa14405207b347a4d0895364c">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css?v=20261204referencefixes">
     <script type="module" src="/assets/llm-proxy/js/ui/apiReference.js?v=20261204referencefixes"></script>
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="dc22d2a93eeaed6ab059ad12e5c3042b10523d34b5cd1ab136b3858b69e3dedd">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="e645a851d77e9c12792eeac39d03c2d9f294800aa14405207b347a4d0895364c">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -974,7 +974,7 @@
             <table>
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
-                <tr><td><code>200</code></td><td>application/json, application/x-subrip, image/jpeg, image/png, image/webp, audio/m4a, audio/mp4, audio/mpeg, audio/wav, audio/flac, audio/ogg, video/mp4, video/webm, application/octet-stream</td><td>none</td><td>Exact authenticated asset bytes.</td></tr>
+                <tr><td><code>200</code></td><td>application/json, application/x-subrip, image/jpeg, image/png, image/webp, audio/m4a, audio/mp4, audio/mpeg, audio/wav, audio/flac, audio/ogg, video/mp4, video/webm, application/octet-stream</td><td>none</td><td>Exact authenticated asset bytes. The content type describes the stored file, including when it is application/json.</td></tr>
 <tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
@@ -4720,7 +4720,7 @@
         <section id="openapi-yaml" aria-labelledby="openapi-yaml-title">
           <h2 id="openapi-yaml-title">Canonical OpenAPI source</h2>
           <p>The sole canonical wire contract for llm-proxy-owned proxy, browser configuration, and management endpoints. Each configured text model owns one explicit upstream wire contract and execution lifecycle. OpenAI Gemini 3.5 Transcribe accepts file dictation through synchronous Interactions. The filename extension selects a supported audio MIME type. An unsupported extension returns HTTP 400 with invalid_audio_input. The upload byte limit applies. Gemini enforces its one-hour audio duration limit. Gemini 3.6 Flash accepts reasoning efforts minimal, low, medium, and high. Gemini 3.7 Flash accepts low, medium, and high. An omitted effort leaves the provider default in effect. Both routes accept text, image, and audio input with a maximum of 65,536 output tokens. Responses and Gemini 3.x Interactions use stored pollable resources. OpenAI-compatible Chat Completions and Anthropic Messages complete synchronously. Generation responses remain synchronous. A hosted duplicate can return an active receipt. The proxy does not expose provider resource identifiers. For customer-owned credentials, OpenAI resource ids remain in memory only. The adapter does not cancel or delete stored Responses. The OpenAI account retention policy applies. For hosted work, the journal keeps private provider resource identifiers. For customer-owned credentials, background Gemini interaction ids are request-local. The adapter cancels active resources and deletes every stored interaction on exit. Each Gemini Interactions route rejects assistant history before provider dispatch. An incomplete Gemini response returns a provider error without replay. TAuth-owned endpoints are outside this contract. Contributors must update this document in the same change as any owned handler or bundled-client wire change.</p>
-          <p>Source SHA-256 <code>dc22d2a93eeaed6ab059ad12e5c3042b10523d34b5cd1ab136b3858b69e3dedd</code></p>
+          <p>Source SHA-256 <code>e645a851d77e9c12792eeac39d03c2d9f294800aa14405207b347a4d0895364c</code></p>
           <pre class="api-schema-source" tabindex="0"><code>openapi: 3.1.0
 info:
   title: LLM Proxy HTTP API
@@ -6854,10 +6854,12 @@ paths:
         - $ref: &#39;#/components/parameters/AssetID&#39;
       responses:
         &#39;200&#39;:
-          description: Exact authenticated asset bytes.
+          description: Exact authenticated asset bytes. The content type describes the stored file, including when it is application/json.
           content:
             application/json:
-              schema: {}
+              schema:
+                type: string
+                format: binary
             application/x-subrip:
               schema:
                 type: string
@@ -10438,13 +10440,16 @@ components:
               contentType: audio/*,application/octet-stream
     AssetUpload:
       required: true
+      description: Send the exact file bytes. An application/json declaration does not require the asset to contain a JSON document.
       content:
         application/octet-stream:
           schema:
             type: string
             format: binary
         application/json:
-          schema: {}
+          schema:
+            type: string
+            format: binary
         application/x-subrip:
           schema:
             type: string
@@ -15188,6 +15193,14 @@ components:
         order:
           type: integer
           minimum: 0
+    ImageAttachmentMediaType:
+      type: string
+      description: Image attachment type. The API accepts image/jpeg, image/png, and image/webp in any ASCII letter case.
+      pattern: &#39;^[Ii][Mm][Aa][Gg][Ee]/([Jj][Pp][Ee][Gg]|[Pp][Nn][Gg]|[Ww][Ee][Bb][Pp])$&#39;
+    AudioAttachmentMediaType:
+      type: string
+      description: Audio attachment type. The API accepts audio/m4a, audio/mp4, audio/mpeg, and audio/wav in any ASCII letter case.
+      pattern: &#39;^[Aa][Uu][Dd][Ii][Oo]/([Mm]4[Aa]|[Mm][Pp]4|[Mm][Pp][Ee][Gg]|[Ww][Aa][Vv])$&#39;
     MessageAttachment:
       description: One provider-neutral image or audio input with a MIME type that matches its declared media type. The resolved catalog route determines support. Current Moonshot Kimi image routes accept the image variants.
       oneOf:
@@ -15207,11 +15220,7 @@ components:
           type: string
           const: image
         mime_type:
-          type: string
-          enum:
-            - image/jpeg
-            - image/png
-            - image/webp
+          $ref: &#39;#/components/schemas/ImageAttachmentMediaType&#39;
         data:
           type: string
           minLength: 4
@@ -15229,12 +15238,7 @@ components:
           type: string
           const: audio
         mime_type:
-          type: string
-          enum:
-            - audio/m4a
-            - audio/mp4
-            - audio/mpeg
-            - audio/wav
+          $ref: &#39;#/components/schemas/AudioAttachmentMediaType&#39;
         data:
           type: string
           minLength: 4
@@ -15251,11 +15255,7 @@ components:
           type: string
           const: image
         mime_type:
-          type: string
-          enum:
-            - image/jpeg
-            - image/png
-            - image/webp
+          $ref: &#39;#/components/schemas/ImageAttachmentMediaType&#39;
         asset_id:
           type: string
           pattern: ^ast_[0-9a-f]{32}$
@@ -15272,12 +15272,7 @@ components:
           type: string
           const: audio
         mime_type:
-          type: string
-          enum:
-            - audio/m4a
-            - audio/mp4
-            - audio/mpeg
-            - audio/wav
+          $ref: &#39;#/components/schemas/AudioAttachmentMediaType&#39;
         asset_id:
           type: string
           pattern: ^ast_[0-9a-f]{32}$

@@ -140,6 +140,7 @@ func newV2PayloadChatMessages(ctx context.Context, payloadMessages []chatV2Messa
 		}
 		attachments := make([]messageMedia, 0, len(attachmentPayloads))
 		for attachmentIndex, attachmentPayload := range attachmentPayloads {
+			attachmentPayload.MIMEType = canonicalMediaDeclaration(attachmentPayload.MIMEType)
 			attachment, attachmentError := newMessageMedia(ctx, attachmentPayload, requestTenant, assetStore)
 			if attachmentError != nil {
 				candidates = append(candidates, chatMessageCandidate{attachments: attachments})

@@ -46,6 +46,9 @@ class Conformance : Instrumentation() {
             val typed = typedDispatch(client, operation, input(fixture.getJSONObject("request")), parts(fixture.getJSONObject("request")))
             val response = typed.raw
             if (typed is GetTenantIdentityResult.Status200ApplicationJson) check(typed.body.tenantId == fixture.getJSONObject("response").getJSONObject("body").getJSONObject("json").getString("tenant_id"))
+            if (typed is DownloadTenantAssetResult.Status200ApplicationJson) {
+                check(typed.jsonBody == null && typed.body.contentEquals(response.body))
+            }
             val result = JSONObject()
                 .put("id", fixture.getString("id"))
                 .put("operationId", operation.id)

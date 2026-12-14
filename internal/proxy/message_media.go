@@ -10,6 +10,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/tyemirov/llm-proxy/internal/constants"
 )
@@ -132,6 +133,16 @@ var textRouteMessageMediaContracts = map[textRouteCapabilities]textRouteMessageM
 			},
 		},
 	},
+}
+
+// Fold only bare ASCII types. Parameter values can be case-sensitive.
+func canonicalMediaDeclaration(value string) string {
+	for _, character := range value {
+		if character == ';' || character > unicode.MaxASCII {
+			return value
+		}
+	}
+	return strings.ToLower(value)
 }
 
 func newMessageMedia(ctx context.Context, payload chatMessageAttachmentPayload, requestTenant tenant, assetStore *tenantAssetStore) (messageMedia, error) {

@@ -44,6 +44,49 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B414] (P2) Accept supported mixed-case attachment types in OpenAPI.
+  The gateway accepts an image declared as `IMAGE/PNG`. The published
+  attachment schema rejects it. Match the gateway for inline and stored
+  image and audio declarations while keeping each media family distinct.
+  The four attachment schemas now share two case-aware type definitions.
+  The OpenAPI tests accept supported ASCII spellings and reject the wrong
+  media family, unlisted types and non-ASCII lookalikes.
+
+- [x] [B415] (P2) Preserve exact bytes in JSON-labeled asset transfers.
+  The adapter accepts arbitrary bytes under `application/json`. Typed
+  mobile asset downloads try to decode them as JSON. Preserve the bytes
+  on upload and download and keep JSON error objects typed.
+  The schema now identifies both file bodies as binary. Shared fixtures
+  verified the bytes on all five packaged SDKs. Swift and Android tests
+  also verified typed JSON errors.
+
+- [x] [B416] (P2) Reject blank MIME declarations in generated SDK models.
+  Whitespace passes the SDK schema and reaches message authorization.
+  Swift also decodes assets with an empty type. Require a nonblank string
+  while letting the API determine format support.
+  The SDK schema and Swift codecs now reject blank strings, including
+  Unicode whitespace. Tests verified rejection before authorization in
+  the adapter and preservation of unfamiliar declarations in both mobile
+  clients.
+
+- [x] [B412] (P2) Return HTTP 400 for invalid application asset uploads.
+  An empty upload with a declared audio type returns HTTP 502 and records
+  an uncertain attempt even though the gateway received no request.
+  Check the upload envelope before reservation, forward exact asset bytes,
+  and distinguish gateway rejection from a lost response.
+  The adapter checks the upload before reserving an attempt and preserves
+  the bytes even for JSON assets. HTTP tests verified local 400 responses,
+  gateway error details, and a 502 for a dropped gateway response.
+
+- [x] [B413] (P2) Keep Android message validation when media formats change.
+  An empty message list reaches transport because the SDK bypasses the
+  entire message schema. Retain message and attachment shape validation
+  while letting the gateway decide which media types it accepts.
+  Android now validates message shape. The SDK profile keeps MIME
+  declarations open while the server schema retains its accepted types.
+  Android unit tests and adapter tests verified message validation and
+  ownership checks for attachments with new formats.
+
 - [x] [B411] Identify the installed deployment runtime as `fwd` throughout Make and CI.
   The lifecycle selected `fwd` but a missing command printed
   `Gateway runtime is unavailable`. The first CI stage and the operator
@@ -2992,6 +3035,28 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Blocked: The operator must publish the qualified shared UI assets and complete cache convergence under mpr-ui I009.
 
 ## Improvements
+
+- [x] [I374] (P1) Forward caller media declarations across the five SDKs.
+  Preserve uploaded bytes, media type case, and parameters. Keep required
+  fields and safe HTTP headers. Let the gateway validate MIME syntax and
+  support. Read new media values in assets, previews, and the catalog.
+  Verify rejection details and document the client and API responsibilities.
+  The SDKs now forward media declarations and preserve API rejections.
+  Go and Python expose the asset rejection and MIME mismatch codes.
+  The API normalizes bare ASCII types. The client guide explains how to
+  send new formats. All five package conformance checks passed, including
+  the iOS simulator and Android emulator. All 16 CI gates passed with
+  100% Go statement coverage.
+
+- [x] [I373] (P1) Let the API decide which media types it accepts.
+  Go and Python forward media uploads and attachments without format lists.
+  All five SDKs can upload raw bytes under a new media type. Generated
+  convenience types still describe the published API.
+  Focused tests verified byte preservation, new formats in asset metadata
+  and the capability catalog, and HTTP 400 before provider dispatch for
+  unsupported uploads and both inline and stored audio attachments.
+  All 16 CI checks passed with 100% Go statement coverage. The Swift and
+  Android package tests also passed with the new format.
 
 - [ ] [I372] (P1) Adopt versioned schema migrations for the llm-proxy databases.
   Goal: llm-proxy changes each persistent schema only through gormigrate schema migrations. New and existing databases get the same sequence of schema migrations.

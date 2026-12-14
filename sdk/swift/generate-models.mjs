@@ -1,6 +1,8 @@
 // @ts-check
 
-/** @typedef {{ $ref?: string, type?: string | string[], const?: unknown, enum?: unknown[], allOf?: Schema[], oneOf?: Schema[], anyOf?: Schema[], properties?: Record<string, Schema>, required?: string[], additionalProperties?: boolean | Schema, items?: Schema, if?: Schema, not?: Schema, title?: string }} Schema */
+import { isBinarySchema, NONBLANK_PATTERN } from "../../scripts/generate_sdk_contract.mjs";
+
+/** @typedef {{ $ref?: string, type?: string | string[], format?: string, contentEncoding?: string, pattern?: string, const?: unknown, enum?: unknown[], allOf?: Schema[], oneOf?: Schema[], anyOf?: Schema[], properties?: Record<string, Schema>, required?: string[], additionalProperties?: boolean | Schema, items?: Schema, if?: Schema, not?: Schema, title?: string }} Schema */
 /** @typedef {{name: string, required: boolean, schema: Schema}} Parameter */
 /** @typedef {{method: string, pathParameters: Parameter[], queryParameters: Parameter[], requestHeaders: Parameter[], request?: {content: Record<string, Schema>} | null, responses: Record<string, {content: Record<string, Schema>}>}} OperationBinding */
 /** @typedef {{application: {error: {$ref: string}, headErrorHeaders: {code: string, message: string, request_id: string}}, schemas: Record<string, Schema>, operations: Record<string, OperationBinding>}} ModelProfile */
@@ -94,7 +96,18 @@ export function swiftModelFiles(profile) {
         const extra=open?(s.additionalProperties&&typeof s.additionalProperties==='object'?type(s.additionalProperties,name+'AdditionalValue'):'JSONValue'):null;
         /** @param {(typeof props)[number]} p */
         const propType=p=>p.required?(p.nullable?`Nullable<${p.t}>`:p.t):`Presence<${p.t}>`;
-        return `public struct ${name}: Codable, Sendable, Equatable {\n${props.map(p=>`    public var ${p.name}: ${propType(p)}`).join('\n')}${open?`\n    public var additionalProperties: [String: ${extra}]`:''}\n    public init(${[...props.filter(p=>p.required),...props.filter(p=>!p.required)].map(p=>`${p.name}: ${propType(p)}${p.required?'':' = .omitted'}`).concat(open?[`additionalProperties: [String: ${extra}] = [:]`]:[]).join(', ')}) {\n${props.map(p=>`        self.${p.name} = ${p.name}`).join('\n')}${open?'\n        self.additionalProperties = additionalProperties':''}\n    }\n    public init(from decoder: any Decoder) throws {\n        let container = try decoder.container(keyedBy: WireKey.self)\n${props.map(p=>`        self.${p.name} = try ${p.required?`container.decode(${propType(p)}.self, forKey: WireKey(${literal(p.key)}))`:`container.presence(${p.t}.self, ${literal(p.key)}, nullable: ${p.nullable})`}`).join('\n')}\n        let known = Set(${literal(props.map(p=>p.key))})\n${open?`        additionalProperties = [:]\n        for key in container.allKeys where !known.contains(key.stringValue) { additionalProperties[key.stringValue] = try container.decode(${extra}.self, forKey: key) }`:`        guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("${name}: undeclared property") }`}\n    }\n    public func encode(to encoder: any Encoder) throws {\n        var container = encoder.container(keyedBy: WireKey.self)\n${props.map(p=>`        try ${p.required?`container.encode(${p.name}, forKey: WireKey(${literal(p.key)}))`:`container.encodePresence(${p.name}, ${literal(p.key)}, nullable: ${p.nullable})`}`).join('\n')}${open?'\n        let known = Set('+literal(props.map(p=>p.key))+')\n        guard additionalProperties.keys.allSatisfy({ !known.contains($0) }) else { throw SDKError.invalidRequest("additional properties overlap declared fields") }\n        for (key, value) in additionalProperties { try container.encode(value, forKey: WireKey(key)) }':''}\n    }\n}`;
+        /** @param {"invalidRequest" | "invalidResponse"} error */
+        const nonblankChecks = error => props.map(p => {
+          const array = p.schema.items?.pattern === NONBLANK_PATTERN;
+          if (!array && p.schema.pattern !== NONBLANK_PATTERN) return "";
+          const wrapped = !p.required || p.nullable;
+          const value = wrapped ? "value" : `self.${p.name}`;
+          const unwrap = wrapped ? `case .value(let value) = self.${p.name}, ` : "";
+          const blank = "unicodeScalars.allSatisfy(\\.properties.isWhitespace)";
+          const condition = array ? `${value}.contains(where: { $0.${blank} })` : `${value}.${blank}`;
+          return `\n        if ${unwrap}${condition} { throw SDKError.${error}("${name}.${p.key} must be nonblank") }`;
+        }).join("");
+        return `public struct ${name}: Codable, Sendable, Equatable {\n${props.map(p=>`    public var ${p.name}: ${propType(p)}`).join('\n')}${open?`\n    public var additionalProperties: [String: ${extra}]`:''}\n    public init(${[...props.filter(p=>p.required),...props.filter(p=>!p.required)].map(p=>`${p.name}: ${propType(p)}${p.required?'':' = .omitted'}`).concat(open?[`additionalProperties: [String: ${extra}] = [:]`]:[]).join(', ')}) {\n${props.map(p=>`        self.${p.name} = ${p.name}`).join('\n')}${open?'\n        self.additionalProperties = additionalProperties':''}\n    }\n    public init(from decoder: any Decoder) throws {\n        let container = try decoder.container(keyedBy: WireKey.self)\n${props.map(p=>`        self.${p.name} = try ${p.required?`container.decode(${propType(p)}.self, forKey: WireKey(${literal(p.key)}))`:`container.presence(${p.t}.self, ${literal(p.key)}, nullable: ${p.nullable})`}`).join('\n')}\n        let known = Set(${literal(props.map(p=>p.key))})\n${open?`        additionalProperties = [:]\n        for key in container.allKeys where !known.contains(key.stringValue) { additionalProperties[key.stringValue] = try container.decode(${extra}.self, forKey: key) }`:`        guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("${name}: undeclared property") }`}${nonblankChecks('invalidResponse')}\n    }\n    public func encode(to encoder: any Encoder) throws {${nonblankChecks('invalidRequest')}\n        var container = encoder.container(keyedBy: WireKey.self)\n${props.map(p=>`        try ${p.required?`container.encode(${p.name}, forKey: WireKey(${literal(p.key)}))`:`container.encodePresence(${p.name}, ${literal(p.key)}, nullable: ${p.nullable})`}`).join('\n')}${open?'\n        let known = Set('+literal(props.map(p=>p.key))+')\n        guard additionalProperties.keys.allSatisfy({ !known.contains($0) }) else { throw SDKError.invalidRequest("additional properties overlap declared fields") }\n        for (key, value) in additionalProperties { try container.encode(value, forKey: WireKey(key)) }':''}\n    }\n}`;
       });return name;
     }
     if(s.type==='array')return `[${type(s.items??{},name+'Item')}]`;
@@ -125,11 +138,15 @@ export function swiftModelFiles(profile) {
     /** @type {(Parameter & {location: string, t?: string})[]} */
     const params=[...o.pathParameters.map(p=>({...p,location:'path'})),...o.queryParameters.map(p=>({...p,location:'query'})),...o.requestHeaders.map(p=>({...p,location:'headers'}))];
     for(const p of params)p.t=type(p.schema,n+pascal(p.name));
-    const bodies=Object.entries(o.request?.content??{}).map(([media,schema])=>({media,t:media==='multipart/form-data'?id==='postSystemOne'?'SystemOneMultipart':id==='postDictation'?'DictationMultipart':'TranscriptionMultipart':media==='application/json'?type(schema,n+'JSONBody'):'Data',c:camel(media)}));
+    const bodies=Object.entries(o.request?.content??{}).map(([media,schema])=>{
+      const json = media === 'application/json' && !isBinarySchema(schema);
+      const t = media==='multipart/form-data'?id==='postSystemOne'?'SystemOneMultipart':id==='postDictation'?'DictationMultipart':'TranscriptionMultipart':json?type(schema,n+'JSONBody'):'Data';
+      return {media,t,c:camel(media),json};
+    });
     if(bodies.length){
       const encoded=id==='postSystemOne';
       const cases=bodies.map(b=>`    case \`${b.c}\`(${b.t})`);
-      const codecs=bodies.map(b=>`        case .\`${b.c}\`(let value): return (${literal(b.media)}, ${b.media==='multipart/form-data'?'.multipart(try value.parts())':b.media==='application/json'?'.json(try wireJSON(value))':'.bytes(value)'})`);
+      const codecs=bodies.map(b=>`        case .\`${b.c}\`(let value): return (${literal(b.media)}, ${b.media==='multipart/form-data'?'.multipart(try value.parts())':b.json?'.json(try wireJSON(value))':'.bytes(value)'})`);
       if(encoded){
         cases.push('    case preEncoded(contentType: String, bytes: Data)');
         codecs.push('        case .preEncoded(let contentType, let bytes): return (contentType, .bytes(bytes))');
@@ -141,7 +158,7 @@ export function swiftModelFiles(profile) {
     for(const [status,response]of Object.entries(o.responses)) {
       const entries=Object.entries(response.content);
       if(!entries.length)variants.push({status,media:'',t:'EmptyBody',c:`status${status}Empty`,success:Number(status)<300});
-      for(const [media,s]of entries)variants.push({status,media,t:media==='application/json'?type(s,n+'Status'+status+'JSON'):media==='text/event-stream'?`EventStream<${id==='createChatCompletion'?'OpenAIChatChunk':'OpenAIResponseEvent'}>`:media.startsWith('text/')||media==='application/xml'?'String':'Data',c:`status${status}${pascal(media)}`,success:Number(status)<300});
+      for(const [media,s]of entries)variants.push({status,media,t:isBinarySchema(s)?'Data':media==='application/json'?type(s,n+'Status'+status+'JSON'):media==='text/event-stream'?`EventStream<${id==='createChatCompletion'?'OpenAIChatChunk':'OpenAIResponseEvent'}>`:media.startsWith('text/')||media==='application/xml'?'String':'Data',c:`status${status}${pascal(media)}`,success:Number(status)<300});
     }
     const representation=`${n}Representation`;
     const head = o.method === 'HEAD';

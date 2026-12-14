@@ -295,8 +295,9 @@ export class Client {
     if (request.body!==undefined && !operation.request) throw new LLMProxyClientError("unexpected request body");
     if (request.body!==undefined) {
       const contentType=request.contentType ?? ("json" in request.body ? "application/json" : undefined);
-      if (typeof contentType !== "string"
-          || !operation.request?.contentTypes.includes(contentType.split(";", 1)[0].trim().toLowerCase())) {
+      if (typeof contentType !== "string" || !contentType.trim() || /[^\t\x20-\x7e\x80-\xff]/.test(contentType)
+          || (operationID !== Operation.UploadTenantAsset
+              && !operation.request?.contentTypes.includes(contentType.split(";", 1)[0].trim().toLowerCase()))) {
         throw new LLMProxyClientError("invalid request content type");
       }
       headers.set("Content-Type",contentType);

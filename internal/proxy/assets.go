@@ -32,12 +32,12 @@ const (
 )
 
 var (
-	errAssetInvalid      = errors.New("asset_invalid")
+	errAssetInvalid      = errors.New(llmproxycontract.ErrorCodeAssetInvalid)
 	errAssetNotFound     = errors.New("asset_not_found")
 	errAssetExpired      = errors.New("asset_expired")
 	errAssetDeleted      = errors.New("asset_deleted")
 	errAssetInUse        = errors.New(llmproxycontract.ErrorCodeAssetInUse)
-	errAssetMIMEMismatch = errors.New("asset_mime_mismatch")
+	errAssetMIMEMismatch = errors.New(llmproxycontract.ErrorCodeAssetMIMEMismatch)
 	errAssetTooLarge     = errors.New("asset_too_large")
 	errAssetStore        = errors.New("asset_store_error")
 
@@ -511,7 +511,7 @@ func tenantAssetUploadHandler(store *tenantAssetStore) gin.HandlerFunc {
 		}
 		metadata, uploadError := store.upload(
 			authenticatedTenantFromContext(ginContext),
-			strings.TrimSpace(ginContext.GetHeader(headerContentType)),
+			canonicalMediaDeclaration(strings.Trim(ginContext.GetHeader(headerContentType), " \t")),
 			ginContext.Request.Body,
 		)
 		if uploadError != nil {
@@ -530,6 +530,9 @@ func tenantAssetUploadHandler(store *tenantAssetStore) gin.HandlerFunc {
 }
 
 func validTenantAssetUploadHeaders(request *http.Request) bool {
+	if len(request.Header.Values(headerContentType)) != 1 {
+		return false
+	}
 	allowedProxyHeader := http.CanonicalHeaderKey(llmproxycontract.HeaderRequestTimeoutSeconds)
 	for headerName := range request.Header {
 		canonicalName := http.CanonicalHeaderKey(headerName)

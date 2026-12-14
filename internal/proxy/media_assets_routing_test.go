@@ -20,6 +20,7 @@ import (
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"go.uber.org/zap"
 )
@@ -236,6 +237,72 @@ func TestGeminiInlineRequestLimitSelectsInlineAtBoundaryAndFilesOneAbove(t *test
 	}
 }
 
+func TestAPIRejectsUnsupportedClientMediaBeforeDispatch(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected provider request %s", r.URL.Path)
+		http.Error(w, "unexpected", http.StatusInternalServerError)
+	}))
+	defer upstream.Close()
+	server := httptest.NewServer(mediaAssetRouter(t, upstream.URL, t.TempDir(), testfixtures.ModelCatalog(t), 60))
+	defer server.Close()
+	config, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{BaseURL: server.URL, Secret: "secret-a", Provider: "gemini"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := llmproxyclient.NewClient(config, server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectBadRequest := func(err error, code string) {
+		t.Helper()
+		var failure *llmproxyclient.HTTPFailure
+		if !errors.As(err, &failure) || failure.StatusCode() != http.StatusBadRequest || (code != "" && failure.ProxyErrorCode() != code) {
+			t.Fatalf("expected HTTP 400 from the API with code %q, got %v", code, err)
+		}
+	}
+
+	for _, declaration := range []string{"audio/x-future", "invalid", "audio/wav, audio/mpeg", "Audio/Wav; profile=MixedCase", "\u0130mage/png", "image/png\u00a0"} {
+		_, err = client.UploadAsset(t.Context(), llmproxyclient.AssetUploadInput{MIMEType: declaration, Data: []byte{0, 255, 3}})
+		expectBadRequest(err, "asset_invalid")
+	}
+
+	// Ogg can be stored, but the API does not accept it as an audio message.
+	asset, err := client.UploadAsset(t.Context(), llmproxyclient.AssetUploadInput{MIMEType: "Audio/OGG", Data: []byte("sample")})
+	if err != nil || asset.MIMEType != "audio/ogg" {
+		t.Fatalf("asset=%+v err=%v", asset, err)
+	}
+	for _, scenario := range []struct {
+		declaration string
+		stored      bool
+		code        string
+	}{
+		{asset.MIMEType, false, ""},
+		{asset.MIMEType, true, ""},
+		{"invalid", false, ""},
+		{"audio/wav, audio/mpeg", true, ""},
+		{"audio/wav", true, "asset_mime_mismatch"},
+	} {
+		var attachment llmproxyclient.MessageAttachment
+		if scenario.stored {
+			attachment, err = llmproxyclient.NewAudioAssetAttachment(llmproxyclient.AudioAssetAttachmentInput{AssetID: asset.AssetID, MIMEType: scenario.declaration})
+		} else {
+			attachment, err = llmproxyclient.NewAudioAttachment(llmproxyclient.AudioAttachmentInput{MIMEType: scenario.declaration, Data: []byte("sample")})
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		request, err := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequestInput{
+			Model:    proxy.ModelNameGemini38Flash,
+			Messages: []llmproxyclient.MessageInput{{Role: "user", Content: "Review recording.", Attachments: []llmproxyclient.MessageAttachment{attachment}}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = client.PostMessages(t.Context(), request)
+		expectBadRequest(err, scenario.code)
+	}
+}
+
 func TestTenantAssetReferenceValidationAndExactRouting(t *testing.T) {
 	mediaBytes := []byte("tenant-owned-image-bytes")
 	var receivedMedia []byte
@@ -252,9 +319,11 @@ func TestTenantAssetReferenceValidationAndExactRouting(t *testing.T) {
 	defer upstream.Close()
 	assetRoot := t.TempDir()
 	router := mediaAssetRouter(t, upstream.URL, assetRoot, testfixtures.ModelCatalog(t), 60)
-	asset := uploadTestAsset(t, router, "secret-a", "image/png", mediaBytes)
-
-	assetPayload := v2AssetReferencePayload(asset.AssetID, asset.MIMEType)
+	asset := uploadTestAsset(t, router, "secret-a", "Image/PNG", mediaBytes)
+	if asset.MIMEType != "image/png" {
+		t.Fatalf("stored type=%q", asset.MIMEType)
+	}
+	assetPayload := v2AssetReferencePayload(asset.AssetID, "IMAGE/PNG")
 	response := postV2MediaRequest(t, router, "secret-a", assetPayload)
 	if response.Code != http.StatusOK || !bytes.Equal(receivedMedia, mediaBytes) {
 		t.Fatalf("status=%d body=%s received=%q", response.Code, response.Body.String(), receivedMedia)
@@ -550,6 +619,19 @@ func TestTenantAssetUploadUsesTheAuthenticatedRequestBudget(t *testing.T) {
 	router.ServeHTTP(obsoleteResponse, obsoleteRequest)
 	if obsoleteResponse.Code != http.StatusBadRequest || !strings.Contains(obsoleteResponse.Body.String(), "asset_invalid") {
 		t.Fatalf("obsolete status=%d body=%s", obsoleteResponse.Code, obsoleteResponse.Body.String())
+	}
+}
+
+func TestTenantAssetUploadRequiresOneContentType(t *testing.T) {
+	router := mediaAssetRouter(t, "https://provider.invalid", t.TempDir(), testfixtures.ModelCatalog(t), 60)
+	request := httptest.NewRequest(http.MethodPost, llmproxycontract.AssetPath, strings.NewReader("asset"))
+	request.Header.Set("Authorization", "Bearer secret-a")
+	request.Header.Add("Content-Type", "image/png")
+	request.Header.Add("Content-Type", "audio/wav")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "asset_invalid") {
+		t.Fatalf("duplicate content type status=%d body=%s", response.Code, response.Body)
 	}
 }
 

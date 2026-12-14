@@ -2131,10 +2131,12 @@ paths:
         - $ref: '#/components/parameters/AssetID'
       responses:
         '200':
-          description: Exact authenticated asset bytes.
+          description: Exact authenticated asset bytes. The content type describes the stored file, including when it is application/json.
           content:
             application/json:
-              schema: {}
+              schema:
+                type: string
+                format: binary
             application/x-subrip:
               schema:
                 type: string
@@ -5715,13 +5717,16 @@ components:
               contentType: audio/*,application/octet-stream
     AssetUpload:
       required: true
+      description: Send the exact file bytes. An application/json declaration does not require the asset to contain a JSON document.
       content:
         application/octet-stream:
           schema:
             type: string
             format: binary
         application/json:
-          schema: {}
+          schema:
+            type: string
+            format: binary
         application/x-subrip:
           schema:
             type: string
@@ -10465,6 +10470,14 @@ components:
         order:
           type: integer
           minimum: 0
+    ImageAttachmentMediaType:
+      type: string
+      description: Image attachment type. The API accepts image/jpeg, image/png, and image/webp in any ASCII letter case.
+      pattern: '^[Ii][Mm][Aa][Gg][Ee]/([Jj][Pp][Ee][Gg]|[Pp][Nn][Gg]|[Ww][Ee][Bb][Pp])$'
+    AudioAttachmentMediaType:
+      type: string
+      description: Audio attachment type. The API accepts audio/m4a, audio/mp4, audio/mpeg, and audio/wav in any ASCII letter case.
+      pattern: '^[Aa][Uu][Dd][Ii][Oo]/([Mm]4[Aa]|[Mm][Pp]4|[Mm][Pp][Ee][Gg]|[Ww][Aa][Vv])$'
     MessageAttachment:
       description: One provider-neutral image or audio input with a MIME type that matches its declared media type. The resolved catalog route determines support. Current Moonshot Kimi image routes accept the image variants.
       oneOf:
@@ -10484,11 +10497,7 @@ components:
           type: string
           const: image
         mime_type:
-          type: string
-          enum:
-            - image/jpeg
-            - image/png
-            - image/webp
+          $ref: '#/components/schemas/ImageAttachmentMediaType'
         data:
           type: string
           minLength: 4
@@ -10506,12 +10515,7 @@ components:
           type: string
           const: audio
         mime_type:
-          type: string
-          enum:
-            - audio/m4a
-            - audio/mp4
-            - audio/mpeg
-            - audio/wav
+          $ref: '#/components/schemas/AudioAttachmentMediaType'
         data:
           type: string
           minLength: 4
@@ -10528,11 +10532,7 @@ components:
           type: string
           const: image
         mime_type:
-          type: string
-          enum:
-            - image/jpeg
-            - image/png
-            - image/webp
+          $ref: '#/components/schemas/ImageAttachmentMediaType'
         asset_id:
           type: string
           pattern: ^ast_[0-9a-f]{32}$
@@ -10549,12 +10549,7 @@ components:
           type: string
           const: audio
         mime_type:
-          type: string
-          enum:
-            - audio/m4a
-            - audio/mp4
-            - audio/mpeg
-            - audio/wav
+          $ref: '#/components/schemas/AudioAttachmentMediaType'
         asset_id:
           type: string
           pattern: ^ast_[0-9a-f]{32}$

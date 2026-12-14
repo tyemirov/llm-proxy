@@ -41,6 +41,10 @@ An `OperationHTTPFailure<Result>` retains its typed result and original response
 and cancellation state for URLSession failures. Empty or undocumented HTTP failures retain their exact bytes in
 `unrepresentedHTTPFailure`.
 
+For an `application/json` asset, pass the original `Data` to
+`UploadTenantAssetBody.applicationJson`. A successful download returns
+the same bytes in `DownloadTenantAssetRepresentation.status200ApplicationJson`.
+
 Use `recoverStatus` with a typed `RecoveryRequest`, the original identity, and a
 bounded `RecoveryPolicy` to read retained status. `submitAndRecoverNative` submits
 once and reconciles accepted or ambiguous responses through the original
