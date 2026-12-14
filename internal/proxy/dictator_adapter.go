@@ -120,6 +120,9 @@ func (adapter *dictatorMediaOperationAdapter) Validate(_ context.Context, reques
 	canonicalControls, _ := json.Marshal(controls)
 	inputAssets := []string{}
 	if input.AudioAssetID != "" {
+		if !adapter.assets.allowsOperationAudio(request.TenantID, input.AudioAssetID, adapter.assets.maxAssetBytes) {
+			return MediaOperationValidatedRequest{}, errMediaOperationInvalid
+		}
 		inputAssets = append(inputAssets, input.AudioAssetID)
 	}
 	return MediaOperationValidatedRequest{InputAssetIDs: inputAssets, Input: canonicalInput, Controls: canonicalControls}, nil

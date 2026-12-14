@@ -69,7 +69,7 @@ func (adapter *providerHeyGenAvatarAdapter) Validate(ctx context.Context, reques
 	}
 	var input llmproxycontract.AvatarVideoSource
 	var controls llmproxycontract.AvatarVideoControls
-	if !utf8.Valid(request.Input) || !utf8.Valid(request.Controls) || !decodeImageRequestObject(request.Input, &input) || !decodeImageRequestObject(request.Controls, &controls) || controls.Engine != "avatar_iv" || !slices.Contains([]string{"16:9", "9:16", "1:1"}, controls.AspectRatio) || !slices.Contains([]string{"720p", "1080p"}, controls.Resolution) || controls.Expressiveness != "" && !slices.Contains([]string{"low", "medium", "high"}, controls.Expressiveness) || !heygenAssetAllowed(adapter.assets, request.TenantID, input.AudioAssetID, "audio/", adapter.limits[heygenInputAudioBytes]) {
+	if !utf8.Valid(request.Input) || !utf8.Valid(request.Controls) || !decodeImageRequestObject(request.Input, &input) || !decodeImageRequestObject(request.Controls, &controls) || controls.Engine != "avatar_iv" || !slices.Contains([]string{"16:9", "9:16", "1:1"}, controls.AspectRatio) || !slices.Contains([]string{"720p", "1080p"}, controls.Resolution) || controls.Expressiveness != "" && !slices.Contains([]string{"low", "medium", "high"}, controls.Expressiveness) || !adapter.assets.allowsOperationAudio(request.TenantID, input.AudioAssetID, adapter.limits[heygenInputAudioBytes]) {
 		return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 	}
 	if _, err := adapter.avatar(ctx, request.TenantID, request.Provider, request.CredentialReference, input.AvatarID); err != nil {

@@ -310,6 +310,18 @@ func TestMessageAttachmentConstructorsEnforceCanonicalMediaContract(testingInsta
 			},
 		},
 		{
+			name: "MP4 audio",
+			construct: func() (llmproxyclient.MessageAttachment, error) {
+				return llmproxyclient.NewAudioAttachment(llmproxyclient.AudioAttachmentInput{MIMEType: " AUDIO/MP4 ", Data: []byte("audio")})
+			},
+		},
+		{
+			name: "MP4 audio asset",
+			construct: func() (llmproxyclient.MessageAttachment, error) {
+				return llmproxyclient.NewAudioAssetAttachment(llmproxyclient.AudioAssetAttachmentInput{AssetID: "ast_0123456789abcdef0123456789abcdef", MIMEType: "audio/mp4"})
+			},
+		},
+		{
 			name: "MPEG audio",
 			construct: func() (llmproxyclient.MessageAttachment, error) {
 				return llmproxyclient.NewAudioAttachment(llmproxyclient.AudioAttachmentInput{MIMEType: "audio/mpeg", Data: []byte("mpeg")})
@@ -332,6 +344,20 @@ func TestMessageAttachmentConstructorsEnforceCanonicalMediaContract(testingInsta
 			name: "empty image",
 			construct: func() (llmproxyclient.MessageAttachment, error) {
 				return llmproxyclient.NewImageAttachment(llmproxyclient.ImageAttachmentInput{MIMEType: "image/png"})
+			},
+			wantError: true,
+		},
+		{
+			name: "MP4 video as audio",
+			construct: func() (llmproxyclient.MessageAttachment, error) {
+				return llmproxyclient.NewAudioAttachment(llmproxyclient.AudioAttachmentInput{MIMEType: "video/mp4", Data: []byte("video")})
+			},
+			wantError: true,
+		},
+		{
+			name: "MP4 video asset as audio",
+			construct: func() (llmproxyclient.MessageAttachment, error) {
+				return llmproxyclient.NewAudioAssetAttachment(llmproxyclient.AudioAssetAttachmentInput{AssetID: "ast_0123456789abcdef0123456789abcdef", MIMEType: "video/mp4"})
 			},
 			wantError: true,
 		},

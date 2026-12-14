@@ -80,7 +80,7 @@ func (adapter *heygenAdapter) Validate(_ context.Context, request MediaOperation
 	}
 	ids := []string{source.VideoAssetID}
 	if source.AudioAssetID != "" {
-		if !heygenAssetAllowed(adapter.assets, request.TenantID, source.AudioAssetID, "audio/", adapter.limits[heygenInputAudioBytes]) {
+		if !adapter.assets.allowsOperationAudio(request.TenantID, source.AudioAssetID, adapter.limits[heygenInputAudioBytes]) {
 			return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 		}
 		ids = append(ids, source.AudioAssetID)

@@ -204,6 +204,7 @@ enum FixtureRunner {
         case "application/x-subrip": return .applicationXSubrip(try binary(request.body))
         case "audio/flac": return .audioFlac(try binary(request.body))
         case "audio/m4a": return .audioM4a(try binary(request.body))
+        case "audio/mp4": return .audioMp4(try binary(request.body))
         case "audio/mpeg": return .audioMpeg(try binary(request.body))
         case "audio/ogg": return .audioOgg(try binary(request.body))
         case "audio/wav": return .audioWav(try binary(request.body))

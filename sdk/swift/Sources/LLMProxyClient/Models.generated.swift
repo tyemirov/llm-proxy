@@ -385,6 +385,7 @@ public enum AudioAssetMessageAttachmentType: String, Codable, Sendable, Equatabl
 
 public enum AudioAssetMessageAttachmentMimeType: String, Codable, Sendable, Equatable {
     case `audioM4a` = "audio/m4a"
+    case `audioMp4` = "audio/mp4"
     case `audioMpeg` = "audio/mpeg"
     case `audioWav` = "audio/wav"
 }
@@ -420,6 +421,7 @@ public enum AudioMessageAttachmentType: String, Codable, Sendable, Equatable {
 
 public enum AudioMessageAttachmentMimeType: String, Codable, Sendable, Equatable {
     case `audioM4a` = "audio/m4a"
+    case `audioMp4` = "audio/mp4"
     case `audioMpeg` = "audio/mpeg"
     case `audioWav` = "audio/wav"
 }
@@ -7170,6 +7172,7 @@ public enum TenantAssetMimeType: String, Codable, Sendable, Equatable {
     case `imagePng` = "image/png"
     case `imageWebp` = "image/webp"
     case `audioM4a` = "audio/m4a"
+    case `audioMp4` = "audio/mp4"
     case `audioMpeg` = "audio/mpeg"
     case `audioWav` = "audio/wav"
     case `audioFlac` = "audio/flac"

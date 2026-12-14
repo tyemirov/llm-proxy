@@ -547,7 +547,16 @@ func validateGeminiFileLimit(model textModelDefinition, attachment *messageMedia
 	return nil
 }
 
+// Gemini uses the same MIME spelling for inline content, staged files and URI references.
+func geminiMediaMIME(mimeType string) string {
+	if mimeType == messageAudioMIMEMP4 {
+		return messageAudioMIMEM4A
+	}
+	return mimeType
+}
+
 func (client *geminiInteractionsClient) uploadGeminiFile(parentContext context.Context, apiKey string, baseURL string, attachment *messageMedia) (geminiUploadedFile, error) {
+	mimeType := geminiMediaMIME(attachment.mimeType)
 	startPayload := []byte(`{"file":{"display_name":"llm-proxy-media"}}`)
 	startRequest, _ := http.NewRequestWithContext(parentContext, http.MethodPost, geminiFilesUploadURL(baseURL), bytes.NewReader(startPayload))
 	startRequest.Header.Set(geminiAPIKeyHeader, strings.TrimSpace(apiKey))
@@ -555,7 +564,7 @@ func (client *geminiInteractionsClient) uploadGeminiFile(parentContext context.C
 	startRequest.Header.Set(geminiUploadProtocolHeader, geminiUploadProtocolResumable)
 	startRequest.Header.Set(geminiUploadCommandHeader, geminiUploadCommandStart)
 	startRequest.Header.Set(geminiUploadHeaderLengthHeader, strconv.FormatInt(attachment.sizeBytes, 10))
-	startRequest.Header.Set(geminiUploadHeaderTypeHeader, attachment.mimeType)
+	startRequest.Header.Set(geminiUploadHeaderTypeHeader, mimeType)
 	_, startHeader, startError := client.performGeminiFileRequest(startRequest)
 	if startError != nil {
 		return geminiUploadedFile{}, startError
@@ -570,7 +579,7 @@ func (client *geminiInteractionsClient) uploadGeminiFile(parentContext context.C
 	}
 	uploadRequest, _ := http.NewRequestWithContext(parentContext, http.MethodPost, uploadURL, mediaReader)
 	uploadRequest.ContentLength = attachment.sizeBytes
-	uploadRequest.Header.Set(headerContentType, attachment.mimeType)
+	uploadRequest.Header.Set(headerContentType, mimeType)
 	uploadRequest.Header.Set(geminiUploadCommandHeader, geminiUploadCommandFinalize)
 	uploadRequest.Header.Set(geminiUploadOffsetHeader, "0")
 	responseBytes, _, uploadError := client.performGeminiFileRequest(uploadRequest)
@@ -635,7 +644,7 @@ func validatedGeminiFileObject(file geminiFile, attachment *messageMedia, baseUR
 	sizeBytes, sizeError := strconv.ParseInt(file.SizeBytes, 10, 64)
 	digestBytes, digestError := base64.StdEncoding.DecodeString(file.SHA256Hash)
 	expectedDigest, expectedDigestError := hex.DecodeString(attachment.contentSHA256)
-	if sizeError != nil || sizeBytes != attachment.sizeBytes || digestError != nil || expectedDigestError != nil || !bytes.Equal(digestBytes, expectedDigest) || file.MIMEType != attachment.mimeType || !geminiFileNamePattern.MatchString(file.Name) || !providerOwnedFileURI(file.URI, baseURL, file.Name) {
+	if sizeError != nil || sizeBytes != attachment.sizeBytes || digestError != nil || expectedDigestError != nil || !bytes.Equal(digestBytes, expectedDigest) || file.MIMEType != geminiMediaMIME(attachment.mimeType) || !geminiFileNamePattern.MatchString(file.Name) || !providerOwnedFileURI(file.URI, baseURL, file.Name) {
 		return geminiFile{}, ErrProviderAPI
 	}
 	return file, nil
@@ -751,7 +760,7 @@ func (messages chatMessages) geminiInteractionInput(mediaURIs []string) ([]gemin
 				continue
 			}
 			attachment := &message.attachments[block.index]
-			mediaContent := geminiInteractionContent{Type: string(attachment.mediaType), MIMEType: attachment.mimeType}
+			mediaContent := geminiInteractionContent{Type: string(attachment.mediaType), MIMEType: geminiMediaMIME(attachment.mimeType)}
 			if len(mediaURIs) > 0 {
 				if mediaIndex >= len(mediaURIs) {
 					return nil, constants.EmptyString, ErrProviderAPI

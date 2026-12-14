@@ -34,6 +34,7 @@ from llm_proxy_client import (
     LLMProxyRequestPendingError,
     LLMProxyTransportError,
     audio_asset_attachment,
+    audio_attachment,
     image_asset_attachment,
     image_attachment,
 )
@@ -65,6 +66,17 @@ def test_media_attachment_constructors_serialize_inline_and_asset_union_variants
     }
     with pytest.raises(LLMProxyClientError, match="attachments require user role"):
         ClientMessage(role="assistant", content="invalid", attachments=(inline,))
+
+
+@pytest.mark.parametrize("mime_type", ["audio/mp4", "audio/m4a"])
+def test_audio_attachments_preserve_recording_mime_type(mime_type: str) -> None:
+    asset_id = "ast_0123456789abcdef0123456789abcdef"
+    assert audio_attachment(b"audio", mime_type).body() == {
+        "type": "audio", "mime_type": mime_type, "data": "YXVkaW8=",
+    }
+    assert audio_asset_attachment(asset_id, mime_type).body() == {
+        "type": "audio", "mime_type": mime_type, "asset_id": asset_id,
+    }
 
 
 def test_client_serializes_kimi_k3_image_and_reasoning_selection(running_server: RunningServer) -> None:
@@ -124,7 +136,7 @@ def test_client_upload_asset_validates_exact_response_without_exposing_bytes() -
 
 @pytest.mark.parametrize("query", ["", "?key=obsolete&key=duplicate"])
 @pytest.mark.parametrize("mime_type", [
-    "image/jpeg", "image/png", "image/webp", "audio/m4a", "audio/mpeg", "audio/wav",
+    "image/jpeg", "image/png", "image/webp", "audio/m4a", "audio/mp4", "audio/mpeg", "audio/wav",
     "audio/flac", "audio/ogg", "video/mp4", "video/webm", "application/json", "application/x-subrip", "application/octet-stream",
 ])
 def test_client_upload_asset_uses_bearer_authentication_over_http(query: str, mime_type: str) -> None:
@@ -167,6 +179,8 @@ def test_client_upload_asset_uses_bearer_authentication_over_http(query: str, mi
 ])
 def test_asset_types_do_not_expand_message_attachment_types(mime_type: str) -> None:
     asset_id = "ast_0123456789abcdef0123456789abcdef"
+    with pytest.raises(LLMProxyClientError, match="unsupported attachment MIME type"):
+        audio_attachment(b"data", mime_type)
     with pytest.raises(LLMProxyClientError):
         audio_asset_attachment(asset_id, mime_type)
     with pytest.raises(LLMProxyClientError):

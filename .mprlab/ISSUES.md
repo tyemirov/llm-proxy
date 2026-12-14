@@ -44,6 +44,45 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B405] Keep Retry beside the usage error on narrow screens.
+  During B404 validation, Chromium reported `Retry at 390px` in the failed
+  request dialog. The mobile layout stacked the button below the error.
+  The close icon test supplied all-tenant rows to a single-tenant request
+  and checked the layout while the error dialog was closing.
+  Resolved: The dialog keeps Retry beside its message. Chromium tests
+  verified this layout at 390 px, loaded matching rows for both reports,
+  and waited for the dialog to close. All 16 CI gates passed.
+
+- [x] [B404] (P1) Accept audio-only MP4 recordings for Gemini narration review.
+  On December 13, 2026, four Kamu reviews stopped before upload. Creative
+  Director supplied verified M4A recordings as `audio/mp4`. The LLM Proxy
+  Go SDK v1.12.28 rejected the type in `UploadAsset` before sending HTTP.
+  Repeating all four requests produced the same result. Gemini received
+  no audio. The server also excludes this type from its audio attachments.
+
+  Reproduce with an audio-only AAC recording in an M4A container. Call
+  `UploadAsset` with `MIMEType: "audio/mp4"` and use the asset in a
+  `POST /v2` audio message for `gemini-3.8-flash`. The SDK returns
+  `unsupported asset MIME type` at the first step.
+
+  LLM Proxy must handle provider-specific MIME requirements. Accept the
+  [standard audio-only MP4 type](https://www.rfc-editor.org/rfc/rfc4337#section-2)
+  in the SDK and server. Preserve the asset's bytes, identity and reported
+  type. Send verified M4A as `audio/m4a` where the
+  [Gemini Interactions API](https://aistudio.google.com/api-reference/interactions-api)
+  requires that spelling. Keep each route's supported types explicit.
+
+  Verify direct and stored attachments through the Go SDK and HTTP API
+  using a local provider fixture. Check that the provider receives identical
+  bytes, existing `audio/m4a` requests still work, and video or unsupported
+  audio receives a specific error before provider dispatch.
+
+  Resolved: The Go and Python clients and the HTTP API accept `audio/mp4`. The proxy
+  verifies AAC audio-only tracks before sending the original bytes to Gemini
+  as `audio/m4a`. Local Gemini 3.8 Flash tests cover direct and stored inputs,
+  Files uploads, asset identity, and rejection before dispatch. All 16 CI
+  gates passed with 100% Go statement coverage.
+
 - [x] [B395] (P1) Keep the connection creation notice after assignment.
   Creating a connection sets `Connection created. Use Connect to attach it to this tenant.` and then replaces it with `Connection saved.` after the tenant reload. The notice must state whether the new connection was connected to the selected tenant.
   Resolved: the dashboard sets the connected notice as soon as the assignment succeeds, so a failed reload keeps it and appends the failure. Playwright covers the unattached, attached, and failed-reload cases.

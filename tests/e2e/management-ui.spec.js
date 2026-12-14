@@ -4268,12 +4268,16 @@ for (const width of [1280, 390]) {
         closeButton = panel.getByRole("button",{name:"Close dialog",exact:true});
       } else {
         const areFailures = surface === "failures";
+        const scope = page.getByRole("button", { name: "All tenants", exact: true });
+        await scope.click();
+        await expect(scope).toHaveAttribute("aria-pressed", "true");
         await page.getByRole("button", {
           name: areFailures ? "1 failed request" : "3 rejected requests", exact: true,
         }).click();
         panel = page.getByRole("dialog", {
           name: areFailures ? "Failed request details" : "Rejected request details",
         });
+        await expect(panel.locator("usage-failure-row")).toHaveCount(areFailures ? 1 : 3);
         closeButton = panel.getByRole("button", {
           name: areFailures ? "Close failed request details" : "Close rejected request details",
         });
@@ -4298,6 +4302,7 @@ for (const width of [1280, 390]) {
       await expect(closeButton).toHaveCSS("outline-style", "solid");
       await closeButton.press("Enter");
       await expect(closeButton).toBeHidden();
+      await expect(page.getByRole("dialog")).toBeHidden();
     });
   }
 }
@@ -4407,12 +4412,21 @@ test("failed-request pagination preserves metrics across loading and retryable e
   failFirstPage = true;
   await page.getByRole("button", { name: "26 failed requests" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Unable to load failed requests");
+  await page.setViewportSize({ width: 390, height: 800 });
+  const retry = dialog.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  const errorBox = await dialog.getByRole("alert").locator("p").boundingBox();
+  const retryBox = await retry.boundingBox();
+  if (!errorBox || !retryBox) throw new Error("usage_retry_geometry_missing");
+  expect(retryBox.x).toBeGreaterThanOrEqual(errorBox.x + errorBox.width);
+  expect(retryBox.y).toBeLessThan(errorBox.y + errorBox.height);
+  expect(retryBox.y + retryBox.height).toBeGreaterThan(errorBox.y);
   await expect(dialog).not.toContainText("raw-provider-body");
   await expect(dialog).not.toContainText("sk-never-render");
   await expect(page.locator("usage-metrics usage-card").first().locator("strong")).toHaveText("40");
 
   failFirstPage = false;
-  await dialog.getByRole("button", { name: "Retry" }).click();
+  await retry.click();
   await expect(dialog.locator("usage-failure-row")).toHaveCount(25);
 });
 

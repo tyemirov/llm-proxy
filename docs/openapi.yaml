@@ -2153,6 +2153,10 @@ paths:
               schema:
                 type: string
                 format: binary
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
             audio/mpeg:
               schema:
                 type: string
@@ -5731,6 +5735,10 @@ components:
             type: string
             format: binary
         audio/m4a:
+          schema:
+            type: string
+            format: binary
+        audio/mp4:
           schema:
             type: string
             format: binary
@@ -10457,6 +10465,7 @@ components:
           minLength: 4
           description: Exact nonempty media bytes encoded as canonical padded RFC 4648 base64.
     AudioMessageAttachment:
+      description: For Gemini Interactions routes, LLM Proxy accepts audio/mp4 for audio-only M4A with AAC tracks and sends the same bytes as audio/m4a.
       type: object
       additionalProperties: false
       required:
@@ -10471,6 +10480,7 @@ components:
           type: string
           enum:
             - audio/m4a
+            - audio/mp4
             - audio/mpeg
             - audio/wav
         data:
@@ -10498,6 +10508,7 @@ components:
           type: string
           pattern: ^ast_[0-9a-f]{32}$
     AudioAssetMessageAttachment:
+      description: Use the MIME type returned at upload. For Gemini Interactions routes, LLM Proxy accepts audio/mp4 for audio-only M4A with AAC tracks.
       type: object
       additionalProperties: false
       required:
@@ -10512,6 +10523,7 @@ components:
           type: string
           enum:
             - audio/m4a
+            - audio/mp4
             - audio/mpeg
             - audio/wav
         asset_id:
@@ -11941,6 +11953,7 @@ components:
             - image/png
             - image/webp
             - audio/m4a
+            - audio/mp4
             - audio/mpeg
             - audio/wav
             - audio/flac

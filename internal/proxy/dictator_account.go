@@ -51,7 +51,7 @@ func (adapter *accountDictatorAdapter) bindProtocol(ctx context.Context, tenantI
 }
 
 func (adapter *accountDictatorAdapter) Validate(ctx context.Context, request MediaOperationAdapterRequest) (MediaOperationValidatedRequest, error) {
-	validated, err := (&dictatorMediaOperationAdapter{provider: adapter.provider, model: adapter.model}).Validate(ctx, request)
+	validated, err := (&dictatorMediaOperationAdapter{provider: adapter.provider, model: adapter.model, assets: adapter.assets}).Validate(ctx, request)
 	if err != nil || request.Capability != llmproxycontract.MediaCapabilityAudioSpeechGenerate {
 		return validated, err
 	}

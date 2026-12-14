@@ -20,6 +20,7 @@ const (
 
 const (
 	messageAudioMIMEM4A  = "audio/m4a"
+	messageAudioMIMEMP4  = "audio/mp4"
 	messageAudioMIMEMPEG = "audio/mpeg"
 	messageAudioMIMEWAV  = "audio/wav"
 	messageImageMIMEJPEG = "image/jpeg"
@@ -55,6 +56,7 @@ var geminiInteractionsMessageMediaContract = textRouteMessageMediaContract{
 	mimeTypes: map[messageMediaType]map[string]struct{}{
 		messageMediaTypeAudio: {
 			messageAudioMIMEM4A:  {},
+			messageAudioMIMEMP4:  {},
 			messageAudioMIMEMPEG: {},
 			messageAudioMIMEWAV:  {},
 		},
@@ -71,7 +73,13 @@ var textRouteMessageMediaContracts = map[textRouteCapabilities]textRouteMessageM
 		attachmentLimitTransport: CatalogMediaTransportInline,
 		mimeTypes:                map[messageMediaType]map[string]struct{}{messageMediaTypeImage: {messageImageMIMEPNG: {}, messageImageMIMEJPEG: {}}},
 	},
-	vertexGenerateContentRouteCapabilities: {attachmentLimitTransport: CatalogMediaTransportInline, mimeTypes: geminiInteractionsMessageMediaContract.mimeTypes},
+	vertexGenerateContentRouteCapabilities: {
+		attachmentLimitTransport: CatalogMediaTransportInline,
+		mimeTypes: map[messageMediaType]map[string]struct{}{
+			messageMediaTypeAudio: {messageAudioMIMEM4A: {}, messageAudioMIMEMPEG: {}, messageAudioMIMEWAV: {}},
+			messageMediaTypeImage: {messageImageMIMEJPEG: {}, messageImageMIMEPNG: {}, messageImageMIMEWebP: {}},
+		},
+	},
 	openAIResponsesPollableRouteCapabilities: {
 		attachmentLimitTransport: CatalogMediaTransportInline,
 		mimeTypes: map[messageMediaType]map[string]struct{}{
@@ -160,7 +168,7 @@ func supportedMessageMediaTypeMIME(mediaType messageMediaType, mimeType string) 
 	case messageMediaTypeImage:
 		return mimeType == messageImageMIMEJPEG || mimeType == messageImageMIMEPNG || mimeType == messageImageMIMEWebP
 	case messageMediaTypeAudio:
-		return mimeType == messageAudioMIMEM4A || mimeType == messageAudioMIMEMPEG || mimeType == messageAudioMIMEWAV
+		return mimeType == messageAudioMIMEM4A || mimeType == messageAudioMIMEMP4 || mimeType == messageAudioMIMEMPEG || mimeType == messageAudioMIMEWAV
 	default:
 		return false
 	}
@@ -252,6 +260,11 @@ func validateMessageMediaForResolvedTextRoute(provider providerDefinition, model
 			}
 			if err := validateImageDimensions(model, attachment); err != nil {
 				return err
+			}
+			if attachment.mimeType == messageAudioMIMEMP4 {
+				if err := validateAudioMP4(attachment); err != nil {
+					return err
+				}
 			}
 		}
 	}

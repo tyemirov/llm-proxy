@@ -583,6 +583,8 @@ Both the [image guide](https://ai.google.dev/gemini-api/docs/image-understanding
 The [general file guide](https://ai.google.dev/gemini-api/docs/file-input-methods) lists 100 MB but states that limits can vary by file type and model.
 The catalog uses the media-specific bound for the input types that these routes support.
 The Files API handles attachments when the encoded request exceeds that bound.
+For `audio/mp4` attachments, the proxy checks every track for AAC audio and limits the MP4 movie metadata (`moov`) to 32 MiB.
+The Gemini adapter uses `audio/m4a` for inline content, Files uploads, and file references. It preserves the original asset and request identity.
 The catalog records the image guide as the common bound's source, verified on September 5, 2026.
 See [current Gemini candidates](gemini-current-models.md) for qualification state.
 

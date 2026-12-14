@@ -163,12 +163,21 @@ text, err := client.PostMessages(ctx, request)
 ```
 
 `NewImageAttachment` accepts `image/jpeg`, `image/png`, or `image/webp`.
-`NewAudioAttachment` accepts `audio/m4a`, `audio/mpeg`, or `audio/wav`.
+`NewAudioAttachment` accepts `audio/m4a`, `audio/mp4`, `audio/mpeg`, or `audio/wav`.
 Both constructors copy the supplied nonempty bytes and serialize canonical
 base64. Attachment values cannot be constructed directly. The proxy decodes
 the bytes at the HTTP edge and preserves attachment order. It rejects media on
 non-user messages or unsupported model routes before upstream work. It never
 echoes media bytes in response metadata.
+
+For Gemini Interactions, send audio-only AAC recordings in M4A containers as
+[`audio/mp4`](https://www.rfc-editor.org/rfc/rfc4337#section-2) in either attachment form.
+Use the MIME type returned by `UploadAsset` when you reference a stored recording.
+The proxy checks the MP4 tracks before dispatch and reports HTTP 400 for video,
+unsupported audio codecs, or malformed container metadata. It sends the same
+bytes as [`audio/m4a` to Gemini](https://aistudio.google.com/api-reference/interactions-api#Resource:AudioContent).
+The asset ID and MIME type stay unchanged. Vertex AI accepts `audio/m4a`,
+`audio/mpeg`, and `audio/wav` for audio messages.
 
 Use `UploadAsset` when the application needs a reusable tenant asset. The
 returned record contains the opaque asset id, MIME type, byte count, state,
