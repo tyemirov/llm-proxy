@@ -42,7 +42,7 @@ func imageBoundaryFixture(t *testing.T) (mediaOperationInternalFixture, *imageGe
 	}
 	store := &managedTenantStore{routingDefaults: f.service.providers, providerKeyCipher: internalManagedProviderKeyCipher()}
 	for _, model := range []any{&managedAccountConnectionRecord{}, &managedTenantConnectionRecord{}} {
-		if err := f.database.Model(model).Where("provider_id = ?", ProviderNameXAI).Update("provider_id", ProviderNameOpenAI).Error; err != nil {
+		if err := f.database.Model(model).Where(map[string]any{"provider_id": ProviderNameXAI}).Update("provider_id", ProviderNameOpenAI).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -79,7 +79,7 @@ func TestImageGenerationAdapterEnforcesAcceptedAuthority(t *testing.T) {
 			case "route changed":
 				request.ExecutionBinding = "old-route"
 			case "credential removed":
-				if err := f.database.Where("tenant_id = ?", request.TenantID).Delete(&managedTenantConnectionRecord{}).Error; err != nil {
+				if err := f.database.Where(map[string]any{"tenant_id": request.TenantID}).Delete(&managedTenantConnectionRecord{}).Error; err != nil {
 					t.Fatal(err)
 				}
 			case "parent removed":
@@ -184,23 +184,23 @@ func TestImageGenerationRequestWritersPropagateInterruptedTransfers(t *testing.T
 		t.Fatal(err)
 	}
 	for write := 1; write <= 6; write++ {
-		if err := adapter.writeImageResponsesBody(&imageFailingWriter{remaining: write}, request, input, controls, ""); !errors.Is(err, io.ErrClosedPipe) {
+		if err := adapter.writeImageResponsesBody(t.Context(), &imageFailingWriter{remaining: write}, request, input, controls, ""); !errors.Is(err, io.ErrClosedPipe) {
 			t.Fatalf("Responses write %d: %v", write, err)
 		}
 	}
 	for write := 1; write <= 2; write++ {
-		if err := adapter.writeEditingAsset(multipart.NewWriter(&imageFailingWriter{remaining: write}), request.TenantID, asset.AssetID, "image[]"); !errors.Is(err, io.ErrClosedPipe) {
+		if err := adapter.writeEditingAsset(t.Context(), multipart.NewWriter(&imageFailingWriter{remaining: write}), request.TenantID, asset.AssetID, "image[]"); !errors.Is(err, io.ErrClosedPipe) {
 			t.Fatalf("multipart write %d: %v", write, err)
 		}
 	}
-	if err := adapter.writeEditingForm(multipart.NewWriter(&imageFailingWriter{remaining: 1}), request.TenantID, input, controls); !errors.Is(err, io.ErrClosedPipe) {
+	if err := adapter.writeEditingForm(t.Context(), multipart.NewWriter(&imageFailingWriter{remaining: 1}), request.TenantID, input, controls); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("multipart field: %v", err)
 	}
 	compression := 75
 	controls.OutputCompression = &compression
 	var formBytes bytes.Buffer
 	form := multipart.NewWriter(&formBytes)
-	if err := adapter.writeEditingForm(form, request.TenantID, input, controls); err != nil {
+	if err := adapter.writeEditingForm(t.Context(), form, request.TenantID, input, controls); err != nil {
 		t.Fatal(err)
 	}
 	if err := form.Close(); err != nil {
@@ -217,10 +217,10 @@ func TestImageGenerationRequestWritersPropagateInterruptedTransfers(t *testing.T
 	if err := f.service.assets.delete(f.tenant, asset.AssetID); err != nil {
 		t.Fatal(err)
 	}
-	if err := adapter.writeImageResponsesBody(io.Discard, request, input, controls, ""); err == nil {
+	if err := adapter.writeImageResponsesBody(t.Context(), io.Discard, request, input, controls, ""); err == nil {
 		t.Fatal("Responses sent a deleted asset")
 	}
-	if err := adapter.writeEditingForm(multipart.NewWriter(io.Discard), request.TenantID, input, controls); err == nil {
+	if err := adapter.writeEditingForm(t.Context(), multipart.NewWriter(io.Discard), request.TenantID, input, controls); err == nil {
 		t.Fatal("Images sent a deleted asset")
 	}
 }

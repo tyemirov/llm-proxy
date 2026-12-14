@@ -266,6 +266,9 @@ type contextReader struct {
 }
 
 func (reader contextReader) Read(buffer []byte) (int, error) {
+	if err := reader.contextValue.Err(); err != nil {
+		return 0, err
+	}
 	readBytes, readError := reader.reader.Read(buffer)
 	if contextError := reader.contextValue.Err(); contextError != nil {
 		return readBytes, contextError

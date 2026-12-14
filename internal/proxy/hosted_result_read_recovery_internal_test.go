@@ -3,10 +3,10 @@ package proxy
 import (
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -21,7 +21,7 @@ func (fixture publicationRecoveryFixture) resultState(t *testing.T) map[string]a
 	t.Helper()
 	state := fixture.state(t)
 	var request managedJournalRequestRecord
-	if err := fixture.database.database.Where("id = ?", fixture.request.ID).First(&request).Error; err != nil {
+	if err := fixture.database.database.Where(map[string]any{"id": fixture.request.ID}).First(&request).Error; err != nil {
 		t.Fatal(err)
 	}
 	state["request"] = request
@@ -44,6 +44,20 @@ func assertPrivateResultAbsent(t *testing.T, body string) {
 	}
 }
 
+// Match the result type and bound identities independently of how the
+// database driver renders or orders the query conditions.
+func hostedResultLookup(tx *gorm.DB, identities ...any) bool {
+	if _, ok := tx.Statement.Dest.(*managedJournalRequestRecord); !ok || tx.DryRun || tx.Error != nil || tx.RowsAffected != 1 {
+		return false
+	}
+	for _, identity := range identities {
+		if !slices.Contains(tx.Statement.Vars, identity) {
+			return false
+		}
+	}
+	return true
+}
+
 func TestHostedResultReadRejectsInvalidRetainedKeyDigest(t *testing.T) {
 	fixture := newPublicationRecoveryFixture(t, "receipt")
 	fixture.recover(t, "receipt")
@@ -52,7 +66,7 @@ func TestHostedResultReadRejectsInvalidRetainedKeyDigest(t *testing.T) {
 	const callback = "test:invalid_result_digest"
 	var failures atomic.Int64
 	if err := queries.After("gorm:query").Register(callback, func(tx *gorm.DB) {
-		if tx.DryRun || tx.Error != nil || tx.Statement.Table != "managed_journal_request_records" || !strings.Contains(tx.Statement.SQL.String(), "key_digest = ?") {
+		if !hostedResultLookup(tx, fixture.request.TenantID, fixture.request.KeyDigest) {
 			return
 		}
 		tx.Statement.Dest.(*managedJournalRequestRecord).KeyDigest = "../invalid-result-digest"
@@ -77,7 +91,7 @@ func TestHostedResultReadRejectsInvalidRetainedKeyDigest(t *testing.T) {
 func TestHostedResultStartupRejectsInvalidStoredKeyDigest(t *testing.T) {
 	fixture := newPublicationRecoveryFixture(t, "receipt")
 	configuration, _ := hostedRecoveryApplicationConfiguration(t, fixture.fundsAdmissionFixture)
-	if err := fixture.database.database.Model(&managedJournalRequestRecord{}).Where("id = ?", fixture.request.ID).Update("key_digest", "../invalid-result-digest").Error; err != nil {
+	if err := fixture.database.database.Model(&managedJournalRequestRecord{}).Where(map[string]any{"id": fixture.request.ID}).Update("key_digest", "../invalid-result-digest").Error; err != nil {
 		t.Fatal(err)
 	}
 	before := fixture.resultState(t)
@@ -88,7 +102,7 @@ func TestHostedResultStartupRejectsInvalidStoredKeyDigest(t *testing.T) {
 		}
 		fixture.assertResultUnchanged(t, before)
 	}
-	if err := fixture.database.database.Model(&managedJournalRequestRecord{}).Where("id = ?", fixture.request.ID).Update("key_digest", fixture.request.KeyDigest).Error; err != nil {
+	if err := fixture.database.database.Model(&managedJournalRequestRecord{}).Where(map[string]any{"id": fixture.request.ID}).Update("key_digest", fixture.request.KeyDigest).Error; err != nil {
 		t.Fatal(err)
 	}
 	fixture.recover(t, "receipt")
@@ -101,6 +115,7 @@ func TestHostedResultRecoveryRejectsInvalidKeyDigestRead(t *testing.T) {
 	var failures atomic.Int64
 	configuration.Management.DatabaseDialector = hostedResultReadFailureDialector{
 		Dialector: fixture.database.database.Dialector, failures: &failures,
+		identities: []any{fixture.request.ID},
 		change: func(tx *gorm.DB) {
 			tx.Statement.Dest.(*managedJournalRequestRecord).KeyDigest = "../invalid-result-digest"
 		},
@@ -222,7 +237,7 @@ func TestHostedResultReadStatusDatabaseFailureKeepsUnpublishedReceipt(t *testing
 	const callbackName = "test:hosted_result_status_read"
 	callback := fixture.database.database.Callback().Query()
 	if err := callback.After("gorm:query").Register(callbackName, func(transaction *gorm.DB) {
-		if !transaction.DryRun && transaction.Statement.Table == "managed_journal_request_records" && strings.Contains(transaction.Statement.SQL.String(), "billing_account_id IN") {
+		if hostedResultLookup(transaction, fixture.request.TenantID, fixture.request.KeyDigest) {
 			failures.Add(1)
 			transaction.AddError(errors.New("controlled_result_status_read_failure"))
 		}
@@ -250,25 +265,17 @@ func TestHostedResultReadStatusDatabaseFailureKeepsUnpublishedReceipt(t *testing
 
 type hostedResultReadFailureDialector struct {
 	gorm.Dialector
-	failures *atomic.Int64
-	change   func(*gorm.DB)
+	identities []any
+	failures   *atomic.Int64
+	change     func(*gorm.DB)
 }
 
 func (dialector hostedResultReadFailureDialector) Initialize(database *gorm.DB) error {
 	if err := dialector.Dialector.Initialize(database); err != nil {
 		return err
 	}
-	var armed atomic.Bool
-	const callbackName = "test:hosted_result_recovery_read"
-	if err := database.Callback().Update().After("gorm:update").Register(callbackName, func(transaction *gorm.DB) {
-		if !transaction.DryRun && transaction.Statement.Table == "managed_journal_request_records" && strings.Contains(transaction.Statement.SQL.String(), "result_published_at IS NULL") {
-			armed.Store(true)
-		}
-	}); err != nil {
-		return err
-	}
-	return database.Callback().Query().After("gorm:query").Register(callbackName, func(transaction *gorm.DB) {
-		if !transaction.DryRun && transaction.Statement.Table == "managed_journal_request_records" && strings.Contains(transaction.Statement.SQL.String(), "WHERE id =") && armed.CompareAndSwap(true, false) {
+	return database.Callback().Query().After("gorm:query").Register("test:hosted_result_recovery_read", func(transaction *gorm.DB) {
+		if hostedResultLookup(transaction, dialector.identities...) {
 			dialector.failures.Add(1)
 			dialector.change(transaction)
 		}
@@ -283,17 +290,12 @@ func TestHostedResultReadStartupFailureKeepsUnpublishedReceipt(t *testing.T) {
 	dialector := fixture.database.database.Dialector
 	configuration.Management.DatabaseDialector = hostedResultReadFailureDialector{
 		Dialector: dialector, failures: &failures,
-		change: func(tx *gorm.DB) { tx.AddError(errors.New("controlled_result_recovery_read_failure")) },
+		identities: []any{fixture.request.ID},
+		change:     func(tx *gorm.DB) { tx.AddError(errors.New("controlled_result_recovery_read_failure")) },
 	}
-	// An occupied port bounds Serve if startup incorrectly reaches the listener.
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-	configuration.Port = listener.Addr().(*net.TCPAddr).Port
 	for range 2 {
-		if err := Serve(configuration, zap.NewNop().Sugar()); err == nil || !strings.Contains(err.Error(), "read unpublished request") || !strings.Contains(err.Error(), "controlled_result_recovery_read_failure") {
+		application, err := buildProxyApplicationForTest(t, configuration, zap.NewNop().Sugar(), newManagedTenantStore)
+		if application != nil || err == nil || !strings.Contains(err.Error(), "read unpublished request") || !strings.Contains(err.Error(), "controlled_result_recovery_read_failure") {
 			t.Fatalf("startup result read error=%v", err)
 		}
 		fixture.assertResultUnchanged(t, before)
@@ -378,7 +380,7 @@ func TestHostedResultReadAfterReceiptRecoveryPreservesPublishedResult(t *testing
 	callback := fixture.database.database.Callback().Query()
 	const name = "test:recovered_result_read"
 	if err := callback.After("gorm:query").Register(name, func(tx *gorm.DB) {
-		if tx.Statement.Table == "managed_journal_request_records" && strings.Contains(tx.Statement.SQL.String(), "billing_account_id = ? AND id = ?") {
+		if hostedResultLookup(tx, fixture.request.BillingAccountID, fixture.request.ID) {
 			failures.Add(1)
 			tx.AddError(errors.New("controlled_recovered_result_read_failure"))
 		}
@@ -394,30 +396,13 @@ func TestHostedResultReadAfterReceiptRecoveryPreservesPublishedResult(t *testing
 		t.Fatalf("failed result read changed financial effects: failures=%d calls=%d", failures.Load(), fixture.calls.Load())
 	}
 	var request managedJournalRequestRecord
-	if err := fixture.database.database.Where("id = ?", fixture.request.ID).First(&request).Error; err != nil {
+	if err := fixture.database.database.Where(map[string]any{"id": fixture.request.ID}).First(&request).Error; err != nil {
 		t.Fatal(err)
 	}
 	if request.ResultPublishedAt == nil || request.State != journalRequestCompleted {
 		t.Fatal("failed read discarded the recovered publication receipt")
 	}
 	fixture.recover(t, "receipt")
-}
-
-type hostedResultAuthorityReadFailureDialector struct {
-	gorm.Dialector
-	failures *atomic.Int64
-}
-
-func (dialector hostedResultAuthorityReadFailureDialector) Initialize(database *gorm.DB) error {
-	if err := dialector.Dialector.Initialize(database); err != nil {
-		return err
-	}
-	return database.Callback().Query().After("gorm:query").Register("test:result_authority_read", func(tx *gorm.DB) {
-		if tx.Statement.Table == "managed_journal_request_records" && strings.Contains(tx.Statement.SQL.String(), "execution_kind = ? AND execution_id = ?") {
-			dialector.failures.Add(1)
-			tx.AddError(errors.New("controlled_result_authority_read_failure"))
-		}
-	})
 }
 
 func TestHostedResultStartupAuthorityFailuresPreservePublishedResult(t *testing.T) {
@@ -435,7 +420,11 @@ func TestHostedResultStartupAuthorityFailuresPreservePublishedResult(t *testing.
 			var failures atomic.Int64
 			expected := "read hosted result authority"
 			if scenario == "read" {
-				configuration.Management.DatabaseDialector = hostedResultAuthorityReadFailureDialector{dialector, &failures}
+				configuration.Management.DatabaseDialector = hostedResultReadFailureDialector{
+					Dialector: dialector, failures: &failures,
+					identities: []any{journalExecutionText, fixture.request.ExecutionID},
+					change:     func(tx *gorm.DB) { tx.AddError(errors.New("controlled_result_authority_read_failure")) },
+				}
 			} else {
 				var record structuredRequestRecord
 				if err := json.Unmarshal(original, &record); err != nil {
@@ -449,16 +438,8 @@ func TestHostedResultStartupAuthorityFailuresPreservePublishedResult(t *testing.
 				writeHostedRecoverySignal(t, fixture.resultPath, string(encoded))
 				expected = errUsageJournalConflict.Error()
 			}
-			listener, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer listener.Close()
-			configuration.Port = listener.Addr().(*net.TCPAddr).Port
 			for range 2 {
-				if err := Serve(configuration, zap.NewNop().Sugar()); err == nil || !strings.Contains(err.Error(), expected) {
-					t.Fatalf("startup error=%v want=%s", err, expected)
-				}
+				rejectHostedRecoveryApplication(t, configuration, newManagedTenantStore, expected)
 				fixture.assertResultUnchanged(t, before)
 			}
 			if scenario == "read" && failures.Load() != 2 {

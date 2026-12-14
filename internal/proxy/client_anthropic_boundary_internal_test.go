@@ -170,7 +170,7 @@ func TestClientProtocolsAnthropicHostedReplayInvalidRecords(t *testing.T) {
 
 func TestClientProtocolsAnthropicOrdersImagePartsAcrossCodecs(t *testing.T) {
 	data := "aW1hZ2U="
-	media, err := newMessageMedia(chatMessageAttachmentPayload{Type: "image", MIMEType: "image/png", Data: &data}, tenant{}, nil)
+	media, err := newMessageMedia(t.Context(), chatMessageAttachmentPayload{Type: "image", MIMEType: "image/png", Data: &data}, tenant{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

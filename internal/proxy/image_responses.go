@@ -46,7 +46,11 @@ func (adapter *imageGenerationAdapter) parentResponseHandle(ctx context.Context,
 		return "", errMediaOperationInvalid
 	}
 	var parent mediaOperationRecord
-	err := adapter.store.database.WithContext(ctx).First(&parent, "operation_id = ? AND tenant_id = ? AND provider = ? AND model = ? AND credential_reference = ? AND public_state = ?", operationID, tenantID, adapter.offering.Provider, adapter.offering.Model, credential, MediaOperationStateSucceeded).Error
+	err := adapter.store.database.WithContext(ctx).Where(map[string]any{
+		"operation_id": operationID, "tenant_id": tenantID,
+		"provider": adapter.offering.Provider, "model": adapter.offering.Model,
+		"credential_reference": credential, "public_state": MediaOperationStateSucceeded,
+	}).First(&parent).Error
 	if err != nil || !imageResponseHandlePattern.MatchString(parent.ProviderHandle) || parent.ExecutionBinding != adapter.responsesExecutionBinding(responsesModel) {
 		return "", errMediaOperationInvalid
 	}
@@ -76,7 +80,7 @@ func (adapter *imageGenerationAdapter) executeResponses(ctx context.Context, req
 	}
 	reader, writer := io.Pipe()
 	go func() {
-		_ = writer.CloseWithError(adapter.writeImageResponsesBody(writer, request, input, controls, previous))
+		_ = writer.CloseWithError(adapter.writeImageResponsesBody(ctx, writer, request, input, controls, previous))
 	}()
 	defer reader.Close()
 	requestURL, _ := url.Parse(provider.textEndpointURL)
@@ -118,7 +122,7 @@ func (adapter *imageGenerationAdapter) executeResponses(ctx context.Context, req
 	return adapter.imageResponseResult(snapshot, controls, request)
 }
 
-func (adapter *imageGenerationAdapter) writeImageResponsesBody(writer io.Writer, request MediaOperationExecutionRequest, input imageGenerationInput, controls imageGenerationControls, previous string) error {
+func (adapter *imageGenerationAdapter) writeImageResponsesBody(ctx context.Context, writer io.Writer, request MediaOperationExecutionRequest, input imageGenerationInput, controls imageGenerationControls, previous string) error {
 	action := "generate"
 	if request.Capability == llmproxycontract.MediaCapabilityImageEdit {
 		action = "edit"
@@ -149,7 +153,7 @@ func (adapter *imageGenerationAdapter) writeImageResponsesBody(writer io.Writer,
 		return err
 	}
 	for _, assetID := range input.ImageAssetIDs {
-		data, metadata, err := adapter.readEditingAsset(request.TenantID, assetID)
+		data, metadata, err := adapter.readEditingAsset(ctx, request.TenantID, assetID)
 		if err != nil {
 			return err
 		}

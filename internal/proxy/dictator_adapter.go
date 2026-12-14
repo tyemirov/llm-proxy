@@ -234,7 +234,7 @@ func (adapter *dictatorMediaOperationAdapter) protocolRequest(requestContext con
 		if metadataError != nil {
 			return dictatorProtocolRequest{}, metadataError
 		}
-		reader, resolveError := adapter.assets.resolve(requestTenant, input.AudioAssetID, metadata.MIMEType)
+		reader, resolveError := adapter.assets.resolve(requestContext, requestTenant, input.AudioAssetID, metadata.MIMEType)
 		if resolveError != nil {
 			return dictatorProtocolRequest{}, resolveError
 		}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -133,7 +134,7 @@ func TestStructuredRequestPathAndReadFailures(testingInstance *testing.T) {
 	}
 
 	_, _, _ = store.begin(requestTenant, "retry-publish", intent, "openai", "gpt", "proxy")
-	if failError := store.fail(requestTenant, "retry-publish", intent, 502, "provider_failed"); failError != nil {
+	if failError := store.fail(requestTenant, "retry-publish", intent, structuredFailure{status: http.StatusBadGateway}); failError != nil {
 		testingInstance.Fatal(failError)
 	}
 	store.publish = func(string, structuredRequestRecord) error { return errStructuredRequestTestIO }

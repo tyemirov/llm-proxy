@@ -227,7 +227,9 @@ func (adapter *heygenAdapter) poll(ctx context.Context, request MediaOperationEx
 		terminal[ordinal] = true
 	}
 	var partials []mediaOperationPartialReferenceRecord
-	if err := adapter.store.database.WithContext(ctx).Where("operation_id = ? AND tenant_id = ?", request.OperationID, request.TenantID).Find(&partials).Error; err != nil {
+	if err := adapter.store.database.WithContext(ctx).Where(map[string]any{
+		"operation_id": request.OperationID, "tenant_id": request.TenantID,
+	}).Find(&partials).Error; err != nil {
 		return imageGenerationUncertain()
 	}
 	for _, partial := range partials {
@@ -241,7 +243,7 @@ func (adapter *heygenAdapter) poll(ctx context.Context, request MediaOperationEx
 		if !strings.HasPrefix(partial.MIMEType, string(kind)+"/") || partial.SizeBytes > min(adapter.limits[heygenOutputBytes], adapter.assets.maxAssetBytes) {
 			return imageGenerationUncertain()
 		}
-		asset, err := adapter.assets.resolve(tenant{identifier: tenantID(request.TenantID)}, partial.AssetID, partial.MIMEType)
+		asset, err := adapter.assets.resolve(ctx, tenant{identifier: tenantID(request.TenantID)}, partial.AssetID, partial.MIMEType)
 		if err != nil {
 			return imageGenerationUncertain()
 		}

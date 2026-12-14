@@ -590,6 +590,9 @@ func chatRequestFromV2Payload(ginContext *gin.Context, payload chatV2RequestPayl
 	if err == nil {
 		return request, true
 	}
+	if requestContextEnded(ginContext) {
+		return chatRequestParameters{}, false
+	}
 	if errors.Is(err, ErrProviderNotConfigured) {
 		markManagedUsageOutcome(ginContext, managedUsageOutcomeProviderNotConfigured)
 	}

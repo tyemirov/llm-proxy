@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -205,7 +206,7 @@ func TestStructuredAsyncStoreRetainsAttemptIdentity(t *testing.T) {
 			case structuredRequestStateSucceeded:
 				err = store.succeed(tenant, "same-attempt", intent, `{"decision":"pass"}`)
 			case structuredRequestStateFailed:
-				err = store.fail(tenant, "same-attempt", intent, http.StatusBadGateway, "provider_error")
+				err = store.fail(tenant, "same-attempt", intent, structuredFailure{status: http.StatusBadGateway})
 			case structuredRequestStateUncertain:
 				err = store.uncertain(tenant, "same-attempt", intent)
 			}
@@ -235,7 +236,7 @@ func TestStructuredAsyncStoreRetainsAttemptIdentity(t *testing.T) {
 				for _, write := range []func() error{
 					func() error { return store.succeed(tenant, "same-attempt", intent, `{"decision":"return"}`) },
 					func() error {
-						return store.fail(tenant, "same-attempt", intent, http.StatusServiceUnavailable, "changed_failure")
+						return store.fail(tenant, "same-attempt", intent, structuredFailure{status: http.StatusServiceUnavailable})
 					},
 					func() error { return store.uncertain(tenant, "same-attempt", intent) },
 				} {
@@ -286,6 +287,7 @@ func TestStructuredAsyncSubmissionAndCompletion(t *testing.T) {
 		{name: "success", output: `{"decision":"pass"}`, state: structuredRequestStateSucceeded, wantStatus: http.StatusAccepted},
 		{name: "invalid schema output", output: `{"other":"value"}`, state: structuredRequestStateFailed, wantStatus: http.StatusAccepted},
 		{name: "provider failure", providerError: ErrProviderAPI, state: structuredRequestStateFailed, wantStatus: http.StatusAccepted},
+		{name: "lost provider response", providerError: textSubmissionError(io.ErrUnexpectedEOF), state: structuredRequestStateUncertain, wantStatus: http.StatusAccepted},
 		{name: "provider rate limit", providerError: ErrProviderRateLimited, state: structuredRequestStateFailed, wantStatus: http.StatusAccepted},
 		{name: "worker shutdown", cancelDuring: true, state: structuredRequestStateUncertain, wantStatus: http.StatusAccepted},
 		{name: "closed admission", stopBefore: true, state: structuredRequestStateFailed, wantStatus: http.StatusServiceUnavailable},

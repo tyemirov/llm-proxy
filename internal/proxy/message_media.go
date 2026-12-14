@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -133,7 +134,7 @@ var textRouteMessageMediaContracts = map[textRouteCapabilities]textRouteMessageM
 	},
 }
 
-func newMessageMedia(payload chatMessageAttachmentPayload, requestTenant tenant, assetStore *tenantAssetStore) (messageMedia, error) {
+func newMessageMedia(ctx context.Context, payload chatMessageAttachmentPayload, requestTenant tenant, assetStore *tenantAssetStore) (messageMedia, error) {
 	mediaType := messageMediaType(payload.Type)
 	if !supportedMessageMediaTypeMIME(mediaType, payload.MIMEType) {
 		if mediaType != messageMediaTypeImage && mediaType != messageMediaTypeAudio {
@@ -156,7 +157,7 @@ func newMessageMedia(payload chatMessageAttachmentPayload, requestTenant tenant,
 	if assetID != *payload.AssetID {
 		return messageMedia{}, fmt.Errorf("%w: asset_id is not canonical", ErrInvalidChatMessages)
 	}
-	asset, assetError := assetStore.resolve(requestTenant, assetID, payload.MIMEType)
+	asset, assetError := assetStore.resolve(ctx, requestTenant, assetID, payload.MIMEType)
 	if assetError != nil {
 		return messageMedia{}, assetError
 	}
@@ -176,6 +177,13 @@ func supportedMessageMediaTypeMIME(mediaType messageMediaType, mimeType string) 
 
 func supportedMessageMediaMIME(mimeType string) bool {
 	return supportedMessageMediaTypeMIME(messageMediaTypeImage, mimeType) || supportedMessageMediaTypeMIME(messageMediaTypeAudio, mimeType)
+}
+
+func (media *messageMedia) readerAt() io.ReaderAt {
+	if media.asset != nil {
+		return media.asset.file
+	}
+	return bytes.NewReader(media.data)
 }
 
 func (media *messageMedia) reader() (io.Reader, error) {
@@ -244,7 +252,7 @@ func textRouteMessageMediaLimitTransport(routeCapabilities textRouteCapabilities
 	return textRouteMessageMediaContracts[routeCapabilities].attachmentLimitTransport
 }
 
-func validateMessageMediaForResolvedTextRoute(provider providerDefinition, model textModelDefinition, messages chatMessages) error {
+func validateMessageMediaForResolvedTextRoute(ctx context.Context, provider providerDefinition, model textModelDefinition, messages chatMessages) error {
 	routeCapabilities := textRouteCapabilities{wireContract: model.wireContract, executionLifecycle: model.executionLifecycle}
 	for _, message := range messages {
 		for _, attachment := range message.attachments {
@@ -262,7 +270,7 @@ func validateMessageMediaForResolvedTextRoute(provider providerDefinition, model
 				return err
 			}
 			if attachment.mimeType == messageAudioMIMEMP4 {
-				if err := validateAudioMP4(attachment); err != nil {
+				if err := validateAudioMP4(ctx, attachment.readerAt(), attachment.sizeBytes); err != nil {
 					return err
 				}
 			}

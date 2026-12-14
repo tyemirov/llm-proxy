@@ -24,6 +24,95 @@ import (
 
 const structuredDecisionSchema = `{"type":"object","additionalProperties":false,"required":["decision"],"properties":{"decision":{"type":"string","enum":["pass","return"]}}}`
 
+func TestStructuredRequestSingleGeneration(t *testing.T) {
+	for _, tc := range []struct {
+		name, provider, model string
+		firstResponse         func(http.ResponseWriter)
+		wantStatus            int
+		wantState, wantRetry  string
+	}{
+		{"lost submission response", proxy.ProviderNameAnthropic, "claude-sonnet-5", func(w http.ResponseWriter) {
+			panic(http.ErrAbortHandler)
+		}, 409, "uncertain", ""},
+		{"truncated success", proxy.ProviderNameOpenAI, "gpt-6-sol", func(w http.ResponseWriter) {
+			w.Header().Set("Content-Length", "128")
+			_, _ = io.WriteString(w, `{"id":"accepted"`)
+		}, 409, "uncertain", ""},
+		{"internal failure", proxy.ProviderNameOpenAI, "gpt-6-sol", func(w http.ResponseWriter) {
+			w.WriteHeader(http.StatusInternalServerError)
+		}, 409, "uncertain", ""},
+		{"bad gateway", proxy.ProviderNameAnthropic, "claude-sonnet-5", func(w http.ResponseWriter) {
+			w.WriteHeader(http.StatusBadGateway)
+		}, 409, "uncertain", ""},
+		{"gateway timeout", proxy.ProviderNameAnthropic, "claude-sonnet-5", func(w http.ResponseWriter) {
+			w.Header().Set("Retry-After", "120")
+			w.WriteHeader(http.StatusGatewayTimeout)
+		}, 409, "uncertain", ""},
+		{"direct rejection", proxy.ProviderNameOpenAI, "gpt-6-sol", func(w http.ResponseWriter) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}, 503, "failed", llmproxycontract.RetrySameIntent},
+		{"missing final output", proxy.ProviderNameOpenAI, "gpt-6-sol", func(w http.ResponseWriter) {
+			_, _ = io.WriteString(w, `{"id":"completed","status":"completed","output":[]}`)
+		}, 502, "failed", ""},
+		{"reasoning only", proxy.ProviderNameOpenAI, "gpt-6-luna", func(w http.ResponseWriter) {
+			_, _ = io.WriteString(w, `{"id":"completed","status":"completed","output":[{"type":"reasoning"}]}`)
+		}, 502, "failed", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if _, err := io.Copy(io.Discard, r.Body); err != nil || r.Method != http.MethodPost {
+					t.Errorf("provider request method=%s error=%v", r.Method, err)
+				}
+				switch calls.Add(1) {
+				case 1:
+					tc.firstResponse(w)
+				case 2:
+					w.WriteHeader(http.StatusServiceUnavailable)
+				default:
+					w.WriteHeader(http.StatusBadRequest)
+				}
+			}))
+			t.Cleanup(upstream.Close)
+			endpoints := proxy.NewEndpoints()
+			endpoints.SetResponsesURL(upstream.URL)
+			endpoints.SetProviderBaseURL(proxy.ProviderNameAnthropic, upstream.URL)
+			tenant := proxy.StandardManagedTenantTestConfiguration(TestSecret)
+			tenant.Defaults.Provider, tenant.Defaults.Model = tc.provider, tc.model
+			cfg := proxy.Configuration{Endpoints: endpoints, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: TestTimeout}
+			router, err := buildRouterWithManagedTenant(t, cfg, coverageLogger(), tenant)
+			if err != nil {
+				t.Fatal(err)
+			}
+			const key = "review:single-generation"
+			body := structuredV2Body("review", false, tc.model)
+			first := performStructuredRequest(t, router, body, key)
+			if first.Code != http.StatusBadGateway {
+				t.Fatalf("submission status=%d body=%s", first.Code, first.Body.String())
+			}
+			// A new router must reach the same decision from durable evidence.
+			router, err = buildRouterWithManagedTenant(t, cfg, coverageLogger(), tenant)
+			if err != nil {
+				t.Fatal(err)
+			}
+			statusRequest := testhttp.BearerRequest(http.MethodGet, "/v2/requests", nil, TestSecret)
+			statusRequest.Header.Set(llmproxycontract.HeaderIdempotencyKey, key)
+			status := httptest.NewRecorder()
+			router.ServeHTTP(status, statusRequest)
+			if status.Code != tc.wantStatus || status.Header().Get(llmproxycontract.HeaderStructuredRequestState) != tc.wantState ||
+				status.Header().Get(llmproxycontract.HeaderRetryAllowed) != tc.wantRetry || calls.Load() != 1 {
+				t.Fatalf("reconciliation status=%d retry=%q calls=%d body=%s", status.Code, status.Header().Get(llmproxycontract.HeaderRetryAllowed), calls.Load(), status.Body.String())
+			}
+			if tc.wantState == "uncertain" {
+				replay := performStructuredRequest(t, router, body, key)
+				if replay.Code != http.StatusConflict || !strings.Contains(replay.Body.String(), llmproxycontract.ErrorCodeStructuredRequestOutcomeUnknown) || calls.Load() != 1 {
+					t.Fatalf("replay status=%d calls=%d body=%s", replay.Code, calls.Load(), replay.Body.String())
+				}
+			}
+		})
+	}
+}
+
 func TestStructuredRequestAsyncOutlivesAdmission(t *testing.T) {
 	var providerCalls atomic.Int64
 	finish := make(chan struct{})

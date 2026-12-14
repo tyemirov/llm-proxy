@@ -416,10 +416,11 @@ func TestMediaOperationAcceptanceSurvivesConcurrentWorkerWrite(t *testing.T) {
 	var fired atomic.Bool
 	var workerWriteError error
 	callbackError := fixture.database.Callback().Query().After("gorm:query").Register("test:concurrent-worker-write", func(statement *gorm.DB) {
-		if statement.Statement.Table != "media_operation_records" || !strings.HasPrefix(strings.ToUpper(statement.Statement.SQL.String()), "SELECT COUNT") || !fired.CompareAndSwap(false, true) {
+		_, count := statement.Statement.Dest.(*int64)
+		if statement.Statement.Table != "media_operation_records" || !count || !fired.CompareAndSwap(false, true) {
 			return
 		}
-		workerWriteError = worker.Model(&mediaOperationRecord{}).Where("operation_id = ?", running.OperationID).Update("updated_at", fixture.now).Error
+		workerWriteError = worker.Model(&mediaOperationRecord{}).Where(map[string]any{"operation_id": running.OperationID}).Update("updated_at", fixture.now).Error
 	})
 	if callbackError != nil {
 		t.Fatal(callbackError)
@@ -434,7 +435,7 @@ func TestMediaOperationAcceptanceSurvivesConcurrentWorkerWrite(t *testing.T) {
 	if workerWriteError == nil || !strings.Contains(workerWriteError.Error(), "database is locked") {
 		t.Fatalf("acceptance read active counts without the writer: worker_write_error=%v", workerWriteError)
 	}
-	if err := worker.Model(&mediaOperationRecord{}).Where("operation_id = ?", running.OperationID).Update("updated_at", fixture.now).Error; err != nil {
+	if err := worker.Model(&mediaOperationRecord{}).Where(map[string]any{"operation_id": running.OperationID}).Update("updated_at", fixture.now).Error; err != nil {
 		t.Fatalf("worker write after acceptance: %v", err)
 	}
 }
@@ -553,7 +554,7 @@ func TestMediaOperationCancellationPersistenceFailures(testingInstance *testing.
 		record := runningRecord(fixture)
 		fixture.adapter.cancelResult.State = MediaCancellationConfirmed
 		fixture.adapter.cancelHook = func() {
-			if updateError := fixture.database.Model(&mediaOperationRecord{}).Where("operation_id = ?", record.OperationID).Update("public_state", MediaOperationStateSucceeded).Error; updateError != nil {
+			if updateError := fixture.database.Model(&mediaOperationRecord{}).Where(map[string]any{"operation_id": record.OperationID}).Update("public_state", MediaOperationStateSucceeded).Error; updateError != nil {
 				testingInstance.Fatal(updateError)
 			}
 		}
@@ -667,7 +668,7 @@ func TestMediaOperationPersistsProviderHandleBeforeAdapterCompletion(testingInst
 			return
 		}
 		var persisted mediaOperationRecord
-		if queryError := fixture.database.First(&persisted, "operation_id = ?", request.OperationID).Error; queryError != nil || !strings.Contains(persisted.ProviderHandle, "native-job") {
+		if queryError := fixture.database.First(&persisted, map[string]any{"operation_id": request.OperationID}).Error; queryError != nil || !strings.Contains(persisted.ProviderHandle, "native-job") {
 			hookError = fmt.Errorf("persisted handle=%q error=%v", persisted.ProviderHandle, queryError)
 		}
 	}
@@ -677,7 +678,7 @@ func TestMediaOperationPersistsProviderHandleBeforeAdapterCompletion(testingInst
 		testingInstance.Fatal(hookError)
 	}
 	var completed mediaOperationRecord
-	if queryError := fixture.database.First(&completed, "operation_id = ?", record.OperationID).Error; queryError != nil || !strings.Contains(completed.ProviderHandle, "native-job") {
+	if queryError := fixture.database.First(&completed, map[string]any{"operation_id": record.OperationID}).Error; queryError != nil || !strings.Contains(completed.ProviderHandle, "native-job") {
 		testingInstance.Fatalf("completed handle=%q error=%v", completed.ProviderHandle, queryError)
 	}
 }
@@ -808,7 +809,7 @@ func TestMediaOperationUsageAndRetentionPersistenceFailures(testingInstance *tes
 			fixture := newMediaOperationInternalFixture(testingInstance)
 			record := fixture.record(MediaOperationStateSucceeded, MediaProviderExecutionSucceeded)
 			terminalAt := fixture.now.Add(-2 * time.Hour)
-			if updateError := fixture.database.Model(&mediaOperationRecord{}).Where("operation_id = ?", record.OperationID).Update("terminal_at", terminalAt).Error; updateError != nil {
+			if updateError := fixture.database.Model(&mediaOperationRecord{}).Where(map[string]any{"operation_id": record.OperationID}).Update("terminal_at", terminalAt).Error; updateError != nil {
 				testingInstance.Fatal(updateError)
 			}
 			failNthMediaGORMOperation(testingInstance, fixture.database, testCase.operation, testCase.table, 1)
@@ -841,7 +842,7 @@ func TestMediaOperationUsageAndRetentionPersistenceFailures(testingInstance *tes
 
 func TestMediaOperationCredentialReferenceRejectsInvalidConnectionVersion(testingInstance *testing.T) {
 	fixture := newMediaOperationInternalFixture(testingInstance)
-	if updateError := fixture.database.Model(&managedAccountConnectionRecord{}).Where("id = ?", "connection-internal").Update("version", 0).Error; updateError != nil {
+	if updateError := fixture.database.Model(&managedAccountConnectionRecord{}).Where(map[string]any{"id": "connection-internal"}).Update("version", 0).Error; updateError != nil {
 		testingInstance.Fatal(updateError)
 	}
 	if _, referenceError := fixture.service.store.credentialReference(context.Background(), fixture.tenant.identifier.string(), providerID(ProviderNameXAI)); !errors.Is(referenceError, errMediaOperationStore) {
@@ -916,7 +917,7 @@ func TestMediaOperationCreationEnforcesCapacityAssetsAndCredentialVersion(testin
 		testingInstance.Fatal(createError)
 	}
 	fixture.adapter.validateResult.InputAssetIDs = nil
-	if deleteError := fixture.database.Where("tenant_id = ? AND provider_id = ?", fixture.tenant.identifier.string(), ProviderNameXAI).Delete(&managedTenantConnectionRecord{}).Error; deleteError != nil {
+	if deleteError := fixture.database.Where(map[string]any{"tenant_id": fixture.tenant.identifier.string(), "provider_id": ProviderNameXAI}).Delete(&managedTenantConnectionRecord{}).Error; deleteError != nil {
 		testingInstance.Fatal(deleteError)
 	}
 	if _, _, createError := fixture.service.create(context.Background(), fixture.tenant, "credential", fixture.payload()); !errors.Is(createError, errMediaOperationUnavailable) {
@@ -957,7 +958,7 @@ func TestMediaOperationCancellationFinalizesQueuedAndRunningWork(testingInstance
 		testingInstance.Fatalf("cancelled=%+v error=%v", cancelled, cancelError)
 	}
 	var activeCount int64
-	if countError := fixture.database.Model(&mediaOperationAssetReferenceRecord{}).Where("operation_id = ? AND active = ?", queued.OperationID, true).Count(&activeCount).Error; countError != nil || activeCount != 0 {
+	if countError := fixture.database.Model(&mediaOperationAssetReferenceRecord{}).Where(map[string]any{"operation_id": queued.OperationID, "active": true}).Count(&activeCount).Error; countError != nil || activeCount != 0 {
 		testingInstance.Fatalf("active=%d error=%v", activeCount, countError)
 	}
 
@@ -1086,7 +1087,7 @@ func TestMediaOperationPublicResponseAndRetentionEdges(testingInstance *testing.
 
 	terminal := fixture.record(MediaOperationStateSucceeded, MediaProviderExecutionSucceeded)
 	terminalAt := fixture.now.Add(-2 * time.Hour)
-	if updateError := fixture.database.Model(&mediaOperationRecord{}).Where("operation_id = ?", terminal.OperationID).Updates(map[string]any{"terminal_at": terminalAt, "updated_at": terminalAt}).Error; updateError != nil {
+	if updateError := fixture.database.Model(&mediaOperationRecord{}).Where(map[string]any{"operation_id": terminal.OperationID}).Updates(map[string]any{"terminal_at": terminalAt, "updated_at": terminalAt}).Error; updateError != nil {
 		testingInstance.Fatal(updateError)
 	}
 	fixture.service.expireTerminalData()
@@ -1096,13 +1097,13 @@ func TestMediaOperationPublicResponseAndRetentionEdges(testingInstance *testing.
 
 	undelivered := fixture.record(MediaOperationStateFailed, MediaProviderExecutionFailed)
 	terminalAt = fixture.now
-	if updateError := fixture.database.Model(&mediaOperationRecord{}).Where("operation_id = ?", undelivered.OperationID).Update("terminal_at", terminalAt).Error; updateError != nil {
+	if updateError := fixture.database.Model(&mediaOperationRecord{}).Where(map[string]any{"operation_id": undelivered.OperationID}).Update("terminal_at", terminalAt).Error; updateError != nil {
 		testingInstance.Fatal(updateError)
 	}
 	fixture.service.deliverPendingUsage()
 	fixture.service.deliverPendingUsage()
 	var deliveryCount int64
-	if countError := fixture.database.Model(&mediaOperationUsageDeliveryRecord{}).Where("operation_id = ?", undelivered.OperationID).Count(&deliveryCount).Error; countError != nil || deliveryCount != 1 {
+	if countError := fixture.database.Model(&mediaOperationUsageDeliveryRecord{}).Where(map[string]any{"operation_id": undelivered.OperationID}).Count(&deliveryCount).Error; countError != nil || deliveryCount != 1 {
 		testingInstance.Fatalf("deliveries=%d error=%v", deliveryCount, countError)
 	}
 }
@@ -1459,13 +1460,13 @@ func TestMediaOperationRechecksAuthorityBeforeDispatchAndRecovery(t *testing.T) 
 				server := mediaOperationHTTPServer(t, fixture)
 				operation := createMediaOperationHTTP(t, server, fixture.payload(), "authority")
 				if recovery {
-					if err := fixture.database.Model(&mediaOperationRecord{}).Where("operation_id = ?", operation.OperationID).Updates(map[string]any{"public_state": MediaOperationStateRunning, "provider_execution_state": MediaProviderExecutionDispatched, "provider_handle": "original-account-job"}).Error; err != nil {
+					if err := fixture.database.Model(&mediaOperationRecord{}).Where(map[string]any{"operation_id": operation.OperationID}).Updates(map[string]any{"public_state": MediaOperationStateRunning, "provider_execution_state": MediaProviderExecutionDispatched, "provider_handle": "original-account-job"}).Error; err != nil {
 						t.Fatal(err)
 					}
 				}
 				switch mutation {
 				case "detach":
-					if err := fixture.database.Where("tenant_id = ?", fixture.tenant.identifier.string()).Delete(&managedTenantConnectionRecord{}).Error; err != nil {
+					if err := fixture.database.Where(map[string]any{"tenant_id": fixture.tenant.identifier.string()}).Delete(&managedTenantConnectionRecord{}).Error; err != nil {
 						t.Fatal(err)
 					}
 				case "replace":
@@ -1473,11 +1474,11 @@ func TestMediaOperationRechecksAuthorityBeforeDispatchAndRecovery(t *testing.T) 
 					if err := fixture.database.Create(&connection).Error; err != nil {
 						t.Fatal(err)
 					}
-					if err := fixture.database.Model(&managedTenantConnectionRecord{}).Where("tenant_id = ?", fixture.tenant.identifier.string()).Update("connection_id", connection.ID).Error; err != nil {
+					if err := fixture.database.Model(&managedTenantConnectionRecord{}).Where(map[string]any{"tenant_id": fixture.tenant.identifier.string()}).Update("connection_id", connection.ID).Error; err != nil {
 						t.Fatal(err)
 					}
 				case "rotate":
-					if err := fixture.database.Model(&managedAccountConnectionRecord{}).Where("id = ?", "connection-internal").Update("version", 4).Error; err != nil {
+					if err := fixture.database.Model(&managedAccountConnectionRecord{}).Where(map[string]any{"id": "connection-internal"}).Update("version", 4).Error; err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -1577,7 +1578,7 @@ func TestMediaOperationActiveInputsSurviveUploadExpiry(t *testing.T) {
 			assets.now = func() time.Time { return clock }
 			assets.activeReference = func(tenantID, assetID string) (bool, error) {
 				var count int64
-				err := fixture.database.Model(&mediaOperationAssetReferenceRecord{}).Where("tenant_id = ? AND asset_id = ? AND active = ?", tenantID, assetID, true).Count(&count).Error
+				err := fixture.database.Model(&mediaOperationAssetReferenceRecord{}).Where(map[string]any{"tenant_id": tenantID, "asset_id": assetID, "active": true}).Count(&count).Error
 				return count != 0, err
 			}
 			input, err := assets.upload(fixture.tenant, "video/mp4", strings.NewReader("retained-input"))
@@ -1627,7 +1628,7 @@ func TestMediaOperationActiveInputsSurviveUploadExpiry(t *testing.T) {
 					t.Fatalf("input bytes=%q", body)
 				}
 			}
-			reader, err := assets.resolve(fixture.tenant, input.AssetID, "video/mp4")
+			reader, err := assets.resolve(t.Context(), fixture.tenant, input.AssetID, "video/mp4")
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -17,9 +17,10 @@ import (
 	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
 )
 
-// All three M4A layouts carry the same three 16 kHz AAC packets. The EOF
+// All M4A layouts carry the same three 16 kHz AAC packets. The EOF
 // fixture puts moov first and uses a zero size for the final mdat. The
-// fragmented fixture has empty initial tables and two moof/mdat pairs.
+// fragmented fixtures have two moof/mdat pairs. The extended recording
+// uses 64-bit sizes on all top-level boxes and explicit fragment bases.
 func TestGeminiAudioMP4Narration(t *testing.T) {
 	for _, scenario := range []struct {
 		name     string
@@ -34,6 +35,8 @@ func TestGeminiAudioMP4Narration(t *testing.T) {
 		{"direct to EOF", "voice-eof.m4a", "audio/mp4", false, false},
 		{"stored to EOF via Files", "voice-eof.m4a", "audio/mp4", true, true},
 		{"fragmented", "voice-fragmented.m4a", "audio/mp4", true, false},
+		{"direct extended", "voice-extended.m4a", "audio/mp4", false, false},
+		{"stored extended via Files", "voice-extended.m4a", "audio/mp4", true, true},
 		{"M4A", "voice.m4a", "audio/m4a", false, false},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
@@ -150,6 +153,17 @@ func TestGeminiAudioMP4RejectionsBeforeDispatch(t *testing.T) {
 	audio := audioMP4Fixture(t, "voice.m4a")
 	eof := audioMP4Fixture(t, "voice-eof.m4a")
 	fragmented := audioMP4Fixture(t, "voice-fragmented.m4a")
+	zeroTimescale := func(recording []byte, name string) []byte {
+		t.Helper()
+		data := bytes.Clone(recording)
+		box := bytes.Index(data, []byte(name))
+		if box < 0 || data[box+4] != 0 {
+			t.Fatalf("fixture requires a version 0 %s box", name)
+		}
+		// Skip the type, full-box fields, creation and modification times.
+		clear(data[box+16 : box+20])
+		return data
+	}
 	for _, scenario := range []struct {
 		name     string
 		data     []byte
@@ -159,6 +173,11 @@ func TestGeminiAudioMP4RejectionsBeforeDispatch(t *testing.T) {
 		{"video", video, "video/mp4", "unsupported audio MIME type"},
 		{"unsupported audio", audio, "audio/ogg", "unsupported audio MIME type"},
 		{"malformed", audio[:48], "audio/mp4", "invalid audio/mp4"},
+		{"missing movie header", bytes.Replace(audio, []byte("mvhd"), []byte("free"), 1), "audio/mp4", "invalid audio/mp4 movie timing"},
+		{"zero movie timescale", zeroTimescale(audio, "mvhd"), "audio/mp4", "invalid audio/mp4 movie timing"},
+		{"missing media header", bytes.Replace(audio, []byte("mdhd"), []byte("free"), 1), "audio/mp4", "invalid audio/mp4 media timing"},
+		{"zero media timescale", zeroTimescale(audio, "mdhd"), "audio/mp4", "invalid audio/mp4 media timing"},
+		{"fragmented zero media timescale", zeroTimescale(fragmented, "mdhd"), "audio/mp4", "invalid audio/mp4 media timing"},
 		{"missing chunk offsets", bytes.Replace(audio, []byte("stco"), []byte("free"), 1), "audio/mp4", "invalid audio/mp4 sample"},
 		{"missing sample sizes", bytes.Replace(audio, []byte("stsz"), []byte("free"), 1), "audio/mp4", "invalid audio/mp4 sample"},
 		{"short final payload", eof[:len(eof)-1], "audio/mp4", "invalid audio/mp4 sample"},

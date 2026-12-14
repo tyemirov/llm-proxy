@@ -52,7 +52,7 @@ func writeProviderErrorResponse(ginContext *gin.Context, providerIdentifier stri
 	var retryAfter *string
 	if retryAfterValue != "" {
 		retryAfter = &retryAfterValue
-		ginContext.Header("Retry-After", retryAfterValue)
+		ginContext.Header(headerRetryAfter, retryAfterValue)
 	}
 
 	requestID := requestIDFromContext(ginContext)

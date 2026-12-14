@@ -41,5 +41,11 @@ func (doer providerTransportHTTPDoer) Do(request *http.Request) (*http.Response,
 		}
 		return response, err
 	}
-	return doer.next.Do(authorizedRequest)
+	response, err := doer.next.Do(authorizedRequest)
+	// The proxy key cannot deduplicate a provider POST. Stop the transport
+	// retry loop before a later response can obscure a lost submission.
+	if err != nil && request.Method == http.MethodPost && isStructuredGeneration(request.Context()) {
+		return response, backoff.Permanent(err)
+	}
+	return response, err
 }

@@ -205,7 +205,7 @@ func TestDictatorVoiceExtractionPublishesOnlyGatewayVoiceIdentity(t *testing.T) 
 	if responseError != nil || response.State != MediaOperationStateSucceeded || len(response.Outputs) != 1 || response.Outputs[0].MIMEType != "application/json" {
 		t.Fatalf("response=%+v error=%v", response, responseError)
 	}
-	reader, resolveError := fixture.service.assets.resolve(fixture.tenant, response.Outputs[0].AssetID, "application/json")
+	reader, resolveError := fixture.service.assets.resolve(t.Context(), fixture.tenant, response.Outputs[0].AssetID, "application/json")
 	if resolveError != nil {
 		t.Fatal(resolveError)
 	}
@@ -215,7 +215,7 @@ func TestDictatorVoiceExtractionPublishesOnlyGatewayVoiceIdentity(t *testing.T) 
 		t.Fatalf("public voice=%s error=%v", publicBytes, readError)
 	}
 	var privateVoice mediaVoiceRecord
-	if queryError := fixture.database.Where("tenant_id = ? AND provider = ?", fixture.tenant.identifier.string(), ProviderNameDictator).First(&privateVoice).Error; queryError != nil || privateVoice.ProviderVoiceReference != "native-speaker-artifact" {
+	if queryError := fixture.database.Where(map[string]any{"tenant_id": fixture.tenant.identifier.string(), "provider": ProviderNameDictator}).First(&privateVoice).Error; queryError != nil || privateVoice.ProviderVoiceReference != "native-speaker-artifact" {
 		t.Fatalf("private voice=%+v error=%v", privateVoice, queryError)
 	}
 }

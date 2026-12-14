@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tyemirov/llm-proxy/internal/clientretry"
 	"github.com/tyemirov/llm-proxy/internal/constants"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"go.uber.org/zap"
@@ -57,7 +59,7 @@ func structuredRequestStatusHandler(store *structuredRequestStore) gin.HandlerFu
 			writeStructuredRequestError(ginContext, http.StatusInternalServerError, llmproxycontract.ErrorCodeStructuredRequestStore, "", "", "")
 			return
 		}
-		if record.State == structuredRequestStateFailed && !record.Asynchronous && llmproxycontract.RetryableStructuredFailure(record.StatusCode, record.FailureCode) {
+		if record.SubmissionRejected {
 			ginContext.Header(llmproxycontract.HeaderRetryAllowed, llmproxycontract.RetrySameIntent)
 		}
 		writeStructuredRequestRecord(ginContext, record, store.now().UTC())
@@ -90,6 +92,11 @@ func writeStructuredRequestRecord(ginContext *gin.Context, record structuredRequ
 			ElapsedSeconds: int64(elapsed / time.Second),
 		})
 	case structuredRequestStateFailed:
+		if remaining := record.RetryAt.Sub(now); remaining > 0 {
+			// Round up without overflowing a saturated duration.
+			seconds := (remaining-1)/time.Second + 1
+			ginContext.Header(headerRetryAfter, strconv.FormatInt(int64(seconds), 10))
+		}
 		statusCode := record.StatusCode
 		if statusCode < 400 || statusCode >= 600 {
 			statusCode = http.StatusBadGateway
@@ -201,7 +208,7 @@ func submitStructuredChatRequest(
 			completeAsyncStructuredRequest(ctx, upstreamProviders, chatRequest, requestTenant, intentSHA256, store, managedTenants, structuredLogger, requestStart)
 		})
 		if !transferred {
-			if err := store.fail(requestTenant, chatRequest.idempotencyKey, intentSHA256, http.StatusServiceUnavailable, llmproxycontract.ErrorCodeServiceUnavailable); err != nil {
+			if err := store.fail(requestTenant, chatRequest.idempotencyKey, intentSHA256, structuredFailure{status: http.StatusServiceUnavailable}); err != nil {
 				structuredLogger.Errorw("save rejected structured request", logFieldRequestID, record.ProxyRequestID)
 			}
 			writeStructuredRequestError(ginContext, http.StatusServiceUnavailable, llmproxycontract.ErrorCodeStructuredRequestFailed, structuredRequestStateFailed, llmproxycontract.ErrorCodeServiceUnavailable, record.ProxyRequestID)
@@ -225,8 +232,13 @@ func submitStructuredChatRequest(
 		}
 		markRequestOutcome(ginContext, requestFailureOutcome(requestError), managedRequestFailureOutcome(requestError))
 		statusCode := statusCodeForError(requestError)
-		failureStatus := structuredRecoveryStatus(statusCode, requestError)
-		if failError := store.fail(requestTenant, chatRequest.idempotencyKey, intentSHA256, failureStatus, structuredRequestFailureCause(failureStatus)); failError != nil {
+		var failError error
+		if errors.Is(requestError, errTextSubmissionUncertain) {
+			failError = store.uncertain(requestTenant, chatRequest.idempotencyKey, intentSHA256)
+		} else {
+			failError = store.fail(requestTenant, chatRequest.idempotencyKey, intentSHA256, structuredRecoveryFailure(statusCode, requestError, store.now().UTC()))
+		}
+		if failError != nil {
 			writeStructuredRequestError(ginContext, http.StatusInternalServerError, llmproxycontract.ErrorCodeStructuredRequestStore, "", "", "")
 			markRequestOutcome(ginContext, requestOutcomeProxyFailure, managedUsageOutcomeProxyError)
 			recordManagedUsage(managedTenants, structuredLogger, ginContext, requestTenant, usageEndpointV2, http.StatusInternalServerError, generation.usage, requestStart)
@@ -274,10 +286,13 @@ func completeAsyncStructuredRequest(ctx context.Context, upstreamProviders *prov
 	case ctx.Err() != nil:
 		status, outcome = statusClientClosedRequest, managedUsageOutcomeRequestTimeout
 		publish = func() error { return store.uncertain(requestTenant, request.idempotencyKey, intentSHA256) }
+	case errors.Is(executionError, errTextSubmissionUncertain):
+		status, outcome = statusCodeForError(executionError), managedRequestFailureOutcome(executionError)
+		publish = func() error { return store.uncertain(requestTenant, request.idempotencyKey, intentSHA256) }
 	default:
 		status, outcome = statusCodeForError(executionError), managedRequestFailureOutcome(executionError)
 		publish = func() error {
-			return store.fail(requestTenant, request.idempotencyKey, intentSHA256, status, structuredRequestFailureCause(status))
+			return store.fail(requestTenant, request.idempotencyKey, intentSHA256, structuredFailure{status: status})
 		}
 	}
 	if !publishAsyncStructuredResult(ctx, publish, logger) {
@@ -306,16 +321,17 @@ func publishAsyncStructuredResult(ctx context.Context, publish func() error, log
 }
 
 // A synchronous POST reports 502 for both upstream outages and invalid output.
-// Only an explicit transient upstream response permits a same-key retry.
-func structuredRecoveryStatus(status int, requestError error) int {
+// Only a transient rejection of the generation itself authorizes another attempt.
+func structuredRecoveryFailure(status int, requestError error, now time.Time) structuredFailure {
 	var submission *transientTextSubmissionError
-	if status != http.StatusBadGateway || !errors.As(requestError, &submission) {
-		return status
+	if !errors.As(requestError, &submission) {
+		return structuredFailure{status: status}
 	}
-	if submission.status == http.StatusRequestTimeout || submission.status == http.StatusGatewayTimeout {
-		return http.StatusGatewayTimeout
+	return structuredFailure{
+		status:             submission.recoveryStatus,
+		submissionRejected: true,
+		retryAt:            clientretry.Parse(submission.retryAfter).At(now),
 	}
-	return http.StatusServiceUnavailable
 }
 
 func structuredRequestFailureCause(statusCode int) string {

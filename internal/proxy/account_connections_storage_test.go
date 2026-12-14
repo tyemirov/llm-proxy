@@ -92,6 +92,11 @@ func TestAccountConnectionResponseStorage(t *testing.T) {
 		Store      *bool  `json:"store"`
 		Background bool   `json:"background"`
 		Previous   string `json:"previous_response_id"`
+		Text       struct {
+			Format struct {
+				Type string `json:"type"`
+			} `json:"format"`
+		} `json:"text"`
 	}
 	calls := make(chan providerCall, 20)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +111,9 @@ func TestAccountConnectionResponseStorage(t *testing.T) {
 			return
 		}
 		calls <- call
-		if call.Store != nil && !*call.Store && call.Previous == "" {
+		// Exercise synthesis on ordinary text. A structured generation
+		// must supply the final JSON in the original response.
+		if call.Store != nil && !*call.Store && call.Previous == "" && call.Text.Format.Type != "json_schema" {
 			_, _ = io.WriteString(w, `{"id":"storage-first","status":"completed","output":[{"type":"reasoning"}]}`)
 			return
 		}
@@ -189,7 +196,7 @@ func TestAccountConnectionResponseStorage(t *testing.T) {
 	structured := structuredV2Body("Synthetic classification", false, storageTestModel)
 	const identity = "test-storage:structured"
 	connection.request(t, server, "/v2?store=false", structured, identity, http.StatusOK)
-	assertPosts(false, "", "storage-first")
+	assertPosts(false, "")
 	connection.patch(t, router, true)
 	connection.request(t, server, "/v2?store=false", structured, identity, http.StatusOK)
 	connection.request(t, server, "/v2?store=true", structured, identity, http.StatusConflict)

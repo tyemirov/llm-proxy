@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/color"
 	"io"
@@ -12,13 +13,13 @@ import (
 	"strconv"
 )
 
-func (adapter *imageGenerationAdapter) readEditingAsset(owner, assetID string) ([]byte, tenantAssetMetadata, error) {
+func (adapter *imageGenerationAdapter) readEditingAsset(ctx context.Context, owner, assetID string) ([]byte, tenantAssetMetadata, error) {
 	requestTenant := tenant{identifier: tenantID(owner)}
 	metadata, err := adapter.assets.metadata(requestTenant, assetID)
 	if err != nil || metadata.SizeBytes > int64(adapter.limits[imageLimitInputBytes]) || !slices.Contains([]string{"image/png", "image/jpeg", "image/webp"}, metadata.MIMEType) {
 		return nil, tenantAssetMetadata{}, errMediaOperationInvalid
 	}
-	reader, err := adapter.assets.resolve(requestTenant, assetID, metadata.MIMEType)
+	reader, err := adapter.assets.resolve(ctx, requestTenant, assetID, metadata.MIMEType)
 	if err != nil {
 		return nil, tenantAssetMetadata{}, errMediaOperationInvalid
 	}
@@ -30,7 +31,7 @@ func (adapter *imageGenerationAdapter) readEditingAsset(owner, assetID string) (
 	return data, metadata, nil
 }
 
-func (adapter *imageGenerationAdapter) validateEditingInputs(owner string, input imageGenerationInput) ([]string, error) {
+func (adapter *imageGenerationAdapter) validateEditingInputs(ctx context.Context, owner string, input imageGenerationInput) ([]string, error) {
 	if len(input.ImageAssetIDs) == 0 || len(input.ImageAssetIDs) > adapter.limits[imageLimitInputs] {
 		return nil, errMediaOperationInvalid
 	}
@@ -40,7 +41,7 @@ func (adapter *imageGenerationAdapter) validateEditingInputs(owner string, input
 	}
 	var first image.Config
 	for index, assetID := range identifiers {
-		data, metadata, err := adapter.readEditingAsset(owner, assetID)
+		data, metadata, err := adapter.readEditingAsset(ctx, owner, assetID)
 		if err != nil {
 			return nil, err
 		}
@@ -79,11 +80,11 @@ func imageMaskHasAlpha(model color.Model) bool {
 	return false
 }
 
-func (adapter *imageGenerationAdapter) editingBody(owner string, input imageGenerationInput, controls imageGenerationControls) (io.ReadCloser, string) {
+func (adapter *imageGenerationAdapter) editingBody(ctx context.Context, owner string, input imageGenerationInput, controls imageGenerationControls) (io.ReadCloser, string) {
 	reader, writer := io.Pipe()
 	form := multipart.NewWriter(writer)
 	go func() {
-		err := adapter.writeEditingForm(form, owner, input, controls)
+		err := adapter.writeEditingForm(ctx, form, owner, input, controls)
 		if err == nil {
 			err = form.Close()
 		}
@@ -92,7 +93,7 @@ func (adapter *imageGenerationAdapter) editingBody(owner string, input imageGene
 	return reader, form.FormDataContentType()
 }
 
-func (adapter *imageGenerationAdapter) writeEditingForm(form *multipart.Writer, owner string, input imageGenerationInput, controls imageGenerationControls) error {
+func (adapter *imageGenerationAdapter) writeEditingForm(ctx context.Context, form *multipart.Writer, owner string, input imageGenerationInput, controls imageGenerationControls) error {
 	fields := [][2]string{
 		{"model", adapter.offering.ProviderModel}, {"prompt", input.Prompt},
 		{"quality", controls.Quality}, {"size", controls.Size}, {"background", controls.Background},
@@ -110,18 +111,18 @@ func (adapter *imageGenerationAdapter) writeEditingForm(form *multipart.Writer, 
 		}
 	}
 	for _, assetID := range input.ImageAssetIDs {
-		if err := adapter.writeEditingAsset(form, owner, assetID, "image[]"); err != nil {
+		if err := adapter.writeEditingAsset(ctx, form, owner, assetID, "image[]"); err != nil {
 			return err
 		}
 	}
 	if input.MaskAssetID != "" {
-		return adapter.writeEditingAsset(form, owner, input.MaskAssetID, "mask")
+		return adapter.writeEditingAsset(ctx, form, owner, input.MaskAssetID, "mask")
 	}
 	return nil
 }
 
-func (adapter *imageGenerationAdapter) writeEditingAsset(form *multipart.Writer, owner, assetID, field string) error {
-	data, metadata, err := adapter.readEditingAsset(owner, assetID)
+func (adapter *imageGenerationAdapter) writeEditingAsset(ctx context.Context, form *multipart.Writer, owner, assetID, field string) error {
+	data, metadata, err := adapter.readEditingAsset(ctx, owner, assetID)
 	if err != nil {
 		return err
 	}

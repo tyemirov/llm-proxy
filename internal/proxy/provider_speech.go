@@ -158,7 +158,7 @@ func (adapter *providerConversionAdapter) Execute(ctx context.Context, request M
 	if err != nil {
 		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationInvalid.Error()}
 	}
-	asset, err := adapter.assets.resolve(owner, input.AudioAssetID, metadata.MIMEType)
+	asset, err := adapter.assets.resolve(ctx, owner, input.AudioAssetID, metadata.MIMEType)
 	if err != nil {
 		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationInvalid.Error()}
 	}
