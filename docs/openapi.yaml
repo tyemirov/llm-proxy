@@ -1685,7 +1685,9 @@ paths:
         Returns the terminal JSON result, a safe in-progress receipt, or a safe
         terminal failure for the authenticated tenant and exact Idempotency-Key.
         This operation never dispatches provider work. Durable status responses
-        set Cache-Control to no-store.
+        set Cache-Control to no-store. An uncertain submission returns 409.
+        When the proxy authorizes a retry, wait for any remaining Retry-After
+        delay before resubmitting the original intent and key.
       tags:
         - Proxy
       security:
@@ -1715,9 +1717,9 @@ paths:
         '502':
           $ref: '#/components/responses/StructuredRequestFailed'
         '503':
-          $ref: '#/components/responses/StructuredRequestFailed'
+          $ref: '#/components/responses/StructuredRequestTemporaryFailure'
         '504':
-          $ref: '#/components/responses/StructuredRequestFailed'
+          $ref: '#/components/responses/StructuredRequestTemporaryFailure'
   /model/v1/capabilities:
     get:
       operationId: getTenantMediaCapabilities
@@ -2191,6 +2193,8 @@ paths:
           $ref: '#/components/responses/AssetFailure'
         '410':
           $ref: '#/components/responses/AssetFailure'
+        '499':
+          $ref: '#/components/responses/CallerClosed'
         '500':
           $ref: '#/components/responses/AssetFailure'
   /dictate:
@@ -6197,7 +6201,7 @@ components:
               - $ref: '#/components/schemas/ProviderErrorEnvelope'
               - $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
     V2RateLimited:
-      description: Ingress throttled the submission, the provider rate limited a synchronous call, or an async replay returned a saved terminal provider failure.
+      description: Ingress throttled the submission, the provider rate limited a synchronous call, or a replay returned a saved terminal provider failure.
       x-llm-proxy-empty-response-required-header: Retry-After
       x-llm-proxy-empty-response-absent-header: X-LLM-Proxy-Structured-Request-State
       headers:
@@ -6208,7 +6212,7 @@ components:
         X-LLM-Proxy-Request-ID:
           $ref: '#/components/headers/ProxyRequestID'
         Retry-After:
-          description: Present on ingress throttling or when a synchronous provider supplied a valid retry time.
+          description: The ingress or provider retry time, or the remaining whole seconds on a structured replay during the provider cooldown.
           schema:
             type: string
             minLength: 1
@@ -6220,7 +6224,7 @@ components:
               - $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
     V2Unavailable:
       description: >-
-        The request queue is full, financial admission is unavailable, async work reached a saved
+        The request queue is full, financial admission is unavailable, a replay returned a saved
         unavailable outcome, or the buffered request memory budget cannot admit the request. A
         memory budget rejection occurs before the body is read, returns
         request_memory_capacity_exceeded in the proxy error envelope, and sets Retry-After.
@@ -6230,7 +6234,7 @@ components:
         X-LLM-Proxy-Request-Timeout-Seconds:
           $ref: '#/components/headers/ResolvedRequestTimeout'
         Retry-After:
-          $ref: '#/components/headers/RequestMemoryRetryAfter'
+          $ref: '#/components/headers/RetryDelaySeconds'
       content:
         text/plain:
           schema:
@@ -6242,8 +6246,10 @@ components:
               - $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
               - $ref: '#/components/schemas/ProxyErrorEnvelope'
     V2Timeout:
-      description: The request or upstream operation timed out. A retained async failure uses the durable error representation.
+      description: The request or upstream operation timed out. A replay during a provider cooldown returns the saved failure and remaining delay.
       headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryDelaySeconds'
         Preference-Applied:
           $ref: '#/components/headers/AsyncPreferenceApplied'
         X-LLM-Proxy-Request-Timeout-Seconds:
@@ -6256,6 +6262,7 @@ components:
           schema:
             oneOf:
               - $ref: '#/components/schemas/ProxyErrorEnvelope'
+              - $ref: '#/components/schemas/ProviderErrorEnvelope'
               - $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
     StructuredRequestExpired:
       description: The saved hosted or asynchronous result expired. The retained request identity prevents another execution.
@@ -6325,8 +6332,21 @@ components:
           schema:
             $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
     StructuredRequestFailed:
-      description: The durable request reached a safe terminal provider failure.
+      description: The durable request failed without authorization to repeat the submission.
       headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        X-LLM-Proxy-Structured-Request-State:
+          $ref: '#/components/headers/StructuredRequestState'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
+    StructuredRequestTemporaryFailure:
+      description: The durable request timed out or the service was unavailable. The retry permission header identifies a confirmed temporary submission rejection.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryDelaySeconds'
         X-LLM-Proxy-Retry-Allowed:
           $ref: '#/components/headers/RetryAllowed'
         Cache-Control:
@@ -6350,7 +6370,7 @@ components:
         X-LLM-Proxy-Retry-Allowed:
           $ref: '#/components/headers/RetryAllowed'
         Retry-After:
-          description: Present on the empty ingress response. Specifies when to read status again.
+          description: On an empty ingress response, specifies when to read status again. On a saved rejection, gives the remaining provider cooldown in whole seconds rounded up.
           schema:
             type: string
             minLength: 1
@@ -6704,6 +6724,14 @@ components:
       schema:
         type: string
         pattern: '^[0-9]+$'
+    RetryDelaySeconds:
+      description: >-
+        Minimum delay in seconds. A saved structured rejection returns the
+        remaining provider cooldown rounded up until the deadline passes.
+        A request memory rejection returns the admission delay.
+      schema:
+        type: string
+        pattern: '^[0-9]+$'
     SafeRetryAfter:
       description: Present only when the provider supplied a syntactically valid Retry-After value. Delta seconds are normalized to unsigned decimal form and HTTP dates are normalized to IMF-fixdate.
       schema:
@@ -6725,9 +6753,10 @@ components:
         const: completed
     RetryAllowed:
       description: >-
-        A recorded synchronous customer-owned request can be resubmitted with
-        the same intent after provider_rate_limited (429), service_unavailable
-        (503), or request_timeout (504).
+        The proxy confirmed a temporary rejection of a synchronous customer-owned
+        submission. Repeat the same intent and key after any Retry-After delay.
+        Eligible causes are provider_rate_limited (429), service_unavailable
+        (503), and request_timeout (504).
       schema:
         const: same-intent
     OptionalTokenCount:

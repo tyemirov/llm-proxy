@@ -23,7 +23,9 @@ When the application adapter rejects a request, Swift and Kotlin decode an `Appl
 
 Call `GET /v1/models?operation=text` through the typed `listClientModels` operation for tenant-authorized text offerings, and use any returned `id` as the exact model ID. Each record's `llm_proxy_text_offering` describes its controls, reasoning values, and limits. Native completion metadata includes the resolved provider and model, request ID, completion state, and measured token counts when available.
 
-Go, Python, Node.js, Swift, and Kotlin support opt-in, bounded recovery for eligible operations. Use the original request key or resource ID to check accepted work. Status reads honor `Retry-After` and keep the last complete response on deadline or cancellation. An explicit option permits one repeat of the same native request when the status read returns `X-LLM-Proxy-Retry-Allowed: same-intent`. Media cancellation uses the cancellation operation. [Request execution](request-execution.md)
+Go, Python, Node.js, Swift, and Kotlin support opt-in, bounded recovery for eligible operations. Use the original request key or resource ID to check accepted work. Status reads honor `Retry-After` and keep the last complete response on deadline or cancellation. Media cancellation uses the cancellation operation.
+
+An explicit option permits one repeat of the same native request when the status read returns `X-LLM-Proxy-Retry-Allowed: same-intent`. Wait for the remaining `Retry-After` delay on that response. An uncertain submission keeps its original key for reconciliation. See [request execution](request-execution.md) for the failure codes and retry rules.
 
 Run `make test-sdk-conformance` for the clean Go, Python, and Node consumers. Run `make test-sdk-conformance-ios` on macOS with Xcode and `make test-sdk-conformance-android` with the Android SDK and an emulator image. The corpus validates every application operation and media request variant through the installed package's public interface. [Conformance suite](../tests/sdk-conformance/README.md).
 

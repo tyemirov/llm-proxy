@@ -584,9 +584,12 @@ The [general file guide](https://ai.google.dev/gemini-api/docs/file-input-method
 The catalog uses the media-specific bound for the input types that these routes support.
 The Files API handles attachments when the encoded request exceeds that bound.
 For `audio/mp4` attachments, the proxy checks that each track contains AAC samples and that each chunk or fragment run fits within a media payload (`mdat`).
+The movie header (`mvhd`) and each track's media header (`mdhd`) must specify positive timescales.
+The proxy accepts 32-bit and extended 64-bit box sizes for top-level boxes, track metadata, sample tables, and fragment runs.
 A final `mdat` with size zero extends to the end of the recording.
 The proxy accepts standard (`stsz`) and compact (`stz2`) sample sizes.
-It limits the movie metadata box (`moov`) and each fragment metadata box (`moof`) to 32 MiB per box.
+It limits the movie metadata box (`moov`) and each fragment metadata box (`moof`) to 32 MiB per box, including the original header.
+If the caller disconnects or the request times out, the proxy stops checking the stored asset checksum and the recording metadata before dispatch.
 The Gemini adapter uses `audio/m4a` for inline content, Files uploads, and file references. It preserves the original asset and request identity.
 The catalog records the image guide as the common bound's source, verified on September 5, 2026.
 See [current Gemini candidates](gemini-current-models.md) for qualification state.
