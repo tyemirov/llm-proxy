@@ -155,7 +155,7 @@ func generateVertexContent(ctx context.Context, httpClient HTTPDoer, provider pr
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return textGenerationResult{}, newProviderHTTPError(response.StatusCode, response.Header)
+		return textGenerationResult{}, textSubmissionError(newProviderHTTPError(response.StatusCode, response.Header))
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, vertexResponseLimit+1))
 	if err != nil {

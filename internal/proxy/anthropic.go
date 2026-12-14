@@ -132,7 +132,7 @@ func (client *anthropicMessagesClient) generateText(parentContext context.Contex
 
 	statusCode, responseBytes, responseHeader, _, requestError := utils.PerformHTTPRequest(client.httpClient.Do, httpRequest, structuredLogger, logEventProviderRequestError)
 	if responseError := providerResponseError(statusCode, responseHeader, requestError); responseError != nil {
-		return textGenerationResult{}, responseError
+		return textGenerationResult{}, textSubmissionError(responseError)
 	}
 	generation, parseError := parseAnthropicMessagesResponse(responseBytes)
 	if parseError != nil {

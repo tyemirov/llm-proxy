@@ -37,7 +37,7 @@ func TestSDKApplicationBoundaryRealGatewayParityAndRecovery(t *testing.T) {
 	const bobCredential = "sdk-real-application-bob"
 	const fixtureText = "SDK gateway boundary result"
 	var dispatches atomic.Int32
-	var rejectNext atomic.Bool
+	var rejectNext atomic.Int32
 	var omitUsage atomic.Bool
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		dispatches.Add(1)
@@ -54,11 +54,11 @@ func TestSDKApplicationBoundaryRealGatewayParityAndRecovery(t *testing.T) {
 				t.Error("application or tenant credential reached the provider request")
 			}
 		}
-		if rejectNext.Swap(false) {
+		if status := rejectNext.Swap(0); status != 0 {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Retry-After", "0")
-			w.WriteHeader(http.StatusTooManyRequests)
-			_, _ = io.WriteString(w, `{"error":{"code":"rate_limit_exceeded","message":"controlled transient throttling"}}`)
+			w.WriteHeader(int(status))
+			_, _ = io.WriteString(w, `{"error":{"message":"controlled upstream failure"}}`)
 			return
 		}
 		result := fixtureText
@@ -321,7 +321,7 @@ func TestSDKApplicationBoundaryRealGatewayParityAndRecovery(t *testing.T) {
 	}
 
 	beforeRetry := dispatches.Load()
-	rejectNext.Store(true)
+	rejectNext.Store(http.StatusTooManyRequests)
 	transientBody := bytes.Replace(structuredBody, []byte("gpt-6-sol"), []byte("claude-sonnet-5"), 1)
 	const transientPath = "/api/llm/v2?provider=anthropic&format=application/json"
 	status, _, throttled := perform(application.URL, "POST", transientPath, aliceCredential, "application/json", "sdk-transient-retry", transientBody)
@@ -341,5 +341,22 @@ func TestSDKApplicationBoundaryRealGatewayParityAndRecovery(t *testing.T) {
 	status, _, repeatedRetry := perform(application.URL, "POST", transientPath, aliceCredential, "application/json", "sdk-transient-retry", transientBody)
 	if status != http.StatusOK || !bytes.Equal(normalizedJSON(repeatedRetry), normalizedJSON(structured)) || dispatches.Load() != beforeRetry+2 {
 		t.Fatalf("recovered request dispatched again: status=%d body=%s calls=%d", status, repeatedRetry, dispatches.Load()-beforeRetry)
+	}
+
+	const gatewayKey = "sdk-bad-gateway"
+	beforeRetry = dispatches.Load()
+	rejectNext.Store(http.StatusBadGateway)
+	status, _, _ = perform(application.URL, "POST", transientPath, aliceCredential, "application/json", gatewayKey, transientBody)
+	if status != http.StatusBadGateway {
+		t.Fatalf("upstream gateway failure returned %d", status)
+	}
+	status, retryAllowed, observed := perform(application.URL, "GET", "/api/llm/v2/requests", aliceCredential, "", gatewayKey, nil)
+	if status != http.StatusServiceUnavailable || retryAllowed.Get(llmproxycontract.HeaderRetryAllowed) != llmproxycontract.RetrySameIntent ||
+		!bytes.Contains(observed, []byte(llmproxycontract.ErrorCodeServiceUnavailable)) || dispatches.Load() != beforeRetry+1 {
+		t.Fatalf("gateway failure status=%d body=%s calls=%d", status, observed, dispatches.Load()-beforeRetry)
+	}
+	status, _, retried = perform(application.URL, "POST", transientPath, aliceCredential, "application/json", gatewayKey, transientBody)
+	if status != http.StatusOK || !bytes.Equal(normalizedJSON(retried), normalizedJSON(structured)) || dispatches.Load() != beforeRetry+2 {
+		t.Fatalf("gateway retry status=%d calls=%d", status, dispatches.Load()-beforeRetry)
 	}
 }

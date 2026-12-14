@@ -287,7 +287,7 @@ func (client *geminiInteractionsClient) createInteraction(parentContext context.
 		structuredLogger,
 	)
 	if requestError != nil {
-		return geminiInteractionSnapshot{}, requestError
+		return geminiInteractionSnapshot{}, textSubmissionError(requestError)
 	}
 	return newGeminiInteractionSnapshot(responseBytes)
 }

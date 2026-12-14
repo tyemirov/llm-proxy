@@ -102,7 +102,7 @@ func (client *OpenAIClient) openAIRequest(parentContext context.Context, openAIK
 	statusCode, responseBytes, _, latencyMillis, requestError := client.performResponsesRequest(httpRequest, structuredLogger, logEventOpenAIRequestError)
 	if requestError != nil {
 		recordOpenAIProgress(parentContext, structuredLogger, telemetryProgressKindOpenAICreate, openAIResponseSnapshot{}, requestError)
-		return textGenerationResult{}, requestError
+		return textGenerationResult{}, textSubmissionError(requestError)
 	}
 
 	responseSnapshot, snapshotError := codec.decodeOpenAI(responseBytes)

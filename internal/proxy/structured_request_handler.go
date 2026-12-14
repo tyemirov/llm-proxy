@@ -225,7 +225,8 @@ func submitStructuredChatRequest(
 		}
 		markRequestOutcome(ginContext, requestFailureOutcome(requestError), managedRequestFailureOutcome(requestError))
 		statusCode := statusCodeForError(requestError)
-		if failError := store.fail(requestTenant, chatRequest.idempotencyKey, intentSHA256, statusCode, structuredRequestFailureCause(statusCode)); failError != nil {
+		failureStatus := structuredRecoveryStatus(statusCode, requestError)
+		if failError := store.fail(requestTenant, chatRequest.idempotencyKey, intentSHA256, failureStatus, structuredRequestFailureCause(failureStatus)); failError != nil {
 			writeStructuredRequestError(ginContext, http.StatusInternalServerError, llmproxycontract.ErrorCodeStructuredRequestStore, "", "", "")
 			markRequestOutcome(ginContext, requestOutcomeProxyFailure, managedUsageOutcomeProxyError)
 			recordManagedUsage(managedTenants, structuredLogger, ginContext, requestTenant, usageEndpointV2, http.StatusInternalServerError, generation.usage, requestStart)
@@ -302,6 +303,19 @@ func publishAsyncStructuredResult(ctx context.Context, publish func() error, log
 			}
 		}
 	}
+}
+
+// A synchronous POST reports 502 for both upstream outages and invalid output.
+// Only an explicit transient upstream response permits a same-key retry.
+func structuredRecoveryStatus(status int, requestError error) int {
+	var submission *transientTextSubmissionError
+	if status != http.StatusBadGateway || !errors.As(requestError, &submission) {
+		return status
+	}
+	if submission.status == http.StatusRequestTimeout || submission.status == http.StatusGatewayTimeout {
+		return http.StatusGatewayTimeout
+	}
+	return http.StatusServiceUnavailable
 }
 
 func structuredRequestFailureCause(statusCode int) string {

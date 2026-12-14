@@ -39,6 +39,25 @@ type providerHTTPError struct {
 	retryableHint bool
 }
 
+// Only a generation submission can authorize another generation. A failed
+// poll or cleanup may refer to an already accepted provider request.
+type transientTextSubmissionError struct {
+	error
+	status int
+}
+
+func (failure *transientTextSubmissionError) Unwrap() error {
+	return failure.error
+}
+
+func textSubmissionError(err error) error {
+	status, _, retryable, known := providerHTTPMetadata(err)
+	if !known || !retryable {
+		return err
+	}
+	return &transientTextSubmissionError{error: err, status: status}
+}
+
 type providerTerminalFailure interface {
 	error
 	providerFailureCodes() []string

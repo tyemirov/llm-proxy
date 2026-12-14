@@ -168,7 +168,7 @@ func (client *openAICompatibleChatClient) generateText(parentContext context.Con
 	}
 	statusCode, responseBytes, responseHeader, _, requestError := utils.PerformHTTPRequest(client.httpClient.Do, httpRequest, structuredLogger, logEventProviderRequestError)
 	if responseError := providerResponseError(statusCode, responseHeader, requestError); responseError != nil {
-		return textGenerationResult{}, responseError
+		return textGenerationResult{}, textSubmissionError(responseError)
 	}
 	generation, parseError := parseChatCompletionResponse(responseBytes, modelIdentifier.chatResponsePolicy, client.outputLimitPolicy)
 	if client.outputLimitPolicy == textOutputLimitContinue && errors.Is(parseError, errProviderOutputLimitReached) && generation.chatCompletionReasoningContent != nil {

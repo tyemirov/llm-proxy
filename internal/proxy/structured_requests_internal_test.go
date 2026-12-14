@@ -594,6 +594,53 @@ func TestSubmitStructuredChatRequestLifecycle(testingInstance *testing.T) {
 		}
 	})
 
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+		cause  string
+		retry  string
+	}{
+		{"upstream bad gateway", textSubmissionError(newProviderHTTPError(http.StatusBadGateway, nil)), 503, "service_unavailable", "same-intent"},
+		{"upstream unavailable", textSubmissionError(newProviderHTTPError(http.StatusServiceUnavailable, nil)), 503, "service_unavailable", "same-intent"},
+		{"upstream timeout", textSubmissionError(newProviderHTTPError(http.StatusGatewayTimeout, nil)), 504, "request_timeout", "same-intent"},
+		{"upstream rejection", textSubmissionError(newProviderHTTPError(http.StatusBadRequest, nil)), 502, "provider_error", ""},
+		{"ambiguous transport", textSubmissionError(ErrProviderAPI), 502, "provider_error", ""},
+		{"invalid output", newStructuredOutputResponseFailure(structuredOutputNotJSON, nil), 502, "provider_error", ""},
+		{"failed status read", newProviderHTTPError(http.StatusBadGateway, nil), 502, "provider_error", ""},
+		{"unclassified error", ErrProviderAPI, 502, "provider_error", ""},
+	} {
+		testingInstance.Run(tc.name, func(subtest *testing.T) {
+			store, err := newStructuredRequestStore(subtest.TempDir(), 10, nil)
+			if err != nil {
+				subtest.Fatal(err)
+			}
+			chatRequest, providers := structuredSubmitRequest(schema, "provider-status", func(context.Context, *providerRouter, chatRequestParameters, *zap.SugaredLogger) (textGenerationResult, error) {
+				return textGenerationResult{}, tc.err
+			})
+			submit, original := structuredSubmitContext(subtest, context.Background())
+			submitStructuredChatRequest(submit, providers, chatRequest, requestTenant, body, store, managedTenants, logger, time.Now())
+			if original.Code != http.StatusBadGateway {
+				subtest.Fatalf("submission status = %d", original.Code)
+			}
+			response := httptest.NewRecorder()
+			read, _ := gin.CreateTestContext(response)
+			read.Request = httptest.NewRequest(http.MethodGet, "/v2/requests", nil)
+			read.Request.Header.Set(llmproxycontract.HeaderIdempotencyKey, chatRequest.idempotencyKey)
+			read.Set(contextKeyTenant, requestTenant)
+			structuredRequestStatusHandler(store)(read)
+			var result structuredRequestErrorEnvelope
+			if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+				subtest.Fatal(err)
+			}
+			retry := response.Header().Get(llmproxycontract.HeaderRetryAllowed)
+			if response.Code != tc.status || result.Error.Cause != tc.cause || result.Error.State != structuredRequestStateFailed ||
+				result.Error.ProxyRequestID == "" || result.Error.Code != llmproxycontract.ErrorCodeStructuredRequestFailed || retry != tc.retry {
+				subtest.Fatalf("status=%d retry=%q body=%s", response.Code, retry, response.Body.String())
+			}
+		})
+	}
+
 	testingInstance.Run("provider failure persistence", func(subtest *testing.T) {
 		store, _ := newStructuredRequestStore(subtest.TempDir(), 10, nil)
 		chatRequest, providers := structuredSubmitRequest(schema, "failure-persist", func(context.Context, *providerRouter, chatRequestParameters, *zap.SugaredLogger) (textGenerationResult, error) {

@@ -79,7 +79,7 @@ func (client responsesCodec) generateText(ctx context.Context, apiKey, endpointU
 	}
 	status, body, headers, _, err := utils.PerformHTTPRequest(client.httpClient.Do, request, logger, logEventProviderRequestError)
 	if err := providerResponseError(status, headers, err); err != nil {
-		return textGenerationResult{}, err
+		return textGenerationResult{}, textSubmissionError(err)
 	}
 	return client.parse(body)
 }
