@@ -17,21 +17,27 @@ import (
 	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
 )
 
-// The fixtures contain a short 16 kHz AAC tone, with a second video track in voice-video.mp4.
+// All three M4A layouts carry the same three 16 kHz AAC packets. The EOF
+// fixture puts moov first and uses a zero size for the final mdat. The
+// fragmented fixture has empty initial tables and two moof/mdat pairs.
 func TestGeminiAudioMP4Narration(t *testing.T) {
-	recording := audioMP4Fixture(t, "voice.m4a")
 	for _, scenario := range []struct {
 		name     string
+		fixture  string
 		mimeType string
 		stored   bool
 		files    bool
 	}{
-		{"direct", "audio/mp4", false, false},
-		{"stored", "audio/mp4", true, false},
-		{"stored via Files", "audio/mp4", true, true},
-		{"M4A", "audio/m4a", false, false},
+		{"direct", "voice.m4a", "audio/mp4", false, false},
+		{"stored", "voice.m4a", "audio/mp4", true, false},
+		{"stored via Files", "voice.m4a", "audio/mp4", true, true},
+		{"direct to EOF", "voice-eof.m4a", "audio/mp4", false, false},
+		{"stored to EOF via Files", "voice-eof.m4a", "audio/mp4", true, true},
+		{"fragmented", "voice-fragmented.m4a", "audio/mp4", true, false},
+		{"M4A", "voice.m4a", "audio/m4a", false, false},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
+			recording := audioMP4Fixture(t, scenario.fixture)
 			var uploads, interactions, deletes atomic.Int32
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				fileURI := "http://" + r.Host + "/files/voice"
@@ -142,6 +148,8 @@ func TestGeminiAudioMP4RejectionsBeforeDispatch(t *testing.T) {
 	router := mediaAssetRouter(t, upstream.URL, t.TempDir(), testfixtures.ModelCatalog(t), 60)
 	video := audioMP4Fixture(t, "voice-video.mp4")
 	audio := audioMP4Fixture(t, "voice.m4a")
+	eof := audioMP4Fixture(t, "voice-eof.m4a")
+	fragmented := audioMP4Fixture(t, "voice-fragmented.m4a")
 	for _, scenario := range []struct {
 		name     string
 		data     []byte
@@ -151,6 +159,10 @@ func TestGeminiAudioMP4RejectionsBeforeDispatch(t *testing.T) {
 		{"video", video, "video/mp4", "unsupported audio MIME type"},
 		{"unsupported audio", audio, "audio/ogg", "unsupported audio MIME type"},
 		{"malformed", audio[:48], "audio/mp4", "invalid audio/mp4"},
+		{"missing chunk offsets", bytes.Replace(audio, []byte("stco"), []byte("free"), 1), "audio/mp4", "invalid audio/mp4 sample"},
+		{"missing sample sizes", bytes.Replace(audio, []byte("stsz"), []byte("free"), 1), "audio/mp4", "invalid audio/mp4 sample"},
+		{"short final payload", eof[:len(eof)-1], "audio/mp4", "invalid audio/mp4 sample"},
+		{"missing fragment runs", bytes.ReplaceAll(fragmented, []byte("trun"), []byte("free")), "audio/mp4", "invalid audio/mp4 sample"},
 		{"video after audio", video, "audio/mp4", "video track"},
 		{"unsupported codec", bytes.Replace(audio, []byte("mp4a"), []byte("test"), 1), "audio/mp4", "unsupported audio/mp4 codec"},
 	} {
