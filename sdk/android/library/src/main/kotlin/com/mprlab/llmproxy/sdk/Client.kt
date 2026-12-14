@@ -225,8 +225,14 @@ class Client(private val config: ClientConfig, private val transport: Transport 
             if (bodyMetadata.getBoolean("required") && request.body == null) throw SDKInputException("sdk_body_required")
             if (request.body != null) {
                 val media = request.contentType.substringBefore(";").trim().lowercase(Locale.ROOT)
-                if (media !in strings(bodyMetadata.getJSONArray("contentTypes"))) throw SDKInputException("sdk_content_type_unsupported")
-                if (media == "application/json" && headers["content-encoding"].let { it == null || it == "identity" }) validateJSONSchema(JSONValue.parse(bodyMetadata.getJSONObject("content").getJSONObject(media).toString()), JSONValue.parse(requireNotNull(request.body).toString(Charsets.UTF_8)))
+                if (media.isEmpty() || (operation != Operation.UPLOAD_TENANT_ASSET && media !in strings(bodyMetadata.getJSONArray("contentTypes"))))
+                    throw SDKInputException("sdk_content_type_unsupported")
+                // The API owns accepted formats, including MIME fields nested in message JSON.
+                val mediaRequest = operation == Operation.UPLOAD_TENANT_ASSET || operation == Operation.POST_V2_MESSAGES
+                if (!mediaRequest && media == "application/json" && headers["content-encoding"].let { it == null || it == "identity" }) {
+                    val schema = bodyMetadata.getJSONObject("content").getJSONObject(media)
+                    validateJSONSchema(JSONValue.parse(schema.toString()), JSONValue.parse(requireNotNull(request.body).toString(Charsets.UTF_8)))
+                }
                 headers["Content-Type"] = request.contentType
             }
         }

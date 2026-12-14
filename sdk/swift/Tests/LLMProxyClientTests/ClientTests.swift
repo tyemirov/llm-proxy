@@ -13,6 +13,15 @@ final class ClientTests: XCTestCase {
         XCTAssertEqual(try Client.operationIDs(), Set(Operation.allCases.map(\.rawValue)))
     }
 
+    func testUploadPreservesNewMediaTypeAndBytes() async throws {
+        let client = try Client(applicationURL: URL(string: "https://app.example")!, accessToken: { "token" })
+        let data = Data([0, 255, 3])
+        let input = SDKRequest(contentType: "audio/x-future", body: .bytes(data))
+        let request = try await client.makeRequest(.uploadTenantAsset, input)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "audio/x-future")
+        XCTAssertEqual(request.httpBody, data)
+    }
+
     func testResponsePreservesExactBytesAndPendingMetadata() throws {
         let response = SDKResponse(status: 202, headers: ["retry-after": "2"], bytes: Data([0, 255, 3]))
         XCTAssertEqual(response.bytes, Data([0, 255, 3]))

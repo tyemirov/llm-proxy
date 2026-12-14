@@ -46,6 +46,22 @@ class ClientTest {
     }
 
     @Test
+    fun uploadAndMessageForwardNewMediaTypes() = runBlocking {
+        val calls = mutableListOf<WireRequest>()
+        val client = Client(ClientConfig("https://app.example") { "token" }, Transport { request ->
+            calls.add(request)
+            SDKResponse(200, byteArrayOf(), emptyMap())
+        })
+        val data = byteArrayOf(0, -1, 3)
+        client.call(Operation.UPLOAD_TENANT_ASSET, SDKRequest(contentType = "audio/x-future", body = data))
+        assertEquals("audio/x-future", calls.single().headers["Content-Type"])
+        assertArrayEquals(data, calls.single().body)
+        val message = """{"messages":[{"role":"user","content":"Review","attachments":[{"type":"audio","mime_type":"audio/x-future","data":"AP8D"}]}]}"""
+        client.call(Operation.POST_V2_MESSAGES, SDKRequest(contentType = "application/json", body = message.toByteArray()))
+        assertArrayEquals(message.toByteArray(), calls.last().body)
+    }
+
+    @Test
     fun authOverridesFailBeforeTransport() = runBlocking {
         val client = Client(ClientConfig("https://app.example") { "token" }, Transport { error("unexpected transport") })
         try {

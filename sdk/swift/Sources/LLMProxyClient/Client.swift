@@ -183,7 +183,7 @@ public actor Client {
         Set(try Profile.load().operations.keys)
     }
 
-    public func call(_ operation: Operation, _ input: SDKRequest = SDKRequest()) async throws -> SDKResponse {
+    func makeRequest(_ operation: Operation, _ input: SDKRequest) async throws -> URLRequest {
         guard let binding = profile.operations[operation.rawValue] else {
             throw SDKError.invalidRequest("operation has no SDK binding")
         }
@@ -228,8 +228,9 @@ public actor Client {
                 return ""
             }()
             let mediaType = contentType.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased()
-            guard contentType.rangeOfCharacter(from: .newlines) == nil,
-                  binding.request?.contentTypes.contains(mediaType) == true else {
+            guard !mediaType.isEmpty, contentType.rangeOfCharacter(from: .controlCharacters) == nil,
+                  let declared = binding.request?.contentTypes,
+                  operation == .uploadTenantAsset || declared.contains(mediaType) else {
                 throw SDKError.invalidRequest("operation does not accept the request content type")
             }
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
@@ -242,6 +243,11 @@ public actor Client {
                 request.httpBody = try multipart(parts, boundary)
             }
         }
+        return request
+    }
+
+    public func call(_ operation: Operation, _ input: SDKRequest = SDKRequest()) async throws -> SDKResponse {
+        let request = try await makeRequest(operation, input)
         do {
             let (bytes, rawResponse) = try await session.data(for: request)
             guard let response = rawResponse as? HTTPURLResponse else {
