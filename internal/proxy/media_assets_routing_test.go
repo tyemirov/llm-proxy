@@ -20,6 +20,7 @@ import (
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"go.uber.org/zap"
 )
@@ -233,6 +234,59 @@ func TestGeminiInlineRequestLimitSelectsInlineAtBoundaryAndFilesOneAbove(t *test
 	}
 	if len(inlineRequestSizes) != 4 || uploadCount != 1 || fileInteractions != 1 {
 		t.Fatalf("non-bounded inline=%v uploads=%d file_interactions=%d", inlineRequestSizes, uploadCount, fileInteractions)
+	}
+}
+
+func TestAPIRejectsUnsupportedClientMediaBeforeDispatch(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected provider request %s", r.URL.Path)
+		http.Error(w, "unexpected", http.StatusInternalServerError)
+	}))
+	defer upstream.Close()
+	server := httptest.NewServer(mediaAssetRouter(t, upstream.URL, t.TempDir(), testfixtures.ModelCatalog(t), 60))
+	defer server.Close()
+	config, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{BaseURL: server.URL, Secret: "secret-a", Provider: "gemini"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := llmproxyclient.NewClient(config, server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectBadRequest := func(err error) {
+		t.Helper()
+		var failure *llmproxyclient.HTTPFailure
+		if !errors.As(err, &failure) || failure.StatusCode() != http.StatusBadRequest {
+			t.Fatalf("expected HTTP 400 from the API, got %v", err)
+		}
+	}
+
+	_, err = client.UploadAsset(t.Context(), llmproxyclient.AssetUploadInput{MIMEType: "audio/x-future", Data: []byte("sample")})
+	expectBadRequest(err)
+
+	// Ogg can be stored, but the API does not accept it as an audio message.
+	asset, err := client.UploadAsset(t.Context(), llmproxyclient.AssetUploadInput{MIMEType: "audio/ogg", Data: []byte("sample")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inline, err := llmproxyclient.NewAudioAttachment(llmproxyclient.AudioAttachmentInput{MIMEType: asset.MIMEType, Data: []byte("sample")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := llmproxyclient.NewAudioAssetAttachment(llmproxyclient.AudioAssetAttachmentInput{AssetID: asset.AssetID, MIMEType: asset.MIMEType})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, attachment := range []llmproxyclient.MessageAttachment{inline, stored} {
+		request, err := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequestInput{
+			Model:    proxy.ModelNameGemini38Flash,
+			Messages: []llmproxyclient.MessageInput{{Role: "user", Content: "Review recording.", Attachments: []llmproxyclient.MessageAttachment{attachment}}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = client.PostMessages(t.Context(), request)
+		expectBadRequest(err)
 	}
 }
 

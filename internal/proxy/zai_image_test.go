@@ -201,9 +201,16 @@ func TestZAIImagePublicCatalog(t *testing.T) {
 	if !reflect.DeepEqual(result.Offerings[0].ImageMIMETypes, offering.ImageMIMETypes) || len(result.Offerings[0].MediaLimits) != 5 {
 		t.Fatalf("client projection=%+v", result)
 	}
-	offering.ImageMIMETypes = []string{"image/gif"}
-	if _, err := client.GetPublicCapabilities(context.Background()); err == nil {
-		t.Fatal("client accepted invalid image formats")
+	offering.ImageMIMETypes = []string{"image/x-future"}
+	result, err = client.GetPublicCapabilities(t.Context())
+	if err != nil || len(result.Offerings) != 1 || !reflect.DeepEqual(result.Offerings[0].ImageMIMETypes, offering.ImageMIMETypes) {
+		t.Fatalf("new advertised format was lost: result=%+v err=%v", result, err)
+	}
+	for _, invalid := range [][]string{{"invalid"}, {"audio/mp4"}, {"image/png", "image/png"}} {
+		offering.ImageMIMETypes = invalid
+		if _, err := client.GetPublicCapabilities(t.Context()); err == nil {
+			t.Fatalf("client accepted malformed image capabilities %q", invalid)
+		}
 	}
 	offering.ImageMIMETypes = []string{"image/png"}
 	offering.MediaLimits[3].Unit = "bytes"
