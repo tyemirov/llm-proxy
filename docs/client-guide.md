@@ -19,9 +19,11 @@ Backend clients take the tenant's API key from application configuration. Mobile
 
 The adapter authorizes resource-bearing JSON using the documented field names. A provider-specific `video.generate` input can reference a gateway asset through the exact top-level `asset_id` field. Its other input fields and controls carry provider data.
 
-For `uploadTenantAsset`, send the file bytes and set `Content-Type`. Use the raw request interface for a format that has no named upload variant in your SDK. All five SDKs accept new MIME strings in message attachments, asset metadata, partial outputs, and the image formats in the public catalog. In Swift and Kotlin, the attachment and asset `mimeType` fields and each entry in `imageMimeTypes` now use `String`.
+For `uploadTenantAsset`, send the file bytes and set `Content-Type`. Use the raw request interface for a format that has no named upload variant in your SDK. All five SDKs accept new MIME strings in message attachments, asset metadata, partial outputs, and the image formats in the public catalog. Supply at least one non-whitespace character in each declaration. In Swift and Kotlin, the attachment and asset `mimeType` fields and each entry in `imageMimeTypes` use `String`.
 
-The application adapter treats the upload as bytes even when its type is `application/json`. It returns HTTP 400 with `invalid_request` for an empty upload or a missing, blank, or repeated `Content-Type` header. The gateway checks MIME syntax and format support. A malformed or unsupported upload declaration returns HTTP 400 with `asset_invalid`. The adapter passes this response through to the caller.
+Uploads and successful `downloadTenantAsset` responses preserve the exact file bytes, even for `application/json`. Use `Data` in Swift and `ByteArray` in Kotlin for these files. The SDKs decode asset metadata and JSON errors separately.
+
+The application adapter returns HTTP 400 with `invalid_request` for an empty upload or a missing, blank, or repeated `Content-Type` header. The gateway checks MIME syntax and format support. A malformed or unsupported upload declaration returns HTTP 400 with `asset_invalid`. The adapter passes this response through to the caller.
 
 When the application adapter rejects a request, Swift and Kotlin decode an `ApplicationErrorEnvelope` with a stable code, message, and request ID. For `HEAD`, the adapter sends those fields in response headers. The typed result preserves the observed status, headers, and bytes. Gateway errors keep the representations declared for the operation.
 
@@ -178,9 +180,10 @@ with HTTP 400 before contacting a provider.
 them as base64. The asset constructors send the asset ID and declared type.
 The clients require a nonblank declaration. For uploads, they also check
 that the HTTP transport can send the header. They preserve case, parameter
-values, and attachment order. The API validates
-the declaration, checks the media bytes and message roles, and determines
-model support before dispatch. It stores bare media types in lowercase.
+values, and attachment order. The API validates the declaration, checks
+the media bytes and message roles, and determines model support before
+dispatch. It accepts any ASCII letter case for supported bare attachment
+types such as `IMAGE/PNG` and `Audio/MP4`. It stores these types in lowercase.
 Use the type returned by the API for a stored asset. A different type on the
 attachment can cause HTTP 400 with `asset_mime_mismatch`.
 
