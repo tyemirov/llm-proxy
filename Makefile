@@ -358,18 +358,18 @@ ci:
 	@MAKE_BIN="$(MAKE)" GO="$(GO)" GOFMT="$(GOFMT)" NPM="$(NPM)" UV="$(UV)" \
 		PYTHON_PROJECT_DIR="$(PYTHON_PROJECT_DIR)" ./scripts/run_ci.sh
 
-MPRLAB_GATEWAY_EXECUTABLE ?= mprlab-gateway
+FWD_EXECUTABLE ?= fwd
 
 .PHONY: release publish deploy
 
 release publish deploy:
 	@application_root="$$(git rev-parse --show-toplevel)"; \
-	if ! command -v "$(MPRLAB_GATEWAY_EXECUTABLE)" >/dev/null 2>&1; then \
+	if ! command -v "$(FWD_EXECUTABLE)" >/dev/null 2>&1; then \
 		printf 'Gateway runtime is unavailable: %s. Install a released runtime and add its command directory to PATH.\n' \
-			"$(MPRLAB_GATEWAY_EXECUTABLE)" >&2; \
+			"$(FWD_EXECUTABLE)" >&2; \
 		exit 2; \
 	fi; \
-	exec "$(MPRLAB_GATEWAY_EXECUTABLE)" "$@" --app-root "$${application_root}"
+	exec "$(FWD_EXECUTABLE)" "$@" --app-root "$${application_root}"
 
 .PHONY: test-client-protocols test-protocol-acceptance test-media-operations
 .PHONY: test-system-one test-system-one-clients
@@ -438,12 +438,12 @@ generate-api-docs:
 
 .PHONY: test-installed-gateway
 test-installed-gateway:
-	@if ! command -v "$(MPRLAB_GATEWAY_EXECUTABLE)" >/dev/null 2>&1; then \
+	@if ! command -v "$(FWD_EXECUTABLE)" >/dev/null 2>&1; then \
 		printf 'Gateway runtime is unavailable: %s. Install a released runtime and add its command directory to PATH.\n' \
-			"$(MPRLAB_GATEWAY_EXECUTABLE)" >&2; \
+			"$(FWD_EXECUTABLE)" >&2; \
 		exit 2; \
 	fi
-	MPRLAB_GATEWAY_EXECUTABLE="$(MPRLAB_GATEWAY_EXECUTABLE)" $(GO) test -tags=installed_gateway ./tests -run '^TestOperationalInstalledGateway(PlansCurrentTrackedManifest)?$$' -count=1
+	FWD_EXECUTABLE="$(FWD_EXECUTABLE)" $(GO) test -tags=installed_gateway ./tests -run '^TestOperationalInstalledGateway(PlansCurrentTrackedManifest)?$$' -count=1
 
 .PHONY: test-release-policy
 test-release-policy:
