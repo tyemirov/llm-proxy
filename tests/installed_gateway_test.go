@@ -40,7 +40,7 @@ import("encoding/json";"fmt";"os";"strconv")
 func main(){
  file,err:=os.OpenFile(os.Getenv("GATEWAY_FIXTURE_LOG"),os.O_CREATE|os.O_WRONLY|os.O_APPEND,0644)
  if err!=nil{panic(err)}
- if err=json.NewEncoder(file).Encode(map[string]any{"arguments":os.Args[1:],"operator_root":os.Getenv("MPRLAB_GATEWAY_OPERATOR_ROOT")});err!=nil{panic(err)}
+ if err=json.NewEncoder(file).Encode(map[string]any{"arguments":os.Args[1:],"operator_root":os.Getenv("FWD_OPERATOR_ROOT")});err!=nil{panic(err)}
  if err=file.Close();err!=nil{panic(err)}
  if status:=os.Getenv("GATEWAY_FIXTURE_EXIT");status!=""{code,_:=strconv.Atoi(status);fmt.Fprintln(os.Stderr,"native Gateway failure");os.Exit(code)}
 }`
@@ -53,7 +53,7 @@ func main(){
 	}
 	logfile := filepath.Join(root, "calls.jsonl")
 	operatorRoot := filepath.Join(root, "operator")
-	environment := append(os.Environ(), "MPRLAB_GATEWAY_EXECUTABLE="+executable, "MPRLAB_GATEWAY_OPERATOR_ROOT="+operatorRoot, "GATEWAY_FIXTURE_LOG="+logfile)
+	environment := append(os.Environ(), "FWD_EXECUTABLE="+executable, "FWD_OPERATOR_ROOT="+operatorRoot, "GATEWAY_FIXTURE_LOG="+logfile)
 	chain := exec.Command("/bin/bash", "-c", "make release && make publish && make deploy")
 	chain.Dir = application
 	chain.Env = environment
@@ -93,7 +93,7 @@ func main(){
 	if err == nil || !strings.Contains(string(output), "native Gateway failure") || !strings.Contains(string(output), "Error 37") {
 		t.Fatalf("native failure was not preserved: %v: %s", err, output)
 	}
-	missing := exec.Command("make", "release", "MPRLAB_GATEWAY_EXECUTABLE="+filepath.Join(root, "absent"))
+	missing := exec.Command("make", "release", "FWD_EXECUTABLE="+filepath.Join(root, "absent"))
 	missing.Dir = application
 	missing.Env = environment
 	output, err = missing.CombinedOutput()
