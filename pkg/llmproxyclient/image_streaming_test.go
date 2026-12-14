@@ -17,6 +17,7 @@ func TestImageGenerationClientValidatesProgressiveAssetsOverHTTP(t *testing.T) {
 		valid     bool
 	}{
 		{name: "valid", valid: true},
+		{name: "new image format", valid: true, change: func(output *MediaOperationPartialOutput) { output.MIMEType = "image/x-future" }},
 		{name: "valid parent", valid: true, parent: "mop_0123456789abcdef0123456789abcdef"},
 		{name: "native parent", parent: "resp_native"},
 		{name: "invalid asset", change: func(output *MediaOperationPartialOutput) { output.AssetID = "file_native" }},
@@ -63,7 +64,7 @@ func TestImageGenerationClientValidatesProgressiveAssetsOverHTTP(t *testing.T) {
 			if (err == nil) != scenario.valid {
 				t.Fatalf("valid=%v result=%+v error=%v", scenario.valid, result, err)
 			}
-			if scenario.valid && (len(result.PartialOutputs) != 1 || result.PartialOutputs[0] != valid) {
+			if scenario.valid && (len(result.PartialOutputs) != 1 || result.PartialOutputs[0] != partial) {
 				t.Fatalf("preview=%+v", result)
 			}
 		})

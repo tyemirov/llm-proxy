@@ -61,9 +61,9 @@ func assetEndpointPath(basePath string) string {
 
 // UploadAsset stores exact media bytes for later attachment references.
 func (client Client) UploadAsset(contextValue context.Context, input AssetUploadInput) (Asset, error) {
-	mimeType := strings.ToLower(strings.TrimSpace(input.MIMEType))
-	if !supportedClientMediaMIME(mimeType) {
-		return Asset{}, fmt.Errorf("%w: unsupported asset MIME type=%q", ErrInvalidClientRequest, input.MIMEType)
+	mimeType, err := normalizedMediaType(input.MIMEType)
+	if err != nil {
+		return Asset{}, err
 	}
 	if len(input.Data) == 0 {
 		return Asset{}, fmt.Errorf("%w: asset data is empty", ErrInvalidClientRequest)
@@ -103,13 +103,4 @@ func (client Client) UploadAsset(contextValue context.Context, input AssetUpload
 		return Asset{}, fmt.Errorf("%w: invalid asset response", ErrClientHTTPFailure)
 	}
 	return asset, nil
-}
-
-func supportedClientMediaMIME(mimeType string) bool {
-	switch mimeType {
-	case "application/octet-stream", "application/json", "application/x-subrip", "audio/flac", "audio/ogg", imageMIMEJPEG, imageMIMEPNG, imageMIMEWebP, "video/mp4", "video/webm":
-		return true
-	default:
-		return supportedAudioAttachmentMIME(mimeType)
-	}
 }

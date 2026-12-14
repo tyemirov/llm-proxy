@@ -3,6 +3,7 @@ package llmproxyclient
 import (
 	"encoding/base64"
 	"fmt"
+	"mime"
 	"regexp"
 	"strings"
 )
@@ -12,17 +13,7 @@ const (
 	messageAttachmentTypeImage = "image"
 )
 
-const (
-	audioMIMEM4A  = "audio/m4a"
-	audioMIMEMP4  = "audio/mp4"
-	audioMIMEMPEG = "audio/mpeg"
-	audioMIMEWAV  = "audio/wav"
-	imageMIMEJPEG = "image/jpeg"
-	imageMIMEPNG  = "image/png"
-	imageMIMEWebP = "image/webp"
-)
-
-// MessageAttachment is one validated provider-neutral media attachment.
+// MessageAttachment carries media for validation by the API.
 type MessageAttachment interface {
 	clientMessageAttachment() messageAttachment
 }
@@ -69,65 +60,62 @@ type AudioAssetAttachmentInput struct {
 	MIMEType string
 }
 
-// NewImageAttachment validates exact image bytes.
+// NewImageAttachment copies an inline image for a message.
 func NewImageAttachment(input ImageAttachmentInput) (MessageAttachment, error) {
-	mimeType := strings.ToLower(strings.TrimSpace(input.MIMEType))
-	switch mimeType {
-	case imageMIMEJPEG, imageMIMEPNG, imageMIMEWebP:
-	default:
-		return nil, fmt.Errorf("%w: unsupported image MIME type=%q", ErrInvalidClientRequest, input.MIMEType)
-	}
-	return newMessageAttachment(messageAttachmentTypeImage, mimeType, input.Data)
+	return newMessageAttachment(messageAttachmentTypeImage, input.MIMEType, input.Data)
 }
 
-func supportedAudioAttachmentMIME(mimeType string) bool {
-	return mimeType == audioMIMEM4A || mimeType == audioMIMEMP4 || mimeType == audioMIMEMPEG || mimeType == audioMIMEWAV
-}
-
-// NewAudioAttachment validates exact audio bytes.
+// NewAudioAttachment copies inline audio for a message.
 func NewAudioAttachment(input AudioAttachmentInput) (MessageAttachment, error) {
-	mimeType := strings.ToLower(strings.TrimSpace(input.MIMEType))
-	if !supportedAudioAttachmentMIME(mimeType) {
-		return nil, fmt.Errorf("%w: unsupported audio MIME type=%q", ErrInvalidClientRequest, input.MIMEType)
-	}
-	return newMessageAttachment(messageAttachmentTypeAudio, mimeType, input.Data)
+	return newMessageAttachment(messageAttachmentTypeAudio, input.MIMEType, input.Data)
 }
 
-// NewImageAssetAttachment validates a tenant image asset reference.
+// NewImageAssetAttachment references a tenant image asset.
 func NewImageAssetAttachment(input ImageAssetAttachmentInput) (MessageAttachment, error) {
-	mimeType := strings.ToLower(strings.TrimSpace(input.MIMEType))
-	switch mimeType {
-	case imageMIMEJPEG, imageMIMEPNG, imageMIMEWebP:
-	default:
-		return nil, fmt.Errorf("%w: unsupported image MIME type=%q", ErrInvalidClientRequest, input.MIMEType)
-	}
-	return newAssetMessageAttachment(messageAttachmentTypeImage, mimeType, input.AssetID)
+	return newAssetMessageAttachment(messageAttachmentTypeImage, input.MIMEType, input.AssetID)
 }
 
-// NewAudioAssetAttachment validates a tenant audio asset reference.
+// NewAudioAssetAttachment references a tenant audio asset.
 func NewAudioAssetAttachment(input AudioAssetAttachmentInput) (MessageAttachment, error) {
-	mimeType := strings.ToLower(strings.TrimSpace(input.MIMEType))
-	if !supportedAudioAttachmentMIME(mimeType) {
-		return nil, fmt.Errorf("%w: unsupported audio MIME type=%q", ErrInvalidClientRequest, input.MIMEType)
+	return newAssetMessageAttachment(messageAttachmentTypeAudio, input.MIMEType, input.AssetID)
+}
+
+// Check MIME syntax only. The API decides which formats it supports.
+func validMediaTypeValue(value string) bool {
+	mediaType, _, err := mime.ParseMediaType(value)
+	return err == nil && strings.Contains(mediaType, "/") && !strings.ContainsAny(value, "\r\n\x00")
+}
+
+func normalizedMediaType(value string) (string, error) {
+	if !validMediaTypeValue(value) {
+		return "", fmt.Errorf("%w: invalid media MIME type", ErrInvalidClientRequest)
 	}
-	return newAssetMessageAttachment(messageAttachmentTypeAudio, mimeType, input.AssetID)
+	return strings.ToLower(strings.TrimSpace(value)), nil
 }
 
 func newAssetMessageAttachment(attachmentType string, mimeType string, assetID string) (MessageAttachment, error) {
+	normalized, err := normalizedMediaType(mimeType)
+	if err != nil {
+		return nil, err
+	}
 	if !assetIdentifierPattern.MatchString(assetID) {
 		return nil, fmt.Errorf("%w: invalid asset_id", ErrInvalidClientRequest)
 	}
-	return messageAttachment{attachmentType: attachmentType, mimeType: mimeType, assetID: assetID}, nil
+	return messageAttachment{attachmentType: attachmentType, mimeType: normalized, assetID: assetID}, nil
 }
 
 func newMessageAttachment(attachmentType string, mimeType string, data []byte) (MessageAttachment, error) {
+	normalized, err := normalizedMediaType(mimeType)
+	if err != nil {
+		return nil, err
+	}
 	if len(data) == 0 {
 		return nil, fmt.Errorf("%w: %s attachment data is empty", ErrInvalidClientRequest, attachmentType)
 	}
 	copiedData := append([]byte(nil), data...)
 	return messageAttachment{
 		attachmentType: attachmentType,
-		mimeType:       mimeType,
+		mimeType:       normalized,
 		data:           copiedData,
 	}, nil
 }

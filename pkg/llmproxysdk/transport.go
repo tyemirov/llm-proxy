@@ -77,7 +77,7 @@ func Exchange(ctx context.Context, transport HTTPDoer, baseURL url.URL, apiKey s
 	if !found {
 		return Response{}, fmt.Errorf("%w: unknown SDK operation %q", ErrInvalidRequest, operation)
 	}
-	httpRequest, err := buildRequest(ctx, baseURL, apiKey, defaultProvider, binding, input)
+	httpRequest, err := buildRequest(ctx, baseURL, apiKey, defaultProvider, operation, binding, input)
 	if err != nil {
 		return Response{}, fmt.Errorf("SDK operation %s: %w", operation, err)
 	}
@@ -117,7 +117,7 @@ func exchangeError(ctx context.Context, operation Operation) error {
 	return fmt.Errorf("SDK operation %s: %w", operation, ErrTransport)
 }
 
-func buildRequest(ctx context.Context, target url.URL, apiKey string, defaultProvider string, binding Binding, input Request) (*http.Request, error) {
+func buildRequest(ctx context.Context, target url.URL, apiKey string, defaultProvider string, operation Operation, binding Binding, input Request) (*http.Request, error) {
 	path := binding.Path
 	if len(input.Path) != len(binding.PathParameters) {
 		return nil, fmt.Errorf("%w: SDK path parameter count does not match the operation", ErrInvalidRequest)
@@ -150,7 +150,7 @@ func buildRequest(ctx context.Context, target url.URL, apiKey string, defaultPro
 	if err := validateFields(binding.RequestHeaders, headers, "header"); err != nil {
 		return nil, err
 	}
-	if err := validateBody(binding.Request, input); err != nil {
+	if err := validateBody(operation, binding.Request, input); err != nil {
 		return nil, err
 	}
 	switch binding.Authentication {
@@ -200,15 +200,19 @@ func validateFields(parameters []Parameter, fields map[string][]string, location
 	return nil
 }
 
-func validateBody(binding *BodyBinding, input Request) error {
+func validateBody(operation Operation, binding *BodyBinding, input Request) error {
+	if binding != nil && binding.Required && input.Body == nil {
+		return fmt.Errorf("%w: request body is required", ErrInvalidRequest)
+	}
 	if input.ContentType == "" && input.Body == nil {
-		if binding != nil && binding.Required {
-			return fmt.Errorf("%w: request body is required", ErrInvalidRequest)
-		}
 		return nil
 	}
 	mediaType, _, err := mime.ParseMediaType(input.ContentType)
-	if binding == nil || err != nil || !slices.Contains(binding.ContentTypes, mediaType) {
+	if binding == nil || err != nil || !strings.Contains(mediaType, "/") || strings.ContainsAny(input.ContentType, "\r\n\x00") {
+		return fmt.Errorf("%w: invalid request body content type", ErrInvalidRequest)
+	}
+	// An asset's content type describes the supplied bytes. The API decides support.
+	if operation != UploadTenantAsset && !slices.Contains(binding.ContentTypes, mediaType) {
 		return fmt.Errorf("%w: unsupported request body content type", ErrInvalidRequest)
 	}
 	return nil

@@ -168,12 +168,12 @@ func TestClientUploadsAssetAndSerializesImageAndAudioAssetReferences(testingInst
 				testingInstance.Errorf("asset authentication=%q query=%q", request.Header.Get("Authorization"), request.URL.RawQuery)
 			}
 			body, _ := io.ReadAll(request.Body)
-			if !bytes.Equal(body, imageBytes) || request.Header.Get("Content-Type") != "image/png" {
+			if !bytes.Equal(body, imageBytes) || request.Header.Get("Content-Type") != "image/x-future" {
 				testingInstance.Errorf("asset upload body=%q content-type=%q", body, request.Header.Get("Content-Type"))
 			}
 			responseWriter.Header().Set("Content-Type", "application/json")
 			responseWriter.WriteHeader(http.StatusCreated)
-			_, _ = fmt.Fprintf(responseWriter, `{"asset_id":"%s","mime_type":"image/png","size_bytes":%d,"state":"available","created_at":"2026-08-11T10:00:00Z","expires_at":"2026-08-13T10:00:00Z"}`, assetID, len(imageBytes))
+			_, _ = fmt.Fprintf(responseWriter, `{"asset_id":"%s","mime_type":"image/x-future","size_bytes":%d,"state":"available","created_at":"2026-08-11T10:00:00Z","expires_at":"2026-08-13T10:00:00Z"}`, assetID, len(imageBytes))
 		case "/v2":
 			var payload map[string]any
 			_ = json.NewDecoder(request.Body).Decode(&payload)
@@ -195,7 +195,7 @@ func TestClientUploadsAssetAndSerializesImageAndAudioAssetReferences(testingInst
 	if clientError != nil {
 		testingInstance.Fatalf("client: %v", clientError)
 	}
-	asset, uploadError := client.UploadAsset(context.Background(), llmproxyclient.AssetUploadInput{MIMEType: " IMAGE/PNG ", Data: imageBytes})
+	asset, uploadError := client.UploadAsset(context.Background(), llmproxyclient.AssetUploadInput{MIMEType: " IMAGE/X-FUTURE ", Data: imageBytes})
 	if uploadError != nil || asset.AssetID != assetID || asset.CreatedAt != time.Date(2026, 8, 11, 10, 0, 0, 0, time.UTC) {
 		testingInstance.Fatalf("asset=%+v error=%v", asset, uploadError)
 	}
@@ -211,7 +211,7 @@ func TestClientUploadsAssetAndSerializesImageAndAudioAssetReferences(testingInst
 		testingInstance.Fatalf("request: %v", requestError)
 	}
 	response, postError := client.PostMessages(context.Background(), request)
-	if postError != nil || response != "asset ok" || capturedAttachment["asset_id"] != assetID || capturedAttachment["data"] != nil || len(capturedAttachment) != 3 {
+	if postError != nil || response != "asset ok" || capturedAttachment["asset_id"] != assetID || capturedAttachment["mime_type"] != "image/x-future" || capturedAttachment["data"] != nil || len(capturedAttachment) != 3 {
 		testingInstance.Fatalf("response=%q error=%v attachment=%v", response, postError, capturedAttachment)
 	}
 }
@@ -247,8 +247,8 @@ func TestClientAssetUploadRejectsInvalidInputsAndResponses(testingInstance *test
 	if _, uploadError := clientFor(func(*http.Request) (*http.Response, error) {
 		testingInstance.Fatal("invalid input reached transport")
 		return nil, nil
-	}).UploadAsset(context.Background(), llmproxyclient.AssetUploadInput{MIMEType: "text/plain", Data: []byte("x")}); uploadError == nil {
-		testingInstance.Fatal("unsupported MIME accepted")
+	}).UploadAsset(context.Background(), llmproxyclient.AssetUploadInput{MIMEType: "text/plain\r\nX-Extra: value", Data: []byte("x")}); uploadError == nil {
+		testingInstance.Fatal("invalid Content-Type accepted")
 	}
 	if _, uploadError := clientFor(func(*http.Request) (*http.Response, error) {
 		testingInstance.Fatal("empty input reached transport")
@@ -291,7 +291,7 @@ func TestClientAssetUploadRejectsInvalidInputsAndResponses(testingInstance *test
 	}
 }
 
-func TestMessageAttachmentConstructorsEnforceCanonicalMediaContract(testingInstance *testing.T) {
+func TestMessageAttachmentConstructorsPreserveMediaForAPIValidation(testingInstance *testing.T) {
 	for _, testCase := range []struct {
 		name      string
 		construct func() (llmproxyclient.MessageAttachment, error)
@@ -334,9 +334,22 @@ func TestMessageAttachmentConstructorsEnforceCanonicalMediaContract(testingInsta
 			},
 		},
 		{
-			name: "unsupported image MIME",
+			name: "API decides image MIME",
 			construct: func() (llmproxyclient.MessageAttachment, error) {
 				return llmproxyclient.NewImageAttachment(llmproxyclient.ImageAttachmentInput{MIMEType: "image/gif", Data: []byte("gif")})
+			},
+		},
+		{
+			name: "empty media type",
+			construct: func() (llmproxyclient.MessageAttachment, error) {
+				return llmproxyclient.NewImageAttachment(llmproxyclient.ImageAttachmentInput{MIMEType: "  ", Data: []byte("data")})
+			},
+			wantError: true,
+		},
+		{
+			name: "empty asset media type",
+			construct: func() (llmproxyclient.MessageAttachment, error) {
+				return llmproxyclient.NewAudioAssetAttachment(llmproxyclient.AudioAssetAttachmentInput{AssetID: "ast_0123456789abcdef0123456789abcdef"})
 			},
 			wantError: true,
 		},
@@ -352,21 +365,18 @@ func TestMessageAttachmentConstructorsEnforceCanonicalMediaContract(testingInsta
 			construct: func() (llmproxyclient.MessageAttachment, error) {
 				return llmproxyclient.NewAudioAttachment(llmproxyclient.AudioAttachmentInput{MIMEType: "video/mp4", Data: []byte("video")})
 			},
-			wantError: true,
 		},
 		{
 			name: "MP4 video asset as audio",
 			construct: func() (llmproxyclient.MessageAttachment, error) {
 				return llmproxyclient.NewAudioAssetAttachment(llmproxyclient.AudioAssetAttachmentInput{AssetID: "ast_0123456789abcdef0123456789abcdef", MIMEType: "video/mp4"})
 			},
-			wantError: true,
 		},
 		{
-			name: "unsupported audio MIME",
+			name: "API decides audio MIME",
 			construct: func() (llmproxyclient.MessageAttachment, error) {
 				return llmproxyclient.NewAudioAttachment(llmproxyclient.AudioAttachmentInput{MIMEType: "audio/ogg", Data: []byte("ogg")})
 			},
-			wantError: true,
 		},
 		{
 			name: "empty audio",
@@ -376,18 +386,16 @@ func TestMessageAttachmentConstructorsEnforceCanonicalMediaContract(testingInsta
 			wantError: true,
 		},
 		{
-			name: "unsupported image asset MIME",
+			name: "API decides image asset MIME",
 			construct: func() (llmproxyclient.MessageAttachment, error) {
-				return llmproxyclient.NewImageAssetAttachment(llmproxyclient.ImageAssetAttachmentInput{MIMEType: "image/gif"})
+				return llmproxyclient.NewImageAssetAttachment(llmproxyclient.ImageAssetAttachmentInput{AssetID: "ast_0123456789abcdef0123456789abcdef", MIMEType: "image/gif"})
 			},
-			wantError: true,
 		},
 		{
-			name: "unsupported audio asset MIME",
+			name: "API decides audio asset MIME",
 			construct: func() (llmproxyclient.MessageAttachment, error) {
-				return llmproxyclient.NewAudioAssetAttachment(llmproxyclient.AudioAssetAttachmentInput{MIMEType: "audio/ogg"})
+				return llmproxyclient.NewAudioAssetAttachment(llmproxyclient.AudioAssetAttachmentInput{AssetID: "ast_0123456789abcdef0123456789abcdef", MIMEType: "audio/ogg"})
 			},
-			wantError: true,
 		},
 		{
 			name: "invalid asset identifier",

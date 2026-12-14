@@ -485,7 +485,7 @@ func validMediaOperation(operation MediaOperation) bool {
 		return false
 	}
 	for index, partial := range operation.PartialOutputs {
-		if !assetIdentifierPattern.MatchString(partial.AssetID) || !supportedClientMediaMIME(partial.MIMEType) || partial.SizeBytes <= 0 || partial.OutputOrdinal < 0 || partial.PartialOrdinal < 0 {
+		if !assetIdentifierPattern.MatchString(partial.AssetID) || !validMediaTypeValue(partial.MIMEType) || partial.SizeBytes <= 0 || partial.OutputOrdinal < 0 || partial.PartialOrdinal < 0 {
 			return false
 		}
 		if index > 0 {
@@ -513,7 +513,7 @@ func mediaOperationTerminal(state string) bool {
 }
 
 func validAsset(asset Asset) bool {
-	return assetIdentifierPattern.MatchString(asset.AssetID) && supportedClientMediaMIME(asset.MIMEType) && asset.SizeBytes > 0 && asset.State == "available" && !asset.CreatedAt.IsZero() && asset.ExpiresAt.After(asset.CreatedAt)
+	return assetIdentifierPattern.MatchString(asset.AssetID) && validMediaTypeValue(asset.MIMEType) && asset.SizeBytes > 0 && asset.State == "available" && !asset.CreatedAt.IsZero() && asset.ExpiresAt.After(asset.CreatedAt)
 }
 
 func validMediaVoicePreview(preview *string, voiceID string, index int) bool {

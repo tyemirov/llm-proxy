@@ -44,6 +44,45 @@ func TestNativeSDKRequestAndPendingResult(t *testing.T) {
 	}
 }
 
+func TestSDKUploadForwardsNewMediaType(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil || string(body) != "sample" || r.Header.Get("Content-Type") != "audio/x-future" {
+			t.Errorf("body=%q type=%q err=%v", body, r.Header.Get("Content-Type"), err)
+		}
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"error":{"code":"asset_invalid"}}`)
+	}))
+	defer server.Close()
+	base, _ := url.Parse(server.URL)
+	_, err := llmproxysdk.Exchange(t.Context(), server.Client(), *base, "secret", "", llmproxysdk.UploadTenantAsset, llmproxysdk.Request{
+		Body: []byte("sample"), ContentType: "audio/x-future",
+	})
+	var failure *llmproxysdk.HTTPError
+	if !errors.As(err, &failure) || failure.Status != http.StatusBadRequest || failure.Code != "asset_invalid" {
+		t.Fatalf("expected API rejection, got %v", err)
+	}
+}
+
+func TestSDKMediaForwardingKeepsTransportRequirements(t *testing.T) {
+	for _, request := range []llmproxysdk.Request{
+		{ContentType: "audio/x-future"},
+		{Body: []byte("sample")},
+		{ContentType: "audio/wav\r\nX-Extra: value", Body: []byte("sample")},
+	} {
+		_, err := llmproxysdk.Exchange(t.Context(), nil, url.URL{}, "secret", "", llmproxysdk.UploadTenantAsset, request)
+		if !errors.Is(err, llmproxysdk.ErrInvalidRequest) {
+			t.Fatalf("expected invalid upload request, got %v", err)
+		}
+	}
+	_, err := llmproxysdk.Exchange(t.Context(), nil, url.URL{}, "secret", "", llmproxysdk.PostV2Messages, llmproxysdk.Request{
+		ContentType: "audio/x-future", Body: []byte("sample"),
+	})
+	if !errors.Is(err, llmproxysdk.ErrInvalidRequest) {
+		t.Fatalf("expected a JSON body requirement, got %v", err)
+	}
+}
+
 func TestSDKResponseIntegrityAndRedirect(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
