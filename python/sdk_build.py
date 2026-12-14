@@ -128,7 +128,9 @@ def render_models(profile: dict[str, Any]) -> str:
         ]
         variants: list[str] = []
         for index, (media, schema) in enumerate(results, 1):
-            if media == _JSON:
+            if schema.get("format") == "binary" or schema.get("contentEncoding") == "binary":
+                variants.append("bytes")
+            elif media == _JSON:
                 variants.append(render_type(schema, f"{name}ResultVariant{index}"))
             elif media == _EVENT_STREAM:
                 variants.append("BufferedEventStream")
