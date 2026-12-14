@@ -67,7 +67,8 @@ class SDKRequest(
 
     init {
         if (timeoutMillis != null && timeoutMillis <= 0) throw SDKInputException("sdk_timeout_invalid")
-        if (contentType.any { it == '\r' || it == '\n' }) throw SDKInputException("sdk_content_type_invalid")
+        if (contentType.any { (it < ' ' && it != '\t') || it == '\u007f' })
+            throw SDKInputException("sdk_content_type_invalid")
     }
 
     companion object {
@@ -219,19 +220,22 @@ class Client(private val config: ClientConfig, private val transport: Transport 
                 throw SDKInputException("sdk_header_missing")
         }
         val bodyMetadata = metadata.optJSONObject("request")
-        if (bodyMetadata == null && (request.body != null || request.contentType.isNotEmpty()))
+        val body = request.body
+        if (bodyMetadata == null && (body != null || request.contentType.isNotEmpty()))
             throw SDKInputException("sdk_body_forbidden")
         if (bodyMetadata != null) {
-            if (bodyMetadata.getBoolean("required") && request.body == null) throw SDKInputException("sdk_body_required")
-            if (request.body != null) {
-                val media = request.contentType.substringBefore(";").trim().lowercase(Locale.ROOT)
-                if (media.isEmpty() || (operation != Operation.UPLOAD_TENANT_ASSET && media !in strings(bodyMetadata.getJSONArray("contentTypes"))))
-                    throw SDKInputException("sdk_content_type_unsupported")
-                // The API owns accepted formats, including MIME fields nested in message JSON.
-                val mediaRequest = operation == Operation.UPLOAD_TENANT_ASSET || operation == Operation.POST_V2_MESSAGES
-                if (!mediaRequest && media == "application/json" && headers["content-encoding"].let { it == null || it == "identity" }) {
-                    val schema = bodyMetadata.getJSONObject("content").getJSONObject(media)
-                    validateJSONSchema(JSONValue.parse(schema.toString()), JSONValue.parse(requireNotNull(request.body).toString(Charsets.UTF_8)))
+            if (bodyMetadata.getBoolean("required") && body == null) throw SDKInputException("sdk_body_required")
+            if (body != null) {
+                if (request.contentType.isBlank()) throw SDKInputException("sdk_content_type_unsupported")
+                // An asset's Content-Type describes opaque bytes, even for application/json.
+                if (operation != Operation.UPLOAD_TENANT_ASSET) {
+                    val media = request.contentType.substringBefore(';').trim().lowercase(Locale.ROOT)
+                    if (media !in strings(bodyMetadata.getJSONArray("contentTypes")))
+                        throw SDKInputException("sdk_content_type_unsupported")
+                    if (media == "application/json" && headers["content-encoding"].let { it == null || it == "identity" }) {
+                        val schema = bodyMetadata.getJSONObject("content").getJSONObject(media)
+                        validateJSONSchema(JSONValue.parse(schema.toString()), JSONValue.parse(body.toString(Charsets.UTF_8)))
+                    }
                 }
                 headers["Content-Type"] = request.contentType
             }
@@ -244,7 +248,7 @@ class Client(private val config: ClientConfig, private val transport: Transport 
         val query = request.query.entries.joinToString("&") { (name, value) -> "${encode(name)}=${encode(value)}" }
         val address = config.origin.trimEnd('/') + profile.getJSONObject("application").getString("prefix") + path +
             if (query.isEmpty()) "" else "?${query}"
-        val response = transport.execute(WireRequest(metadata.getString("method"), address, headers, request.body, request.timeoutMillis))
+        val response = transport.execute(WireRequest(metadata.getString("method"), address, headers, body, request.timeoutMillis))
         if (response.statusCode !in 200..299) throw SDKHTTPException(operation, response)
         return response
     }

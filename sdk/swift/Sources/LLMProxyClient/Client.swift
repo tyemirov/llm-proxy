@@ -168,6 +168,11 @@ public actor Client {
     private let session: URLSession
 
     public init(applicationURL: URL, accessToken: @escaping @Sendable () async throws -> String) throws {
+        try self.init(applicationURL: applicationURL, accessToken: accessToken, configuration: .ephemeral)
+    }
+
+    init(applicationURL: URL, accessToken: @escaping @Sendable () async throws -> String,
+         configuration: URLSessionConfiguration) throws {
         guard ["https", "http"].contains(applicationURL.scheme),
               applicationURL.host != nil, applicationURL.user == nil, applicationURL.password == nil,
               applicationURL.query == nil, applicationURL.fragment == nil else {
@@ -176,7 +181,7 @@ public actor Client {
         self.applicationURL = applicationURL
         self.accessToken = accessToken
         self.profile = try Profile.load()
-        self.session = URLSession(configuration: .ephemeral, delegate: RedirectGuard(), delegateQueue: nil)
+        self.session = URLSession(configuration: configuration, delegate: RedirectGuard(), delegateQueue: nil)
     }
 
     public static func operationIDs() throws -> Set<String> {
@@ -227,11 +232,16 @@ public actor Client {
                 if case .json = body { return "application/json" }
                 return ""
             }()
-            let mediaType = contentType.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased()
-            guard !mediaType.isEmpty, contentType.rangeOfCharacter(from: .controlCharacters) == nil,
-                  let declared = binding.request?.contentTypes,
-                  operation == .uploadTenantAsset || declared.contains(mediaType) else {
+            guard !contentType.trimmingCharacters(in: .whitespaces).isEmpty,
+                  contentType.utf8.allSatisfy({ $0 == 9 || ($0 >= 32 && $0 != 127) }),
+                  let declared = binding.request?.contentTypes else {
                 throw SDKError.invalidRequest("operation does not accept the request content type")
+            }
+            if operation != .uploadTenantAsset {
+                let mediaType = contentType.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased()
+                guard declared.contains(mediaType) else {
+                    throw SDKError.invalidRequest("operation does not accept the request content type")
+                }
             }
             request.setValue(contentType, forHTTPHeaderField: "Content-Type")
             switch body {
