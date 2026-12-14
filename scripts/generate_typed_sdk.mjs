@@ -1,6 +1,7 @@
 // @ts-check
 
 import { execFileSync } from "node:child_process";
+import { isBinarySchema } from "./generate_sdk_contract.mjs";
 
 /** @typedef {Record<string, any>} Schema */
 /** @typedef {{ name: string, required: boolean, schema: Schema }} Parameter */
@@ -90,7 +91,7 @@ export function nodeModels(profile) {
     const bodyTypes = Object.entries(body).map(([mediaType, schema]) => {
       if (mediaType === json && reference(schema)) return `{ json: ${tsType(schema)} }`;
       if (mediaType === multipart) return "{ multipart: readonly MultipartPart[] }";
-      return mediaType === json ? "{ json: JSONValue } | { base64: string }" : "{ base64: string } | { text: string }";
+      return mediaType === json && !isBinarySchema(schema) ? "{ json: JSONValue } | { base64: string }" : "{ base64: string } | { text: string }";
     });
     if (operationId === "postSystemOne") bodyTypes.push("{ base64: string }");
     const inputFields = parameterGroups.flatMap(([field, key]) => {
@@ -102,7 +103,7 @@ export function nodeModels(profile) {
     const outcome = successRepresentations(operation).map(({ status, mediaType, schema }) => {
       let value = "Uint8Array";
       if (mediaType === "") value = "undefined";
-      else if (operationId !== "downloadTenantAsset") {
+      else if (!isBinarySchema(schema)) {
         if (mediaType === json) value = tsType(schema);
         else if (mediaType === stream) value = "BufferedEventStream";
         else if (mediaType.startsWith("text/") || mediaType === "application/xml") value = "string";
@@ -200,7 +201,7 @@ export function goModels(profile) {
     if (bodies[multipart]) input = bodies[json] ? `JSONOrMultipart[${input}]` : "MultipartBody";
     if (Object.keys(bodies).some((mediaType) => mediaType !== json && mediaType !== multipart)) input = "BinaryBody";
     const successes = successRepresentations(operation);
-    const finalJSON = successes.find(({ status, mediaType }) => status !== "202" && mediaType === json);
+    const finalJSON = successes.find(({ status, mediaType, schema }) => status !== "202" && mediaType === json && !isBinarySchema(schema));
     let result = finalJSON ? goType(finalJSON.schema) : "NoBody";
     if (finalJSON && (finalJSON.schema.oneOf ?? finalJSON.schema.anyOf)?.every(reference)) {
       result = `${name}ResponseBody`;

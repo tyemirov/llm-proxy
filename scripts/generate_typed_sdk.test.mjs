@@ -28,3 +28,15 @@ test("generate operation requests, results, and schema variants for every server
   assert.match(node, /"text\/event-stream".*BufferedEventStream/);
   assert.match(node, /"application\/json".*StructuredRequestStatus/);
 });
+
+test("asset download results expose binary data even for application/json", async () => {
+  const profile = await readSDKContract();
+  const upload = profile.operations.uploadTenantAsset.request?.content["application/json"];
+  const download = profile.operations.downloadTenantAsset.responses["200"].content["application/json"];
+  assert.deepEqual(download, { type: "string", format: "binary" });
+  assert.deepEqual(upload, download);
+  assert.match(goModels(profile), /type DownloadTenantAssetResult = TypedResult\[NoBody, NoBody\]/);
+  const python = await readFile(new URL("../python/llm_proxy_client/models.py", import.meta.url), "utf8");
+  assert.match(python, /DownloadTenantAssetResult: TypeAlias = "bytes"/);
+  assert.match(nodeModels(profile), /downloadTenantAsset: \{\s+input: .*?\s+outcome: .*?"application\/json"; value: Uint8Array/);
+});

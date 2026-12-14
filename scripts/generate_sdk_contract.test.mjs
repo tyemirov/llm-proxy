@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { load } from "js-yaml";
-import { generateSDKContract } from "./generate_sdk_contract.mjs";
+import { generateSDKContract, NONBLANK_PATTERN } from "./generate_sdk_contract.mjs";
 
 function exampleDocument() {
   return {
@@ -154,15 +154,29 @@ test("SDK media declarations stay open without changing the server or attachment
   const original = structuredClone(document.components.schemas);
   const { schemas } = generateSDKContract(document, source);
   assert.deepEqual(document.components.schemas, original);
-  const declaration = { type: "string", minLength: 1 };
+  const declaration = { type: "string", minLength: 1, pattern: NONBLANK_PATTERN };
   for (const name of ["ImageMessageAttachment", "AudioMessageAttachment",
     "ImageAssetMessageAttachment", "AudioAssetMessageAttachment", "TenantAsset"]) {
-    assert.ok(original[name].properties.mime_type.enum.length > 0);
+    const field = original[name].properties.mime_type;
+    if (name === "TenantAsset") {
+      assert.ok(field.enum.length > 0);
+    } else {
+      const family = name.startsWith("Image") ? "Image" : "Audio";
+      assert.equal(field.$ref, `#/components/schemas/${family}AttachmentMediaType`);
+      assert.ok(original[`${family}AttachmentMediaType`].pattern);
+    }
     original[name].properties.mime_type = declaration;
   }
   original.PublicProviderOffering.properties.image_mime_types.items = declaration;
   for (const name of Object.keys(schemas)) {
     assert.deepEqual(schemas[name], original[name], name);
+  }
+  const nonblank = new RegExp(schemas.TenantAsset.properties.mime_type.pattern);
+  for (const value of ["", "   ", "\t\r\n", "\u0085\u00a0", "\u2003\u2028\u3000"]) {
+    assert.equal(nonblank.test(value), false, JSON.stringify(value));
+  }
+  for (const value of ["unfamiliar", "Audio/X-Future; profile=MixedCase", " text/plain "]) {
+    assert.equal(nonblank.test(value), true, value);
   }
 });
 
