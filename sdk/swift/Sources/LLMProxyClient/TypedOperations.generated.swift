@@ -897,6 +897,7 @@ public enum DownloadTenantAssetRepresentation: Sendable {
     case status403TextPlain(String)
     case status404ApplicationJson(AssetErrorEnvelope)
     case status410ApplicationJson(AssetErrorEnvelope)
+    case status499Empty(EmptyBody)
     case status500ApplicationJson(AssetErrorEnvelope)
     public func observedBody() throws -> ObservedBody {
         switch self {
@@ -921,6 +922,7 @@ public enum DownloadTenantAssetRepresentation: Sendable {
         case .status403TextPlain(let value): return .text(value)
         case .status404ApplicationJson(let value): return .json(try wireJSON(value))
         case .status410ApplicationJson(let value): return .json(try wireJSON(value))
+        case .status499Empty: return .empty
         case .status500ApplicationJson(let value): return .json(try wireJSON(value))
         }
     }
@@ -959,6 +961,7 @@ public struct DownloadTenantAssetResult: TypedOperationResult {
         case (403, "text/plain"): representation = .status403TextPlain(try response.text())
         case (404, "application/json"): representation = .status404ApplicationJson(try JSONDecoder().decode(AssetErrorEnvelope.self, from: response.bytes))
         case (410, "application/json"): representation = .status410ApplicationJson(try JSONDecoder().decode(AssetErrorEnvelope.self, from: response.bytes))
+        case (499, _): representation = .status499Empty(EmptyBody())
         case (500, "application/json"): representation = .status500ApplicationJson(try JSONDecoder().decode(AssetErrorEnvelope.self, from: response.bytes))
         default:
             if response.status >= 400 { representation = .unrepresentedHTTPFailure(response.bytes); return }

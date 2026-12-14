@@ -9122,15 +9122,18 @@ public indirect enum PostV2MessagesStatus503JSON: Codable, Sendable, Equatable {
 
 public indirect enum PostV2MessagesStatus504JSON: Codable, Sendable, Equatable {
     case `proxyErrorEnvelope`(ProxyErrorEnvelope)
+    case `providerErrorEnvelope`(ProviderErrorEnvelope)
     case `structuredRequestErrorEnvelope`(StructuredRequestErrorEnvelope)
     public init(from decoder: any Decoder) throws {
         if let value = try? ProxyErrorEnvelope(from: decoder) { self = .`proxyErrorEnvelope`(value); return }
+        if let value = try? ProviderErrorEnvelope(from: decoder) { self = .`providerErrorEnvelope`(value); return }
         if let value = try? StructuredRequestErrorEnvelope(from: decoder) { self = .`structuredRequestErrorEnvelope`(value); return }
         throw SDKError.invalidResponse("PostV2MessagesStatus504JSON: no schema variant matches")
     }
     public func encode(to encoder: any Encoder) throws {
         switch self {
         case .`proxyErrorEnvelope`(let value): try value.encode(to: encoder)
+        case .`providerErrorEnvelope`(let value): try value.encode(to: encoder)
         case .`structuredRequestErrorEnvelope`(let value): try value.encode(to: encoder)
         }
     }
