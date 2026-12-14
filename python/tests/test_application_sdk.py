@@ -10,7 +10,7 @@ import subprocess
 import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Iterator
+from typing import Iterator, get_type_hints
 from contextlib import contextmanager
 
 import pytest
@@ -20,11 +20,14 @@ from llm_proxy_client import (
     ClientConfig,
     ClientMessage,
     ClientMessagesRequest,
+    LLMProxyClientError,
     LLMProxyHTTPError,
+    LLMProxyTransportError,
     Operation,
     SDKHTTPError,
     SDKRequest,
     SDKResponse,
+    models,
 )
 
 
@@ -62,38 +65,80 @@ def test_application_sdk_preserves_binary_results_and_operation_authentication()
     assert observed == [("/model/v1/assets/asset%2Fone/content", "Bearer private-key")]
 
 
-def test_application_sdk_forwards_new_media_type_for_api_validation() -> None:
+def test_uploads_forward_declarations_and_preserve_the_api_rejection() -> None:
+    data = b"\x00\xff\x03"
+    error = b'{"error":{"code":"asset_invalid"}}'
+    declarations = (
+        "audio/x-future", "Audio/X-Future; profile=MixedCase", "invalid",
+        "audio/wav, audio/mpeg", ";leading", "application/json",
+    )
     observed: list[tuple[str | None, bytes]] = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
+            assert self.path == "/model/v1/assets"
+            assert self.headers.get("Authorization") == "Bearer private-key"
             observed.append((self.headers.get("Content-Type"), self.rfile.read(int(self.headers["Content-Length"]))))
             self.send_response(400)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
-            self.wfile.write(b'{"error":{"code":"asset_invalid"}}')
+            self.wfile.write(error)
 
     with service(Handler) as origin:
         client = Client(ClientConfig(base_url=origin, secret="private-key"))
-        with pytest.raises(SDKHTTPError) as failure:
-            client.call(Operation.UPLOAD_TENANT_ASSET, SDKRequest(body=b"sample", content_type="audio/x-future"))
-    assert observed == [("audio/x-future", b"sample")]
-    assert failure.value.response.status_code == 400
-    assert failure.value.proxy_error_code == "asset_invalid"
+        for declaration in declarations:
+            with pytest.raises(SDKHTTPError) as failure:
+                client.call(Operation.UPLOAD_TENANT_ASSET, SDKRequest(body=data, content_type=f" \t{declaration}\t "))
+            assert failure.value.response.status_code == 400
+            assert failure.value.proxy_error_code == "asset_invalid"
+            assert failure.value.response.body == error
+            with pytest.raises(LLMProxyHTTPError) as native:
+                client.upload_asset(data, declaration)
+            assert native.value.status_code == 400
+            assert native.value.proxy_error_code == "asset_invalid"
+            assert native.value.body == error.decode()
+    assert observed == [(declaration, data) for declaration in declarations for _ in range(2)]
 
 
-def test_asset_response_preserves_new_media_type() -> None:
+def test_raw_upload_requires_safe_headers_and_preserves_other_operation_constraints() -> None:
+    def transport(request: object, *, timeout: float | None = None) -> SDKResponse:
+        pytest.fail("invalid input reached transport")
+
+    client = Client(ClientConfig(base_url="https://proxy.invalid", secret="private-key"), sdk_transport=transport)
+    for declaration in ("", " \t ", "audio/wav\r\nextra", "audio/wav\x00", "\vaudio/wav", "audio/wav\x7f", "audio/x-future; name=音"):
+        with pytest.raises(LLMProxyClientError, match="content_type"):
+            client.call(Operation.UPLOAD_TENANT_ASSET, SDKRequest(body=b"bytes", content_type=declaration))
+    with pytest.raises(LLMProxyClientError, match="body_required"):
+        client.call(Operation.UPLOAD_TENANT_ASSET, SDKRequest(content_type="audio/wav"))
+    with pytest.raises(LLMProxyClientError, match="content_type"):
+        client.call(Operation.POST_V2_MESSAGES, SDKRequest(body=b"{}", content_type="audio/x-future"))
+
+
+def test_typed_media_declarations_accept_new_formats() -> None:
+    for model in (
+        models.AudioMessageAttachment, models.ImageMessageAttachment,
+        models.AudioAssetMessageAttachment, models.ImageAssetMessageAttachment, models.TenantAsset,
+    ):
+        assert get_type_hints(model)["mime_type"] is str
+    assert get_type_hints(models.PublicProviderOffering)["image_mime_types"] == list[str]
+
+
+def test_asset_response_requires_a_nonblank_declaration_and_preserves_its_value() -> None:
     asset_id = "ast_0123456789abcdef0123456789abcdef"
 
     def transport(request: object, *, timeout: float | None = None) -> SDKResponse:
         body = json.dumps({
-            "asset_id": asset_id, "mime_type": "audio/x-future", "size_bytes": 6, "state": "available",
+            "asset_id": asset_id, "mime_type": declaration, "size_bytes": 6, "state": "available",
             "created_at": "2026-08-11T10:00:00Z", "expires_at": "2026-08-13T10:00:00Z",
         })
         return SDKResponse(200, body.encode(), {"Content-Type": "application/json"})
 
     client = Client(ClientConfig(base_url="https://proxy.invalid", secret="private-key"), sdk_transport=transport)
-    assert client.get_asset(asset_id).mime_type == "audio/x-future"
+    for declaration in ("audio/x-future", "Audio/X-Future; profile=MixedCase", "unrecognized", "audio/x-future; name=音"):
+        assert client.get_asset(asset_id).mime_type == declaration
+    for declaration in ("", "   ", None):
+        with pytest.raises(LLMProxyTransportError, match="sdk_asset_response_invalid"):
+            client.get_asset(asset_id)
 
 
 def test_application_sdk_retains_pending_and_sanitizes_http_errors() -> None:

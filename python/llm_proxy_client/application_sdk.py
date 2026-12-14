@@ -25,7 +25,8 @@ from .client import (
     LLMProxyTransportError,
     _asset_timestamp,
     _NoRedirect,
-    _valid_media_type_value,
+    _nonblank_media_type,
+    _valid_media_type_header,
 )
 from .completion import CompletionMetadata, completion_from_headers
 
@@ -79,7 +80,7 @@ class SDKRequest:
             object.__setattr__(self, name, MappingProxyType(dict(values)))
         if self.body is not None and not isinstance(self.body, bytes):
             raise LLMProxyClientError("sdk_request_body_invalid")
-        if not isinstance(self.content_type, str) or "\r" in self.content_type or "\n" in self.content_type:
+        if self.content_type != "" and not _valid_media_type_header(self.content_type):
             raise LLMProxyClientError("sdk_request_content_type_invalid")
         if self.timeout_seconds is not None and (isinstance(self.timeout_seconds, bool) or not isinstance(self.timeout_seconds, (int, float)) or not math.isfinite(self.timeout_seconds) or self.timeout_seconds <= 0):
             raise LLMProxyClientError("sdk_request_timeout_invalid")
@@ -263,10 +264,12 @@ def call(client: Client, operation: Operation, request: SDKRequest) -> SDKRespon
         if body_metadata["required"] and request.body is None:
             raise LLMProxyClientError("sdk_request_body_required")
         if request.body is not None:
-            media_type = request.content_type.split(";", 1)[0].strip().lower()
-            if not media_type or (operation != Operation.UPLOAD_TENANT_ASSET and media_type not in body_metadata["contentTypes"]):
+            if not request.content_type or (
+                operation != Operation.UPLOAD_TENANT_ASSET
+                and request.content_type.split(";", 1)[0].strip().lower() not in body_metadata["contentTypes"]
+            ):
                 raise LLMProxyClientError("sdk_request_content_type_unsupported")
-            headers["content-type"] = request.content_type
+            headers["content-type"] = request.content_type.strip(" \t")
     base = urllib.parse.urlsplit(client.config.base_url.strip())
     if base.username is not None or base.password is not None or base.fragment:
         raise LLMProxyClientError("sdk_config_origin_invalid")
@@ -303,9 +306,9 @@ def asset(response: SDKResponse) -> ClientAsset:
     if not isinstance(value, dict) or set(value) != {"asset_id", "mime_type", "size_bytes", "state", "created_at", "expires_at"}:
         raise LLMProxyTransportError("sdk_asset_response_invalid")
     size = value["size_bytes"]
-    if type(size) is not int or size <= 0 or not all(isinstance(value[name], str) for name in ("asset_id", "mime_type", "state", "created_at", "expires_at")):
+    if type(size) is not int or size <= 0 or not all(isinstance(value[name], str) for name in ("asset_id", "state", "created_at", "expires_at")):
         raise LLMProxyTransportError("sdk_asset_response_invalid")
-    if not ASSET_ID_PATTERN.fullmatch(cast(str, value["asset_id"])) or not _valid_media_type_value(value["mime_type"]) or value["state"] != "available":
+    if not ASSET_ID_PATTERN.fullmatch(cast(str, value["asset_id"])) or not _nonblank_media_type(value["mime_type"]) or value["state"] != "available":
         raise LLMProxyTransportError("sdk_asset_response_invalid")
     if _asset_timestamp(value["expires_at"]) <= _asset_timestamp(value["created_at"]):
         raise LLMProxyTransportError("sdk_asset_response_invalid")

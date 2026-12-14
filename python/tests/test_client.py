@@ -56,7 +56,7 @@ def test_media_attachment_constructors_serialize_inline_and_asset_union_variants
     body = message.body()
     assert body["attachments"][0] == {
         "type": "image",
-        "mime_type": "image/png",
+        "mime_type": "IMAGE/PNG",
         "data": "aW5saW5lLWltYWdl",
     }
     assert body["attachments"][1] == {
@@ -106,21 +106,30 @@ def test_client_serializes_kimi_k3_image_and_reasoning_selection(running_server:
     assert captured_request.body["messages"][0]["attachments"][0]["mime_type"] == "image/webp"
 
 
-def test_client_upload_asset_validates_exact_response_without_exposing_bytes() -> None:
+@pytest.mark.parametrize(("declaration", "returned", "mismatch"), [
+    ("IMAGE/PNG", "image/png", "image/jpeg"),
+    ("image/png", "Image/PNG", None),
+    ("Audio/X-Future; profile=MixedCase", "Audio/X-Future; profile=MixedCase", "Audio/X-Future; profile=mixedcase"),
+])
+def test_client_upload_asset_validates_exact_response_without_exposing_bytes(
+    declaration: str, returned: str, mismatch: str | None,
+) -> None:
     """The asset client sends exact bytes and validates the semantic record."""
 
-    data = b"asset-image"
+    data = b"\x00\xff\x03"
+
+    response_declaration: str | None = returned
 
     def opener(request: urllib.request.Request, *, timeout: float | None = None) -> ClientHTTPResponse:
         assert request.full_url.endswith("/model/v1/assets")
         assert request.data == data
-        assert request.headers["Content-type"] == "image/png"
+        assert request.headers["Content-type"] == declaration
         assert request.headers["Authorization"] == "Bearer sekret"
         assert set(request.headers) == {"Content-type", "Authorization"}
         return ClientHTTPResponse(201, json.dumps(
             {
                 "asset_id": "ast_0123456789abcdef0123456789abcdef",
-                "mime_type": "image/png",
+                "mime_type": response_declaration,
                 "size_bytes": len(data),
                 "state": "available",
                 "created_at": "2026-08-11T10:00:00Z",
@@ -129,9 +138,13 @@ def test_client_upload_asset_validates_exact_response_without_exposing_bytes() -
         ))
 
     client = Client(ClientConfig(base_url="https://proxy.example/v2", secret="sekret"), opener=opener)
-    asset = client.upload_asset(data, " IMAGE/PNG ")
+    asset = client.upload_asset(data, f" \t{declaration} \t")
     assert asset.asset_id == "ast_0123456789abcdef0123456789abcdef"
+    assert asset.mime_type == returned
     assert image_asset_attachment(asset.asset_id, asset.mime_type).body()["asset_id"] == asset.asset_id
+    response_declaration = mismatch
+    with pytest.raises(LLMProxyTransportError, match="invalid asset response"):
+        client.upload_asset(data, declaration)
 
 
 @pytest.mark.parametrize("query", ["", "?key=obsolete&key=duplicate"])
@@ -174,7 +187,10 @@ def test_client_upload_asset_uses_bearer_authentication_over_http(query: str, mi
         thread.join()
 
 
-@pytest.mark.parametrize("mime_type", ["audio/x-future", "audio/ogg", "video/mp4", "image/gif"])
+@pytest.mark.parametrize("mime_type", [
+    "audio/x-future", "audio/ogg", "video/mp4", "image/gif", "Audio/X-Future; profile=MixedCase",
+    "invalid", "audio/wav, audio/mpeg", ";leading", "audio/x-future; name=音",
+])
 def test_api_decides_attachment_types(mime_type: str) -> None:
     asset_id = "ast_0123456789abcdef0123456789abcdef"
     for inline, stored in ((audio_attachment, audio_asset_attachment), (image_attachment, image_asset_attachment)):
@@ -182,13 +198,44 @@ def test_api_decides_attachment_types(mime_type: str) -> None:
         assert stored(asset_id, mime_type).body()["mime_type"] == mime_type
 
 
-@pytest.mark.parametrize("mime_type", [" ", "audio/wav\r\nX-Extra: value"])
-def test_media_type_requires_a_single_nonempty_value(mime_type: str) -> None:
+def test_stored_attachment_preserves_media_mismatch_from_api(running_server: RunningServer) -> None:
+    CapturingHandler.response_status = 400
+    CapturingHandler.response_body = '{"error":{"code":"asset_mime_mismatch"}}'
+    client = Client(ClientConfig(base_url=running_server.url, secret="test-secret"))
+    asset_id = "ast_0123456789abcdef0123456789abcdef"
+    declaration = "Audio/X-Future; profile=MixedCase"
+    message = ClientMessage(role="user", content="listen", attachments=(
+        audio_attachment(b"\x00\xff\x03", "invalid"), audio_asset_attachment(asset_id, declaration),
+    ))
+    with pytest.raises(LLMProxyHTTPError) as failure:
+        client.post_messages(ClientMessagesRequest(messages=(message,)))
+    body = CapturingHandler.captured_request.body
+    assert body is not None
+    assert body["messages"][0]["attachments"] == [
+        {"type": "audio", "mime_type": "invalid", "data": "AP8D"},
+        {"type": "audio", "mime_type": declaration, "asset_id": asset_id},
+    ]
+    assert failure.value.status_code == 400
+    assert failure.value.proxy_error_code == "asset_mime_mismatch"
+    assert failure.value.body == CapturingHandler.response_body
+
+
+@pytest.mark.parametrize("mime_type", ["", " \t ", "audio/wav\r\nX-Extra: value", "\vaudio/wav", "audio/wav\x00", "audio/wav\x7f"])
+def test_media_type_requires_a_nonblank_safe_declaration(mime_type: str) -> None:
     client = Client(ClientConfig(base_url="https://proxy.invalid", secret="private-key"))
     with pytest.raises(LLMProxyClientError, match="MIME type"):
         client.upload_asset(b"data", mime_type)
     with pytest.raises(LLMProxyClientError, match="MIME type"):
         audio_attachment(b"data", mime_type)
+
+
+def test_upload_rejects_unencodable_header_before_transport() -> None:
+    def opener(request: urllib.request.Request, *, timeout: float | None = None) -> ClientHTTPResponse:
+        pytest.fail("unencodable upload header reached transport")
+
+    client = Client(ClientConfig(base_url="https://proxy.invalid", secret="private-key"), opener=opener)
+    with pytest.raises(LLMProxyClientError, match="MIME type"):
+        client.upload_asset(b"data", "audio/x-future; name=音")
 
 
 def test_image_preview_resources_over_http() -> None:
@@ -201,7 +248,7 @@ def test_image_preview_resources_over_http() -> None:
         "outputs": [], "cost": {"available": False},
         "accepted_at": "2026-09-10T20:00:00Z", "updated_at": "2026-09-10T20:00:00Z", "deadline_at": "2026-09-10T20:15:00Z",
     }
-    preview = {"asset_id": "ast_0123456789abcdef0123456789abcdef", "mime_type": "image/png", "size_bytes": 100, "output_ordinal": 0, "partial_ordinal": 0}
+    preview = {"asset_id": "ast_0123456789abcdef0123456789abcdef", "mime_type": "Image/X-Future; profile=MixedCase", "size_bytes": 100, "output_ordinal": 0, "partial_ordinal": 0}
     response["partial_outputs"] = [preview]
 
     class PreviewHandler(BaseHTTPRequestHandler):
@@ -223,8 +270,16 @@ def test_image_preview_resources_over_http() -> None:
         operation = client.get_media_operation(response["operation_id"])
         assert len(operation.partial_outputs) == 1
         assert operation.partial_outputs[0].asset_id == preview["asset_id"]
+        assert operation.partial_outputs[0].mime_type == preview["mime_type"]
         assert operation.partial_outputs[0].output_ordinal == 0
         assert operation.partial_outputs[0].partial_ordinal == 0
+        output = {"asset_id": preview["asset_id"], "mime_type": "image/x-future", "size_bytes": 100, "ordinal": 0}
+        response["outputs"] = [output]
+        assert client.get_media_operation(response["operation_id"]).outputs[0].mime_type == "image/x-future"
+        response["outputs"] = [output | {"mime_type": " "}]
+        with pytest.raises(LLMProxyTransportError):
+            client.get_media_operation(response["operation_id"])
+        response["outputs"] = []
         response["previous_operation_id"] = "mop_abcdef0123456789abcdef0123456789"
         assert client.get_media_operation(response["operation_id"]).previous_operation_id == response["previous_operation_id"]
         for parent in ("resp_native", "", None, True):
@@ -232,7 +287,9 @@ def test_image_preview_resources_over_http() -> None:
             with pytest.raises(LLMProxyTransportError):
                 client.get_media_operation(response["operation_id"])
         del response["previous_operation_id"]
-        for change in ({"asset_id": "file_native"}, {"size_bytes": 0}, {"size_bytes": True}, {"output_ordinal": -1}, {"partial_ordinal": -1}, {"partial_ordinal": True}, {"provider_id": "private"}):
+        for change in ({"asset_id": "file_native"}, {"mime_type": " "}, {"mime_type": 1}, {"size_bytes": 0},
+                       {"size_bytes": True}, {"output_ordinal": -1}, {"partial_ordinal": -1},
+                       {"partial_ordinal": True}, {"provider_id": "private"}):
             response["partial_outputs"] = [preview | change]
             with pytest.raises(LLMProxyTransportError):
                 client.get_media_operation(response["operation_id"])

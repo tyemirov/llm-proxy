@@ -471,15 +471,26 @@ def asset_endpoint_path(base_path: str) -> str:
     return f"{trimmed_path}{ASSET_ENDPOINT_PATH}"
 
 
-def _valid_media_type_value(value: object) -> TypeGuard[str]:
-    """Check only the type/subtype structure and single-line header value."""
-    return isinstance(value, str) and value.isprintable() and re.fullmatch(r"[^\s/;]+/[^\s/;]+", value.partition(";")[0].strip()) is not None
+def _nonblank_media_type(value: object) -> TypeGuard[str]:
+    return isinstance(value, str) and bool(value.strip())
 
 
-def _normalized_media_type(value: str) -> str:
-    if not _valid_media_type_value(value):
-        raise LLMProxyClientError("llm_proxy_client_invalid_request: invalid MIME type")
-    return value.strip().lower()
+def _valid_media_declaration(value: object) -> TypeGuard[str]:
+    return _nonblank_media_type(value) and all(
+        character == "\t" or (character >= " " and character != "\x7f") for character in value
+    )
+
+
+def _valid_media_type_header(value: object) -> TypeGuard[str]:
+    """Python's HTTP transport encodes header values as Latin-1."""
+    return _valid_media_declaration(value) and all(character <= "\xff" for character in value)
+
+
+def _matches_asset_media_type(received: object, declared: str) -> bool:
+    """Bare types are case-insensitive. Parameterized declarations must match exactly."""
+    return isinstance(received, str) and (
+        received == declared or (";" not in declared and received.lower() == declared.lower())
+    )
 
 
 @dataclass(frozen=True)
@@ -494,7 +505,9 @@ class ClientAttachment:
     def __post_init__(self) -> None:
         if self.attachment_type not in {"image", "audio"}:
             raise LLMProxyClientError("llm_proxy_client_invalid_request: unsupported attachment type")
-        object.__setattr__(self, "mime_type", _normalized_media_type(self.mime_type))
+        if not _valid_media_declaration(self.mime_type):
+            raise LLMProxyClientError("llm_proxy_client_invalid_request: invalid MIME type")
+        object.__setattr__(self, "mime_type", self.mime_type.strip(" \t"))
         if (self.data is None) == (self.asset_id is None):
             raise LLMProxyClientError("llm_proxy_client_invalid_request: attachment requires data or asset_id")
         if self.data is not None:
@@ -1322,13 +1335,15 @@ class Client:
     def upload_asset(self, data: bytes, mime_type: str) -> ClientAsset:
         """Upload exact tenant media bytes and return their asset record."""
 
-        normalized_mime_type = _normalized_media_type(mime_type)
+        if not _valid_media_type_header(mime_type):
+            raise LLMProxyClientError("llm_proxy_client_invalid_request: invalid MIME type")
+        declaration = mime_type.strip(" \t")
         if not isinstance(data, bytes) or not data:
             raise LLMProxyClientError("llm_proxy_client_invalid_request: asset data is empty")
         prepared_request = urllib.request.Request(
             self.config.asset_upload_url(),
             data=data,
-            headers={CONTENT_TYPE_HEADER: normalized_mime_type, "Authorization": f"Bearer {self.config.secret.strip()}"},
+            headers={CONTENT_TYPE_HEADER: declaration, "Authorization": f"Bearer {self.config.secret.strip()}"},
             method="POST",
         )
         response_text = _open_response(self.opener or default_response_opener, prepared_request, "operation=asset_upload").body
@@ -1351,7 +1366,7 @@ class Client:
         if (
             not isinstance(response["asset_id"], str)
             or not ASSET_ID_PATTERN.fullmatch(response["asset_id"])
-            or response["mime_type"] != normalized_mime_type
+            or not _matches_asset_media_type(response["mime_type"], declaration)
             or isinstance(response["size_bytes"], bool)
             or response["size_bytes"] != len(data)
             or response["state"] != "available"
@@ -1708,8 +1723,7 @@ def _decode_media_operation_partial(value: Any) -> ClientMediaOperationPartialOu
         or set(value) != {"asset_id", "mime_type", "size_bytes", "output_ordinal", "partial_ordinal"}
         or not isinstance(value["asset_id"], str)
         or not ASSET_ID_PATTERN.fullmatch(value["asset_id"])
-        or not isinstance(value["mime_type"], str)
-        or not value["mime_type"]
+        or not _nonblank_media_type(value["mime_type"])
         or any(isinstance(value[field], bool) or not isinstance(value[field], int) for field in ("size_bytes", "output_ordinal", "partial_ordinal"))
         or value["size_bytes"] <= 0
         or value["output_ordinal"] < 0
@@ -1727,8 +1741,7 @@ def _decode_media_operation_output(value: Any) -> ClientMediaOperationOutput:
         or set(value) != {"asset_id", "mime_type", "size_bytes", "ordinal"}
         or not isinstance(value["asset_id"], str)
         or not ASSET_ID_PATTERN.fullmatch(value["asset_id"])
-        or not isinstance(value["mime_type"], str)
-        or not value["mime_type"]
+        or not _nonblank_media_type(value["mime_type"])
         or isinstance(value["size_bytes"], bool)
         or not isinstance(value["size_bytes"], int)
         or value["size_bytes"] <= 0
@@ -2075,6 +2088,7 @@ def _proxy_error_code(body: str) -> str:
         return ""
     code = envelope["error"].get("code")
     recognized = {
+        "asset_invalid", "asset_mime_mismatch",
         "insufficient_funds", "financial_admission_unavailable",
         "financial_request_invalid", "financial_request_not_found", "financial_status_unavailable",
         "quote_invalid", "quote_not_found", "quote_conflict", "quote_expired", "quote_unavailable",
