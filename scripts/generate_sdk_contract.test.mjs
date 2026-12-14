@@ -148,6 +148,24 @@ test("rejects invalid application mounts, missing schema definitions and duplica
   assert.throws(() => generateSDKContract(document, ""), /sdk_object_invalid: schema Example/);
 });
 
+test("SDK media declarations stay open without changing the server or attachment shapes", async () => {
+  const source = await readFile(new URL("../docs/openapi.yaml", import.meta.url), "utf8");
+  const document = /** @type {Record<string, any>} */ (load(source));
+  const original = structuredClone(document.components.schemas);
+  const { schemas } = generateSDKContract(document, source);
+  assert.deepEqual(document.components.schemas, original);
+  const declaration = { type: "string", minLength: 1 };
+  for (const name of ["ImageMessageAttachment", "AudioMessageAttachment",
+    "ImageAssetMessageAttachment", "AudioAssetMessageAttachment", "TenantAsset"]) {
+    assert.ok(original[name].properties.mime_type.enum.length > 0);
+    original[name].properties.mime_type = declaration;
+  }
+  original.PublicProviderOffering.properties.image_mime_types.items = declaration;
+  for (const name of Object.keys(schemas)) {
+    assert.deepEqual(schemas[name], original[name], name);
+  }
+});
+
 test("the committed profile covers the current application operations and media variants", async () => {
   const source = await readFile(new URL("../docs/openapi.yaml", import.meta.url), "utf8");
   const profile = generateSDKContract(load(source), source);
