@@ -476,6 +476,24 @@ failure responses and logs never include the provider's raw response body or
 error message. For a failed Gemini Interaction, structured logs can include
 validated `provider_error_codes`. Public responses do not include these codes.
 
+For large Gemini inputs, the proxy checks the upload receipt before it sends a file URI for review.
+Gemini [encodes the lowercase hexadecimal SHA-256 digest in base64](https://github.com/googleapis/js-genai/issues/381#issuecomment-3168010728).
+The receipt must match the uploaded bytes, size, provider MIME type and resource URI.
+During processing, each status response must identify that same file.
+The proxy uses only the validated upload identity for cleanup.
+
+Synchronous and asynchronous requests record these private codes under `provider_error_codes`.
+
+| Code | Check that failed |
+| --- | --- |
+| `gemini_file.response` | The upload or status response could not be decoded. |
+| `gemini_file.identity` | The file name or URI was invalid or changed during polling. |
+| `gemini_file.size` | The byte count differed from the input. |
+| `gemini_file.mime_type` | The receipt specified a different media type. |
+| `gemini_file.digest_encoding` | The digest had an invalid representation. |
+| `gemini_file.digest_mismatch` | The digest identified different content. |
+| `gemini_file.state` | The provider finished processing without making the file active. |
+
 Local structured output failures add fixed codes to the existing `provider_error_codes` log field.
 The codes are `structured_output.not_json`, `structured_output.multiple_json_values`, and `structured_output.schema_violation`.
 Schema failures can also include up to eight sorted `json_schema.<keyword>` codes.

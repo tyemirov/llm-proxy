@@ -44,6 +44,20 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B417] (P1) Validate Gemini file receipts for large recordings.
+  Nine narration reviews stopped at the file upload stage. A local M4A
+  fixture reproduced HTTP 502 with a valid Gemini file receipt. The adapter
+  expected binary digest bytes inside base64. It now checks the lowercase
+  hexadecimal digest inside base64 and binds status checks and cleanup to
+  the original upload. Private diagnostics identify invalid receipt fields.
+  The public error contract stays unchanged.
+
+  Focused race tests covered uploads, polling, swapped file identities,
+  cancellation, partial failure and synchronous and asynchronous logging.
+  Local provider tests exercised 20 original recordings through the public
+  request handler. Both decisions for each recording replayed without new
+  provider calls. All 30 temporary files were removed.
+
 - [x] [B414] (P2) Accept supported mixed-case attachment types in OpenAPI.
   The gateway accepts an image declared as `IMAGE/PNG`. The published
   attachment schema rejects it. Match the gateway for inline and stored

@@ -3,7 +3,6 @@ package proxy_test
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -224,7 +223,6 @@ func TestGeminiTranscriptionFailures(t *testing.T) {
 
 func TestGeminiTranscriptionFilesCleanup(t *testing.T) {
 	audio := bytes.Repeat([]byte("a"), 15_000_000)
-	digest := sha256.Sum256(audio)
 	for _, scenario := range []string{"complete", "provider failure", "cleanup failure", "processing failure", "timeout"} {
 		t.Run(scenario, func(t *testing.T) {
 			var deletes, interactions atomic.Int32
@@ -248,7 +246,7 @@ func TestGeminiTranscriptionFilesCleanup(t *testing.T) {
 					if scenario == "processing failure" {
 						state = "FAILED"
 					}
-					_ = json.NewEncoder(w).Encode(map[string]any{"file": map[string]any{"name": "files/private-audio", "uri": upstream.URL + "/files/private-audio", "mimeType": "audio/wav", "sizeBytes": strconv.Itoa(len(audio)), "sha256Hash": base64.StdEncoding.EncodeToString(digest[:]), "state": state}})
+					_ = json.NewEncoder(w).Encode(map[string]any{"file": map[string]any{"name": "files/private-audio", "uri": upstream.URL + "/files/private-audio", "mimeType": "audio/wav", "sizeBytes": strconv.Itoa(len(audio)), "sha256Hash": mediaSHA256Base64(audio), "state": state}})
 				case "/interactions":
 					interactions.Add(1)
 					var body map[string]any

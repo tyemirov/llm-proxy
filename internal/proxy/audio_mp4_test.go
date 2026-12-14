@@ -23,27 +23,36 @@ import (
 // uses 64-bit sizes on all top-level boxes and explicit fragment bases.
 func TestGeminiAudioMP4Narration(t *testing.T) {
 	for _, scenario := range []struct {
-		name     string
-		fixture  string
-		mimeType string
-		stored   bool
-		files    bool
+		name      string
+		fixture   string
+		mimeType  string
+		stored    bool
+		fileState string
 	}{
-		{"direct", "voice.m4a", "audio/mp4", false, false},
-		{"stored", "voice.m4a", "audio/mp4", true, false},
-		{"stored via Files", "voice.m4a", "audio/mp4", true, true},
-		{"direct to EOF", "voice-eof.m4a", "audio/mp4", false, false},
-		{"stored to EOF via Files", "voice-eof.m4a", "audio/mp4", true, true},
-		{"fragmented", "voice-fragmented.m4a", "audio/mp4", true, false},
-		{"direct extended", "voice-extended.m4a", "audio/mp4", false, false},
-		{"stored extended via Files", "voice-extended.m4a", "audio/mp4", true, true},
-		{"M4A", "voice.m4a", "audio/m4a", false, false},
+		{"direct", "voice.m4a", "audio/mp4", false, ""},
+		{"stored", "voice.m4a", "audio/mp4", true, ""},
+		{"stored via Files", "voice.m4a", "audio/mp4", true, "ACTIVE"},
+		{"stored after processing", "voice.m4a", "audio/mp4", true, "PROCESSING"},
+		{"direct to EOF", "voice-eof.m4a", "audio/mp4", false, ""},
+		{"stored to EOF via Files", "voice-eof.m4a", "audio/mp4", true, "ACTIVE"},
+		{"fragmented", "voice-fragmented.m4a", "audio/mp4", true, ""},
+		{"direct extended", "voice-extended.m4a", "audio/mp4", false, ""},
+		{"stored extended via Files", "voice-extended.m4a", "audio/mp4", true, "ACTIVE"},
+		{"M4A", "voice.m4a", "audio/m4a", false, ""},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			recording := audioMP4Fixture(t, scenario.fixture)
-			var uploads, interactions, deletes atomic.Int32
+			receiptDigest := mediaSHA256Base64(recording)
+			if scenario.fixture == "voice.m4a" {
+				// Independent Gemini Files wire vector for this recording.
+				receiptDigest = "YjVhZGQyNTU2ZDQwNmI5MjJhMDE0ZDlkZDI4OTkzZDEyOTY2ODdjNDJhNzk5M2FiOTU4MmIyZDY1NDc0YTcyZQ=="
+			}
+			var uploads, polls, interactions, deletes atomic.Int32
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				fileURI := "http://" + r.Host + "/files/voice"
+				receipt := func(state string) string {
+					return fmt.Sprintf(`{"name":"files/voice","mimeType":"audio/m4a","sizeBytes":"%d","sha256Hash":"%s","uri":"%s","state":"%s"}`, len(recording), receiptDigest, fileURI, state)
+				}
 				switch r.Method + " " + r.URL.Path {
 				case "POST /upload/v1beta/files":
 					if got := r.Header.Get("X-Goog-Upload-Header-Content-Type"); got != "audio/m4a" {
@@ -56,7 +65,10 @@ func TestGeminiAudioMP4Narration(t *testing.T) {
 					if err != nil || !bytes.Equal(body, recording) || r.Header.Get("Content-Type") != "audio/m4a" {
 						t.Errorf("upload bytes=%d type=%q error=%v", len(body), r.Header.Get("Content-Type"), err)
 					}
-					_, _ = fmt.Fprintf(w, `{"file":{"name":"files/voice","mimeType":"audio/m4a","sizeBytes":"%d","sha256Hash":"%s","uri":"%s","state":"ACTIVE"}}`, len(recording), mediaSHA256Base64(recording), fileURI)
+					_, _ = fmt.Fprintf(w, `{"file":%s}`, receipt(scenario.fileState))
+				case "GET /files/voice":
+					polls.Add(1)
+					_, _ = io.WriteString(w, receipt("ACTIVE"))
 				case "POST /interactions":
 					interactions.Add(1)
 					var payload struct {
@@ -75,7 +87,7 @@ func TestGeminiAudioMP4Narration(t *testing.T) {
 					}
 					audio := payload.Input[0].Content[1]
 					wantData, wantURI := base64.StdEncoding.EncodeToString(recording), ""
-					if scenario.files {
+					if scenario.fileState != "" {
 						wantData, wantURI = "", fileURI
 					}
 					if audio.Type != "audio" || audio.MIMEType != "audio/m4a" || audio.Data != wantData || audio.URI != wantURI {
@@ -92,8 +104,11 @@ func TestGeminiAudioMP4Narration(t *testing.T) {
 			}))
 			defer upstream.Close()
 			catalog := testfixtures.ModelCatalog(t)
-			var wantFiles int32
-			if scenario.files {
+			var wantFiles, wantPolls int32
+			if scenario.fileState == "PROCESSING" {
+				wantPolls = 1
+			}
+			if scenario.fileState != "" {
 				wantFiles = 1
 				setGeminiMediaLimit(t, &catalog, proxy.ModelNameGemini38Flash, proxy.CatalogMediaLimitIDInlineRequestBytes, 256)
 			}
@@ -125,8 +140,8 @@ func TestGeminiAudioMP4Narration(t *testing.T) {
 			if result, err := client.PostMessages(t.Context(), request); err != nil || result != "accepted" {
 				t.Fatalf("result=%q error=%v", result, err)
 			}
-			if uploads.Load() != wantFiles || deletes.Load() != wantFiles || interactions.Load() != 1 {
-				t.Fatalf("uploads=%d deletes=%d interactions=%d", uploads.Load(), deletes.Load(), interactions.Load())
+			if uploads.Load() != wantFiles || polls.Load() != wantPolls || deletes.Load() != wantFiles || interactions.Load() != 1 {
+				t.Fatalf("uploads=%d polls=%d deletes=%d interactions=%d", uploads.Load(), polls.Load(), deletes.Load(), interactions.Load())
 			}
 			if scenario.stored {
 				metadata, err := client.GetAsset(t.Context(), asset.AssetID)
