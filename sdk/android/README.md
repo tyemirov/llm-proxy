@@ -12,6 +12,8 @@ if (result is GetTenantAssetResult.Status200ApplicationJson) {
 
 Generated operations accept their declared request models, including multipart files, compressed TypeSafe input, and binary transfers. Results expose typed status and media variants and retain the original HTTP response. The default transport follows coroutine cancellation by disconnecting its HTTP request.
 
+For an `application/json` asset, pass the original `ByteArray` to `UploadTenantAssetBody.ApplicationJson`. A successful download returns the same bytes in `DownloadTenantAssetResult.Status200ApplicationJson.body`. Its `jsonBody` is `null`.
+
 Use `recoverStatus` with the original key or resource ID and a bounded policy. `submitAndRecoverNative` reconciles an accepted or ambiguous native request. A `RecoveryHandle` retains the last complete HTTP response and identity across coroutine cancellation. Request server cancellation through the media cancellation operation.
 
 The library builds with Gradle 9.9.2, Android Gradle Plugin 9.2.1, JDK 17, and Android SDK 36. Its minimum API level is 26. The Maven coordinates are `com.mprlab:llm-proxy-client:1.0.0`.

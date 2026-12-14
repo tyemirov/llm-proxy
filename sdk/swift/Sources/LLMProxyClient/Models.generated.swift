@@ -399,8 +399,10 @@ public struct AudioAssetMessageAttachment: Codable, Sendable, Equatable {
         self.`assetId` = try container.decode(String.self, forKey: WireKey("asset_id"))
         let known = Set(["type","mime_type","asset_id"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("AudioAssetMessageAttachment: undeclared property") }
+        if self.`mimeType`.unicodeScalars.allSatisfy(\.properties.isWhitespace) { throw SDKError.invalidResponse("AudioAssetMessageAttachment.mime_type must be nonblank") }
     }
     public func encode(to encoder: any Encoder) throws {
+        if self.`mimeType`.unicodeScalars.allSatisfy(\.properties.isWhitespace) { throw SDKError.invalidRequest("AudioAssetMessageAttachment.mime_type must be nonblank") }
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`type`, forKey: WireKey("type"))
         try container.encode(`mimeType`, forKey: WireKey("mime_type"))
@@ -428,8 +430,10 @@ public struct AudioMessageAttachment: Codable, Sendable, Equatable {
         self.`data` = try container.decode(String.self, forKey: WireKey("data"))
         let known = Set(["type","mime_type","data"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("AudioMessageAttachment: undeclared property") }
+        if self.`mimeType`.unicodeScalars.allSatisfy(\.properties.isWhitespace) { throw SDKError.invalidResponse("AudioMessageAttachment.mime_type must be nonblank") }
     }
     public func encode(to encoder: any Encoder) throws {
+        if self.`mimeType`.unicodeScalars.allSatisfy(\.properties.isWhitespace) { throw SDKError.invalidRequest("AudioMessageAttachment.mime_type must be nonblank") }
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`type`, forKey: WireKey("type"))
         try container.encode(`mimeType`, forKey: WireKey("mime_type"))
@@ -1630,8 +1634,10 @@ public struct ImageAssetMessageAttachment: Codable, Sendable, Equatable {
         self.`assetId` = try container.decode(String.self, forKey: WireKey("asset_id"))
         let known = Set(["type","mime_type","asset_id"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("ImageAssetMessageAttachment: undeclared property") }
+        if self.`mimeType`.unicodeScalars.allSatisfy(\.properties.isWhitespace) { throw SDKError.invalidResponse("ImageAssetMessageAttachment.mime_type must be nonblank") }
     }
     public func encode(to encoder: any Encoder) throws {
+        if self.`mimeType`.unicodeScalars.allSatisfy(\.properties.isWhitespace) { throw SDKError.invalidRequest("ImageAssetMessageAttachment.mime_type must be nonblank") }
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`type`, forKey: WireKey("type"))
         try container.encode(`mimeType`, forKey: WireKey("mime_type"))
@@ -1807,8 +1813,10 @@ public struct ImageMessageAttachment: Codable, Sendable, Equatable {
         self.`data` = try container.decode(String.self, forKey: WireKey("data"))
         let known = Set(["type","mime_type","data"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("ImageMessageAttachment: undeclared property") }
+        if self.`mimeType`.unicodeScalars.allSatisfy(\.properties.isWhitespace) { throw SDKError.invalidResponse("ImageMessageAttachment.mime_type must be nonblank") }
     }
     public func encode(to encoder: any Encoder) throws {
+        if self.`mimeType`.unicodeScalars.allSatisfy(\.properties.isWhitespace) { throw SDKError.invalidRequest("ImageMessageAttachment.mime_type must be nonblank") }
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`type`, forKey: WireKey("type"))
         try container.encode(`mimeType`, forKey: WireKey("mime_type"))
@@ -6836,8 +6844,10 @@ public struct PublicProviderOffering: Codable, Sendable, Equatable {
         self.`domains` = try container.decode(PublicCapabilityDomains.self, forKey: WireKey("domains"))
         let known = Set(["identifier","provider","model","image_mime_types","capabilities","wire_contract","execution_lifecycle","media_execution_lifecycle","output_token_limit","reasoning_efforts","controls","limits","media_limits","domains"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("PublicProviderOffering: undeclared property") }
+        if case .value(let value) = self.`imageMimeTypes`, value.contains(where: { $0.unicodeScalars.allSatisfy(\.properties.isWhitespace) }) { throw SDKError.invalidResponse("PublicProviderOffering.image_mime_types must be nonblank") }
     }
     public func encode(to encoder: any Encoder) throws {
+        if case .value(let value) = self.`imageMimeTypes`, value.contains(where: { $0.unicodeScalars.allSatisfy(\.properties.isWhitespace) }) { throw SDKError.invalidRequest("PublicProviderOffering.image_mime_types must be nonblank") }
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`identifier`, forKey: WireKey("identifier"))
         try container.encode(`provider`, forKey: WireKey("provider"))
@@ -7161,8 +7171,10 @@ public struct TenantAsset: Codable, Sendable, Equatable {
         self.`expiresAt` = try container.decode(String.self, forKey: WireKey("expires_at"))
         let known = Set(["asset_id","mime_type","size_bytes","state","created_at","expires_at"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("TenantAsset: undeclared property") }
+        if self.`mimeType`.unicodeScalars.allSatisfy(\.properties.isWhitespace) { throw SDKError.invalidResponse("TenantAsset.mime_type must be nonblank") }
     }
     public func encode(to encoder: any Encoder) throws {
+        if self.`mimeType`.unicodeScalars.allSatisfy(\.properties.isWhitespace) { throw SDKError.invalidRequest("TenantAsset.mime_type must be nonblank") }
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`assetId`, forKey: WireKey("asset_id"))
         try container.encode(`mimeType`, forKey: WireKey("mime_type"))

@@ -65,6 +65,41 @@ class ClientTest {
     }
 
     @Test
+    fun typedJsonAssetUploadPreservesBytes() {
+        val bytes = byteArrayOf(0, -1, 3)
+        val request = UploadTenantAssetRequest(body = UploadTenantAssetBody.ApplicationJson(bytes))
+        val wire = request.wire()
+        assertEquals("application/json", wire.contentType)
+        assertArrayEquals(bytes, wire.body)
+        val decoded = UploadTenantAssetRequest.fromWire(wire).body as UploadTenantAssetBody.ApplicationJson
+        assertArrayEquals(bytes, decoded.value)
+    }
+
+    @Test
+    fun typedJsonAssetDownloadPreservesBytesAndDecodesErrors() {
+        val headers = mapOf("Content-Type" to "application/json")
+        val bytes = byteArrayOf(0, -1, 3)
+        val result = DownloadTenantAssetResult.decode(SDKResponse(200, bytes, headers))
+        assertArrayEquals(bytes, (result as DownloadTenantAssetResult.Status200ApplicationJson).body)
+        assertNull(result.jsonBody)
+        val error = """{"error":{"code":"asset_not_found"}}"""
+        val failure = DownloadTenantAssetResult.decode(SDKResponse(404, error.toByteArray(), headers))
+        assertTrue(failure is DownloadTenantAssetResult.Status404ApplicationJson)
+        assertEquals(JSONValue.parse(error), failure.jsonBody)
+    }
+
+    @Test
+    fun typedAssetMetadataRequiresNonblankMediaType() {
+        val id = "ast_0123456789abcdef0123456789abcdef"
+        for (type in listOf("", "   ", "\u00a0")) {
+            val metadata = """{"asset_id":"$id","mime_type":"$type","size_bytes":3,"state":"available","created_at":"2026-01-01T00:00:00Z","expires_at":"2026-01-02T00:00:00Z"}"""
+            assertThrows(SDKTransportException::class.java) {
+                GetTenantAssetResult.decode(SDKResponse(200, metadata.toByteArray(), mapOf("Content-Type" to "application/json")))
+            }
+        }
+    }
+
+    @Test
     fun typedMessageReusesNewMediaTypeFromAssetMetadata() = runBlocking {
         val id = "ast_0123456789abcdef0123456789abcdef"
         val type = "Audio/X-Future; profile=MixedCase"
@@ -143,6 +178,8 @@ class ClientTest {
             """{"role":"user","attachments":[]}""",
             """{"role":"user","content":"Review","attachments":[{"type":"audio","data":"AP8D"}]}""",
             """{"role":"user","content":"Review","attachments":[{"type":"audio","mime_type":"","data":"AP8D"}]}""",
+            """{"role":"user","content":"Review","attachments":[{"type":"audio","mime_type":"   ","data":"AP8D"}]}""",
+            """{"role":"user","content":"Review","attachments":[{"type":"audio","mime_type":"\u00a0","data":"AP8D"}]}""",
             """{"role":"user","content":"Review","attachments":[{"type":"audio","mime_type":"audio/x-future","asset_id":"bad"}]}""",
             """{"role":"user","content":"Review","attachments":[{"type":"audio","mime_type":"audio/x-future","data":"AP8D","asset_id":"ast_0123456789abcdef0123456789abcdef"}]}""",
         )

@@ -1,4 +1,6 @@
 // @ts-check
+import { isBinarySchema } from "../../scripts/generate_sdk_contract.mjs";
+
 /**
  * The profile is validated against the canonical OpenAPI document before generation.
  * @typedef {Record<string, any> & {$ref?: string, type?: string | string[], const?: any, enum?: any[], allOf?: Schema[], oneOf?: Schema[], anyOf?: Schema[], properties?: Record<string, Schema>, required?: string[], items?: Schema, additionalProperties?: boolean | Schema, format?: string}} Schema
@@ -37,6 +39,11 @@ export function androidModelFiles(profile) {
     const union = expanded.find(s => (s.oneOf || s.anyOf) && !s.properties);
     if (union) return union;
     return expanded.reduce((a, b) => merge(a, b), {...schema, allOf: undefined});
+  }
+  /** @param {string} mediaType @param {Schema | null} schema */
+  function bodyCodec(mediaType, schema) {
+    const binary = isBinarySchema(schema && flatten(schema));
+    return { binary, json: !binary && mediaType === 'application/json' };
   }
   /** @param {Schema} s @returns {string | string[] | undefined} */
   function kind(s) {
@@ -145,21 +152,21 @@ export function androidModelFiles(profile) {
       wire.push(`${location} = ${location}.toJson().obj().mapValues { (_, item) -> item.parameter() }`);
     }
     let bodyDecode='', requestBody='';
-    const content=Object.entries(operation.request?.content??{});
+    const content = Object.entries(operation.request?.content ?? {}).map(([ct, s]) => ({ ct, s, ...bodyCodec(ct, s) }));
     if(content.length){
-      if(content.length===1 && content[0][0]==='application/json'){
-        const s=content[0][1], t=shape(s,n+'Body');args.push(`val body: ${t}`);requestBody=`body = ${encode(s,n+'Body','body')}.encode().toByteArray(Charsets.UTF_8), contentType = "application/json"`;
+      if(content.length===1 && content[0].json){
+        const s=content[0].s, t=shape(s,n+'Body');args.push(`val body: ${t}`);requestBody=`body = ${encode(s,n+'Body','body')}.encode().toByteArray(Charsets.UTF_8), contentType = "application/json"`;
         bodyDecode=`body = ${decode(s,n+'Body','JSONValue.parse(requireNotNull(wire.body).toString(Charsets.UTF_8))')}`;
       }else{
         const name=n+'Body';
-        const variants=content.map(([ct,s],i)=>{const vn=cap(ct); const multipart=ct==='multipart/form-data';
-          let t=shape(s,n+vn); if(multipart&&id==='postSystemOne')t='SystemOneMultipart';
-          const encodeWire=multipart?`SDKRequest.multipart(value.toMultipartParts(), path, query, headers)`:`SDKRequest(path, query, headers, ${ct==='application/json'?encode(s,n+vn,'value')+'.encode().toByteArray(Charsets.UTF_8)':'value'}, ${quote(ct)})`;
-          return {ct,s,vn,t,multipart,encodeWire:id==='postSystemOne'?`unencodedSystemOne(${encodeWire})`:encodeWire};});
-        declarations.set(name,`sealed interface ${name} { fun wire(path: Map<String,String>, query: Map<String,String>, headers: Map<String,String>): SDKRequest\n${variants.map(v=>`    data class ${v.vn}(val value: ${v.t==='MultipartFile'?'ByteArray':v.t}) : ${name} { override fun wire(path: Map<String,String>, query: Map<String,String>, headers: Map<String,String>): SDKRequest = ${v.encodeWire} }`).join('\n')}${id==='postSystemOne'?'\n    data class PreEncoded(val value: PreEncodedSystemOneBody) : PostSystemOneBody { override fun wire(path: Map<String,String>, query: Map<String,String>, headers: Map<String,String>): SDKRequest = value.wire(path, query, headers) }':''}\n}`);
+        const variants=content.map(({ct,s,binary,json})=>{const vn=cap(ct); const multipart=ct==='multipart/form-data';
+          let t=binary?'ByteArray':shape(s,n+vn); if(multipart&&id==='postSystemOne')t='SystemOneMultipart';
+          const encodeWire=multipart?`SDKRequest.multipart(value.toMultipartParts(), path, query, headers)`:`SDKRequest(path, query, headers, ${json?encode(s,n+vn,'value')+'.encode().toByteArray(Charsets.UTF_8)':'value'}, ${quote(ct)})`;
+          return {ct,s,vn,t,multipart,json,encodeWire:id==='postSystemOne'?`unencodedSystemOne(${encodeWire})`:encodeWire};});
+        declarations.set(name,`sealed interface ${name} { fun wire(path: Map<String,String>, query: Map<String,String>, headers: Map<String,String>): SDKRequest\n${variants.map(v=>`    data class ${v.vn}(val value: ${v.t}) : ${name} { override fun wire(path: Map<String,String>, query: Map<String,String>, headers: Map<String,String>): SDKRequest = ${v.encodeWire} }`).join('\n')}${id==='postSystemOne'?'\n    data class PreEncoded(val value: PreEncodedSystemOneBody) : PostSystemOneBody { override fun wire(path: Map<String,String>, query: Map<String,String>, headers: Map<String,String>): SDKRequest = value.wire(path, query, headers) }':''}\n}`);
         args.push(`val body: ${name}`);
         requestBody='';wire.push('BODY_UNION');
-        bodyDecode=`body = ${id === 'postSystemOne' ? 'if (wire.headers.entries.any { it.key.equals("Content-Encoding", true) && it.value != "identity" }) PostSystemOneBody.PreEncoded(PreEncodedSystemOneBody(requireNotNull(wire.body), wire.contentType)) else ' : ''}when (wire.contentType.substringBefore(";")) {\n${variants.map(v=>`            ${quote(v.ct)} -> ${name}.${v.vn}(${v.multipart?(id==='postSystemOne'?'SystemOneMultipart.fromParts(parts)':v.t+'.fromParts(parts)'):v.ct==='application/json'?decode(v.s,n+v.vn,'JSONValue.parse(requireNotNull(wire.body).toString(Charsets.UTF_8))'):'requireNotNull(wire.body)'})`).join('\n')}\n            else -> throw SDKInputException("sdk_content_type_unsupported")\n        }`;
+        bodyDecode=`body = ${id === 'postSystemOne' ? 'if (wire.headers.entries.any { it.key.equals("Content-Encoding", true) && it.value != "identity" }) PostSystemOneBody.PreEncoded(PreEncodedSystemOneBody(requireNotNull(wire.body), wire.contentType)) else ' : ''}when (wire.contentType.substringBefore(";")) {\n${variants.map(v=>`            ${quote(v.ct)} -> ${name}.${v.vn}(${v.multipart?(id==='postSystemOne'?'SystemOneMultipart.fromParts(parts)':v.t+'.fromParts(parts)'):v.json?decode(v.s,n+v.vn,'JSONValue.parse(requireNotNull(wire.body).toString(Charsets.UTF_8))'):'requireNotNull(wire.body)'})`).join('\n')}\n            else -> throw SDKInputException("sdk_content_type_unsupported")\n        }`;
         for(const v of variants.filter(v=>v.multipart&&id!=='postSystemOne')){const schema=flatten(v.s);const binary=Object.entries(schema.properties??{}).filter(([,s])=>s.format==='binary').map(([key])=>quote(key)).join(', ');declarations.set(v.t,declarations.get(v.t)+`\nfun ${v.t}.toMultipartParts(): List<MultipartPart> = toJson().obj().map { (name, value) -> if (name in setOf<String>(${binary})) MultipartFile.fromJson(value).part(name) else MultipartPart(name, value.parameter().toByteArray(Charsets.UTF_8)) }\nfun ${v.t}.Companion.fromParts(parts: List<MultipartPart>): ${v.t} {\n    val fields = parts.associate { it.name to if (it.name in setOf<String>(${binary})) MultipartFile(it.data, it.filename, it.contentType).toJson() else JSONValue.Text(it.data.toString(Charsets.UTF_8)) }\n    return fromJson(JSONValue.ObjectValue(fields))\n}`);}
       }
     }
@@ -172,14 +179,13 @@ export function androidModelFiles(profile) {
       const entries=Object.entries(r.content); entries.push(['',null]);
       for (const [ct, s] of entries) {
         const vn = 'Status' + status + (ct ? cap(ct) : 'Empty');
-        const responseSchema = s && flatten(s);
-        const binary = responseSchema?.format === 'binary' || responseSchema?.contentEncoding === 'binary';
+        const { binary, json } = bodyCodec(ct, s);
         let t = binary ? 'ByteArray' : 'String';
-        if (ct === 'application/json') t = shape(/** @type {Schema} */ (s), n + vn + 'Body');
+        if (json) t = shape(/** @type {Schema} */ (s), n + vn + 'Body');
         else if (ct === 'text/event-stream') t = `EventStream<${r.eventContracts?.[ct] ?? 'JSONValue'}>`;
         else if (ct === '') t = 'Unit';
-        let d=ct==='application/json'?decode(/** @type {Schema} */ (s),n+vn+'Body',`decodeResponseJSON(raw, Operation.${operationCase}, ${quote(status)})`):ct==='text/event-stream'?`EventStream.decode(raw.text()) { value -> ${r.eventContracts?.[ct]?r.eventContracts[ct]+'.fromJson(value)':'value'} }`:t==='Unit'?'Unit':t==='ByteArray'?'raw.body':'raw.text()';
-        variants.push({status,ct,vn,t,d});}
+        const d=json?decode(/** @type {Schema} */ (s),n+vn+'Body',`decodeResponseJSON(raw, Operation.${operationCase}, ${quote(status)})`):ct==='text/event-stream'?`EventStream.decode(raw.text()) { value -> ${r.eventContracts?.[ct]?r.eventContracts[ct]+'.fromJson(value)':'value'} }`:t==='Unit'?'Unit':t==='ByteArray'?'raw.body':'raw.text()';
+        variants.push({status,ct,vn,t,d,json});}
     }
     const head = operation.method === 'HEAD';
     const empty = head ? ' && raw.body.isEmpty()' : ' && raw.body.isEmpty() && media.isEmpty()';
@@ -187,7 +193,7 @@ export function androidModelFiles(profile) {
     data class ApplicationFailure(val body: ${refName(profile.application.error)}, override val raw: SDKResponse) : ${n}Result {
         override val jsonBody: JSONValue? get() = ${head ? 'null' : 'body.toJson()'}
     }
-${variants.map(v=>`    data class ${v.vn}(val body: ${v.t}, override val raw: SDKResponse) : ${n}Result { override val jsonBody: JSONValue? get() = ${v.ct==='application/json'?encode(operation.responses[v.status].content[v.ct],n+v.vn+'Body','body'):'null'} }`).join('\n')}
+${variants.map(v=>`    data class ${v.vn}(val body: ${v.t}, override val raw: SDKResponse) : ${n}Result { override val jsonBody: JSONValue? get() = ${v.json?encode(operation.responses[v.status].content[v.ct],n+v.vn+'Body','body'):'null'} }`).join('\n')}
     companion object { fun decode(raw: SDKResponse): ${n}Result {
         val media = raw.headers["content-type"]?.substringBefore(";")?.trim()?.lowercase() ?: ""
         decodeApplicationFailure(raw, media${head ? ', head = true' : ''})?.let { return ApplicationFailure(it, raw) }

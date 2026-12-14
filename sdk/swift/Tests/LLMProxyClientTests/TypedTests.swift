@@ -3,6 +3,58 @@ import XCTest
 @testable import LLMProxyClient
 
 final class TypedTests: XCTestCase {
+    func testJSONAssetBytesAndErrorEnvelopes() throws {
+        let headers = ["content-type": "application/json"]
+        let missing = SDKResponse(status: 404, headers: headers, bytes: Data(#"{"error":{"code":"asset_not_found"}}"#.utf8))
+        let failure = try DownloadTenantAssetResult(response: missing)
+        guard case .status404ApplicationJson(let envelope) = failure.representation else {
+            return XCTFail("Expected a typed asset error")
+        }
+        XCTAssertEqual(envelope.error.code, .assetNotFound)
+
+        for bytes in [Data([0, 255, 3]), Data(" { \"x\": 1 }\n".utf8)] {
+            let request = try UploadTenantAssetRequest(body: .applicationJson(bytes)).wire()
+            XCTAssertEqual(request.contentType, "application/json")
+            guard case .bytes(let upload)? = request.body else {
+                return XCTFail("Expected an opaque asset upload")
+            }
+            XCTAssertEqual(upload, bytes)
+            let response = SDKResponse(status: 200, headers: headers, bytes: upload)
+            let download = try DownloadTenantAssetResult(response: response)
+            guard case .binary(let observed) = try download.observedBody() else {
+                return XCTFail("Expected original asset bytes")
+            }
+            XCTAssertEqual(observed, bytes)
+        }
+    }
+
+    func testMediaCodecsRequireNonblankDeclarations() throws {
+        func check<Model: Codable & Equatable>(_ make: (String) -> Model) throws {
+            let marker = "X-Future; profile=MixedCase"
+            let expected = make(marker)
+            let wire = try JSONEncoder().encode(expected)
+            XCTAssertEqual(try JSONDecoder().decode(Model.self, from: wire), expected)
+            let json = String(decoding: wire, as: UTF8.self)
+            for blank in ["", "   ", "\u{a0}"] {
+                let invalid = Data(json.replacingOccurrences(of: marker, with: blank).utf8)
+                XCTAssertThrowsError(try JSONDecoder().decode(Model.self, from: invalid), "\(Model.self) decoded blank MIME")
+                XCTAssertThrowsError(try JSONEncoder().encode(make(blank)), "\(Model.self) encoded blank MIME")
+            }
+        }
+        let id = "ast_0123456789abcdef0123456789abcdef"
+        try check { AudioMessageAttachment(type: .audio, mimeType: $0, data: "AP8D") }
+        try check { ImageMessageAttachment(type: .image, mimeType: $0, data: "AP8D") }
+        try check { AudioAssetMessageAttachment(type: .audio, mimeType: $0, assetId: id) }
+        try check { ImageAssetMessageAttachment(type: .image, mimeType: $0, assetId: id) }
+        try check { TenantAsset(assetId: id, mimeType: $0, sizeBytes: 3, state: .available,
+                                createdAt: "2026-12-03T00:00:00Z", expiresAt: "2026-12-04T00:00:00Z") }
+        try check { PublicProviderOffering(identifier: "provider:model", provider: "provider", model: "model",
+                                           capabilities: [.imageInput], wireContract: "openai",
+                                           executionLifecycle: .synchronousCompletion, outputTokenLimit: 512,
+                                           reasoningEfforts: [], controls: [], limits: [], mediaLimits: [],
+                                           domains: [.image], imageMimeTypes: .value(["image/png", $0])) }
+    }
+
     func testTypedConsumerPreservesPresenceAndExactMoney() throws {
         let request = V2Request(messages: [.v2UserChatMessage(V2UserChatMessage(role: .user, content: "Hello"))], webSearch: .value(false), maxTokens: .value(256))
         let encoded = try JSONEncoder().encode(request)
