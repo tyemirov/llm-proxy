@@ -145,7 +145,7 @@ OpenCode has recorded local acceptance. The [MCP client map](docs/mcp-clients.md
 Local browser execution uses `make up` and `make down`.
 Repository validation uses `make ci`. GitHub Actions runs `make test` for every pull request and every push to `master`.
 Live-provider checks remain separate and can incur charges.
-Release, publication, and deployment use the installed MPR Lab Gateway and have distinct results.
+Run `make deploy` to prepare, publish, and deploy a release with the installed `fwd` runtime.
 
 ## License
 
