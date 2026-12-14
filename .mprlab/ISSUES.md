@@ -2993,6 +2993,16 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [x] [I373] (P1) Let the API decide which media types it accepts.
+  Go and Python forward media uploads and attachments without format lists.
+  All five SDKs can upload raw bytes under a new media type. Generated
+  convenience types still describe the published API.
+  Focused tests verified byte preservation, new formats in asset metadata
+  and the capability catalog, and HTTP 400 before provider dispatch for
+  unsupported uploads and both inline and stored audio attachments.
+  All 16 CI checks passed with 100% Go statement coverage. The Swift and
+  Android package tests also passed with the new format.
+
 - [ ] [I372] (P1) Adopt versioned schema migrations for the llm-proxy databases.
   Goal: llm-proxy changes each persistent schema only through gormigrate schema migrations. New and existing databases get the same sequence of schema migrations.
   Smith I016 makes versioned schema migrations mandatory for each Go application with a persistent database. The Governor normalizer warns that `go.mod` requires `gorm.io/gorm` without a direct `github.com/go-gormigrate/gormigrate/v2` requirement.
