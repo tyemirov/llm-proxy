@@ -61,7 +61,7 @@ func assetEndpointPath(basePath string) string {
 
 // UploadAsset stores exact media bytes for later attachment references.
 func (client Client) UploadAsset(contextValue context.Context, input AssetUploadInput) (Asset, error) {
-	mimeType, err := normalizedMediaType(input.MIMEType)
+	mimeType, err := mediaDeclaration(input.MIMEType)
 	if err != nil {
 		return Asset{}, err
 	}
@@ -99,7 +99,9 @@ func (client Client) UploadAsset(contextValue context.Context, input AssetUpload
 	if trailingError := decoder.Decode(&struct{}{}); trailingError != io.EOF {
 		return Asset{}, fmt.Errorf("%w: decode asset response", ErrClientHTTPFailure)
 	}
-	if !assetIdentifierPattern.MatchString(asset.AssetID) || asset.MIMEType != mimeType || asset.SizeBytes != int64(len(input.Data)) || asset.State != "available" || asset.CreatedAt.IsZero() || !asset.ExpiresAt.After(asset.CreatedAt) {
+	// The gateway can canonicalize a bare media type. Parameter values are case-sensitive.
+	sameType := asset.MIMEType == mimeType || !strings.Contains(mimeType, ";") && strings.EqualFold(asset.MIMEType, mimeType)
+	if !validAsset(asset) || !sameType || asset.SizeBytes != int64(len(input.Data)) {
 		return Asset{}, fmt.Errorf("%w: invalid asset response", ErrClientHTTPFailure)
 	}
 	return asset, nil

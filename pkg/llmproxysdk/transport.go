@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 )
 
 var (
@@ -207,12 +209,18 @@ func validateBody(operation Operation, binding *BodyBinding, input Request) erro
 	if input.ContentType == "" && input.Body == nil {
 		return nil
 	}
-	mediaType, _, err := mime.ParseMediaType(input.ContentType)
-	if binding == nil || err != nil || !strings.Contains(mediaType, "/") || strings.ContainsAny(input.ContentType, "\r\n\x00") {
+	if binding == nil || !llmproxycontract.ValidMediaTypeHeader(input.ContentType) {
 		return fmt.Errorf("%w: invalid request body content type", ErrInvalidRequest)
 	}
-	// An asset's content type describes the supplied bytes. The API decides support.
-	if operation != UploadTenantAsset && !slices.Contains(binding.ContentTypes, mediaType) {
+	// The API interprets the caller's declaration for the uploaded bytes.
+	if operation == UploadTenantAsset {
+		return nil
+	}
+	mediaType, _, err := mime.ParseMediaType(input.ContentType)
+	if err != nil || !strings.Contains(mediaType, "/") {
+		return fmt.Errorf("%w: invalid request body content type", ErrInvalidRequest)
+	}
+	if !slices.Contains(binding.ContentTypes, mediaType) {
 		return fmt.Errorf("%w: unsupported request body content type", ErrInvalidRequest)
 	}
 	return nil

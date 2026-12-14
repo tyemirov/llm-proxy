@@ -223,7 +223,7 @@ func validPublicProviderOffering(offering PublicProviderOffering) bool {
 	seenMIMEs := map[string]struct{}{}
 	for _, mimeType := range offering.ImageMIMETypes {
 		_, duplicate := seenMIMEs[mimeType]
-		if !hasImage || duplicate || !strings.HasPrefix(mimeType, "image/") || !validMediaTypeValue(mimeType) {
+		if !hasImage || duplicate || strings.TrimSpace(mimeType) == "" {
 			return false
 		}
 		seenMIMEs[mimeType] = struct{}{}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -20,17 +21,9 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-func TestApplicationAdapterUsesOfficialGatewayClientAcrossHTTP(t *testing.T) {
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-		if request.Method != http.MethodGet || request.URL.Path != "/v2/identity" ||
-			request.URL.Query().Has("key") || request.Header.Get("Authorization") != "Bearer gateway-test-key" {
-			t.Error("gateway request did not use canonical tenant authentication")
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Private-Header", "private-test-data")
-		_, _ = io.WriteString(w, `{"tenant_id":"tenant-gateway"}`)
-	}))
+func testApplicationServer(t *testing.T, gateway http.HandlerFunc, operations ...llmproxysdk.Operation) *httptest.Server {
+	t.Helper()
+	proxy := httptest.NewServer(gateway)
 	t.Cleanup(proxy.Close)
 	configuration, err := llmproxyclient.NewConfig(llmproxyclient.ConfigInput{BaseURL: proxy.URL, Secret: "gateway-test-key"})
 	if err != nil {
@@ -49,7 +42,7 @@ func TestApplicationAdapterUsesOfficialGatewayClientAcrossHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	adapter, err := llmproxyapp.NewAdapter(llmproxyapp.Config{
-		Store: store, MaxBodyBytes: 100, Operations: []llmproxysdk.Operation{llmproxysdk.GetTenantIdentity, llmproxysdk.GetProviderDiagnosticsHeaders},
+		Store: store, MaxBodyBytes: 1024, Operations: operations,
 		Authenticate: func(_ context.Context, token string) (llmproxyapp.Scope, error) {
 			if token != "application-test-token" {
 				t.Error("incorrect application credential")
@@ -68,6 +61,20 @@ func TestApplicationAdapterUsesOfficialGatewayClientAcrossHTTP(t *testing.T) {
 	}
 	application := httptest.NewServer(adapter)
 	t.Cleanup(application.Close)
+	return application
+}
+
+func TestApplicationAdapterUsesOfficialGatewayClientAcrossHTTP(t *testing.T) {
+	application := testApplicationServer(t, func(w http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodGet || request.URL.Path != "/v2/identity" ||
+			request.URL.Query().Has("key") || request.Header.Get("Authorization") != "Bearer gateway-test-key" {
+			t.Error("gateway request did not use canonical tenant authentication")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Private-Header", "private-test-data")
+		_, _ = io.WriteString(w, `{"tenant_id":"tenant-gateway"}`)
+	}, llmproxysdk.GetTenantIdentity, llmproxysdk.GetProviderDiagnosticsHeaders)
 	request, err := http.NewRequest(http.MethodGet, application.URL+"/api/llm/v2/identity", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -103,6 +110,79 @@ func TestApplicationAdapterUsesOfficialGatewayClientAcrossHTTP(t *testing.T) {
 }
 
 const testAsset = "ast_1234567890abcdef1234567890abcdef"
+
+func TestApplicationAdapterAssetUploadDisposition(t *testing.T) {
+	const rejection = `{"error":{"code":"asset_invalid"}}`
+	payload := []byte{0, 255, 3}
+	var calls atomic.Int32
+	application := testApplicationServer(t, func(w http.ResponseWriter, request *http.Request) {
+		calls.Add(1)
+		body, err := io.ReadAll(request.Body)
+		if err != nil || !bytes.Equal(body, payload) {
+			t.Errorf("forwarded asset bytes=%v err=%v", body, err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch request.Header.Get("Content-Type") {
+		case "application/json", "Audio/X-Future; profile=MixedCase":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"asset_id":"`+testAsset+`"}`)
+		case "audio/wav":
+			// Truncate a response after the gateway received the upload.
+			w.Header().Set("Content-Length", "100")
+			w.WriteHeader(http.StatusCreated)
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, rejection)
+		}
+	}, llmproxysdk.UploadTenantAsset)
+	for _, scenario := range []struct {
+		name   string
+		query  string
+		types  []string
+		body   io.Reader
+		status int
+		code   string
+		calls  int32
+	}{
+		{"empty", "", []string{"audio/wav"}, nil, 400, "invalid_request", 0},
+		{"empty chunked", "", []string{"audio/wav"}, io.NopCloser(bytes.NewReader(nil)), 400, "invalid_request", 0},
+		{"undeclared query", "?extra=1", []string{"image/png"}, bytes.NewReader(payload), 400, "invalid_request", 0},
+		{"no type", "", nil, bytes.NewReader(payload), 400, "invalid_request", 0},
+		{"blank type", "", []string{" "}, bytes.NewReader(payload), 400, "invalid_request", 0},
+		{"two headers", "", []string{"image/png", "audio/wav"}, bytes.NewReader(payload), 400, "invalid_request", 0},
+		{"opaque JSON", "", []string{"application/json"}, bytes.NewReader(payload), 201, "", 1},
+		{"unlisted", "", []string{"Audio/X-Future; profile=MixedCase"}, bytes.NewReader(payload), 201, "", 1},
+		{"malformed", "", []string{"invalid"}, bytes.NewReader(payload), 400, "asset_invalid", 1},
+		{"joined types", "", []string{"audio/wav, audio/mpeg"}, bytes.NewReader(payload), 400, "asset_invalid", 1},
+		{"lost response", "", []string{"audio/wav"}, bytes.NewReader(payload), 502, "application_request_uncertain", 1},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			before := calls.Load()
+			request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, application.URL+"/api/llm"+llmproxycontract.AssetPath+scenario.query, scenario.body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Header.Set("Authorization", "Bearer application-test-token")
+			for _, value := range scenario.types {
+				request.Header.Add("Content-Type", value)
+			}
+			response, err := application.Client().Do(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			body, err := io.ReadAll(response.Body)
+			var result llmproxysdk.ApplicationErrorEnvelope
+			if err != nil || json.Unmarshal(body, &result) != nil || response.StatusCode != scenario.status ||
+				result.Error.Code != scenario.code || calls.Load()-before != scenario.calls {
+				t.Fatalf("status=%d body=%s calls=%d err=%v", response.StatusCode, body, calls.Load()-before, err)
+			}
+			if scenario.code == "asset_invalid" && string(body) != rejection {
+				t.Fatalf("gateway error changed: %s", body)
+			}
+		})
+	}
+}
 
 type caller func(context.Context, llmproxysdk.Operation, llmproxysdk.Request) (llmproxysdk.Response, error)
 
@@ -186,6 +266,9 @@ func TestApplicationAdapterScopesResourcesAndStableRequestKeys(t *testing.T) {
 		`{"Messages":[{"role":"user","content":"Read"}]}`,
 		`{"messages":[{"Role":"user","content":"Read"}]}`,
 		`{"messages":[{"role":"user","content":"Read"}],"model":"first","model":"second"}`,
+		`{"messages":[]}`,
+		`{"messages":[{"role":"user","content":"Read","attachments":[{"type":"image","data":"AA=="}]}]}`,
+		`{"messages":[{"role":"user","content":"Read","attachments":[{"type":"image","mime_type":"image/x-future","data":"AA==","asset_id":"` + testAsset + `"}]}]}`,
 	} {
 		if response := perform(adapter, "POST", "/api/llm/v2", "alice", body, "application/json", "invalid-shape"); response.Code != 400 || authorizations != 0 || len(calls) != 0 {
 			t.Fatalf("noncanonical request reached authorization or gateway: status=%d authorizations=%d calls=%v", response.Code, authorizations, calls)
@@ -213,7 +296,7 @@ func TestApplicationAdapterScopesResourcesAndStableRequestKeys(t *testing.T) {
 			t.Fatalf("application failure body=%s headers=%v", response.Body, response.Header())
 		}
 	}
-	attached := `{"messages":[{"role":"user","content":"Read","attachments":[{"type":"image","mime_type":"image/png","asset_id":"` + testAsset + `"}]}]}`
+	attached := `{"messages":[{"role":"user","content":"Read","attachments":[{"type":"image","mime_type":"image/x-future","asset_id":"` + testAsset + `"},{"type":"audio","mime_type":"Audio/X-Future; profile=MixedCase","data":"AP8D"}]}]}`
 	if response := perform(adapter, "POST", "/api/llm/v2", "bob", attached, "application/json", "request-one"); response.Code != 404 || len(calls) != 2 {
 		t.Fatalf("foreign nested asset forwarded: status=%d calls=%v", response.Code, calls)
 	}

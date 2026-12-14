@@ -3,9 +3,10 @@ package llmproxyclient
 import (
 	"encoding/base64"
 	"fmt"
-	"mime"
 	"regexp"
 	"strings"
+
+	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 )
 
 const (
@@ -80,32 +81,26 @@ func NewAudioAssetAttachment(input AudioAssetAttachmentInput) (MessageAttachment
 	return newAssetMessageAttachment(messageAttachmentTypeAudio, input.MIMEType, input.AssetID)
 }
 
-// Check MIME syntax only. The API decides which formats it supports.
-func validMediaTypeValue(value string) bool {
-	mediaType, _, err := mime.ParseMediaType(value)
-	return err == nil && strings.Contains(mediaType, "/") && !strings.ContainsAny(value, "\r\n\x00")
-}
-
-func normalizedMediaType(value string) (string, error) {
-	if !validMediaTypeValue(value) {
+func mediaDeclaration(value string) (string, error) {
+	if !llmproxycontract.ValidMediaTypeHeader(value) {
 		return "", fmt.Errorf("%w: invalid media MIME type", ErrInvalidClientRequest)
 	}
-	return strings.ToLower(strings.TrimSpace(value)), nil
+	return strings.Trim(value, " \t"), nil
 }
 
 func newAssetMessageAttachment(attachmentType string, mimeType string, assetID string) (MessageAttachment, error) {
-	normalized, err := normalizedMediaType(mimeType)
+	declaration, err := mediaDeclaration(mimeType)
 	if err != nil {
 		return nil, err
 	}
 	if !assetIdentifierPattern.MatchString(assetID) {
 		return nil, fmt.Errorf("%w: invalid asset_id", ErrInvalidClientRequest)
 	}
-	return messageAttachment{attachmentType: attachmentType, mimeType: normalized, assetID: assetID}, nil
+	return messageAttachment{attachmentType: attachmentType, mimeType: declaration, assetID: assetID}, nil
 }
 
 func newMessageAttachment(attachmentType string, mimeType string, data []byte) (MessageAttachment, error) {
-	normalized, err := normalizedMediaType(mimeType)
+	declaration, err := mediaDeclaration(mimeType)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +110,7 @@ func newMessageAttachment(attachmentType string, mimeType string, data []byte) (
 	copiedData := append([]byte(nil), data...)
 	return messageAttachment{
 		attachmentType: attachmentType,
-		mimeType:       normalized,
+		mimeType:       declaration,
 		data:           copiedData,
 	}, nil
 }

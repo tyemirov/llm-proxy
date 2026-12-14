@@ -94,6 +94,8 @@ func recognizedProxyErrorCode(responseBody []byte) string {
 		llmproxycontract.ErrorCodeMediaOperationCapacity,
 		llmproxycontract.ErrorCodeMediaOperationStore,
 		llmproxycontract.ErrorCodeMediaOperationExpired,
+		llmproxycontract.ErrorCodeAssetInvalid,
+		llmproxycontract.ErrorCodeAssetMIMEMismatch,
 		llmproxycontract.ErrorCodeAssetInUse:
 		return envelope.Error.Code
 	default:

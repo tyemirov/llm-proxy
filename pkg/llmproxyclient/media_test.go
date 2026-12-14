@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -41,14 +42,14 @@ func TestClientPostMessagesSerializesImmutableOrderedMediaAttachments(testingIns
 	expectedImageBytes := append([]byte(nil), imageBytes...)
 	expectedAudioBytes := append([]byte(nil), audioBytes...)
 	imageAttachment, imageError := llmproxyclient.NewImageAttachment(llmproxyclient.ImageAttachmentInput{
-		MIMEType: " IMAGE/PNG ",
+		MIMEType: " image/png ",
 		Data:     imageBytes,
 	})
 	if imageError != nil {
 		testingInstance.Fatalf("image attachment: %v", imageError)
 	}
 	audioAttachment, audioError := llmproxyclient.NewAudioAttachment(llmproxyclient.AudioAttachmentInput{
-		MIMEType: " AUDIO/M4A ",
+		MIMEType: " audio/m4a ",
 		Data:     audioBytes,
 	})
 	if audioError != nil {
@@ -158,9 +159,10 @@ func TestClientSerializesKimiK3ImageAndReasoningSelection(testingInstance *testi
 }
 
 func TestClientUploadsAssetAndSerializesImageAndAudioAssetReferences(testingInstance *testing.T) {
-	imageBytes := []byte("uploaded-image")
+	const declaration = "Image/X-Future; profile=MixedCase"
+	imageBytes := []byte{0, 255, 3}
 	assetID := "ast_0123456789abcdef0123456789abcdef"
-	var capturedAttachment map[string]any
+	var capturedAttachments []any
 	server := httptest.NewServer(http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
 		case llmproxycontract.AssetPath:
@@ -168,16 +170,16 @@ func TestClientUploadsAssetAndSerializesImageAndAudioAssetReferences(testingInst
 				testingInstance.Errorf("asset authentication=%q query=%q", request.Header.Get("Authorization"), request.URL.RawQuery)
 			}
 			body, _ := io.ReadAll(request.Body)
-			if !bytes.Equal(body, imageBytes) || request.Header.Get("Content-Type") != "image/x-future" {
+			if !bytes.Equal(body, imageBytes) || request.Header.Get("Content-Type") != declaration {
 				testingInstance.Errorf("asset upload body=%q content-type=%q", body, request.Header.Get("Content-Type"))
 			}
 			responseWriter.Header().Set("Content-Type", "application/json")
 			responseWriter.WriteHeader(http.StatusCreated)
-			_, _ = fmt.Fprintf(responseWriter, `{"asset_id":"%s","mime_type":"image/x-future","size_bytes":%d,"state":"available","created_at":"2026-08-11T10:00:00Z","expires_at":"2026-08-13T10:00:00Z"}`, assetID, len(imageBytes))
+			_, _ = fmt.Fprintf(responseWriter, `{"asset_id":"%s","mime_type":"%s","size_bytes":%d,"state":"available","created_at":"2026-08-11T10:00:00Z","expires_at":"2026-08-13T10:00:00Z"}`, assetID, declaration, len(imageBytes))
 		case "/v2":
 			var payload map[string]any
 			_ = json.NewDecoder(request.Body).Decode(&payload)
-			capturedAttachment = payload["messages"].([]any)[0].(map[string]any)["attachments"].([]any)[0].(map[string]any)
+			capturedAttachments = payload["messages"].([]any)[0].(map[string]any)["attachments"].([]any)
 			_, _ = responseWriter.Write([]byte("asset ok"))
 		default:
 			http.NotFound(responseWriter, request)
@@ -195,7 +197,7 @@ func TestClientUploadsAssetAndSerializesImageAndAudioAssetReferences(testingInst
 	if clientError != nil {
 		testingInstance.Fatalf("client: %v", clientError)
 	}
-	asset, uploadError := client.UploadAsset(context.Background(), llmproxyclient.AssetUploadInput{MIMEType: " IMAGE/X-FUTURE ", Data: imageBytes})
+	asset, uploadError := client.UploadAsset(context.Background(), llmproxyclient.AssetUploadInput{MIMEType: " " + declaration + " ", Data: imageBytes})
 	if uploadError != nil || asset.AssetID != assetID || asset.CreatedAt != time.Date(2026, 8, 11, 10, 0, 0, 0, time.UTC) {
 		testingInstance.Fatalf("asset=%+v error=%v", asset, uploadError)
 	}
@@ -206,14 +208,23 @@ func TestClientUploadsAssetAndSerializesImageAndAudioAssetReferences(testingInst
 	if _, audioError := llmproxyclient.NewAudioAssetAttachment(llmproxyclient.AudioAssetAttachmentInput{AssetID: asset.AssetID, MIMEType: "audio/wav"}); audioError != nil {
 		testingInstance.Fatalf("audio asset attachment: %v", audioError)
 	}
-	request, requestError := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequestInput{Messages: []llmproxyclient.MessageInput{{Role: "user", Content: "inspect", Attachments: []llmproxyclient.MessageAttachment{imageAttachment}}}})
+	inline, err := llmproxyclient.NewAudioAttachment(llmproxyclient.AudioAttachmentInput{MIMEType: "Audio/X-Future; profile=MixedCase", Data: imageBytes})
+	if err != nil {
+		testingInstance.Fatal(err)
+	}
+	request, requestError := llmproxyclient.NewMessagesRequest(llmproxyclient.MessagesRequestInput{Messages: []llmproxyclient.MessageInput{{Role: "user", Content: "inspect", Attachments: []llmproxyclient.MessageAttachment{imageAttachment, inline}}}})
 	if requestError != nil {
 		testingInstance.Fatalf("request: %v", requestError)
 	}
 	response, postError := client.PostMessages(context.Background(), request)
-	if postError != nil || response != "asset ok" || capturedAttachment["asset_id"] != assetID || capturedAttachment["mime_type"] != "image/x-future" || capturedAttachment["data"] != nil || len(capturedAttachment) != 3 {
-		testingInstance.Fatalf("response=%q error=%v attachment=%v", response, postError, capturedAttachment)
+	if postError != nil || response != "asset ok" || len(capturedAttachments) != 2 {
+		testingInstance.Fatalf("response=%q error=%v attachments=%v", response, postError, capturedAttachments)
 	}
+	stored := capturedAttachments[0].(map[string]any)
+	if stored["asset_id"] != assetID || stored["mime_type"] != declaration || stored["type"] != "image" || len(stored) != 3 {
+		testingInstance.Fatalf("stored attachment=%v", stored)
+	}
+	assertClientAttachmentPayload(testingInstance, capturedAttachments[1], "audio", "Audio/X-Future; profile=MixedCase", imageBytes)
 }
 
 type assetRoundTripper func(*http.Request) (*http.Response, error)
@@ -257,6 +268,13 @@ func TestClientAssetUploadRejectsInvalidInputsAndResponses(testingInstance *test
 		testingInstance.Fatal("empty asset accepted")
 	}
 
+	changedParameter := clientFor(func(*http.Request) (*http.Response, error) {
+		const response = `{"asset_id":"ast_0123456789abcdef0123456789abcdef","mime_type":"Audio/X-Future; profile=mixedcase","size_bytes":1,"state":"available","created_at":"2026-08-11T10:00:00Z","expires_at":"2026-08-13T10:00:00Z"}`
+		return &http.Response{StatusCode: http.StatusCreated, Body: io.NopCloser(strings.NewReader(response))}, nil
+	})
+	if _, err := changedParameter.UploadAsset(testingInstance.Context(), llmproxyclient.AssetUploadInput{MIMEType: "Audio/X-Future; profile=MixedCase", Data: []byte("x")}); !errors.Is(err, llmproxyclient.ErrClientHTTPFailure) {
+		testingInstance.Fatalf("changed parameter accepted: %v", err)
+	}
 	validInput := llmproxyclient.AssetUploadInput{MIMEType: "image/png", Data: []byte("x")}
 	testCases := []struct {
 		name string
