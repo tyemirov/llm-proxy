@@ -2935,6 +2935,52 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [ ] [I372] (P1) Adopt versioned schema migrations for the llm-proxy databases.
+  Goal: llm-proxy changes each persistent schema only through gormigrate schema migrations. New and existing databases get the same sequence of schema migrations.
+  Smith I016 makes versioned schema migrations mandatory for each Go application with a persistent database. The Governor normalizer warns that `go.mod` requires `gorm.io/gorm` without a direct `github.com/go-gormigrate/gormigrate/v2` requirement.
+  The Pingwin v1.2.0 deployment failed because GORM `AutoMigrate` ran only on an empty database.
+  The next Governor update adds these rules to `.mprlab/POLICY.md` and to the Persistence and Testing sections of `.mprlab/AGENTS.GO.md`.
+  Smith I017 note: Smith I017 adds a shared schema migration runner and schema check to `tyemirov/utils`, and changes `utils/billing` to export a frozen migration list. llm-proxy uses only the Paddle client and webhook verifier of `utils/billing`. These own no table, so llm-proxy registers no `utils/billing` migration list. Use the shared package from Smith I017 when it is released.
+  Database inventory:
+  - Management database: `management.database_path` (`LLM_PROXY_MANAGEMENT_DATABASE_PATH`), deployed at `/data/llm-proxy-management.sqlite` in volume `mprlab-nginx-gateway_llm-proxy-data`.
+  - Qualification receipt databases: `receipt_database_path` in `server.qualification_budget` (`LLM_PROXY_QUALIFICATION_BUDGET`). Each initialized budget makes one file next to the management database. At most one is active. The deployed value is a private input.
+  - The management database holds library-owned tables: `ledger_accounts`, `ledger_entries`, and `reservations` use the `github.com/MarkoPoloResearchLab/ledger/pkg/gormstore` models. Ledger I031 exports a frozen migration list for them.
+  Current schema code:
+  - `initializeManagedTenantSchema` in `internal/proxy/management_store.go` runs in one transaction. It runs `AutoMigrate` on an empty database, or the predecessor path with the hand-rolled `managed_schema_migration_records` versions 1 to 19.
+  - It also runs `migrateManagedCapabilityDefaults`, the text model cutovers, `migrateAccountConnections`, `migrateLegacyManagedTenantSchema`, the `managed_usage_event_records` rebuild, and `AddColumn` calls on each start.
+  - The hosted table groups in `hosted_schema.go`, `hosted_journal.go`, `hosted_rating.go`, `hosted_funds.go`, `hosted_payments_orders.go`, `hosted_payments_inbox.go`, and `hosted_prepaid_access.go` run `AutoMigrate` when the group has no tables. Then `validateHostedTable` checks each table.
+  - `managed_store_constraints.go` makes four triggers and the journal request `CHECK` constraint with raw statements.
+  - `migratePrepaidAccessGrants` is a one-off bridge (I361).
+  - `media_operations.go` and `qualification_budget_store.go` run `AutoMigrate` outside the startup transaction. The receipt database runs `AutoMigrate` only when it is new.
+  - With the `pilot_presubmission_recovery` build tag, `managed_store_recovery.go` makes `media_presubmission_recovery_records` with a raw statement (I314).
+  - `pkg/llmproxyapp/store.go` runs `AutoMigrate` for `request_bindings` and `resource_bindings` in the database of a consumer application.
+  - The last recorded production shape (2026-09-13) had versions 8 to 16 and no account connection tables.
+  - I271 requires each database to reach the latest schema. The schema migrations are the way to reach it. The schema check after them replaces the I271 table validation.
+  Requirements:
+  - Keep the I271 inventory of the predecessor transfer.
+  - Record the database inventory in a source-controlled document.
+  - Before adoption, make the schemas of all live databases with the same role equal. Complete the predecessor transfer on each live management database first.
+  - For each database role, set the baseline schema to that live schema. Include each orphaned column, which is a column that the live database has and the current models do not declare.
+  - In the first schema migration, use frozen model copies of the baseline schema. On a database without application tables, make the baseline schema. On a database with the baseline tables, run the schema check against the baseline schema.
+  - Register the frozen `pkg/gormstore` migration list from ledger I031 in the management database sequence.
+  - Replace the `managed_schema_migration_records` versions with the gormigrate migration history in the first schema migration.
+  - Remove the orphaned columns in a later schema migration.
+  - Remove each `AutoMigrate` call, the predecessor path, and each one-off bridge after you confirm that each live database contains its result. Do not call ORM schema synchronization outside a schema migration.
+  - Change `pkg/llmproxyapp` to export a frozen migration list. Do not call `AutoMigrate` in that package.
+  - Include the triggers and the `CHECK` constraint in the schema check.
+  - Apply the pending schema migrations and the schema check in one transaction. If the schema check finds a difference, roll back the transaction.
+  - The `llm-proxy` service (the root command) is the one process that applies the schema migrations to the management database and to each receipt database.
+  - The `reconcile-payments`, `reconcile-provider-costs`, `hosted-financial-signals`, and `qualification-budget` commands compare the migration history with their migration list and run the schema check. They do not apply schema migrations.
+  - Start and serve requests when a database is unavailable or fails the schema check. Until the schema check succeeds, each operation on that database fails with an error that names the database and the cause.
+  - If a database is unavailable or a schema migration fails, try the schema migrations again at the next connection attempt.
+  - Do not add down migrations.
+  Validation:
+  - In unit tests, make a new database only through the schema migrations. Then run the schema check. The test must fail when a model changes without a schema migration.
+  - Apply the schema migrations to a copy of each baseline schema with its orphaned columns and rows. Verify that the rows stay.
+  - Apply the other schema migration tests in the Testing section of `.mprlab/AGENTS.GO.md`.
+  - Verify that the Governor normalizer gives no schema migration warning for `go.mod`.
+  - Run `make ci`.
+
 - [x] [I371] (P1) Keep every button on a row with the content it acts on.
   Evidence: On 2026-12-10 `Add funds` sat alone on its own row in the Prepaid balance card. A check of the end state of each browser test found single buttons on their own rows in about 20 places: form submits below their fields in every dialog, `Use as default` and `Save provider prompt` below their editors, `Load more` buttons below their lists, record actions that wrapped below their records at narrow widths, header actions that wrapped below their titles at 320px and 390px, the startup failure reload, and the paired calls to action on the public home page at phone widths.
   Resolved: a button now shares its row with the heading, text, field, or other button that it acts on. `Add funds` and its retained-order replacements sit beside the Prepaid balance title, and the amounts have an Amount label. Dialog submits share a row with their last field or message. `Use as default` sits in the model header, and the provider prompt save shares a row with the prompt's scope. Each `Load more` row shows the loaded count. Record actions stay beside their records, header actions stay beside their titles, and action groups keep one row with wrapped labels. The public calls to action keep their pair on one row. Selectable cards, pressed-state options, and text-styled actions are exempt.
