@@ -164,13 +164,18 @@ if err != nil {
 text, err := client.PostMessages(ctx, request)
 ```
 
-`NewImageAttachment` accepts `image/jpeg`, `image/png`, or `image/webp`.
-`NewAudioAttachment` accepts `audio/m4a`, `audio/mp4`, `audio/mpeg`, or `audio/wav`.
-Both constructors copy the supplied nonempty bytes and serialize canonical
-base64. Attachment values cannot be constructed directly. The proxy decodes
-the bytes at the HTTP edge and preserves attachment order. It rejects media on
-non-user messages or unsupported model routes before upstream work. It never
-echoes media bytes in response metadata.
+The API decides which formats it can store and which a model can receive.
+A format can be valid for storage and still be rejected in a message.
+For example, the API stores Ogg audio and rejects Ogg message attachments
+with HTTP 400 before contacting a provider.
+
+`UploadAsset` sends the supplied bytes under the declared MIME type.
+`NewImageAttachment` and `NewAudioAttachment` copy nonempty bytes and encode
+them as base64. The asset constructors send the asset ID and declared type.
+The clients check that a single MIME value is present and preserve attachment
+order. To send a new format with an SDK that predates its named type, use
+the SDK’s raw request body and set the content type on `uploadTenantAsset`.
+The API checks media bytes, message roles and model support before dispatch.
 
 For Gemini Interactions, send audio-only AAC recordings in M4A containers as
 [`audio/mp4`](https://www.rfc-editor.org/rfc/rfc4337#section-2) in either attachment form.
