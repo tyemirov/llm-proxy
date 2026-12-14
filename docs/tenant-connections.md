@@ -345,8 +345,7 @@ lifecycle state.
 There is no second signed-out application screen.
 The site is declared as a `github_pages` resource in
 `.mprlab/deploy/resources.yml`.
-`make release`, `make publish`, and `make deploy` delegate that resource to the installed `fwd` runtime.
-Gateway owns Pages deployment.
+`make deploy` uses the installed `fwd` runtime to publish and activate the Pages site.
 The backend does not serve management HTML or assets.
 `GET /`
 remains a proxy endpoint and returns `403` without a tenant `key`. The backend

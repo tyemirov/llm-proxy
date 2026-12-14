@@ -69,7 +69,7 @@ Release, publication, deployment, and production checks need separate evidence.
 The established lifecycle requires the clean primary default branch and an exact published release.
 The user selects the current provider work and B305 for one combined release.
 
-The Gateway lifecycle uses forward recovery and rejects deployment of an older release.
+`fwd` uses forward recovery and rejects deployment of an older release.
 A recovery release must retain the evidence column and current saved-completion shape.
 Do not delete the column or replace a production database to reverse this display change.
 Keep quantities and coverage intact in a corrective release.

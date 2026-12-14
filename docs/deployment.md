@@ -10,15 +10,14 @@ Production is split-origin:
 | Hostname | Owner | Purpose |
 |----------|-------|---------|
 | `llm-proxy.mprlab.com` | GitHub Pages | Public landing at `/`; noindex self-service app at `/app/`. |
-| `llm-proxy-api.mprlab.com` | MPR gateway/backend | llm-proxy API, management API, `/`, `/v2`, and `/dictate`. |
+| `llm-proxy-api.mprlab.com` | Caddy and the LLM Proxy backend | LLM Proxy API, management API, `/`, `/v2`, and `/dictate`. |
 | `tauth-api.mprlab.com` | TAuth backend | Google login, nonce, logout, `/auth/session`, and session-cookie issuance. |
 
 Add these DNS records:
 
 1. `CNAME llm-proxy.mprlab.com -> tyemirov.github.io`
-2. Point `llm-proxy-api.mprlab.com` at the MPR gateway public endpoint. Use a
-   `CNAME` when the gateway has a hostname, or `A`/`AAAA` records when it is
-   addressed by public IP.
+2. Point `llm-proxy-api.mprlab.com` at the public Caddy endpoint. Use a
+   `CNAME` for a hostname or `A`/`AAAA` records for a public IP address.
 
 Then configure GitHub Pages for this repository:
 
@@ -28,7 +27,7 @@ Then configure GitHub Pages for this repository:
    See [Production lifecycle](#production-lifecycle) for the input names.
    The service declaration supplies `management.database_path` as `/data/llm-proxy-management.sqlite`.
 4. Use `make deploy` for the complete lifecycle through the installed `fwd` runtime.
-   Gateway renders the declared Pages container and publishes its immutable artifact.
+   `fwd` builds the declared Pages container and publishes its immutable artifact.
    It activates that artifact on `gh-pages` and verifies the matching Pages build and `/.mprlab-release.json` marker.
 5. Do not store browser runtime config in the Pages branch. Production browser
    config is served only by `https://llm-proxy-api.mprlab.com/config-ui.yaml`
@@ -47,7 +46,7 @@ Configure TAuth for tenant `llm-proxy` with:
 
 TAuth owns tenant configuration and session issuance.
 LLM Proxy declares its TAuth URL, tenant ID, session paths, and signing input in the runtime environment.
-Gateway reconciles the declared runtime and Pages resources.
+`fwd` reconciles the declared runtime and Pages resources.
 It requires the declared terminal HTTP observations before deployment success.
 
 The same boundary is executable locally without Google OAuth or deployed
@@ -91,9 +90,8 @@ cookie remains valid and reports the resulting lifecycle. Only the explicit
 **Sign out** action asks MPR UI to clear the browser session; LLM Proxy does not
 own a second session store or an automatic logout path.
 
-Configure the gateway/backend route for `llm-proxy-api.mprlab.com` to the
-llm-proxy service, and remove any backend route that still claims
-`llm-proxy.mprlab.com`; that hostname is now owned by GitHub Pages. The backend
+Route `llm-proxy-api.mprlab.com` through Caddy to the LLM Proxy service.
+GitHub Pages owns `llm-proxy.mprlab.com` exclusively. The backend
 must run with `management.public_origin: "https://llm-proxy.mprlab.com"` so
 `/config-ui.yaml` and `/api/management/*` return credentialed CORS headers only
 to the static frontend.
@@ -150,32 +148,31 @@ The selected manifest supplies `LLM_PROXY_MCP_INGRESS` with the listener port,
 the same-host capability's `gateway_network_alias`, and the exempt client
 networks. At startup the alias must resolve to one address on a local private
 IPv4 interface. The listener binds that address and uses its current interface
-subnet to validate gateway peers. This listener has no published host port.
+subnet to validate ingress peers. This listener has no published host port.
 Caddy replaces incoming public forwarding headers before supplying one
 authoritative `X-Forwarded-For` client IP. The exemption check uses that IP.
-Members of the Gateway bridge share this forwarding trust boundary.
+Members of the ingress bridge share this forwarding trust boundary.
 OAuth validation and tenant authorization still apply to MCP POST calls.
 
 
 ## Production lifecycle
 
-Run the complete production lifecycle with:
+Run the complete production lifecycle from the application checkout.
 
 ```shell
 make deploy
 ```
 
+`make deploy` calls `fwd deploy --app-root` with the application Git root.
 Use `make release` to stop after preparation or `make publish` to stop after publication.
+Those targets call `fwd release` and `fwd publish` with the same root.
 
-Each target resolves the application Git root and calls the installed `fwd` command with `--app-root`.
-Gateway v9 uses the commands `release`, `publish`, and `deploy` for these targets.
-Use `FWD_EXECUTABLE` to select an explicit installed command.
-The Gateway package supplies its own assets and dependencies.
-Gateway development source is not an operational input.
-
-Use the [Gateway installation guide](https://github.com/MarcoPoloResearchLab/fwd/blob/master/docs/runtime-installation.md) for first installation and explicit upgrades.
-Use `fwd version --json` to inspect the selected runtime.
-Gateway operator inputs use `FWD_OPERATOR_ROOT`, with `$HOME/.config/fwd` as the default.
+Use the [fwd installation guide](https://github.com/MarcoPoloResearchLab/fwd/blob/master/docs/runtime-installation.md) for installation and upgrades.
+The installed package supplies its own assets and dependencies.
+Make selects `fwd` from `PATH` by default. Set `FWD_EXECUTABLE` to select another installed executable.
+Use `fwd version --json` to inspect the default runtime or `"$FWD_EXECUTABLE" version --json` for an explicit path.
+`FWD_OPERATOR_ROOT` selects the inventory and private operator inputs. It defaults to `$HOME/.config/fwd`.
+Run `make test-installed-fwd` to check the Make targets and plan the tracked manifest locally with synthetic inputs.
 
 The complete deployment command prepares and publishes the selected release when those phases are incomplete.
 Valid sealed preparation is reused without another CI run or build.
@@ -194,17 +191,15 @@ The route declares its Caddy deployment policy locally. Application-wide executi
 
 The manifest selects the ignored `.mprlab/deploy/.env` file through `environment.source`.
 This field is optional.
-When the manifest has no `environment.source` field, Gateway uses only process values.
-If the process and selected file supply the same input, Gateway uses the process value.
-If Gateway cannot read the selected file, it rejects the manifest even when process values are available.
+When the manifest omits `environment.source`, `fwd` uses only process values.
+Process values take precedence when both sources supply an input.
+An unreadable selected file or a missing required input stops the operation.
 
-Gateway reads the manifest inputs one time at the manifest boundary.
-It validates the configuration before CI, builds, host contact, or provider effects.
-Gateway gives the validated configuration to all subsequent lifecycle operations.
-A missing necessary input stops the lifecycle operation.
-Gateway generates one service environment from the validated configuration.
+`fwd` resolves the inputs once during manifest processing and validates them before CI,
+builds, host access, or provider operations. It passes the validated configuration to
+each phase and generates one service environment.
 
-The manifest has these six consumed private inputs:
+The manifest declares nine private inputs.
 
 - `LLM_PROXY_MANAGEMENT_ADMIN_EMAILS`
 - `LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID`
@@ -212,28 +207,29 @@ The manifest has these six consumed private inputs:
 - `LLM_PROXY_MANAGEMENT_PROVIDER_KEY_ENCRYPTION_KEY`
 - `LLM_PROXY_QUALIFICATION_BUDGET`
 - `DEPLOY_SUDO_PASSWORD_TUTOSH`
+- `PADDLE_API_KEY`
+- `PADDLE_CLIENT_TOKEN`
+- `PADDLE_WEBHOOK_SECRET`
 
 `LLM_PROXY_QUALIFICATION_BUDGET` is `null` during ordinary operation. An active
 qualification supplies the bounded policy described in
 [operator qualification budgets](qualification-budgets.md).
 
-Gateway resolves the Pages origin and declared endpoint references.
+`fwd` resolves the Pages origin and declared endpoint references.
 The runtime environment explicitly supplies the TAuth client configuration.
 
-The gateway owns schema validation, resource-output resolution, artifact
-sealing and publication, Ansible reconciliation, inventory, and production
-verification. Application private values do not use gateway inventory secret
-maps. There is no application-owned production Ansible, Compose, Caddy,
-release, publish, or deploy implementation.
+`fwd` validates the schema, resolves resource outputs, seals and publishes artifacts,
+and uses its Ansible inventory to reconcile and verify the deployment.
+The application manifest supplies the private input references.
 
 The runtime retains the explicit cleanup declaration for `mprlab-nginx-gateway/llm-proxy`.
-Gateway selects that cleanup through the exact Compose project and service labels.
+`fwd` selects that cleanup through the exact Compose project and service labels.
 The current runtime uses the separate project `mprlab-llm-proxy-runtime`.
 The named data volume `mprlab-nginx-gateway_llm-proxy-data` retains the application data.
 
 The API route keeps the resource ID `llm-proxy-public-api`.
 Its local deployment policy matches the current shared Caddy configuration policy.
-See the [complete manifest audit](gateway-manifest-audit.md) for declaration coverage and current runtime evidence.
+The [November 2026 manifest audit](gateway-manifest-audit.md) records the runtime and declarations at the time of that audit.
 
 The Pages declaration uses `docker/pages/Dockerfile`. A compiled Go backend
 serves the secret-free `/api/public/capabilities` resource during the build.
@@ -248,17 +244,14 @@ integration.
 
 ## Releasing
 
-Use `make deploy` from the selected application checkout for the complete lifecycle.
-This command uses the installed Gateway runtime.
-This repository owns its permanent major version `1` release policy.
-Gateway selects the version from current remote release markers under that policy.
+The repository declares its release policy in the manifest.
+`fwd` selects the version from current remote release markers under that policy.
 It uses the selected version for release artifacts, tags, and receipts.
 An exact release retry reuses the stored decision.
 
-The gateway runs the committed `scripts/validate-release-decision` program.
-The validator checks the SemVer policy and major version `1`.
-The validator accepts only `mprlab.version-decision/v3` from the current Gateway runtime.
-Gateway selects each `v1.X.X` release version. Python package metadata consumes the resulting release tag.
+`fwd` runs the committed `scripts/validate-release-decision` program.
+The validator accepts only `mprlab.version-decision/v3` and checks the manifest's SemVer policy and major version `1`.
+Python package metadata consumes the resulting release tag.
 The package build does not select or change a release version.
 
 The [`setuptools-scm` configuration](https://setuptools-scm.readthedocs.io/en/stable/config/)
@@ -270,15 +263,10 @@ CI fetches the complete Git history and tags before Python builds.
 uv includes Git commits and tags in package cache keys.
 A release does not require a separate version update command or a stored version declaration.
 
-The generic gateway transaction validates this app, builds the declared
-multi-platform container and frontend-rendered Pages artifact from committed source,
-and seals the canonical SemVer release. Publication creates only missing remote
-state from that exact release and rejects conflicts. Deployment uses the
-gateway-owned Ansible inventory and transaction to reconcile only this app's
-declared resources, then verifies its backend and Pages boundaries.
-An unchanged retry reuses completed preparation and publication.
-Missing preparation runs the CI and builds declared in the manifest.
+When preparation is required, `fwd` runs the declared CI command, builds the
+multi-platform container and Pages artifact from committed source, and seals the release.
+Publication creates missing remote artifacts and rejects conflicts.
+Deployment reconciles this application's declared resources and verifies the backend and Pages site.
 
-The gateway does not own this application's version policy, version history,
-artifact names, migration, cutover, or cleanup sequence. Keep each such rule in
-this repository.
+This repository owns the application's version policy, version history,
+artifact names, migration, cutover, and cleanup sequence.

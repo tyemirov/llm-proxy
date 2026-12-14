@@ -50,9 +50,8 @@ sent, its receipt settles at zero cost and the full reservation returns to the
 allowance without suspension. A rejected status poll retains the existing
 reservation because the generation already started. A restart marks interrupted
 attempts inactive and preserves the suspension.
-The allowance and expiry fail closed. Keep the active operation on a Gateway
-release that implements this policy; database schema versioning alone does not
-enforce that deployment floor.
+The allowance and expiry fail closed. Keep the active operation on an LLM Proxy
+release that enforces this policy. The database schema alone cannot enforce it.
 
 ## Operator inspection and reconciliation
 

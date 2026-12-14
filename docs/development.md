@@ -8,15 +8,14 @@ This repository exposes the standard local targets used by MPR app repos:
 
 GitHub Actions runs the full unit suite with `make test` for every pull request and every push to `master`.
 The [unit test workflow](../.github/workflows/unit-tests.yml) prepares the Python SDK bindings and then runs `make test` in one job with a 60-minute limit.
-It does not require a private Gateway release or operator credentials, and it does not replace the final `make ci` gate.
+The unit suite runs without an installed `fwd` runtime or operator credentials. The final validation gate is `make ci`.
 Go coverage uses nine passes across every package: funds, payments, media, runtime, two other hosted groups, and three remaining groups.
 Each pass retains the existing ten-minute Go test limit. The coverage gate combines all profiles and the executable probes.
 The protocol acceptance gate exercises the pinned OpenCode executable against a local gateway for Chat Completions and Responses. The test uses an offline npm cache and captures startup logs on failure.
 Run the iOS and Android SDK conformance targets locally. GitHub Actions does not run them.
-Local and lifecycle CI also require the real installed Gateway qualification.
-`make ci` runs this gate before the other stages.
-The gate fails when the selected executable is absent.
-It uses the current tracked manifest and local Git transport without production operations.
+The first stage of `make ci` runs `make test-installed-fwd`. It checks the Make targets and runs
+`fwd app-plan-release` with the tracked manifest, synthetic inputs, and local Git transport.
+If the selected `fwd` executable is missing, CI stops before the next stage.
 Playwright global setup builds the capability binary before browser test workers start.
 The build does not use the 30-second test hook limit.
 Global teardown removes the temporary binary after the browser tests.
@@ -31,7 +30,7 @@ Playwright clears each output directory before the next run of that suite.
 | `make frontend-dependencies` | Install the pinned npm graph and Chromium into ignored project-local state. Focused frontend validation, `make lint`, `make test`, and `make ci` invoke this target automatically. |
 | `make check-brand-icons` | Validate local SVG assets and all provider and family mappings. See [Provider and model icons](provider-model-icons.md). |
 | `make test-brand-icons` | Run browser and build checks for management and public catalog icons. |
-| `make test-installed-gateway` | Require an installed Gateway executable and run the real selected-manifest planner plus the portable facade test. |
+| `make test-installed-fwd` | Check command delegation and validate the manifest with the installed `fwd` planner. |
 | `make test-coverage-contract` | Verify all Go test groups, merged coverage counts, and executable probe inputs. |
 | `make test-client-protocols` | Run the OpenAI SDK and OpenCode protocol acceptance tests against local gateway fixtures. |
 | `make test-sdk-conformance` | Run the installed Go, Python, and Node.js clients against the shared fixture suite. |
@@ -44,7 +43,7 @@ Playwright clears each output directory before the next run of that suite.
 | `make up` | Require the ignored private `configs/.env.local`, then build and run the complete local browser orchestration: ghttp static UI and same-origin TAuth routes on `localhost:4179`, plus the API on `localhost:8080`. It waits for Compose startup before verifying the static/config/auth/API boundaries and reporting ready. |
 | `make down` | Stop the exact local Compose project started by `make up`, including orphaned services and its project network, while retaining the named local TAuth and management data volumes. |
 | `make test` | Run Go coverage, client protocol, Python, frontend, Pages artifact, management authentication, and provider harness checks. GitHub Actions runs this target. |
-| `make ci` | Require the installed Gateway qualification and all portable gates. Require 100% Go statement coverage. Report each gate and the final `CI PASSED` receipt. |
+| `make ci` | Check the installed `fwd` runtime, run all portable gates, and require 100% Go statement coverage. Report each gate and the final `CI PASSED` receipt. |
 | `make test-dictator` | Run speech protocol acceptance with local providers and the official client. |
 | `make test-dictator-live` | Run all six speech capabilities against the selected live service. See [Dictator live acceptance](dictator-live-acceptance.md). |
 | `make test-live-provider-harness` | Save a temporary managed OpenAI connection and route one request through a loopback provider. |
@@ -58,9 +57,9 @@ Playwright clears each output directory before the next run of that suite.
 | `make test-live-local-gemini` | Run every registered Gemini model and reasoning level through the isolated local Compose API. |
 | `make live-test` | Run eleven paid production cases through the Default tenant. Includes five echo cases, four large completion cases, and two Jev TypeScript SDK cases. |
 | `make test-production-live-contract` | Examine the production live command and Jev SDK consumer against controlled local HTTP responses. |
-| `make release` | Delegate the validated application checkout to the installed Gateway. The transaction validates its exact prepared or reused decision before CI. |
-| `make publish` | Publish the exact sealed release through the installed Gateway. |
-| `make deploy` | Converge the declared application resources through the installed Gateway. |
+| `make release` | Run `fwd release` to prepare the selected release. |
+| `make publish` | Run `fwd publish` to prepare and publish the selected release. |
+| `make deploy` | Run `fwd deploy` to complete the [production lifecycle](deployment.md#production-lifecycle) and verify the declared resources. |
 
 Local CI runs Python client checks at the same time as Go integration and admission race checks.
 Each check uses separate temporary state.

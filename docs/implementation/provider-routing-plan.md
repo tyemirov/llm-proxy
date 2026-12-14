@@ -673,30 +673,25 @@ credentials, and routing defaults in the database.
 The repository owns the permanent versionless production declaration in
 `.mprlab/deploy/resources.yml`. The repository also owns the standard
 `make release`, `make publish`, and `make deploy` entrypoints. These targets call
-the installed Gateway v9 commands `release`, `publish`, and `deploy` with the application root.
+`fwd release`, `fwd publish`, and `fwd deploy` with the application Git root.
 
-The gateway runs the committed release
-decision validator against the exact decision that the transaction prepares or
-reuses. Gix owns the release version decision. The gateway keeps this decision
-for release artifacts, tags, receipts, and exact retries. The application
-validator checks the SemVer policy and major version `1`.
+`fwd` runs the committed release decision validator against the exact version
+decision it prepares or reuses. It keeps that decision for artifacts, tags,
+receipts, and exact retries. The application validator checks the SemVer policy
+and major version `1`.
 
 Python builds use `setuptools-scm` to read the resulting `v1.X.X` release tag.
 Wheel and source distribution metadata keep the selected version without the `v` prefix.
 Package metadata does not select or change release versions.
 
-The gateway owns generic schema validation, artifact sealing, publication,
-Ansible inventory, reconciliation, and production verification. The selected
-transaction reads only this application checkout and the references in its
-typed resources. It does not inspect unrelated repositories. Publication and
-deployment use the exact sealed release. They do not run CI or build artifacts
-again.
+`fwd` owns schema validation, artifact sealing, publication, Ansible inventory,
+reconciliation, and production verification. It reads only this application
+checkout and the references in its typed resources. Publication and deployment
+reuse completed preparation for the selected release.
 
-The ignored `.mprlab/deploy/.env` file is the selected application's private
-deployment input. The manifest binds exact dotenv keys to closed private
-outputs. Deployment generates one service environment from private, TAuth,
-Caddy, Pages, and capability outputs. Release and publication do not read the
-private input.
+The manifest selects the ignored `.mprlab/deploy/.env` file. During manifest
+processing, `fwd` validates the [private inputs](../deployment.md#production-lifecycle)
+and passes the resolved configuration to each phase.
 
 The static GitHub Pages application serves the management UI from `site/` at `https://llm-proxy.mprlab.com`.
 The Go backend does not serve management HTML or assets. The application document title remains `LLM Proxy` in each application state.
@@ -705,7 +700,7 @@ Credentialed config CORS remains restricted to `management.public_origin`.
 
 The declared `docker/pages/Dockerfile` starts the public-capabilities backend during the build.
 The frontend-owned Node renderer fetches that resource and validates the static Pages archive.
-The final Pages image contains only static files. The gateway publishes that immutable archive without changing the live site.
+The final Pages image contains only static files. `fwd` publishes that immutable archive without changing the live site.
 Deployment activates the archive on `gh-pages` after the backend rollout.
 
 Usage Overview renders one semantic provider card for every tenant-profile
@@ -779,7 +774,7 @@ After recovery, an authenticated application dispatches its configured
 `llm-proxy:management-ready` event to clear the shared transition.
 The YAML supplies the management API, proxy, and TAuth origins.
 
-DNS must leave `llm-proxy.mprlab.com` pointed at GitHub Pages and point `llm-proxy-api.mprlab.com` at the MPR gateway; the gateway route for `llm-proxy.mprlab.com` must be removed or moved so the backend only owns the API hostname. Management APIs under `/api/management` validate the configured TAuth session cookie locally with issuer `tauth` unless `management.jwt_issuer` overrides it.
+DNS points `llm-proxy.mprlab.com` at GitHub Pages and `llm-proxy-api.mprlab.com` at Caddy. Caddy routes only the API hostname to the backend. Management APIs under `/api/management` validate the configured TAuth session cookie locally with issuer `tauth` unless `management.jwt_issuer` overrides it.
 
 Provider connection values are accepted only through authenticated,
 tenant-scoped management endpoints. The service verifies each new credential
@@ -891,7 +886,7 @@ On startup, the `mpr-ui@latest` shell restores the browser session through TAuth
 
 The LLM Proxy application startup guard covers the complete versioned first-party module graph and the pinned Alpine module. A module-link failure or browser-side rejection of the one canonical CDN dependency renders the application-owned recovery surface, completes `llm-proxy:management-ready`, and makes no protected management request; it never tries a mirror, bundled copy, retry, or alternate authentication path. The local ghttp surface sends `Cache-Control: no-store`, while one bounded module-graph revision evicts files cached before that policy. MPR UI continues to own the authenticated session and shared transition, while LLM Proxy owns whether its application runtime mounted successfully.
 
-The backend consumes TAuth's published Go `pkg/sessionvalidator` for cookie/JWT validation and adds only llm-proxy's tenant, required-expiry, and principal invariants; no application-owned JWT parser or claims schema exists. The deployment manifest declares the tenant and route as data. The sibling gateway's Ansible transaction stages the selected service inputs and reconciles the declared TAuth capability and Caddy route before Pages activation; application runtime code contains no TAuth or Caddy deployment orchestration.
+The backend uses TAuth's published Go `pkg/sessionvalidator` for cookie and JWT validation and adds LLM Proxy's tenant, required-expiry, and principal checks. The deployment manifest declares the tenant and route as data. The installed `fwd` runtime uses Ansible to stage the selected service inputs and reconcile the declared Caddy route before Pages activation.
 
 The authenticated management landing view is usage-focused. The browser first
 loads `GET /api/management/account`. Every returned tenant remains operational

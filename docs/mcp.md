@@ -222,9 +222,9 @@ Generation then uses its separate `request_timeout_seconds` budget, or the serve
 ## Runtime and local acceptance
 
 The server derives its issuer from `management.tauth_url` and its audience from `management.proxy_origin`.
-The deployment manifest already declares the API route, TAuth resource, and required scope.
-The gateway owns the deployed TAuth OAuth configuration.
-The API's existing public route serves `/mcp` and its metadata endpoint.
+The LLM Proxy manifest supplies the TAuth URL and declares the Caddy routes for
+`/mcp` and its metadata endpoint. The installed `fwd` runtime applies those routes.
+The TAuth deployment supplies the OAuth resource and scope configuration.
 
 For local Compose, set `TAUTH_OAUTH_ES256_PRIVATE_KEY_BASE64` in the private `configs/.env.local` input.
 The value is base64-encoded PKCS8 PEM for an ES256 private key.
