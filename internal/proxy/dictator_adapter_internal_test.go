@@ -59,7 +59,11 @@ func TestDictatorAdapterValidatesEveryRetainedCapability(t *testing.T) {
 	if speechError != nil {
 		t.Fatal(speechError)
 	}
-	assetID := "ast_0123456789abcdef0123456789abcdef"
+	asset, err := fixture.service.assets.upload(fixture.tenant, "audio/wav", bytesReader("audio"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assetID := asset.AssetID
 	voiceID := "voi_0123456789abcdef0123456789abcdef"
 	testCases := []struct {
 		capability string
@@ -80,7 +84,7 @@ func TestDictatorAdapterValidatesEveryRetainedCapability(t *testing.T) {
 			if testCase.model == ModelNameDictatorQwen3TTS {
 				adapter = speechAdapter
 			}
-			validated, validationError := adapter.Validate(context.Background(), MediaOperationAdapterRequest{Capability: testCase.capability, Provider: ProviderNameDictator, Model: testCase.model, Input: json.RawMessage(testCase.input), Controls: json.RawMessage(testCase.controls)})
+			validated, validationError := adapter.Validate(context.Background(), MediaOperationAdapterRequest{TenantID: fixture.tenant.identifier.string(), Capability: testCase.capability, Provider: ProviderNameDictator, Model: testCase.model, Input: json.RawMessage(testCase.input), Controls: json.RawMessage(testCase.controls)})
 			if validationError != nil || validated.Input == nil || validated.Controls == nil {
 				t.Fatalf("validated=%+v error=%v", validated, validationError)
 			}
@@ -149,7 +153,7 @@ func TestDictatorAdapterPersistsPrivateHandleAndRecovers(t *testing.T) {
 	if adapterError != nil {
 		t.Fatal(adapterError)
 	}
-	validated, validationError := adapter.Validate(context.Background(), MediaOperationAdapterRequest{Capability: llmproxycontract.MediaCapabilityAudioTranscribe, Provider: ProviderNameDictator, Model: ModelNameDictatorWhisperMedium, Input: json.RawMessage(`{"audio_asset_id":"` + asset.AssetID + `"}`), Controls: json.RawMessage(`{"detect_language":true}`)})
+	validated, validationError := adapter.Validate(context.Background(), MediaOperationAdapterRequest{TenantID: fixture.tenant.identifier.string(), Capability: llmproxycontract.MediaCapabilityAudioTranscribe, Provider: ProviderNameDictator, Model: ModelNameDictatorWhisperMedium, Input: json.RawMessage(`{"audio_asset_id":"` + asset.AssetID + `"}`), Controls: json.RawMessage(`{"detect_language":true}`)})
 	if validationError != nil {
 		t.Fatal(validationError)
 	}
@@ -201,7 +205,7 @@ func TestDictatorVoiceExtractionPublishesOnlyGatewayVoiceIdentity(t *testing.T) 
 	if responseError != nil || response.State != MediaOperationStateSucceeded || len(response.Outputs) != 1 || response.Outputs[0].MIMEType != "application/json" {
 		t.Fatalf("response=%+v error=%v", response, responseError)
 	}
-	reader, resolveError := fixture.service.assets.resolve(fixture.tenant, response.Outputs[0].AssetID, "application/json")
+	reader, resolveError := fixture.service.assets.resolve(t.Context(), fixture.tenant, response.Outputs[0].AssetID, "application/json")
 	if resolveError != nil {
 		t.Fatal(resolveError)
 	}
@@ -211,7 +215,7 @@ func TestDictatorVoiceExtractionPublishesOnlyGatewayVoiceIdentity(t *testing.T) 
 		t.Fatalf("public voice=%s error=%v", publicBytes, readError)
 	}
 	var privateVoice mediaVoiceRecord
-	if queryError := fixture.database.Where("tenant_id = ? AND provider = ?", fixture.tenant.identifier.string(), ProviderNameDictator).First(&privateVoice).Error; queryError != nil || privateVoice.ProviderVoiceReference != "native-speaker-artifact" {
+	if queryError := fixture.database.Where(map[string]any{"tenant_id": fixture.tenant.identifier.string(), "provider": ProviderNameDictator}).First(&privateVoice).Error; queryError != nil || privateVoice.ProviderVoiceReference != "native-speaker-artifact" {
 		t.Fatalf("private voice=%+v error=%v", privateVoice, queryError)
 	}
 }

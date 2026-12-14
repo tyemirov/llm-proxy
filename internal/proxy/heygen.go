@@ -44,7 +44,7 @@ func heygenUploadAsset(ctx context.Context, request MediaOperationExecutionReque
 	if err != nil {
 		return "", err
 	}
-	asset, err := assets.resolve(owner, assetID, metadata.MIMEType)
+	asset, err := assets.resolve(ctx, owner, assetID, metadata.MIMEType)
 	if err != nil {
 		return "", err
 	}

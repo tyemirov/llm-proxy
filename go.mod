@@ -3,6 +3,7 @@ module github.com/tyemirov/llm-proxy
 go 1.26.5
 
 require (
+	github.com/Eyevinn/mp4ff v0.65.0
 	github.com/MarkoPoloResearchLab/ledger v1.1.0
 	github.com/cenkalti/backoff/v4 v4.3.0
 	github.com/gin-gonic/gin v1.12.0

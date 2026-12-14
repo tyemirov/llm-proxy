@@ -166,7 +166,7 @@ builtin printf 'total:\t(statements)\t%s\n' "${CI_COVERAGE_TOTAL:-100.0%}"
 		command.Env = append(os.Environ(), "CI=1", "GO="+fakeGoPath,
 			"CI_REAL_MAKE="+realMake, "CI_REAL_GO="+realGo, "CI_REPOSITORY_ROOT="+repositoryRoot,
 			"CI_TARGET_LOG="+targetLogPath,
-			"MPRLAB_GATEWAY_EXECUTABLE="+filepath.Join(t.TempDir(), "absent-gateway"))
+			"FWD_EXECUTABLE="+filepath.Join(t.TempDir(), "absent-gateway"))
 		output, err := command.CombinedOutput()
 		if err == nil || !strings.Contains(string(output), "Gateway runtime is unavailable:") ||
 			!strings.Contains(string(output), "CI FAILED: stopped during Installed Gateway qualification") ||

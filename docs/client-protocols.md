@@ -352,8 +352,10 @@ They remove query credentials from the upload URL, including credentials in the 
 The asset route rejects query credentials.
 
 Both clients accept every asset MIME type that the gateway declares in OpenAPI.
-These types include JPEG, PNG, WebP, M4A, MPEG audio, WAV, FLAC, Ogg, MP4, WebM, JSON, SubRip, and raw binary audio.
+These types include JPEG, PNG, WebP, M4A (`audio/mp4` or `audio/m4a`), MPEG audio, WAV, FLAC, Ogg, MP4 video, WebM, JSON, SubRip, and raw binary audio.
 Asset uploads preserve exact bytes. Message attachments retain their separate type constraints.
+Gemini Interactions routes accept `audio/mp4` narration attachments.
+ElevenLabs alignment, HeyGen audio inputs, and Dictator audio operations accept `audio/m4a`, `audio/mpeg`, `audio/wav`, `audio/flac`, and `audio/ogg` assets.
 Upload responses include the resolved request-timeout header. Metadata responses do not require that header.
 
 The Python media wait checks its deadline before each status request.

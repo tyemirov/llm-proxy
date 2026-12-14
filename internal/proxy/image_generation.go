@@ -114,7 +114,7 @@ func (adapter *imageGenerationAdapter) Validate(ctx context.Context, request Med
 			inputAssetIDs = nil
 		} else {
 			var err error
-			inputAssetIDs, err = adapter.validateEditingInputs(request.TenantID, input)
+			inputAssetIDs, err = adapter.validateEditingInputs(ctx, request.TenantID, input)
 			if err != nil {
 				return MediaOperationValidatedRequest{}, err
 			}
@@ -194,7 +194,7 @@ func (adapter *imageGenerationAdapter) executeImages(ctx context.Context, reques
 	providerRequest := (&http.Request{Method: provider.activeTransport.endpoint.Method, URL: requestURL, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(payload)), ContentLength: int64(len(payload))}).WithContext(ctx)
 	providerRequest.Header.Set("Content-Type", "application/json")
 	if request.Capability == llmproxycontract.MediaCapabilityImageEdit {
-		body, contentType := adapter.editingBody(request.TenantID, input, controls)
+		body, contentType := adapter.editingBody(ctx, request.TenantID, input, controls)
 		defer body.Close()
 		providerRequest.Body = body
 		providerRequest.ContentLength = -1

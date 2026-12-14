@@ -143,7 +143,16 @@ func (router *providerRouter) generateText(requestContext context.Context, reque
 	}
 }
 
+type structuredGenerationKey struct{}
+
+func isStructuredGeneration(ctx context.Context) bool {
+	return ctx.Value(structuredGenerationKey{}) != nil
+}
+
 func (router *providerRouter) generateTextAttempt(requestContext context.Context, request chatRequestParameters, structuredLogger *zap.SugaredLogger) (textGenerationResult, error) {
+	if request.structuredOutput != nil {
+		requestContext = context.WithValue(requestContext, structuredGenerationKey{}, struct{}{})
+	}
 	requestContext = contextWithHostedProviderRole(requestContext, hostedProviderGeneration)
 	return request.model.routeAdapter.generateText(requestContext, router, request, structuredLogger)
 }

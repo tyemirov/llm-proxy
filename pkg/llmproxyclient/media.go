@@ -14,6 +14,7 @@ const (
 
 const (
 	audioMIMEM4A  = "audio/m4a"
+	audioMIMEMP4  = "audio/mp4"
 	audioMIMEMPEG = "audio/mpeg"
 	audioMIMEWAV  = "audio/wav"
 	imageMIMEJPEG = "image/jpeg"
@@ -79,12 +80,14 @@ func NewImageAttachment(input ImageAttachmentInput) (MessageAttachment, error) {
 	return newMessageAttachment(messageAttachmentTypeImage, mimeType, input.Data)
 }
 
+func supportedAudioAttachmentMIME(mimeType string) bool {
+	return mimeType == audioMIMEM4A || mimeType == audioMIMEMP4 || mimeType == audioMIMEMPEG || mimeType == audioMIMEWAV
+}
+
 // NewAudioAttachment validates exact audio bytes.
 func NewAudioAttachment(input AudioAttachmentInput) (MessageAttachment, error) {
 	mimeType := strings.ToLower(strings.TrimSpace(input.MIMEType))
-	switch mimeType {
-	case audioMIMEM4A, audioMIMEMPEG, audioMIMEWAV:
-	default:
+	if !supportedAudioAttachmentMIME(mimeType) {
 		return nil, fmt.Errorf("%w: unsupported audio MIME type=%q", ErrInvalidClientRequest, input.MIMEType)
 	}
 	return newMessageAttachment(messageAttachmentTypeAudio, mimeType, input.Data)
@@ -104,9 +107,7 @@ func NewImageAssetAttachment(input ImageAssetAttachmentInput) (MessageAttachment
 // NewAudioAssetAttachment validates a tenant audio asset reference.
 func NewAudioAssetAttachment(input AudioAssetAttachmentInput) (MessageAttachment, error) {
 	mimeType := strings.ToLower(strings.TrimSpace(input.MIMEType))
-	switch mimeType {
-	case audioMIMEM4A, audioMIMEMPEG, audioMIMEWAV:
-	default:
+	if !supportedAudioAttachmentMIME(mimeType) {
 		return nil, fmt.Errorf("%w: unsupported audio MIME type=%q", ErrInvalidClientRequest, input.MIMEType)
 	}
 	return newAssetMessageAttachment(messageAttachmentTypeAudio, mimeType, input.AssetID)

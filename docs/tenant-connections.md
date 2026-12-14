@@ -270,7 +270,6 @@ The same transaction validates the current records before commit.
 An invalid route or transfer failure rolls back the schema and data changes.
 Startup rejects incomplete or mixed column sets without data changes.
 The current schema does not execute the transfer again.
-Verify a disposable database copy before deployment, as specified in the [schema transition procedure](managed-schema-transition.md#bounded-transfer-procedure).
 
 New product fields and tables extend the declared current schema.
 Each change must define how existing records receive any required values.
@@ -346,7 +345,7 @@ lifecycle state.
 There is no second signed-out application screen.
 The site is declared as a `github_pages` resource in
 `.mprlab/deploy/resources.yml`.
-`make release`, `make publish`, and `make deploy` delegate that resource to the installed `mprlab-gateway` runtime.
+`make release`, `make publish`, and `make deploy` delegate that resource to the installed `fwd` runtime.
 Gateway owns Pages deployment.
 The backend does not serve management HTML or assets.
 `GET /`

@@ -88,8 +88,7 @@ func (adapter *providerAlignmentAdapter) Validate(_ context.Context, request Med
 	if !decodeImageRequestObject(request.Input, &input) || !decodeImageRequestObject(request.Controls, &controls) || strings.TrimSpace(input.Transcript) == "" || !utf8.ValidString(input.Transcript) {
 		return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 	}
-	metadata, err := adapter.assets.metadata(tenant{identifier: tenantID(request.TenantID)}, input.AudioAssetID)
-	if err != nil || !strings.HasPrefix(metadata.MIMEType, "audio/") || metadata.SizeBytes > adapter.maximumInputBytes {
+	if !adapter.assets.allowsOperationAudio(request.TenantID, input.AudioAssetID, adapter.maximumInputBytes) {
 		return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 	}
 	input.Transcript = strings.TrimSpace(input.Transcript)
@@ -109,7 +108,7 @@ func (adapter *providerAlignmentAdapter) Execute(ctx context.Context, request Me
 	if err != nil {
 		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationInvalid.Error()}
 	}
-	asset, err := adapter.assets.resolve(owner, input.AudioAssetID, metadata.MIMEType)
+	asset, err := adapter.assets.resolve(ctx, owner, input.AudioAssetID, metadata.MIMEType)
 	if err != nil {
 		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationInvalid.Error()}
 	}

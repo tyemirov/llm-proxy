@@ -39,8 +39,19 @@ export function recoveryFixtures(cases) {
     code: "provider_rate_limited", provider: "openai", upstream_status: 429, retryable: true,
     request_id: "sdk-recovery-request", retry_after: null,
   } }, { "X-LLM-Proxy-Request-ID": "sdk-recovery-request" });
+  /** @param {number} status */
+  const gatewayFailure = (status) => jsonResponse(502, { error: {
+    code: "provider_error", provider: "openai", upstream_status: status, retryable: true,
+    request_id: "sdk-recovery-request", retry_after: "120",
+  } }, { "X-LLM-Proxy-Request-ID": "sdk-recovery-request", "X-LLM-Proxy-Request-Timeout-Seconds": "10", "Retry-After": "120" });
   const retainedError = { error: { code: "structured_request_failed", state: "failed", proxy_request_id: "sdk-recovery-request" } };
-  const uncertain = jsonResponse(409, { error: { code: "structured_request_outcome_unknown", state: "uncertain" } });
+  const uncertain = jsonResponse(409, { error: {
+    code: "structured_request_outcome_unknown", state: "uncertain", proxy_request_id: "sdk-recovery-request",
+  } }, { "Cache-Control": "no-store", "X-LLM-Proxy-Structured-Request-State": "uncertain" });
+  const cooldown = jsonResponse(503, { error: { ...retainedError.error, cause: "service_unavailable" } }, {
+    "Cache-Control": "no-store", "X-LLM-Proxy-Structured-Request-State": "failed",
+    "X-LLM-Proxy-Retry-Allowed": "same-intent", "Retry-After": "120",
+  });
   const conflict = jsonResponse(409, { error: { code: "structured_request_intent_conflict" } });
   const mediaIdentity = mediaCase.request.path?.operation_id ?? "";
   const mediaRunning = /** @type {Record<string,unknown>} */ (mediaCase.response.body?.json);
@@ -64,6 +75,8 @@ export function recoveryFixtures(cases) {
   const unresolved = nativeCase("unknown-no-resubmission", true, { policy: { maxReads: 2, timeoutMs: 5000 } });
   const partial = nativeCase("accepted-then-disconnected", true, { policy: { maxReads: 1, timeoutMs: 5000 } });
   const permitted = nativeCase("confirmed-safe-retry", true, { allowConfirmedRetry: true });
+  const delayed = nativeCase("provider-cooldown-beyond-deadline", true, { allowConfirmedRetry: true, policy: { maxReads: 2, timeoutMs: 650 } });
+  const gateway = nativeCase("gateway-timeout-unknown", true, { allowConfirmedRetry: true });
   const retained = nativeCase("failed-attempt-retained", true, { allowConfirmedRetry: true });
   const restarted = nativeCase("uncertain-after-restart", false);
   const changed = nativeCase("conflicting-intent", true);
@@ -88,6 +101,8 @@ export function recoveryFixtures(cases) {
     { input: unresolved, steps: [{ ...submit(unresolved, success), disconnect: true }, read(unresolved, notFound), read(unresolved, notFound)], expected: { outcome: "uncertain", status: 404, observedOperation: structured } },
     { input: partial, steps: [submit(partial, pending.response), { ...read(partial, success), truncate: true }], expected: { outcome: "uncertain", status: 202, observedOperation: native } },
     { input: permitted, steps: [submit(permitted, providerError), read(permitted, jsonResponse(429, retainedError, { "X-LLM-Proxy-Retry-Allowed": "same-intent", "Retry-After": "1" })), { ...submit(permitted, success), minimumDelayMs: 900 }], expected: { outcome: "completed", status: 200, observedOperation: native } },
+    { input: delayed, steps: [submit(delayed, gatewayFailure(503)), read(delayed, cooldown)], expected: { outcome: "deadline", status: 503, observedOperation: structured } },
+    { input: gateway, steps: [submit(gateway, gatewayFailure(504)), read(gateway, uncertain)], expected: { outcome: "uncertain", status: 409, observedOperation: structured } },
     { input: retained, steps: [submit(retained, providerError), read(retained, jsonResponse(502, retainedError))], expected: { outcome: "http_failure", status: 502, observedOperation: structured } },
     { input: restarted, steps: [read(restarted, uncertain)], expected: { outcome: "uncertain", status: 409, observedOperation: structured } },
     { input: changed, steps: [submit(changed, conflict)], expected: { outcome: "http_failure", status: 409, observedOperation: native } },

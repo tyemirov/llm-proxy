@@ -248,7 +248,7 @@ func (service *hostedTextRequests) executeCompletion(ctx context.Context, reques
 			if current.State == journalRequestUncertain {
 				return service.responses.uncertain(identity.tenant, identity.key, accepted.IntentDigest)
 			}
-			return service.responses.fail(identity.tenant, identity.key, accepted.IntentDigest, status, structuredRequestFailureCause(status))
+			return service.responses.fail(identity.tenant, identity.key, accepted.IntentDigest, structuredFailure{status: status})
 		})
 		return completion, errors.Join(executionError, persistError)
 	}

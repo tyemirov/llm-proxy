@@ -27,7 +27,7 @@ Then configure GitHub Pages for this repository:
 3. Supply the private inputs declared by the selected manifest before lifecycle execution.
    See [Production lifecycle](#production-lifecycle) for the input names.
    The service declaration supplies `management.database_path` as `/data/llm-proxy-management.sqlite`.
-4. Use `make deploy` for the complete lifecycle through the installed `mprlab-gateway` runtime.
+4. Use `make deploy` for the complete lifecycle through the installed `fwd` runtime.
    Gateway renders the declared Pages container and publishes its immutable artifact.
    It activates that artifact on `gh-pages` and verifies the matching Pages build and `/.mprlab-release.json` marker.
 5. Do not store browser runtime config in the Pages branch. Production browser
@@ -167,15 +167,15 @@ make deploy
 
 Use `make release` to stop after preparation or `make publish` to stop after publication.
 
-Each target resolves the application Git root and calls the installed `mprlab-gateway` command with `--app-root`.
+Each target resolves the application Git root and calls the installed `fwd` command with `--app-root`.
 Gateway v9 uses the commands `release`, `publish`, and `deploy` for these targets.
-Use `MPRLAB_GATEWAY_EXECUTABLE` to select an explicit installed command.
+Use `FWD_EXECUTABLE` to select an explicit installed command.
 The Gateway package supplies its own assets and dependencies.
 Gateway development source is not an operational input.
 
-Use the [Gateway installation guide](https://github.com/MarcoPoloResearchLab/mprlab-gateway/blob/master/docs/runtime-installation.md) for first installation and explicit upgrades.
-Use `mprlab-gateway version --json` to inspect the selected runtime.
-Gateway operator inputs use `MPRLAB_GATEWAY_OPERATOR_ROOT`, with `$HOME/.config/mprlab-gateway` as the default.
+Use the [Gateway installation guide](https://github.com/MarcoPoloResearchLab/fwd/blob/master/docs/runtime-installation.md) for first installation and explicit upgrades.
+Use `fwd version --json` to inspect the selected runtime.
+Gateway operator inputs use `FWD_OPERATOR_ROOT`, with `$HOME/.config/fwd` as the default.
 
 The complete deployment command prepares and publishes the selected release when those phases are incomplete.
 Valid sealed preparation is reused without another CI run or build.

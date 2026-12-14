@@ -29,7 +29,8 @@ var (
 	// ErrInvalidChatMessages is returned when a JSON request body contains invalid chat messages.
 	ErrInvalidChatMessages = errors.New(errorInvalidChatMessages)
 	// ErrInvalidModelCatalog is returned when configured provider model catalogs are incomplete or inconsistent.
-	ErrInvalidModelCatalog = errors.New("invalid_model_catalog")
+	ErrInvalidModelCatalog     = errors.New("invalid_model_catalog")
+	errTextSubmissionUncertain = errors.New("provider generation outcome unknown")
 )
 
 type providerHTTPError struct {
@@ -37,6 +38,47 @@ type providerHTTPError struct {
 	statusCode    int
 	retryAfter    string
 	retryableHint bool
+}
+
+// Only a generation submission can authorize another generation. A failed
+// poll or cleanup may refer to an already accepted provider request.
+type transientTextSubmissionError struct {
+	error
+	recoveryStatus int
+	retryAfter     string
+}
+
+func (failure *transientTextSubmissionError) Unwrap() error {
+	return failure.error
+}
+
+func textSubmissionError(err error) error {
+	status, retryAfter, _, known := providerHTTPMetadata(err)
+	if !known {
+		if !errors.Is(err, errUpstreamNotDispatched) {
+			return errors.Join(errTextSubmissionUncertain, err)
+		}
+		if errors.Is(err, errQueueFull) {
+			return &transientTextSubmissionError{error: err, recoveryStatus: http.StatusServiceUnavailable}
+		}
+		return err
+	}
+	// A transient condition alone does not prove rejection. An internal
+	// error or a failed gateway can obscure a completed generation.
+	var recoveryStatus int
+	switch status {
+	case http.StatusRequestTimeout:
+		recoveryStatus = http.StatusGatewayTimeout
+	case http.StatusTooManyRequests:
+		recoveryStatus = http.StatusTooManyRequests
+	case http.StatusTooEarly, http.StatusServiceUnavailable:
+		recoveryStatus = http.StatusServiceUnavailable
+	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusGatewayTimeout:
+		return errors.Join(errTextSubmissionUncertain, err)
+	default:
+		return err
+	}
+	return &transientTextSubmissionError{error: err, recoveryStatus: recoveryStatus, retryAfter: retryAfter}
 }
 
 type providerTerminalFailure interface {
@@ -53,7 +95,7 @@ func newProviderHTTPError(statusCode int, responseHeader http.Header) error {
 	return &providerHTTPError{
 		error:         cause,
 		statusCode:    statusCode,
-		retryAfter:    sanitizedRetryAfter(responseHeader.Get("Retry-After")),
+		retryAfter:    sanitizedRetryAfter(responseHeader.Get(headerRetryAfter)),
 		retryableHint: retryableProviderStatus(statusCode),
 	}
 }
@@ -62,7 +104,7 @@ func newProviderMediaLimitHTTPError(statusCode int, responseHeader http.Header) 
 	return &providerHTTPError{
 		error:         ErrProviderMediaLimit,
 		statusCode:    statusCode,
-		retryAfter:    sanitizedRetryAfter(responseHeader.Get("Retry-After")),
+		retryAfter:    sanitizedRetryAfter(responseHeader.Get(headerRetryAfter)),
 		retryableHint: false,
 	}
 }

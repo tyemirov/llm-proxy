@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"gorm.io/gorm"
 )
 
@@ -56,21 +57,23 @@ var (
 )
 
 type structuredRequestRecord struct {
-	Schema            string          `json:"schema"`
-	TenantSHA256      string          `json:"tenant_sha256"`
-	IdempotencySHA256 string          `json:"idempotency_sha256"`
-	IntentSHA256      string          `json:"intent_sha256"`
-	Provider          string          `json:"provider"`
-	Model             string          `json:"model"`
-	ProxyRequestID    string          `json:"proxy_request_id"`
-	Asynchronous      bool            `json:"asynchronous,omitempty"`
-	State             string          `json:"state"`
-	StartedAt         string          `json:"started_at"`
-	UpdatedAt         string          `json:"updated_at"`
-	CompletedAt       string          `json:"completed_at,omitempty"`
-	StatusCode        int             `json:"status_code,omitempty"`
-	FailureCode       string          `json:"failure_code,omitempty"`
-	Result            json.RawMessage `json:"result,omitempty"`
+	Schema             string          `json:"schema"`
+	TenantSHA256       string          `json:"tenant_sha256"`
+	IdempotencySHA256  string          `json:"idempotency_sha256"`
+	IntentSHA256       string          `json:"intent_sha256"`
+	Provider           string          `json:"provider"`
+	Model              string          `json:"model"`
+	ProxyRequestID     string          `json:"proxy_request_id"`
+	Asynchronous       bool            `json:"asynchronous,omitempty"`
+	State              string          `json:"state"`
+	StartedAt          string          `json:"started_at"`
+	UpdatedAt          string          `json:"updated_at"`
+	CompletedAt        string          `json:"completed_at,omitempty"`
+	StatusCode         int             `json:"status_code,omitempty"`
+	FailureCode        string          `json:"failure_code,omitempty"`
+	SubmissionRejected bool            `json:"submission_rejected,omitempty"`
+	RetryAt            time.Time       `json:"retry_at,omitzero"`
+	Result             json.RawMessage `json:"result,omitempty"`
 }
 
 type structuredRequestStore struct {
@@ -179,7 +182,9 @@ func (store *structuredRequestStore) recoverInterruptedRecords(transaction *gorm
 		}
 		if transaction != nil {
 			var request managedJournalRequestRecord
-			err := transaction.Where("execution_kind = ? AND execution_id = ?", journalExecutionText, record.ProxyRequestID).First(&request).Error
+			err := transaction.Where(map[string]any{
+				"execution_kind": journalExecutionText, "execution_id": record.ProxyRequestID,
+			}).First(&request).Error
 			if err == nil {
 				if err := matchHostedResult(request, record); err != nil {
 					return err
@@ -213,7 +218,7 @@ func (store *structuredRequestStore) recoverInterruptedRecords(transaction *gorm
 			_, err := store.expireTerminal(path, &record)
 			return err
 		}
-		if store.retention > 0 && now.Sub(updatedAt) >= store.retention {
+		if store.retention > 0 && now.Sub(updatedAt) >= store.retention && !record.RetryAt.After(now) {
 			return structuredRequestRemove(path)
 		}
 		return nil
@@ -281,7 +286,11 @@ func (store *structuredRequestStore) beginWithMode(requestTenant tenant, idempot
 				return structuredRequestRecord{}, false, errStructuredRequestConflict
 			}
 			if record.State == structuredRequestStateFailed && !record.Asynchronous {
-				now := store.now().UTC().Format(time.RFC3339Nano)
+				current := store.now().UTC()
+				if record.RetryAt.After(current) {
+					return record, false, nil
+				}
+				now := current.Format(time.RFC3339Nano)
 				record.ProxyRequestID = proxyRequestID
 				record.State = structuredRequestStateNotDispatched
 				record.StartedAt = now
@@ -289,6 +298,8 @@ func (store *structuredRequestStore) beginWithMode(requestTenant tenant, idempot
 				record.CompletedAt = ""
 				record.StatusCode = 0
 				record.FailureCode = ""
+				record.SubmissionRejected = false
+				record.RetryAt = time.Time{}
 				record.Result = nil
 				if publishError := store.publish(path, record); publishError != nil {
 					return structuredRequestRecord{}, false, publishError
@@ -345,7 +356,7 @@ func (store *structuredRequestStore) expireTerminal(path string, record *structu
 	if timeError != nil {
 		return false, fmt.Errorf("decode structured request updated_at: %w", timeError)
 	}
-	if store.now().UTC().Sub(updatedAt) < store.retention {
+	if now := store.now().UTC(); now.Sub(updatedAt) < store.retention || record.RetryAt.After(now) {
 		return false, nil
 	}
 	if record.Asynchronous {
@@ -445,15 +456,23 @@ func (store *structuredRequestStore) succeed(requestTenant tenant, idempotencyKe
 	return transitionError
 }
 
-func (store *structuredRequestStore) fail(requestTenant tenant, idempotencyKey string, intentSHA256 string, statusCode int, failureCode string) error {
+type structuredFailure struct {
+	status             int
+	submissionRejected bool
+	retryAt            time.Time
+}
+
+func (store *structuredRequestStore) fail(requestTenant tenant, idempotencyKey string, intentSHA256 string, failure structuredFailure) error {
 	_, transitionError := store.transition(requestTenant, idempotencyKey, intentSHA256, func(record *structuredRequestRecord, now time.Time) bool {
 		if record.Asynchronous && record.State != structuredRequestStateDispatched {
 			return false
 		}
 		record.State = structuredRequestStateFailed
 		record.CompletedAt = now.Format(time.RFC3339Nano)
-		record.StatusCode = statusCode
-		record.FailureCode = failureCode
+		record.StatusCode = failure.status
+		record.FailureCode = structuredRequestFailureCause(failure.status)
+		record.SubmissionRejected = failure.submissionRejected
+		record.RetryAt = failure.retryAt
 		record.Result = nil
 		return true
 	})
@@ -530,6 +549,13 @@ func validateStructuredRequestRecord(record structuredRequestRecord) error {
 		strings.TrimSpace(record.ProxyRequestID) == "" || strings.TrimSpace(record.StartedAt) == "" ||
 		strings.TrimSpace(record.UpdatedAt) == "" {
 		return errors.New("invalid structured request record")
+	}
+	if record.SubmissionRejected {
+		if record.Asynchronous || record.State != structuredRequestStateFailed || !llmproxycontract.RetryableStructuredFailure(record.StatusCode, record.FailureCode) {
+			return errors.New("invalid structured request rejection")
+		}
+	} else if !record.RetryAt.IsZero() {
+		return errors.New("structured request retry deadline without a rejection")
 	}
 	switch record.State {
 	case structuredRequestStateNotDispatched, structuredRequestStateDispatched:

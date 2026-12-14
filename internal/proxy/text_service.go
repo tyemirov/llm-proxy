@@ -102,7 +102,7 @@ func prepareV2TextRequest(ctx context.Context, payload chatV2RequestPayload, que
 	if routeError := validateStructuredOutputRoute(resolvedModel, structuredOutput); routeError != nil {
 		return chatRequestParameters{}, &textValidationError{message: "structured_output is unsupported for the selected route"}
 	}
-	messages, messageError := newV2PayloadChatMessages(*payload.Messages, defaults.systemPrompt, requestTenant, assetStore)
+	messages, messageError := newV2PayloadChatMessages(ctx, *payload.Messages, defaults.systemPrompt, requestTenant, assetStore)
 	if messageError != nil {
 		return chatRequestParameters{}, messageError
 	}
@@ -114,7 +114,7 @@ func prepareV2TextRequest(ctx context.Context, payload chatV2RequestPayload, que
 		messages.closeMedia()
 		return chatRequestParameters{}, routeMessageError
 	}
-	if mediaCapabilityError := validateMessageMediaForResolvedTextRoute(providerDefinition, resolvedModel, messages); mediaCapabilityError != nil {
+	if mediaCapabilityError := validateMessageMediaForResolvedTextRoute(ctx, providerDefinition, resolvedModel, messages); mediaCapabilityError != nil {
 		messages.closeMedia()
 		return chatRequestParameters{}, mediaCapabilityError
 	}

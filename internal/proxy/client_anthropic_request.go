@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -117,7 +118,7 @@ func decodeAnthropicClientRequest(body []byte, schema *jsonschema.Schema) (anthr
 	return input, err
 }
 
-func resolveAnthropicClientRequest(input anthropicClientRequest, requestTenant tenant, providers *providerRegistry) (chatRequestParameters, error) {
+func resolveAnthropicClientRequest(ctx context.Context, input anthropicClientRequest, requestTenant tenant, providers *providerRegistry) (chatRequestParameters, error) {
 	request := chatRequestParameters{maxTokens: &input.MaxTokens, outputLimitPolicy: textOutputLimitReturnPartial}
 	provider, model, _ := strings.Cut(input.Model, "/")
 	var err error
@@ -148,7 +149,7 @@ func resolveAnthropicClientRequest(input anthropicClientRequest, requestTenant t
 	}
 	candidates := make([]chatMessageCandidate, 0, len(input.Messages))
 	for index, turn := range input.Messages {
-		candidates, err = appendAnthropicTurn(candidates, turn, requestTenant)
+		candidates, err = appendAnthropicTurn(ctx, candidates, turn, requestTenant)
 		if err != nil {
 			return request, fmt.Errorf("messages[%d]: %w", index, err)
 		}
@@ -161,7 +162,7 @@ func resolveAnthropicClientRequest(input anthropicClientRequest, requestTenant t
 	if err := validateMessagesForResolvedTextRoute(request.model, request.messages); err != nil {
 		return request, err
 	}
-	if err := validateMessageMediaForResolvedTextRoute(request.provider, request.model, request.messages); err != nil {
+	if err := validateMessageMediaForResolvedTextRoute(ctx, request.provider, request.model, request.messages); err != nil {
 		return request, err
 	}
 
@@ -216,7 +217,7 @@ func anthropicValidatedContent[Block any](raw json.RawMessage) Block {
 	return content
 }
 
-func appendAnthropicTurn(candidates []chatMessageCandidate, turn anthropicClientTurn, requestTenant tenant) ([]chatMessageCandidate, error) {
+func appendAnthropicTurn(ctx context.Context, candidates []chatMessageCandidate, turn anthropicClientTurn, requestTenant tenant) ([]chatMessageCandidate, error) {
 	message := chatMessageCandidate{role: string(turn.Role)}
 	if anthropicContentIsString(turn.Content) {
 		text := anthropicValidatedContent[string](turn.Content)
@@ -242,7 +243,7 @@ func appendAnthropicTurn(candidates []chatMessageCandidate, turn anthropicClient
 			candidates = append(candidates, result)
 			continue
 		}
-		if err := appendAnthropicContent(&message, &text, raw, discriminator.Type, requestTenant); err != nil {
+		if err := appendAnthropicContent(ctx, &message, &text, raw, discriminator.Type, requestTenant); err != nil {
 			return nil, err
 		}
 	}
@@ -253,7 +254,7 @@ func appendAnthropicTurn(candidates []chatMessageCandidate, turn anthropicClient
 	return candidates, nil
 }
 
-func appendAnthropicContent(message *chatMessageCandidate, text *strings.Builder, raw json.RawMessage, kind string, requestTenant tenant) error {
+func appendAnthropicContent(ctx context.Context, message *chatMessageCandidate, text *strings.Builder, raw json.RawMessage, kind string, requestTenant tenant) error {
 	switch kind {
 	case anthropicBlockText:
 		block := anthropicValidatedContent[anthropicClientTextBlock](raw)
@@ -261,7 +262,7 @@ func appendAnthropicContent(message *chatMessageCandidate, text *strings.Builder
 		message.orderedBlocks = append(message.orderedBlocks, chatMessageBlock{kind: chatMessageBlockText, text: block.Text})
 	case anthropicBlockImage:
 		block := anthropicValidatedContent[anthropicClientImageBlock](raw)
-		media, err := newMessageMedia(chatMessageAttachmentPayload{Type: string(messageMediaTypeImage), MIMEType: block.Source.MediaType, Data: &block.Source.Data}, requestTenant, nil)
+		media, err := newMessageMedia(ctx, chatMessageAttachmentPayload{Type: string(messageMediaTypeImage), MIMEType: block.Source.MediaType, Data: &block.Source.Data}, requestTenant, nil)
 		if err != nil {
 			return err
 		}

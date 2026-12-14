@@ -884,6 +884,7 @@ public enum DownloadTenantAssetRepresentation: Sendable {
     case status200ApplicationXSubrip(Data)
     case status200AudioFlac(Data)
     case status200AudioM4a(Data)
+    case status200AudioMp4(Data)
     case status200AudioMpeg(Data)
     case status200AudioOgg(Data)
     case status200AudioWav(Data)
@@ -896,6 +897,7 @@ public enum DownloadTenantAssetRepresentation: Sendable {
     case status403TextPlain(String)
     case status404ApplicationJson(AssetErrorEnvelope)
     case status410ApplicationJson(AssetErrorEnvelope)
+    case status499Empty(EmptyBody)
     case status500ApplicationJson(AssetErrorEnvelope)
     public func observedBody() throws -> ObservedBody {
         switch self {
@@ -907,6 +909,7 @@ public enum DownloadTenantAssetRepresentation: Sendable {
         case .status200ApplicationXSubrip(let value): return .binary(value)
         case .status200AudioFlac(let value): return .binary(value)
         case .status200AudioM4a(let value): return .binary(value)
+        case .status200AudioMp4(let value): return .binary(value)
         case .status200AudioMpeg(let value): return .binary(value)
         case .status200AudioOgg(let value): return .binary(value)
         case .status200AudioWav(let value): return .binary(value)
@@ -919,6 +922,7 @@ public enum DownloadTenantAssetRepresentation: Sendable {
         case .status403TextPlain(let value): return .text(value)
         case .status404ApplicationJson(let value): return .json(try wireJSON(value))
         case .status410ApplicationJson(let value): return .json(try wireJSON(value))
+        case .status499Empty: return .empty
         case .status500ApplicationJson(let value): return .json(try wireJSON(value))
         }
     }
@@ -944,6 +948,7 @@ public struct DownloadTenantAssetResult: TypedOperationResult {
         case (200, "application/x-subrip"): representation = .status200ApplicationXSubrip(response.bytes)
         case (200, "audio/flac"): representation = .status200AudioFlac(response.bytes)
         case (200, "audio/m4a"): representation = .status200AudioM4a(response.bytes)
+        case (200, "audio/mp4"): representation = .status200AudioMp4(response.bytes)
         case (200, "audio/mpeg"): representation = .status200AudioMpeg(response.bytes)
         case (200, "audio/ogg"): representation = .status200AudioOgg(response.bytes)
         case (200, "audio/wav"): representation = .status200AudioWav(response.bytes)
@@ -956,6 +961,7 @@ public struct DownloadTenantAssetResult: TypedOperationResult {
         case (403, "text/plain"): representation = .status403TextPlain(try response.text())
         case (404, "application/json"): representation = .status404ApplicationJson(try JSONDecoder().decode(AssetErrorEnvelope.self, from: response.bytes))
         case (410, "application/json"): representation = .status410ApplicationJson(try JSONDecoder().decode(AssetErrorEnvelope.self, from: response.bytes))
+        case (499, _): representation = .status499Empty(EmptyBody())
         case (500, "application/json"): representation = .status500ApplicationJson(try JSONDecoder().decode(AssetErrorEnvelope.self, from: response.bytes))
         default:
             if response.status >= 400 { representation = .unrepresentedHTTPFailure(response.bytes); return }
@@ -2974,6 +2980,7 @@ public enum UploadTenantAssetBody: Sendable {
     case `applicationXSubrip`(Data)
     case `audioFlac`(Data)
     case `audioM4a`(Data)
+    case `audioMp4`(Data)
     case `audioMpeg`(Data)
     case `audioOgg`(Data)
     case `audioWav`(Data)
@@ -2989,6 +2996,7 @@ public enum UploadTenantAssetBody: Sendable {
         case .`applicationXSubrip`(let value): return ("application/x-subrip", .bytes(value))
         case .`audioFlac`(let value): return ("audio/flac", .bytes(value))
         case .`audioM4a`(let value): return ("audio/m4a", .bytes(value))
+        case .`audioMp4`(let value): return ("audio/mp4", .bytes(value))
         case .`audioMpeg`(let value): return ("audio/mpeg", .bytes(value))
         case .`audioOgg`(let value): return ("audio/ogg", .bytes(value))
         case .`audioWav`(let value): return ("audio/wav", .bytes(value))

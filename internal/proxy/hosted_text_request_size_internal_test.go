@@ -243,7 +243,7 @@ func TestHostedTextProviderBodiesDoNotRepeatCanonicalPayload(t *testing.T) {
 			if err != nil {
 				return chatRequestParameters{}, fmt.Errorf("decode Anthropic Messages request: %w", err)
 			}
-			return resolveAnthropicClientRequest(decoded, requestTenant, registry)
+			return resolveAnthropicClientRequest(t.Context(), decoded, requestTenant, registry)
 		}
 		defaults := textRequestDefaultsForProvider(offeringProvider, requestTenant, tenantProviders)
 		return prepareV2TextRequest(context.Background(), input.v2, offeringProvider, offeringModel, input.idempotencyValues, newRequestTimeoutBudget(30), defaults, newModelValidator(tenantProviders), requestTenant, nil)

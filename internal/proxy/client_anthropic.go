@@ -102,7 +102,7 @@ func anthropicMessagesHandler(maxBytes int64, schema *jsonschema.Schema, provide
 			reject(http.StatusBadRequest, "Invalid or unsupported Messages request fields.")
 			return
 		}
-		request, err := resolveAnthropicClientRequest(input, requestTenant, providers)
+		request, err := resolveAnthropicClientRequest(c.Request.Context(), input, requestTenant, providers)
 		if err != nil {
 			bindRejectedTextRequestRoute(c, request.provider, request.model, err)
 			status, message := anthropicRequestRejection(err)

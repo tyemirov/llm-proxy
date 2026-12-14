@@ -73,7 +73,7 @@ POST_BODY_QUERY_KEYS = frozenset(
 )
 MESSAGE_ROLES = frozenset({"system", "user", "assistant", "tool"})
 IMAGE_MIME_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
-AUDIO_MIME_TYPES = frozenset({"audio/m4a", "audio/mpeg", "audio/wav"})
+AUDIO_MIME_TYPES = frozenset({"audio/m4a", "audio/mp4", "audio/mpeg", "audio/wav"})
 ASSET_MIME_TYPES = IMAGE_MIME_TYPES | AUDIO_MIME_TYPES | frozenset({
     "audio/flac", "audio/ogg", "video/mp4", "video/webm", "application/json", "application/x-subrip", "application/octet-stream",
 })

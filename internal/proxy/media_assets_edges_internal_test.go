@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"go.uber.org/zap"
 )
 
@@ -57,7 +58,7 @@ func TestTenantAssetUploadDoesNotBlockExistingAssetResolution(t *testing.T) {
 	<-started
 	resolveComplete := make(chan error, 1)
 	go func() {
-		reader, resolveError := store.resolve(requestTenant, existing.AssetID, existing.MIMEType)
+		reader, resolveError := store.resolve(t.Context(), requestTenant, existing.AssetID, existing.MIMEType)
 		if resolveError == nil {
 			resolveError = reader.Close()
 		}
@@ -120,7 +121,7 @@ func TestTenantAssetStoreRecoversPersistedExpiryState(t *testing.T) {
 
 	recoveredStore := newTenantAssetStore(root, 1024, 60)
 	recoveredStore.now = func() time.Time { return now.Add(2 * time.Minute) }
-	reader, resolveError := recoveredStore.resolve(requestTenant, available.AssetID, available.MIMEType)
+	reader, resolveError := recoveredStore.resolve(t.Context(), requestTenant, available.AssetID, available.MIMEType)
 	if resolveError != nil {
 		t.Fatalf("resolve available: %v", resolveError)
 	}
@@ -128,10 +129,10 @@ func TestTenantAssetStoreRecoversPersistedExpiryState(t *testing.T) {
 	if _, statError := os.Stat(recoveredStore.dataPath(expired.AssetID)); !errors.Is(statError, os.ErrNotExist) {
 		t.Fatalf("expired data error=%v", statError)
 	}
-	if _, resolveError := recoveredStore.resolve(requestTenant, expired.AssetID, expired.MIMEType); !errors.Is(resolveError, errAssetExpired) {
+	if _, resolveError := recoveredStore.resolve(t.Context(), requestTenant, expired.AssetID, expired.MIMEType); !errors.Is(resolveError, errAssetExpired) {
 		t.Fatalf("expired resolve error=%v", resolveError)
 	}
-	if _, resolveError := recoveredStore.resolve(requestTenant, deleted.AssetID, deleted.MIMEType); !errors.Is(resolveError, errAssetDeleted) {
+	if _, resolveError := recoveredStore.resolve(t.Context(), requestTenant, deleted.AssetID, deleted.MIMEType); !errors.Is(resolveError, errAssetDeleted) {
 		t.Fatalf("deleted resolve error=%v", resolveError)
 	}
 }
@@ -187,7 +188,7 @@ func TestTenantAssetExpirationMaintenanceFailureContracts(t *testing.T) {
 	failedStore := newStore(t.TempDir())
 	failedStore.cleanupError = errAssetEdge
 	failedStore.expireAsset(metadata.AssetID, metadata.ExpiresAt)
-	if _, resolveError := failedStore.resolve(requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetEdge) {
+	if _, resolveError := failedStore.resolve(t.Context(), requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetEdge) {
 		t.Fatalf("cleanup resolve error=%v", resolveError)
 	}
 	if deleteError := failedStore.delete(requestTenant, metadata.AssetID); !errors.Is(deleteError, errAssetEdge) {
@@ -423,13 +424,13 @@ func TestTenantAssetMetadataAndResolutionFailureContracts(t *testing.T) {
 		t.Fatalf("content checksum=%q", metadata.ContentSHA256)
 	}
 
-	if _, resolveError := store.resolve(requestTenant, "bad", "image/png"); !errors.Is(resolveError, errAssetInvalid) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, "bad", "image/png"); !errors.Is(resolveError, errAssetInvalid) {
 		t.Fatalf("invalid resolve error=%v", resolveError)
 	}
-	if _, resolveError := store.resolve(requestTenant, "ast_00000000000000000000000000000000", "image/png"); !errors.Is(resolveError, errAssetNotFound) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, "ast_00000000000000000000000000000000", "image/png"); !errors.Is(resolveError, errAssetNotFound) {
 		t.Fatalf("missing resolve error=%v", resolveError)
 	}
-	if _, resolveError := store.resolve(foreignTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetNotFound) {
+	if _, resolveError := store.resolve(t.Context(), foreignTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetNotFound) {
 		t.Fatalf("foreign resolve error=%v", resolveError)
 	}
 
@@ -441,27 +442,27 @@ func TestTenantAssetMetadataAndResolutionFailureContracts(t *testing.T) {
 	if writeError := os.WriteFile(metadataPath, []byte("{"), assetFileMode); writeError != nil {
 		t.Fatalf("write malformed metadata: %v", writeError)
 	}
-	if _, resolveError := store.resolve(requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
 		t.Fatalf("malformed metadata error=%v", resolveError)
 	}
 	if writeError := os.WriteFile(metadataPath, append(validMetadataBytes, []byte("{}")...), assetFileMode); writeError != nil {
 		t.Fatalf("write trailing metadata: %v", writeError)
 	}
-	if _, resolveError := store.resolve(requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
 		t.Fatalf("trailing metadata error=%v", resolveError)
 	}
 	invalidMetadata := bytes.Replace(validMetadataBytes, []byte(`"version":2`), []byte(`"version":1`), 1)
 	if writeError := os.WriteFile(metadataPath, invalidMetadata, assetFileMode); writeError != nil {
 		t.Fatalf("write invalid metadata: %v", writeError)
 	}
-	if _, resolveError := store.resolve(requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
 		t.Fatalf("invalid metadata error=%v", resolveError)
 	}
 	obsoleteMetadata := bytes.Replace(validMetadataBytes, []byte(`"state":`), []byte(`"sha256":"`+strings.Repeat("0", 64)+`","state":`), 1)
 	if writeError := os.WriteFile(metadataPath, obsoleteMetadata, assetFileMode); writeError != nil {
 		t.Fatalf("write obsolete metadata: %v", writeError)
 	}
-	if _, resolveError := store.resolve(requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
 		t.Fatalf("obsolete metadata error=%v", resolveError)
 	}
 	if writeError := os.WriteFile(metadataPath, validMetadataBytes, assetFileMode); writeError != nil {
@@ -474,7 +475,7 @@ func TestTenantAssetMetadataAndResolutionFailureContracts(t *testing.T) {
 		}
 		return originalOpen(path)
 	}
-	if _, resolveError := store.resolve(requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
 		t.Fatalf("metadata open error=%v", resolveError)
 	}
 	reset()
@@ -484,14 +485,14 @@ func TestTenantAssetMetadataAndResolutionFailureContracts(t *testing.T) {
 	if metadataError := store.writeMetadata(changed); metadataError != nil {
 		t.Fatalf("write state metadata: %v", metadataError)
 	}
-	if _, resolveError := store.resolve(requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
 		t.Fatalf("state error=%v", resolveError)
 	}
 	if writeError := os.WriteFile(metadataPath, validMetadataBytes, assetFileMode); writeError != nil {
 		t.Fatalf("restore metadata: %v", writeError)
 	}
 
-	if _, resolveError := store.resolve(requestTenant, metadata.AssetID, "image/jpeg"); !errors.Is(resolveError, errAssetMIMEMismatch) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, metadata.AssetID, "image/jpeg"); !errors.Is(resolveError, errAssetMIMEMismatch) {
 		t.Fatalf("MIME error=%v", resolveError)
 	}
 
@@ -502,19 +503,19 @@ func TestTenantAssetMetadataAndResolutionFailureContracts(t *testing.T) {
 		}
 		return originalOpen(path)
 	}
-	if _, resolveError := store.resolve(requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
 		t.Fatalf("data open error=%v", resolveError)
 	}
 	reset()
 
 	assetStat = func(*os.File) (os.FileInfo, error) { return nil, errAssetEdge }
-	if _, resolveError := store.resolve(requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
 		t.Fatalf("stat error=%v", resolveError)
 	}
 	reset()
 
 	assetCopy = func(io.Writer, io.Reader) (int64, error) { return 0, errAssetEdge }
-	if _, resolveError := store.resolve(requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
 		t.Fatalf("checksum error=%v", resolveError)
 	}
 	reset()
@@ -522,14 +523,14 @@ func TestTenantAssetMetadataAndResolutionFailureContracts(t *testing.T) {
 	if writeError := os.WriteFile(dataPath, []byte("short"), assetFileMode); writeError != nil {
 		t.Fatalf("write short data: %v", writeError)
 	}
-	if _, resolveError := store.resolve(requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
 		t.Fatalf("size mismatch error=%v", resolveError)
 	}
 	alteredBytes := bytes.Repeat([]byte("x"), len(assetBytes))
 	if writeError := os.WriteFile(dataPath, alteredBytes, assetFileMode); writeError != nil {
 		t.Fatalf("write altered data: %v", writeError)
 	}
-	if _, resolveError := store.resolve(requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
 		t.Fatalf("checksum mismatch error=%v", resolveError)
 	}
 	if writeError := os.WriteFile(dataPath, assetBytes, assetFileMode); writeError != nil {
@@ -537,12 +538,12 @@ func TestTenantAssetMetadataAndResolutionFailureContracts(t *testing.T) {
 	}
 
 	assetSeek = func(*os.File, int64, int) (int64, error) { return 0, errAssetEdge }
-	if _, resolveError := store.resolve(requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, metadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
 		t.Fatalf("seek error=%v", resolveError)
 	}
 	reset()
 
-	reader, resolveError := store.resolve(requestTenant, metadata.AssetID, "image/png")
+	reader, resolveError := store.resolve(t.Context(), requestTenant, metadata.AssetID, "image/png")
 	if resolveError != nil {
 		t.Fatalf("valid resolve: %v", resolveError)
 	}
@@ -555,7 +556,7 @@ func TestTenantAssetMetadataAndResolutionFailureContracts(t *testing.T) {
 	}
 	store.now = func() time.Time { return now.Add(2 * time.Minute) }
 	assetRemove = func(string) error { return errAssetEdge }
-	if _, resolveError := store.resolve(requestTenant, expiringMetadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
+	if _, resolveError := store.resolve(t.Context(), requestTenant, expiringMetadata.AssetID, "image/png"); !errors.Is(resolveError, errAssetStore) {
 		t.Fatalf("expired resolve remove error=%v", resolveError)
 	}
 	reset()
@@ -681,6 +682,25 @@ func TestTenantAssetDeletionAndHTTPErrorContracts(t *testing.T) {
 	}
 	router.POST("/assets", requestTimeoutHandler(timeoutPolicy, nil, tenantAssetUploadHandler(handlerStore)))
 	router.DELETE("/assets/:asset_id", tenantAssetDeleteHandler(handlerStore))
+	router.GET("/assets/:asset_id/content", tenantAssetContentHandler(handlerStore))
+	download, err := handlerStore.upload(requestTenant, messageAudioMIMEMP4, strings.NewReader("aac"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	cancelled := httptest.NewRecorder()
+	router.ServeHTTP(cancelled, httptest.NewRequestWithContext(ctx, http.MethodGet, "/assets/"+download.AssetID+"/content", nil))
+	if cancelled.Code != statusClientClosedRequest || cancelled.Body.Len() != 0 {
+		t.Fatalf("cancelled download status=%d body=%s", cancelled.Code, cancelled.Body.String())
+	}
+	contract, err := internalCanonicalOpenAPIContract()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := contract.ValidateResponse(llmproxycontract.AssetPath+"/{asset_id}/content", http.MethodGet, cancelled.Code, cancelled.Header(), cancelled.Body.Bytes()); err != nil {
+		t.Fatal(err)
+	}
 	tooLargeRequest := httptest.NewRequest(http.MethodPost, "/assets", strings.NewReader("12345"))
 	tooLargeRequest.Header.Set("Content-Type", "image/png")
 	tooLargeResponse := httptest.NewRecorder()
@@ -799,7 +819,7 @@ func TestMediaLimitAndMessageMediaEdgeContracts(t *testing.T) {
 	}
 
 	assetID := " ast_0123456789abcdef0123456789abcdef"
-	if _, mediaError := newMessageMedia(chatMessageAttachmentPayload{Type: "image", MIMEType: "image/png", AssetID: &assetID}, tenant{}, newTenantAssetStore(t.TempDir(), 10, 60)); mediaError == nil {
+	if _, mediaError := newMessageMedia(t.Context(), chatMessageAttachmentPayload{Type: "image", MIMEType: "image/png", AssetID: &assetID}, tenant{}, newTenantAssetStore(t.TempDir(), 10, 60)); mediaError == nil {
 		t.Fatal("expected noncanonical asset id rejection")
 	}
 	dataFile, fileError := os.CreateTemp(t.TempDir(), "closed-asset")

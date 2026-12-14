@@ -1995,11 +1995,6 @@ settings-section,
     grid-column: 1 / -1;
   }
 
-  .usage-failures-error {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
   settings-modal {
     width: 100%;
     max-height: calc(100dvh - 22px);

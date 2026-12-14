@@ -236,10 +236,41 @@ the original `Idempotency-Key` after the indicated cooldown.
 
 The SDK recovery policy bounds elapsed time and the number of status reads across the original submission and reconciliation. Status reads honor `Retry-After`. A local deadline or cancellation returns the original key or resource ID and the last complete response. Request media cancellation with the explicit cancellation operation.
 
-A synchronous customer-owned request can return `X-LLM-Proxy-Retry-Allowed: same-intent` on its status read after a recorded `429 provider_rate_limited`, `503 service_unavailable`, or `504 request_timeout`. A caller can opt into one additional submission with the same key, validated intent, and execution preference. A terminal provider output failure returns `502 structured_request_failed` with `error.cause` set to `provider_error` and omits the retry header. An absent or uncertain record preserves its identity for later reconciliation. Hosted and asynchronous records retain their attempt after a terminal failure.
+The proxy submits a structured generation once per attempt. A lost response,
+a truncated success body, or an upstream HTTP 500, 502, or 504 can leave the
+generation outcome unknown. The proxy records `uncertain`. A status read or
+same-key submission then returns `409 structured_request_outcome_unknown`,
+including after a restart.
+
+For a synchronous customer-owned request, the status read can return
+`X-LLM-Proxy-Retry-Allowed: same-intent` after a confirmed temporary rejection
+of the submission.
+
+| Rejection | Status read | Recorded cause |
+| --- | --- | --- |
+| Provider 429 | 429 | `provider_rate_limited` |
+| Provider 425 or 503, or a local queue refusal before dispatch | 503 | `service_unavailable` |
+| Provider 408 for an incomplete request | 504 | `request_timeout` |
+
+A poll or cleanup failure cannot authorize another generation.
+A terminal provider output failure returns
+`502 structured_request_failed` with `error.cause` set to `provider_error` and
+omits the retry header. Hosted and asynchronous records retain their attempt
+after a terminal failure.
+
+The proxy saves the provider's retry deadline with the rejection. Until that
+deadline, a status read or same-key submission returns the saved failure and
+`Retry-After` with the remaining seconds rounded up. The proxy keeps the record
+through the cooldown even if its usual retention period expires earlier. An
+opted-in SDK waits for the delay before one additional submission with the
+same key, validated intent, and execution preference.
+
+The initial `POST /v2` can report `502` for several upstream failures.
+Use the status read and its retry permission header to decide whether to repeat the submission.
+The `retryable` field in the original provider error describes the upstream condition only.
 
 An identical `POST /v2` submission reuses a succeeded or active record.
-For customer-owned credentials, a failed synchronous record permits an explicit new attempt with the same request intent.
+For customer-owned credentials, a failed synchronous record permits an explicit new attempt with the same request intent after any provider cooldown.
 Hosted failed records retain their execution identity and do not start another provider call.
 An uncertain record never starts provider work again. A process restart changes
 each interrupted `dispatched` record to `uncertain`.
@@ -409,7 +440,7 @@ multipart file part, `audio`; the obsolete `file` alias is rejected.
   admit the request within two seconds. A memory budget rejection occurs before
   the body is read, sets `Retry-After: 2`, and returns
   `{"error":{"code":"request_memory_capacity_exceeded"}}`.
-* `504 Gateway Timeout` - the accepted proxy work budget expired; the response is `{"error":{"code":"request_timeout","request_timeout_seconds":N}}`
+* `504 Gateway Timeout` - an expired proxy work budget returns `{"error":{"code":"request_timeout","request_timeout_seconds":N}}`. A provider transport timeout before that budget expires can return a `provider_error` response.
 * `502 Bad Gateway` - upstream provider API or response-protocol failure; returns the sanitized `provider_error` JSON contract
 
 Provider failures use one stable response shape:
@@ -427,10 +458,10 @@ Provider failures use one stable response shape:
 }
 ```
 
-All six fields are present. `upstream_status` is the exact provider HTTP status,
-not the proxy status. It is `null` when no usable unsuccessful upstream HTTP
-response exists. The proxy preserves upstream `429` as public `429` and maps
-other provider failures to public `502`. `retryable` is true for upstream HTTP
+All six fields are present. `upstream_status` is the exact provider HTTP status.
+It is `null` when no usable unsuccessful upstream HTTP response exists. The
+proxy preserves upstream `429` as public `429` and normally reports upstream
+5xx responses as public `502`. `retryable` is true for upstream HTTP
 `408`, `425`, `429`, `500`, `502`, `503`, and `504`. It is also true for a
 failed Gemini Interaction when every URI code has a retryable final path
 segment. An unknown final segment sets `retryable` to false. The value

@@ -23,7 +23,9 @@ When the application adapter rejects a request, Swift and Kotlin decode an `Appl
 
 Call `GET /v1/models?operation=text` through the typed `listClientModels` operation for tenant-authorized text offerings, and use any returned `id` as the exact model ID. Each record's `llm_proxy_text_offering` describes its controls, reasoning values, and limits. Native completion metadata includes the resolved provider and model, request ID, completion state, and measured token counts when available.
 
-Go, Python, Node.js, Swift, and Kotlin support opt-in, bounded recovery for eligible operations. Use the original request key or resource ID to check accepted work. Status reads honor `Retry-After` and keep the last complete response on deadline or cancellation. An explicit option permits one repeat of the same native request when the status read returns `X-LLM-Proxy-Retry-Allowed: same-intent`. Media cancellation uses the cancellation operation. [Request execution](request-execution.md)
+Go, Python, Node.js, Swift, and Kotlin support opt-in, bounded recovery for eligible operations. Use the original request key or resource ID to check accepted work. Status reads honor `Retry-After` and keep the last complete response on deadline or cancellation. Media cancellation uses the cancellation operation.
+
+An explicit option permits one repeat of the same native request when the status read returns `X-LLM-Proxy-Retry-Allowed: same-intent`. Wait for the remaining `Retry-After` delay on that response. An uncertain submission keeps its original key for reconciliation. See [request execution](request-execution.md) for the failure codes and retry rules.
 
 Run `make test-sdk-conformance` for the clean Go, Python, and Node consumers. Run `make test-sdk-conformance-ios` on macOS with Xcode and `make test-sdk-conformance-android` with the Android SDK and an emulator image. The corpus validates every application operation and media request variant through the installed package's public interface. [Conformance suite](../tests/sdk-conformance/README.md).
 
@@ -163,12 +165,21 @@ text, err := client.PostMessages(ctx, request)
 ```
 
 `NewImageAttachment` accepts `image/jpeg`, `image/png`, or `image/webp`.
-`NewAudioAttachment` accepts `audio/m4a`, `audio/mpeg`, or `audio/wav`.
+`NewAudioAttachment` accepts `audio/m4a`, `audio/mp4`, `audio/mpeg`, or `audio/wav`.
 Both constructors copy the supplied nonempty bytes and serialize canonical
 base64. Attachment values cannot be constructed directly. The proxy decodes
 the bytes at the HTTP edge and preserves attachment order. It rejects media on
 non-user messages or unsupported model routes before upstream work. It never
 echoes media bytes in response metadata.
+
+For Gemini Interactions, send audio-only AAC recordings in M4A containers as
+[`audio/mp4`](https://www.rfc-editor.org/rfc/rfc4337#section-2) in either attachment form.
+Use the MIME type returned by `UploadAsset` when you reference a stored recording.
+The proxy checks the MP4 tracks before dispatch and reports HTTP 400 for video,
+unsupported audio codecs, or malformed container metadata. It sends the same
+bytes as [`audio/m4a` to Gemini](https://aistudio.google.com/api-reference/interactions-api#Resource:AudioContent).
+The asset ID and MIME type stay unchanged. Vertex AI accepts `audio/m4a`,
+`audio/mpeg`, and `audio/wav` for audio messages.
 
 Use `UploadAsset` when the application needs a reusable tenant asset. The
 returned record contains the opaque asset id, MIME type, byte count, state,

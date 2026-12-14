@@ -11,7 +11,7 @@
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/docs/">
     <meta name="twitter:card" content="summary">
-    <meta name="openapi-source-sha256" content="9f670bbd255261f71b4b4f3fbcef558e317180a2e95de577658fd99dbd5bf778">
+    <meta name="openapi-source-sha256" content="dc22d2a93eeaed6ab059ad12e5c3042b10523d34b5cd1ab136b3858b69e3dedd">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css?v=20261204referencefixes">
     <script type="module" src="/assets/llm-proxy/js/ui/apiReference.js?v=20261204referencefixes"></script>
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="9f670bbd255261f71b4b4f3fbcef558e317180a2e95de577658fd99dbd5bf778">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="dc22d2a93eeaed6ab059ad12e5c3042b10523d34b5cd1ab136b3858b69e3dedd">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -632,12 +632,12 @@
 <tr><td><code>409</code></td><td>text/plain, application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The provider is not configured, or the key identifies a different intent or an uncertain provider outcome.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>Preference-Applied</td><td>A referenced asset or saved hosted or asynchronous result expired.</td></tr>
 <tr><td><code>413</code></td><td>text/plain, application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds</td><td>The request or its media exceeds a size limit. A retained async failure uses the durable error representation.</td></tr>
-<tr><td><code>429</code></td><td>application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Request-ID, Retry-After</td><td>Ingress throttled the submission, the provider rate limited a synchronous call, or an async replay returned a saved terminal provider failure.</td></tr>
+<tr><td><code>429</code></td><td>application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Request-ID, Retry-After</td><td>Ingress throttled the submission, the provider rate limited a synchronous call, or a replay returned a saved terminal provider failure.</td></tr>
 <tr><td><code>499</code></td><td>none</td><td>none</td><td>The caller canceled or closed the request.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset store or structured request store failed.</td></tr>
 <tr><td><code>502</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds, X-LLM-Proxy-Request-ID, Retry-After</td><td>The provider failed or returned an unusable response. A retained request failure uses the durable error representation. The proxy continues output-budget stops only when the execution contract permits another attempt. Errors exclude partial text, token-count headers, and raw provider errors. The journal can retain available usage after failure.</td></tr>
-<tr><td><code>503</code></td><td>text/plain, application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds, Retry-After</td><td>The request queue is full, financial admission is unavailable, async work reached a saved unavailable outcome, or the buffered request memory budget cannot admit the request. A memory budget rejection occurs before the body is read, returns request_memory_capacity_exceeded in the proxy error envelope, and sets Retry-After.</td></tr>
-<tr><td><code>504</code></td><td>text/plain, application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds</td><td>The request or upstream operation timed out. A retained async failure uses the durable error representation.</td></tr>
+<tr><td><code>503</code></td><td>text/plain, application/json</td><td>Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds, Retry-After</td><td>The request queue is full, financial admission is unavailable, a replay returned a saved unavailable outcome, or the buffered request memory budget cannot admit the request. A memory budget rejection occurs before the body is read, returns request_memory_capacity_exceeded in the proxy error envelope, and sets Retry-After.</td></tr>
+<tr><td><code>504</code></td><td>text/plain, application/json</td><td>Retry-After, Preference-Applied, X-LLM-Proxy-Request-Timeout-Seconds</td><td>The request or upstream operation timed out. A replay during a provider cooldown returns the saved failure and remaining delay.</td></tr>
               </tbody>
             </table>
           </div>
@@ -974,10 +974,11 @@
             <table>
               <thead><tr><th>Status</th><th>Content types</th><th>Headers</th><th>Description</th></tr></thead>
               <tbody>
-                <tr><td><code>200</code></td><td>application/json, application/x-subrip, image/jpeg, image/png, image/webp, audio/m4a, audio/mpeg, audio/wav, audio/flac, audio/ogg, video/mp4, video/webm, application/octet-stream</td><td>none</td><td>Exact authenticated asset bytes.</td></tr>
+                <tr><td><code>200</code></td><td>application/json, application/x-subrip, image/jpeg, image/png, image/webp, audio/m4a, audio/mp4, audio/mpeg, audio/wav, audio/flac, audio/ogg, video/mp4, video/webm, application/octet-stream</td><td>none</td><td>Exact authenticated asset bytes.</td></tr>
 <tr><td><code>403</code></td><td>text/plain, application/json</td><td>none</td><td>The API key is absent or unknown, or hosted admission is denied.</td></tr>
 <tr><td><code>404</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
+<tr><td><code>499</code></td><td>none</td><td>none</td><td>The caller canceled or closed the request.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>X-LLM-Proxy-Request-Timeout-Seconds</td><td>The asset operation failed with a stable safe code.</td></tr>
               </tbody>
             </table>
@@ -1403,7 +1404,7 @@
           <span>Reconcile a durable text request</span>
         </summary>
         <section class="api-operation" id="operation-getV2StructuredRequest">
-          <p>Returns the terminal JSON result, a safe in-progress receipt, or a safe terminal failure for the authenticated tenant and exact Idempotency-Key. This operation never dispatches provider work. Durable status responses set Cache-Control to no-store.</p>
+          <p>Returns the terminal JSON result, a safe in-progress receipt, or a safe terminal failure for the authenticated tenant and exact Idempotency-Key. This operation never dispatches provider work. Durable status responses set Cache-Control to no-store. An uncertain submission returns 409. When the proxy authorizes a retry, wait for any remaining Retry-After delay before resubmitting the original intent and key.</p>
           <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block">
           <h3>Parameters</h3>
@@ -1429,12 +1430,12 @@
 <tr><td><code>404</code></td><td>application/json</td><td>Cache-Control</td><td>No durable request exists for the authenticated tenant and key.</td></tr>
 <tr><td><code>409</code></td><td>application/json</td><td>Cache-Control</td><td>The key names a different request intent, or provider dispatch completed with an outcome that cannot be proven.</td></tr>
 <tr><td><code>410</code></td><td>application/json</td><td>Cache-Control</td><td>The saved hosted or asynchronous result expired. The retained request identity prevents another execution.</td></tr>
-<tr><td><code>413</code></td><td>application/json</td><td>X-LLM-Proxy-Retry-Allowed, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
+<tr><td><code>413</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request failed without authorization to repeat the submission.</td></tr>
 <tr><td><code>429</code></td><td>application/json</td><td>X-LLM-Proxy-Retry-Allowed, Retry-After, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>An empty response with Retry-After means ingress throttled the status read. The original request state remains unconfirmed. Repeat GET /v2/requests with the original Idempotency-Key after the cooldown. A JSON response with error.code structured_request_failed and error.state failed reports a terminal provider failure for that key.</td></tr>
 <tr><td><code>500</code></td><td>application/json</td><td>Cache-Control</td><td>The durable request record cannot be read or updated.</td></tr>
-<tr><td><code>502</code></td><td>application/json</td><td>X-LLM-Proxy-Retry-Allowed, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
-<tr><td><code>503</code></td><td>application/json</td><td>X-LLM-Proxy-Retry-Allowed, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
-<tr><td><code>504</code></td><td>application/json</td><td>X-LLM-Proxy-Retry-Allowed, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request reached a safe terminal provider failure.</td></tr>
+<tr><td><code>502</code></td><td>application/json</td><td>Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request failed without authorization to repeat the submission.</td></tr>
+<tr><td><code>503</code></td><td>application/json</td><td>Retry-After, X-LLM-Proxy-Retry-Allowed, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request timed out or the service was unavailable. The retry permission header identifies a confirmed temporary submission rejection.</td></tr>
+<tr><td><code>504</code></td><td>application/json</td><td>Retry-After, X-LLM-Proxy-Retry-Allowed, Cache-Control, X-LLM-Proxy-Structured-Request-State</td><td>The durable request timed out or the service was unavailable. The retry permission header identifies a confirmed temporary submission rejection.</td></tr>
               </tbody>
             </table>
           </div>
@@ -4719,7 +4720,7 @@
         <section id="openapi-yaml" aria-labelledby="openapi-yaml-title">
           <h2 id="openapi-yaml-title">Canonical OpenAPI source</h2>
           <p>The sole canonical wire contract for llm-proxy-owned proxy, browser configuration, and management endpoints. Each configured text model owns one explicit upstream wire contract and execution lifecycle. OpenAI Gemini 3.5 Transcribe accepts file dictation through synchronous Interactions. The filename extension selects a supported audio MIME type. An unsupported extension returns HTTP 400 with invalid_audio_input. The upload byte limit applies. Gemini enforces its one-hour audio duration limit. Gemini 3.6 Flash accepts reasoning efforts minimal, low, medium, and high. Gemini 3.7 Flash accepts low, medium, and high. An omitted effort leaves the provider default in effect. Both routes accept text, image, and audio input with a maximum of 65,536 output tokens. Responses and Gemini 3.x Interactions use stored pollable resources. OpenAI-compatible Chat Completions and Anthropic Messages complete synchronously. Generation responses remain synchronous. A hosted duplicate can return an active receipt. The proxy does not expose provider resource identifiers. For customer-owned credentials, OpenAI resource ids remain in memory only. The adapter does not cancel or delete stored Responses. The OpenAI account retention policy applies. For hosted work, the journal keeps private provider resource identifiers. For customer-owned credentials, background Gemini interaction ids are request-local. The adapter cancels active resources and deletes every stored interaction on exit. Each Gemini Interactions route rejects assistant history before provider dispatch. An incomplete Gemini response returns a provider error without replay. TAuth-owned endpoints are outside this contract. Contributors must update this document in the same change as any owned handler or bundled-client wire change.</p>
-          <p>Source SHA-256 <code>9f670bbd255261f71b4b4f3fbcef558e317180a2e95de577658fd99dbd5bf778</code></p>
+          <p>Source SHA-256 <code>dc22d2a93eeaed6ab059ad12e5c3042b10523d34b5cd1ab136b3858b69e3dedd</code></p>
           <pre class="api-schema-source" tabindex="0"><code>openapi: 3.1.0
 info:
   title: LLM Proxy HTTP API
@@ -6407,7 +6408,9 @@ paths:
         Returns the terminal JSON result, a safe in-progress receipt, or a safe
         terminal failure for the authenticated tenant and exact Idempotency-Key.
         This operation never dispatches provider work. Durable status responses
-        set Cache-Control to no-store.
+        set Cache-Control to no-store. An uncertain submission returns 409.
+        When the proxy authorizes a retry, wait for any remaining Retry-After
+        delay before resubmitting the original intent and key.
       tags:
         - Proxy
       security:
@@ -6437,9 +6440,9 @@ paths:
         &#39;502&#39;:
           $ref: &#39;#/components/responses/StructuredRequestFailed&#39;
         &#39;503&#39;:
-          $ref: &#39;#/components/responses/StructuredRequestFailed&#39;
+          $ref: &#39;#/components/responses/StructuredRequestTemporaryFailure&#39;
         &#39;504&#39;:
-          $ref: &#39;#/components/responses/StructuredRequestFailed&#39;
+          $ref: &#39;#/components/responses/StructuredRequestTemporaryFailure&#39;
   /model/v1/capabilities:
     get:
       operationId: getTenantMediaCapabilities
@@ -6875,6 +6878,10 @@ paths:
               schema:
                 type: string
                 format: binary
+            audio/mp4:
+              schema:
+                type: string
+                format: binary
             audio/mpeg:
               schema:
                 type: string
@@ -6909,6 +6916,8 @@ paths:
           $ref: &#39;#/components/responses/AssetFailure&#39;
         &#39;410&#39;:
           $ref: &#39;#/components/responses/AssetFailure&#39;
+        &#39;499&#39;:
+          $ref: &#39;#/components/responses/CallerClosed&#39;
         &#39;500&#39;:
           $ref: &#39;#/components/responses/AssetFailure&#39;
   /dictate:
@@ -10456,6 +10465,10 @@ components:
           schema:
             type: string
             format: binary
+        audio/mp4:
+          schema:
+            type: string
+            format: binary
         audio/mpeg:
           schema:
             type: string
@@ -10911,7 +10924,7 @@ components:
               - $ref: &#39;#/components/schemas/ProviderErrorEnvelope&#39;
               - $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
     V2RateLimited:
-      description: Ingress throttled the submission, the provider rate limited a synchronous call, or an async replay returned a saved terminal provider failure.
+      description: Ingress throttled the submission, the provider rate limited a synchronous call, or a replay returned a saved terminal provider failure.
       x-llm-proxy-empty-response-required-header: Retry-After
       x-llm-proxy-empty-response-absent-header: X-LLM-Proxy-Structured-Request-State
       headers:
@@ -10922,7 +10935,7 @@ components:
         X-LLM-Proxy-Request-ID:
           $ref: &#39;#/components/headers/ProxyRequestID&#39;
         Retry-After:
-          description: Present on ingress throttling or when a synchronous provider supplied a valid retry time.
+          description: The ingress or provider retry time, or the remaining whole seconds on a structured replay during the provider cooldown.
           schema:
             type: string
             minLength: 1
@@ -10934,7 +10947,7 @@ components:
               - $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
     V2Unavailable:
       description: &gt;-
-        The request queue is full, financial admission is unavailable, async work reached a saved
+        The request queue is full, financial admission is unavailable, a replay returned a saved
         unavailable outcome, or the buffered request memory budget cannot admit the request. A
         memory budget rejection occurs before the body is read, returns
         request_memory_capacity_exceeded in the proxy error envelope, and sets Retry-After.
@@ -10944,7 +10957,7 @@ components:
         X-LLM-Proxy-Request-Timeout-Seconds:
           $ref: &#39;#/components/headers/ResolvedRequestTimeout&#39;
         Retry-After:
-          $ref: &#39;#/components/headers/RequestMemoryRetryAfter&#39;
+          $ref: &#39;#/components/headers/RetryDelaySeconds&#39;
       content:
         text/plain:
           schema:
@@ -10956,8 +10969,10 @@ components:
               - $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
               - $ref: &#39;#/components/schemas/ProxyErrorEnvelope&#39;
     V2Timeout:
-      description: The request or upstream operation timed out. A retained async failure uses the durable error representation.
+      description: The request or upstream operation timed out. A replay during a provider cooldown returns the saved failure and remaining delay.
       headers:
+        Retry-After:
+          $ref: &#39;#/components/headers/RetryDelaySeconds&#39;
         Preference-Applied:
           $ref: &#39;#/components/headers/AsyncPreferenceApplied&#39;
         X-LLM-Proxy-Request-Timeout-Seconds:
@@ -10970,6 +10985,7 @@ components:
           schema:
             oneOf:
               - $ref: &#39;#/components/schemas/ProxyErrorEnvelope&#39;
+              - $ref: &#39;#/components/schemas/ProviderErrorEnvelope&#39;
               - $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
     StructuredRequestExpired:
       description: The saved hosted or asynchronous result expired. The retained request identity prevents another execution.
@@ -11039,8 +11055,21 @@ components:
           schema:
             $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
     StructuredRequestFailed:
-      description: The durable request reached a safe terminal provider failure.
+      description: The durable request failed without authorization to repeat the submission.
       headers:
+        Cache-Control:
+          $ref: &#39;#/components/headers/NoStore&#39;
+        X-LLM-Proxy-Structured-Request-State:
+          $ref: &#39;#/components/headers/StructuredRequestState&#39;
+      content:
+        application/json:
+          schema:
+            $ref: &#39;#/components/schemas/StructuredRequestErrorEnvelope&#39;
+    StructuredRequestTemporaryFailure:
+      description: The durable request timed out or the service was unavailable. The retry permission header identifies a confirmed temporary submission rejection.
+      headers:
+        Retry-After:
+          $ref: &#39;#/components/headers/RetryDelaySeconds&#39;
         X-LLM-Proxy-Retry-Allowed:
           $ref: &#39;#/components/headers/RetryAllowed&#39;
         Cache-Control:
@@ -11064,7 +11093,7 @@ components:
         X-LLM-Proxy-Retry-Allowed:
           $ref: &#39;#/components/headers/RetryAllowed&#39;
         Retry-After:
-          description: Present on the empty ingress response. Specifies when to read status again.
+          description: On an empty ingress response, specifies when to read status again. On a saved rejection, gives the remaining provider cooldown in whole seconds rounded up.
           schema:
             type: string
             minLength: 1
@@ -11418,6 +11447,14 @@ components:
       schema:
         type: string
         pattern: &#39;^[0-9]+$&#39;
+    RetryDelaySeconds:
+      description: &gt;-
+        Minimum delay in seconds. A saved structured rejection returns the
+        remaining provider cooldown rounded up until the deadline passes.
+        A request memory rejection returns the admission delay.
+      schema:
+        type: string
+        pattern: &#39;^[0-9]+$&#39;
     SafeRetryAfter:
       description: Present only when the provider supplied a syntactically valid Retry-After value. Delta seconds are normalized to unsigned decimal form and HTTP dates are normalized to IMF-fixdate.
       schema:
@@ -11439,9 +11476,10 @@ components:
         const: completed
     RetryAllowed:
       description: &gt;-
-        A recorded synchronous customer-owned request can be resubmitted with
-        the same intent after provider_rate_limited (429), service_unavailable
-        (503), or request_timeout (504).
+        The proxy confirmed a temporary rejection of a synchronous customer-owned
+        submission. Repeat the same intent and key after any Retry-After delay.
+        Eligible causes are provider_rate_limited (429), service_unavailable
+        (503), and request_timeout (504).
       schema:
         const: same-intent
     OptionalTokenCount:
@@ -15179,6 +15217,7 @@ components:
           minLength: 4
           description: Exact nonempty media bytes encoded as canonical padded RFC 4648 base64.
     AudioMessageAttachment:
+      description: For Gemini Interactions routes, LLM Proxy accepts audio/mp4 for audio-only M4A with AAC tracks and sends the same bytes as audio/m4a.
       type: object
       additionalProperties: false
       required:
@@ -15193,6 +15232,7 @@ components:
           type: string
           enum:
             - audio/m4a
+            - audio/mp4
             - audio/mpeg
             - audio/wav
         data:
@@ -15220,6 +15260,7 @@ components:
           type: string
           pattern: ^ast_[0-9a-f]{32}$
     AudioAssetMessageAttachment:
+      description: Use the MIME type returned at upload. For Gemini Interactions routes, LLM Proxy accepts audio/mp4 for audio-only M4A with AAC tracks.
       type: object
       additionalProperties: false
       required:
@@ -15234,6 +15275,7 @@ components:
           type: string
           enum:
             - audio/m4a
+            - audio/mp4
             - audio/mpeg
             - audio/wav
         asset_id:
@@ -16663,6 +16705,7 @@ components:
             - image/png
             - image/webp
             - audio/m4a
+            - audio/mp4
             - audio/mpeg
             - audio/wav
             - audio/flac

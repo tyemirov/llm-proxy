@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/tyemirov/llm-proxy/internal/clientretry"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxysdk"
 )
@@ -321,7 +322,7 @@ func shouldRepeatNativeSubmission(result llmproxysdk.Response, input llmproxysdk
 		return true
 	}
 	message, _ := decodedBody.(map[string]any)
-	if message["structured_output"] == nil ||
+	if message["structured_output"] == nil || !clientretry.Parse(result.Headers.Get(clientretry.Header)).At(time.Now()).IsZero() ||
 		input.Headers.Get(llmproxycontract.HeaderPrefer) == llmproxycontract.PreferenceRespondAsync {
 		return false
 	}

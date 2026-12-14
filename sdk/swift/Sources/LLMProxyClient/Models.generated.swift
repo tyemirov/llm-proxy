@@ -385,6 +385,7 @@ public enum AudioAssetMessageAttachmentType: String, Codable, Sendable, Equatabl
 
 public enum AudioAssetMessageAttachmentMimeType: String, Codable, Sendable, Equatable {
     case `audioM4a` = "audio/m4a"
+    case `audioMp4` = "audio/mp4"
     case `audioMpeg` = "audio/mpeg"
     case `audioWav` = "audio/wav"
 }
@@ -420,6 +421,7 @@ public enum AudioMessageAttachmentType: String, Codable, Sendable, Equatable {
 
 public enum AudioMessageAttachmentMimeType: String, Codable, Sendable, Equatable {
     case `audioM4a` = "audio/m4a"
+    case `audioMp4` = "audio/mp4"
     case `audioMpeg` = "audio/mpeg"
     case `audioWav` = "audio/wav"
 }
@@ -7170,6 +7172,7 @@ public enum TenantAssetMimeType: String, Codable, Sendable, Equatable {
     case `imagePng` = "image/png"
     case `imageWebp` = "image/webp"
     case `audioM4a` = "audio/m4a"
+    case `audioMp4` = "audio/mp4"
     case `audioMpeg` = "audio/mpeg"
     case `audioWav` = "audio/wav"
     case `audioFlac` = "audio/flac"
@@ -9119,15 +9122,18 @@ public indirect enum PostV2MessagesStatus503JSON: Codable, Sendable, Equatable {
 
 public indirect enum PostV2MessagesStatus504JSON: Codable, Sendable, Equatable {
     case `proxyErrorEnvelope`(ProxyErrorEnvelope)
+    case `providerErrorEnvelope`(ProviderErrorEnvelope)
     case `structuredRequestErrorEnvelope`(StructuredRequestErrorEnvelope)
     public init(from decoder: any Decoder) throws {
         if let value = try? ProxyErrorEnvelope(from: decoder) { self = .`proxyErrorEnvelope`(value); return }
+        if let value = try? ProviderErrorEnvelope(from: decoder) { self = .`providerErrorEnvelope`(value); return }
         if let value = try? StructuredRequestErrorEnvelope(from: decoder) { self = .`structuredRequestErrorEnvelope`(value); return }
         throw SDKError.invalidResponse("PostV2MessagesStatus504JSON: no schema variant matches")
     }
     public func encode(to encoder: any Encoder) throws {
         switch self {
         case .`proxyErrorEnvelope`(let value): try value.encode(to: encoder)
+        case .`providerErrorEnvelope`(let value): try value.encode(to: encoder)
         case .`structuredRequestErrorEnvelope`(let value): try value.encode(to: encoder)
         }
     }

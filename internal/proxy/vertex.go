@@ -151,15 +151,15 @@ func generateVertexContent(ctx context.Context, httpClient HTTPDoer, provider pr
 	httpClient = newProviderTransportHTTPDoer(httpClient, provider, provider.credentialFor(endpointKindText))
 	response, err := httpClient.Do(request)
 	if err != nil {
-		return textGenerationResult{}, fmt.Errorf("send Vertex request: %w", err)
+		return textGenerationResult{}, textSubmissionError(fmt.Errorf("send Vertex request: %w", err))
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return textGenerationResult{}, newProviderHTTPError(response.StatusCode, response.Header)
+		return textGenerationResult{}, textSubmissionError(newProviderHTTPError(response.StatusCode, response.Header))
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, vertexResponseLimit+1))
 	if err != nil {
-		return textGenerationResult{}, fmt.Errorf("read Vertex response: %w", err)
+		return textGenerationResult{}, textSubmissionError(fmt.Errorf("read Vertex response: %w", err))
 	}
 	if len(body) > vertexResponseLimit {
 		return textGenerationResult{}, fmt.Errorf("%w: Vertex response exceeds limit", ErrProviderAPI)

@@ -102,7 +102,7 @@ func (client *OpenAIClient) openAIRequest(parentContext context.Context, openAIK
 	statusCode, responseBytes, _, latencyMillis, requestError := client.performResponsesRequest(httpRequest, structuredLogger, logEventOpenAIRequestError)
 	if requestError != nil {
 		recordOpenAIProgress(parentContext, structuredLogger, telemetryProgressKindOpenAICreate, openAIResponseSnapshot{}, requestError)
-		return textGenerationResult{}, requestError
+		return textGenerationResult{}, textSubmissionError(requestError)
 	}
 
 	responseSnapshot, snapshotError := codec.decodeOpenAI(responseBytes)
@@ -200,7 +200,7 @@ func (client *OpenAIClient) resolveTerminalOpenAIResponse(parentContext context.
 
 func (client *OpenAIClient) resolveCompleteOpenAIResponse(parentContext context.Context, openAIKey string, modelIdentifier textModelDefinition, webSearchEnabled bool, maxTokens *int, reasoningEffort string, responseSnapshot openAIResponseSnapshot, structuredLogger *zap.SugaredLogger) (textGenerationResult, error) {
 	if responseSnapshot.needsSynthesis() && !utils.IsBlank(responseSnapshot.identifier) {
-		if client.outputLimitPolicy == textOutputLimitReturnPartial {
+		if client.outputLimitPolicy == textOutputLimitReturnPartial || isStructuredGeneration(parentContext) {
 			return textGenerationResult{usage: responseSnapshot.usage}, errors.New(errorOpenAIAPI)
 		}
 		structuredLogger.Debugw(logEventMissingFinalMessage)
@@ -447,6 +447,9 @@ func (client *OpenAIClient) performResponsesRequest(httpRequest *http.Request, s
 		var transportError error
 		statusCode, responseBytes, responseHeader, latencyMillis, transportError = utils.PerformHTTPRequest(client.httpClient.Do, httpRequest, structuredLogger, logEvent)
 		responseError := providerResponseError(statusCode, responseHeader, transportError)
+		if responseError != nil && httpRequest.Method == http.MethodPost && isStructuredGeneration(httpRequest.Context()) {
+			return backoff.Permanent(responseError)
+		}
 		if responseError != nil && hostedTextExecutionFromContext(httpRequest.Context()) != nil && (httpRequest.Method == http.MethodPost || isHostedExecutionBoundaryFailure(responseError)) {
 			return backoff.Permanent(responseError)
 		}

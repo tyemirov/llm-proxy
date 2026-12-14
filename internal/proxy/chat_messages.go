@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -125,7 +126,7 @@ func newPayloadChatMessages(payloadMessages []chatMessagePayload, defaultSystemP
 	return newCandidateChatMessages(candidates, defaultSystemPrompt, requestSystemPrompt)
 }
 
-func newV2PayloadChatMessages(payloadMessages []chatV2MessagePayload, defaultSystemPrompt string, requestTenant tenant, assetStore *tenantAssetStore) (messages chatMessages, messagesError error) {
+func newV2PayloadChatMessages(ctx context.Context, payloadMessages []chatV2MessagePayload, defaultSystemPrompt string, requestTenant tenant, assetStore *tenantAssetStore) (messages chatMessages, messagesError error) {
 	candidates := make([]chatMessageCandidate, 0, len(payloadMessages))
 	defer func() {
 		if messagesError != nil {
@@ -139,7 +140,7 @@ func newV2PayloadChatMessages(payloadMessages []chatV2MessagePayload, defaultSys
 		}
 		attachments := make([]messageMedia, 0, len(attachmentPayloads))
 		for attachmentIndex, attachmentPayload := range attachmentPayloads {
-			attachment, attachmentError := newMessageMedia(attachmentPayload, requestTenant, assetStore)
+			attachment, attachmentError := newMessageMedia(ctx, attachmentPayload, requestTenant, assetStore)
 			if attachmentError != nil {
 				candidates = append(candidates, chatMessageCandidate{attachments: attachments})
 				return nil, fmt.Errorf("messages[%d].attachments[%d]: %w", messageIndex, attachmentIndex, attachmentError)

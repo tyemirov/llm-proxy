@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -196,7 +197,7 @@ func (store *tenantAssetStore) expirationDueLocked(metadata tenantAssetMetadata)
 	return !active, nil
 }
 
-func (store *tenantAssetStore) resolve(requestTenant tenant, assetID string, expectedMIMEType string) (*tenantAssetReader, error) {
+func (store *tenantAssetStore) resolve(ctx context.Context, requestTenant tenant, assetID string, expectedMIMEType string) (*tenantAssetReader, error) {
 	store.referenceMutex.Lock()
 	defer store.referenceMutex.Unlock()
 	if !assetIdentifierPattern.MatchString(assetID) || !supportedTenantAssetMIME(expectedMIMEType) {
@@ -254,7 +255,10 @@ func (store *tenantAssetStore) resolve(requestTenant tenant, assetID string, exp
 		return nil, errAssetStore
 	}
 	hasher := sha256.New()
-	if _, hashError := assetCopy(hasher, dataFile); hashError != nil {
+	if _, hashError := assetCopy(hasher, contextReader{contextValue: ctx, reader: dataFile}); hashError != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		return nil, errAssetStore
 	}
 	if hex.EncodeToString(hasher.Sum(nil)) != metadata.ContentSHA256 {
@@ -567,8 +571,12 @@ func tenantAssetContentHandler(store *tenantAssetStore) gin.HandlerFunc {
 			writeTenantAssetError(ginContext, metadataError)
 			return
 		}
-		reader, resolveError := store.resolve(authenticatedTenantFromContext(ginContext), metadata.AssetID, metadata.MIMEType)
+		reader, resolveError := store.resolve(ginContext.Request.Context(), authenticatedTenantFromContext(ginContext), metadata.AssetID, metadata.MIMEType)
 		if resolveError != nil {
+			if ginContext.Request.Context().Err() != nil {
+				ginContext.Status(statusClientClosedRequest)
+				return
+			}
 			writeTenantAssetError(ginContext, resolveError)
 			return
 		}

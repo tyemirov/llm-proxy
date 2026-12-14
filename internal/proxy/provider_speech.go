@@ -32,6 +32,16 @@ const (
 	speechRawInputFormat      = "pcm_s16le_16"
 )
 
+// Audio inputs for durable operations are independent of message attachment formats.
+func supportedOperationAudioMIME(mimeType string) bool {
+	return slices.Contains([]string{messageAudioMIMEMPEG, messageAudioMIMEWAV, messageAudioMIMEM4A, "audio/flac", "audio/ogg"}, mimeType)
+}
+
+func (store *tenantAssetStore) allowsOperationAudio(owner, assetID string, maximumBytes int64) bool {
+	metadata, err := store.metadata(tenant{identifier: tenantID(owner)}, assetID)
+	return err == nil && supportedOperationAudioMIME(metadata.MIMEType) && metadata.SizeBytes <= maximumBytes
+}
+
 type providerSpeechInput struct {
 	VoiceID      string `json:"voice_id"`
 	AudioAssetID string `json:"audio_asset_id"`
@@ -110,7 +120,7 @@ func (adapter *providerConversionAdapter) Validate(ctx context.Context, request 
 		if metadata.MIMEType != "application/octet-stream" || metadata.SizeBytes%2 != 0 {
 			return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 		}
-	} else if !slices.Contains([]string{"audio/mpeg", "audio/wav", "audio/m4a", "audio/flac", "audio/ogg"}, metadata.MIMEType) {
+	} else if !supportedOperationAudioMIME(metadata.MIMEType) {
 		return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 	}
 	inputJSON, _ := json.Marshal(input)
@@ -148,7 +158,7 @@ func (adapter *providerConversionAdapter) Execute(ctx context.Context, request M
 	if err != nil {
 		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationInvalid.Error()}
 	}
-	asset, err := adapter.assets.resolve(owner, input.AudioAssetID, metadata.MIMEType)
+	asset, err := adapter.assets.resolve(ctx, owner, input.AudioAssetID, metadata.MIMEType)
 	if err != nil {
 		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationInvalid.Error()}
 	}

@@ -72,7 +72,7 @@ func TestStructuredRequestStoreLifecycle(testingInstance *testing.T) {
 
 	failureIntent := structuredRequestIntent("anthropic", "claude", []byte(`{"messages":[]}`))
 	_, _, _ = store.begin(requestTenant, "review:key-2", failureIntent, "anthropic", "claude", "proxy-2")
-	if failError := store.fail(requestTenant, "review:key-2", failureIntent, http.StatusTooManyRequests, "provider_rate_limited"); failError != nil {
+	if failError := store.fail(requestTenant, "review:key-2", failureIntent, structuredFailure{status: http.StatusTooManyRequests, submissionRejected: true}); failError != nil {
 		testingInstance.Fatal(failError)
 	}
 	failed, _ := store.lookup(requestTenant, "review:key-2")
@@ -132,7 +132,7 @@ func TestStructuredRequestStoreRuntimeRetention(testingInstance *testing.T) {
 	}
 
 	_, _, _ = store.begin(requestTenant, "failed-expired", intent, "openai", "gpt", "proxy-failed")
-	_ = store.fail(requestTenant, "failed-expired", intent, http.StatusBadGateway, "provider_failed")
+	_ = store.fail(requestTenant, "failed-expired", intent, structuredFailure{status: http.StatusBadGateway})
 	currentTime = currentTime.Add(10 * time.Second)
 	if _, lookupError := store.lookup(requestTenant, "failed-expired"); !errors.Is(lookupError, errStructuredRequestNotFound) {
 		testingInstance.Fatalf("expired failed lookup error=%v", lookupError)
@@ -258,6 +258,15 @@ func TestStructuredRequestRecordValidationAndIOFailures(testingInstance *testing
 	}
 	invalidRecords := []structuredRequestRecord{
 		{},
+		withStructuredRecord(valid, func(record *structuredRequestRecord) { record.RetryAt = time.Now() }),
+		withStructuredRecord(valid, func(record *structuredRequestRecord) { record.SubmissionRejected = true }),
+		withStructuredRecord(valid, func(record *structuredRequestRecord) {
+			record.State = structuredRequestStateFailed
+			record.StatusCode = http.StatusBadGateway
+			record.CompletedAt = record.UpdatedAt
+			record.FailureCode = llmproxycontract.ErrorCodeProviderError
+			record.SubmissionRejected = true
+		}),
 		withStructuredRecord(valid, func(record *structuredRequestRecord) { record.CompletedAt = "now" }),
 		withStructuredRecord(valid, func(record *structuredRequestRecord) {
 			record.State = structuredRequestStateSucceeded
@@ -406,6 +415,104 @@ func TestStructuredRequestStatusHandler(testingInstance *testing.T) {
 	}
 }
 
+func TestStructuredRequestRetryAfter(t *testing.T) {
+	start := time.Date(2030, time.June, 1, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name             string
+		upstream, status int
+		retryAfter       string
+		retention        int
+	}{
+		{"unavailable", 503, 503, "120", 3600},
+		{"rate limited until date", 429, 429, start.Add(2 * time.Minute).Format(http.TimeFormat), 3600},
+		{"incomplete request outlives retention", 408, 504, "120", 30},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, err := newStructuredRequestStore(t.TempDir(), tc.retention, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := start
+			store.now = func() time.Time { return now }
+			owner := structuredTestTenant(t, "cooldown")
+			managed := newManagedTenantStoreWithDatabase(newFakeManagedTenantDatabase())
+			defer managed.close()
+			calls := 0
+			schema, err := newStructuredOutputSchema(json.RawMessage(`{"schema":{"type":"object","properties":{"decision":{"type":"string"}}}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			request, providers := structuredSubmitRequest(schema, "retry-after", func(context.Context, *providerRouter, chatRequestParameters, *zap.SugaredLogger) (textGenerationResult, error) {
+				calls++
+				if calls == 1 {
+					return textGenerationResult{}, textSubmissionError(newProviderHTTPError(tc.upstream, http.Header{headerRetryAfter: {tc.retryAfter}}))
+				}
+				return textGenerationResult{text: `{"decision":"pass"}`}, nil
+			})
+			submit := func() *httptest.ResponseRecorder {
+				ctx, response := structuredSubmitContext(t, t.Context())
+				submitStructuredChatRequest(ctx, providers, request, owner, []byte(`{"messages":[]}`), store, managed, zap.NewNop().Sugar(), now)
+				return response
+			}
+			checkRead := func(want string) {
+				t.Helper()
+				response := httptest.NewRecorder()
+				ctx, _ := gin.CreateTestContext(response)
+				ctx.Request = httptest.NewRequest(http.MethodGet, llmproxycontract.StructuredRequestPath, nil)
+				ctx.Request.Header.Set(llmproxycontract.HeaderIdempotencyKey, request.idempotencyKey)
+				ctx.Set(contextKeyTenant, owner)
+				structuredRequestStatusHandler(store)(ctx)
+				if response.Code != tc.status || response.Header().Get(headerRetryAfter) != want ||
+					response.Header().Get(llmproxycontract.HeaderRetryAllowed) != llmproxycontract.RetrySameIntent || calls != 1 {
+					t.Fatalf("at %s status=%d headers=%v calls=%d, want Retry-After %q", now, response.Code, response.Header(), calls, want)
+				}
+			}
+			if first := submit(); first.Header().Get(headerRetryAfter) != tc.retryAfter {
+				t.Fatalf("initial response status=%d headers=%v", first.Code, first.Header())
+			}
+			checkRead("120")
+			now = start.Add(40*time.Second + time.Millisecond)
+			if err := store.recoverInterrupted(); err != nil {
+				t.Fatal(err)
+			}
+			checkRead("80")
+			if early := submit(); early.Code != tc.status || early.Header().Get(headerRetryAfter) != "80" || calls != 1 {
+				t.Fatalf("early replay status=%d headers=%v calls=%d", early.Code, early.Header(), calls)
+			}
+			now = start.Add(120*time.Second - time.Nanosecond)
+			checkRead("1")
+			now = start.Add(120 * time.Second)
+			if tc.retention > 120 {
+				checkRead("")
+			}
+			if next := submit(); next.Code != http.StatusOK || next.Header().Get(headerRetryAfter) != "" || calls != 2 {
+				t.Fatalf("allowed replay status=%d headers=%v calls=%d", next.Code, next.Header(), calls)
+			}
+		})
+	}
+}
+
+func TestStructuredRequestRetryAfterBounds(t *testing.T) {
+	now := time.Date(2030, time.June, 1, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct{ value, want string }{
+		{"garbage", ""},
+		{"0", ""},
+		{now.Add(-time.Minute).Format(http.TimeFormat), ""},
+		{"9223372036854775807", "9223372037"},
+	} {
+		err := textSubmissionError(newProviderHTTPError(http.StatusServiceUnavailable, http.Header{headerRetryAfter: {tc.value}}))
+		failure := structuredRecoveryFailure(http.StatusBadGateway, err, now)
+		ctx, response := structuredSubmitContext(t, t.Context())
+		writeStructuredRequestRecord(ctx, structuredRequestRecord{
+			State: structuredRequestStateFailed, StatusCode: failure.status, RetryAt: failure.retryAt,
+			SubmissionRejected: true, FailureCode: llmproxycontract.ErrorCodeServiceUnavailable,
+		}, now)
+		if got := response.Header().Get(headerRetryAfter); got != tc.want {
+			t.Errorf("Retry-After %q returned %q, want %q", tc.value, got, tc.want)
+		}
+	}
+}
+
 func TestStructuredRequestRecordResponses(testingInstance *testing.T) {
 	gin.SetMode(gin.TestMode)
 	now := time.Now().UTC()
@@ -485,6 +592,10 @@ func TestCanonicalStructuredJSON(testingInstance *testing.T) {
 
 func TestSubmitStructuredChatRequestLifecycle(testingInstance *testing.T) {
 	gin.SetMode(gin.TestMode)
+	contract, contractErr := internalCanonicalOpenAPIContract()
+	if contractErr != nil {
+		testingInstance.Fatal(contractErr)
+	}
 	requestTenant := structuredTestTenant(testingInstance, "submit")
 	managedTenants := newManagedTenantStoreWithDatabase(newFakeManagedTenantDatabase())
 	schema, schemaError := newStructuredOutputSchema(json.RawMessage(`{"schema":{"type":"object","required":["decision"],"properties":{"decision":{"type":"string"}}}}`))
@@ -593,6 +704,72 @@ func TestSubmitStructuredChatRequestLifecycle(testingInstance *testing.T) {
 			subtest.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 		}
 	})
+
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+		cause  string
+		retry  string
+	}{
+		{"upstream internal error", textSubmissionError(newProviderHTTPError(http.StatusInternalServerError, nil)), 409, "structured_request_outcome_unknown", ""},
+		{"upstream bad gateway", textSubmissionError(newProviderHTTPError(http.StatusBadGateway, nil)), 409, "structured_request_outcome_unknown", ""},
+		{"upstream gateway timeout", textSubmissionError(newProviderHTTPError(http.StatusGatewayTimeout, nil)), 409, "structured_request_outcome_unknown", ""},
+		{"upstream unavailable", textSubmissionError(newProviderHTTPError(http.StatusServiceUnavailable, nil)), 503, "service_unavailable", "same-intent"},
+		{"upstream incomplete request", textSubmissionError(newProviderHTTPError(http.StatusRequestTimeout, nil)), 504, "request_timeout", "same-intent"},
+		{"upstream too early", textSubmissionError(newProviderHTTPError(http.StatusTooEarly, nil)), 503, "service_unavailable", "same-intent"},
+		{"upstream rejection", textSubmissionError(newProviderHTTPError(http.StatusBadRequest, nil)), 502, "provider_error", ""},
+		{"ambiguous transport", textSubmissionError(ErrProviderAPI), 409, "structured_request_outcome_unknown", ""},
+		{"submission timeout", textSubmissionError(context.DeadlineExceeded), 409, "structured_request_outcome_unknown", ""},
+		{"submission admission refused", textSubmissionError(errors.Join(errUpstreamNotDispatched, errQueueFull)), 503, "service_unavailable", "same-intent"},
+		{"invalid submission scope", textSubmissionError(errors.Join(errUpstreamNotDispatched, errUpstreamRequestScope)), 502, "provider_error", ""},
+		{"submission rate limited", textSubmissionError(newProviderHTTPError(http.StatusTooManyRequests, nil)), 429, "provider_rate_limited", "same-intent"},
+		{"poll rate limited", newProviderHTTPError(http.StatusTooManyRequests, nil), 429, "provider_rate_limited", ""},
+		{"poll admission refused", errors.Join(errUpstreamNotDispatched, errQueueFull), 503, "service_unavailable", ""},
+		{"poll timeout", context.DeadlineExceeded, 504, "request_timeout", ""},
+		{"invalid output", newStructuredOutputResponseFailure(structuredOutputNotJSON, nil), 502, "provider_error", ""},
+		{"failed status read", newProviderHTTPError(http.StatusBadGateway, nil), 502, "provider_error", ""},
+		{"unclassified error", ErrProviderAPI, 502, "provider_error", ""},
+	} {
+		testingInstance.Run(tc.name, func(subtest *testing.T) {
+			store, err := newStructuredRequestStore(subtest.TempDir(), 10, nil)
+			if err != nil {
+				subtest.Fatal(err)
+			}
+			chatRequest, providers := structuredSubmitRequest(schema, "provider-status", func(context.Context, *providerRouter, chatRequestParameters, *zap.SugaredLogger) (textGenerationResult, error) {
+				return textGenerationResult{}, tc.err
+			})
+			submit, original := structuredSubmitContext(subtest, context.Background())
+			submit.Header(llmproxycontract.HeaderRequestTimeoutSeconds, "10")
+			submit.Header(llmproxycontract.HeaderRequestID, requestIDFromContext(submit))
+			submitStructuredChatRequest(submit, providers, chatRequest, requestTenant, body, store, managedTenants, logger, time.Now())
+			if want := statusCodeForError(tc.err); original.Code != want {
+				subtest.Fatalf("submission status = %d, want %d", original.Code, want)
+			}
+			if err := contract.ValidateResponse(v2Path, http.MethodPost, original.Code, original.Header(), original.Body.Bytes()); err != nil {
+				subtest.Fatalf("submission status=%d body=%s: %v", original.Code, original.Body.String(), err)
+			}
+			response := httptest.NewRecorder()
+			read, _ := gin.CreateTestContext(response)
+			read.Request = httptest.NewRequest(http.MethodGet, "/v2/requests", nil)
+			read.Request.Header.Set(llmproxycontract.HeaderIdempotencyKey, chatRequest.idempotencyKey)
+			read.Set(contextKeyTenant, requestTenant)
+			structuredRequestStatusHandler(store)(read)
+			var result structuredRequestErrorEnvelope
+			if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+				subtest.Fatal(err)
+			}
+			retry := response.Header().Get(llmproxycontract.HeaderRetryAllowed)
+			state, code := structuredRequestStateFailed, llmproxycontract.ErrorCodeStructuredRequestFailed
+			if tc.status == http.StatusConflict {
+				state, code = structuredRequestStateUncertain, llmproxycontract.ErrorCodeStructuredRequestOutcomeUnknown
+			}
+			if response.Code != tc.status || result.Error.Cause != tc.cause || result.Error.State != state ||
+				result.Error.ProxyRequestID == "" || result.Error.Code != code || retry != tc.retry {
+				subtest.Fatalf("status=%d retry=%q body=%s", response.Code, retry, response.Body.String())
+			}
+		})
+	}
 
 	testingInstance.Run("provider failure persistence", func(subtest *testing.T) {
 		store, _ := newStructuredRequestStore(subtest.TempDir(), 10, nil)

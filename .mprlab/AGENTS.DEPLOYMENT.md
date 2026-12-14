@@ -38,18 +38,18 @@ Apply this section to deployment or publication work for a browser frontend.
 
 Apply this section when the repository uses the selected-manifest lifecycle or owns Gateway infrastructure operations.
 
-- Use the installed `mprlab-gateway` runtime for application and infrastructure operations.
+- Use the installed `fwd` runtime for application and infrastructure operations.
 - Use `make deploy` as the full application operator command.
-- Delegate it to Gateway v9 `deploy --app-root` for CI, preparation, publication, and deployment.
+- Delegate it to `fwd deploy --app-root` for CI, preparation, publication, and deployment.
 - When optional `release` or `publish` targets exist, delegate each target to the Gateway command with the same name.
 - Keep `app-release`, `app-publish`, and `app-deploy` as internal manifest policy identifiers.
 - Pass the selected application Git root through `--app-root`.
-- Use `MPRLAB_GATEWAY_EXECUTABLE` for an explicit installed command.
+- Use `FWD_EXECUTABLE` for an explicit installed command.
 - Preserve application source validation, release policy, resource ownership, private inputs, and sealed receipts.
 - Keep each operation and its child calls on one captured runtime package and dependency environment.
-- Keep Gateway inventory and private config under `MPRLAB_GATEWAY_OPERATOR_ROOT`.
-- Use `$HOME/.config/mprlab-gateway` as the default operator root.
-- Select an explicit version with `mprlab-gateway install --version <version>` to change the active runtime.
+- Keep Gateway inventory and private config under `FWD_OPERATOR_ROOT`.
+- Use `$HOME/.config/fwd` as the default operator root.
+- Select an explicit version with `fwd install --version <version> --repo-root <path>` to change the active runtime.
 - Use Gateway source for repository CI, release preparation, and Gateway publication.
 - Keep installation, application operations, and operator-controlled production activation as separate gates.
 

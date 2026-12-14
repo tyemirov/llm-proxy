@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -37,7 +38,8 @@ func TestSDKApplicationBoundaryRealGatewayParityAndRecovery(t *testing.T) {
 	const bobCredential = "sdk-real-application-bob"
 	const fixtureText = "SDK gateway boundary result"
 	var dispatches atomic.Int32
-	var rejectNext atomic.Bool
+	var rejectNext atomic.Int32
+	var cooldown atomic.Bool
 	var omitUsage atomic.Bool
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		dispatches.Add(1)
@@ -54,11 +56,14 @@ func TestSDKApplicationBoundaryRealGatewayParityAndRecovery(t *testing.T) {
 				t.Error("application or tenant credential reached the provider request")
 			}
 		}
-		if rejectNext.Swap(false) {
+		if status := rejectNext.Swap(0); status != 0 {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Retry-After", "0")
-			w.WriteHeader(http.StatusTooManyRequests)
-			_, _ = io.WriteString(w, `{"error":{"code":"rate_limit_exceeded","message":"controlled transient throttling"}}`)
+			if cooldown.Load() {
+				w.Header().Set("Retry-After", "120")
+			}
+			w.WriteHeader(int(status))
+			_, _ = io.WriteString(w, `{"error":{"message":"controlled upstream failure"}}`)
 			return
 		}
 		result := fixtureText
@@ -321,7 +326,7 @@ func TestSDKApplicationBoundaryRealGatewayParityAndRecovery(t *testing.T) {
 	}
 
 	beforeRetry := dispatches.Load()
-	rejectNext.Store(true)
+	rejectNext.Store(http.StatusTooManyRequests)
 	transientBody := bytes.Replace(structuredBody, []byte("gpt-6-sol"), []byte("claude-sonnet-5"), 1)
 	const transientPath = "/api/llm/v2?provider=anthropic&format=application/json"
 	status, _, throttled := perform(application.URL, "POST", transientPath, aliceCredential, "application/json", "sdk-transient-retry", transientBody)
@@ -341,5 +346,65 @@ func TestSDKApplicationBoundaryRealGatewayParityAndRecovery(t *testing.T) {
 	status, _, repeatedRetry := perform(application.URL, "POST", transientPath, aliceCredential, "application/json", "sdk-transient-retry", transientBody)
 	if status != http.StatusOK || !bytes.Equal(normalizedJSON(repeatedRetry), normalizedJSON(structured)) || dispatches.Load() != beforeRetry+2 {
 		t.Fatalf("recovered request dispatched again: status=%d body=%s calls=%d", status, repeatedRetry, dispatches.Load()-beforeRetry)
+	}
+
+	const gatewayKey = "sdk-bad-gateway"
+	beforeRetry = dispatches.Load()
+	rejectNext.Store(http.StatusBadGateway)
+	status, _, _ = perform(application.URL, "POST", transientPath, aliceCredential, "application/json", gatewayKey, transientBody)
+	if status != http.StatusBadGateway {
+		t.Fatalf("upstream gateway failure returned %d", status)
+	}
+	status, retryAllowed, observed := perform(application.URL, "GET", "/api/llm/v2/requests", aliceCredential, "", gatewayKey, nil)
+	if status != http.StatusConflict || retryAllowed.Get(llmproxycontract.HeaderRetryAllowed) != "" ||
+		!bytes.Contains(observed, []byte(llmproxycontract.ErrorCodeStructuredRequestOutcomeUnknown)) || dispatches.Load() != beforeRetry+1 {
+		t.Fatalf("gateway failure status=%d body=%s calls=%d", status, observed, dispatches.Load()-beforeRetry)
+	}
+	status, _, retried = perform(application.URL, "POST", transientPath, aliceCredential, "application/json", gatewayKey, transientBody)
+	if status != http.StatusConflict || !bytes.Equal(normalizedJSON(retried), normalizedJSON(observed)) || dispatches.Load() != beforeRetry+1 {
+		t.Fatalf("gateway retry status=%d calls=%d", status, dispatches.Load()-beforeRetry)
+	}
+
+	cooldown.Store(true)
+	retainsCooldown := func(headers http.Header, started time.Time) bool {
+		seconds, err := strconv.Atoi(headers.Get("Retry-After"))
+		return err == nil && seconds > 0 && seconds <= 120 && seconds >= 120-int(time.Since(started)/time.Second)
+	}
+	beforeRetry = dispatches.Load()
+	rejectNext.Store(http.StatusServiceUnavailable)
+	const cooldownKey = "sdk-provider-cooldown"
+	started := time.Now()
+	status, initialHeaders, _ := perform(application.URL, "POST", transientPath, aliceCredential, "application/json", cooldownKey, transientBody)
+	if status != http.StatusBadGateway || initialHeaders.Get("Retry-After") != "120" {
+		t.Fatalf("initial cooldown status=%d headers=%v", status, initialHeaders)
+	}
+	beforeReplay := gatewayRequests.Load()
+	status, earlyHeaders, _ := perform(application.URL, "POST", transientPath, aliceCredential, "application/json", cooldownKey, transientBody)
+	if status != http.StatusServiceUnavailable || !retainsCooldown(earlyHeaders, started) || dispatches.Load() != beforeRetry+1 || gatewayRequests.Load() != beforeReplay+1 {
+		t.Fatalf("early replay status=%d headers=%v provider calls=%d gateway calls=%d", status, earlyHeaders, dispatches.Load()-beforeRetry, gatewayRequests.Load()-beforeReplay)
+	}
+
+	for _, test := range []struct {
+		key        string
+		upstream   int32
+		reconciled int
+		outcome    llmproxysdk.RecoveryOutcome
+	}{
+		{"sdk-wait-for-provider", http.StatusServiceUnavailable, http.StatusServiceUnavailable, llmproxysdk.RecoveryDeadline},
+		{"sdk-unknown-completion", http.StatusGatewayTimeout, http.StatusConflict, llmproxysdk.RecoveryUncertain},
+	} {
+		beforeRetry = dispatches.Load()
+		rejectNext.Store(test.upstream)
+		started = time.Now()
+		recovered, err := llmproxysdk.SubmitAndRecoverNative(t.Context(), client, llmproxysdk.Request{
+			Body: transientBody, ContentType: "application/json", Query: url.Values{"provider": {proxy.ProviderNameAnthropic}},
+			Headers: http.Header{"Idempotency-Key": {test.key}},
+		}, llmproxysdk.RecoveryPolicy{MaxReads: 2, Timeout: time.Second}, true)
+		var recovery *llmproxysdk.RecoveryError
+		if !errors.As(err, &recovery) || recovery.Outcome != test.outcome || recovered.Operation != llmproxysdk.GetV2StructuredRequest ||
+			recovered.Response.Status != test.reconciled || dispatches.Load() != beforeRetry+1 ||
+			(test.outcome == llmproxysdk.RecoveryDeadline && !retainsCooldown(recovered.Response.Headers, started)) {
+			t.Fatalf("%s recovery=%+v dispatches=%d error=%v", test.key, recovered, dispatches.Load()-beforeRetry, err)
+		}
 	}
 }
