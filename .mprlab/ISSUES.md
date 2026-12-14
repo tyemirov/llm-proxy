@@ -44,6 +44,53 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B406] (P1) Preserve an uncertain outcome after a lost provider submission response.
+  A repeated provider POST can return 503 after the first generation completed.
+  Keep the original request uncertain on reconciliation and same-key replay.
+  Verify provider call counts and retry permission through the HTTP API.
+  The original test counted two provider calls after a lost response.
+  The proxy now submits once. Reconciliation and replay return HTTP 409
+  across a restart after response loss or upstream 500, 502 or 504.
+  Only a confirmed transient rejection permits an automatic retry.
+  The hosted recovery test now uses the journal record and its identifiers
+  to simulate a failed lookup. Startup and replay tests passed under the
+  race detector.
+  OpenAI storage tests verify one structured submission with `store=false`,
+  no new call on replay and a terminal 502 for reasoning-only output.
+  All 16 CI gates passed.
+
+- [x] [B407] (P2) Retain provider cooldowns during structured request recovery.
+  A provider 503 with `Retry-After: 120` loses its delay on the status read.
+  Persist the deadline and return the remaining delay to the SDK.
+  Verify the OpenAPI contract, restart behavior and retry timing.
+  The proxy now saves the retry deadline and enforces it on replays.
+  Clock tests verified 120, 80 and 1 remaining seconds across status reads.
+  All five SDKs retained the 503 when the delay exceeded their deadline.
+  All 16 CI gates passed.
+
+- [x] [B408] (P2) Require valid movie and media timing headers for MP4 audio.
+  A missing header or zero timescale can reach Gemini. Reject these recordings
+  with HTTP 400 before dispatch for direct and stored attachments.
+  Ten invalid requests reached the test provider before the fix.
+  The proxy now checks both timing headers and their timescales. Direct
+  and stored recordings with invalid timing return HTTP 400 before dispatch.
+  All 16 CI gates passed.
+
+- [x] [B409] (P2) Stop MP4 validation when the request ends.
+  The validator continues reading stored recordings after cancellation or
+  budget expiry. Interrupt scanning, sample validation and fragment processing.
+  The proxy now checks the request context during asset hashing, metadata
+  reads and sample validation. Focused race tests verified closed files,
+  HTTP 499 on cancellation and HTTP 504 on timeout. All 16 CI gates passed.
+
+- [x] [B410] Accept extended-size MP4 metadata headers.
+  The decoder rejects valid AAC recordings with an extended-size movie or
+  padding box. Verify the original recording bytes and metadata bounds.
+  The validator now reads extended sizes and preserves file offsets.
+  FFmpeg verified identical decoded audio and FFprobe verified all three
+  AAC packets. Direct, stored and nested header tests passed.
+  All 16 CI gates passed.
+
 - [x] [B405] Keep Retry beside the usage error on narrow screens.
   During B404 validation, Chromium reported `Retry at 390px` in the failed
   request dialog. The mobile layout stacked the button below the error.
