@@ -44,6 +44,17 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B411] Identify the installed deployment runtime as `fwd` throughout Make and CI.
+  The lifecycle selected `fwd` but a missing command printed
+  `Gateway runtime is unavailable`. The first CI stage and the operator
+  guides also used the former runtime name. Verify the default command,
+  explicit path, error output, installed planner and CI stage order.
+  The Make targets now share one `fwd` diagnostic. CI starts with
+  `make test-installed-fwd`. The installed planner accepted the manifest
+  with synthetic inputs. The wrapper and CI tests passed under the race
+  detector with a conflicting parent command selection.
+  All 16 CI gates passed with 100.0% Go statement coverage.
+
 - [x] [B406] (P1) Preserve an uncertain outcome after a lost provider submission response.
   A repeated provider POST can return 503 after the first generation completed.
   Keep the original request uncertain on reconciliation and same-key replay.

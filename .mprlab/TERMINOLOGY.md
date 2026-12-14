@@ -38,8 +38,8 @@ Give each term one meaning. Use the same term for the same concept in all docume
 - `physical device`: Hardware used to run an application or do a device test.
 - `simulator`: Software that models a device environment for application tests.
 
-- `Gateway runtime`: The installed MPR Lab deployment executable, runtime assets, and dependencies.
-- `operator root`: The directory that contains Gateway inventory and private operator inputs.
+- `fwd`: The installed MPR Lab deployment command and its packaged runtime assets and dependencies.
+- `operator root`: The directory that contains the inventory and private operator inputs for `fwd`.
 
 - `codec`: Code that serializes requests and parses responses for one provider protocol.
 - `activation issue`: An issue that changes an external runtime to use completed development work.
@@ -73,7 +73,7 @@ Give each term one meaning. Use the same term for the same concept in all docume
 - `request disposition`: A closed value that identifies a request as rejected, succeeded, or failed.
 - `rejected request`: A request that cannot execute because it does not satisfy an input or tenant configuration requirement.
 - `request intent`: The tenant-bound semantic inputs that one idempotency key identifies.
-- `release decision validator`: A committed application program that validates the exact release decision that the gateway transaction uses.
+- `release decision validator`: A committed application program that validates the exact release decision that `fwd` uses.
 - `repository release version`: The major-version-1 SemVer value from the stored Gix release decision.
 - `resolved typed route`: An exact provider and model pair that passed route validation.
 - `structured request`: A canonical text request that requires one caller JSON Schema for its output.
