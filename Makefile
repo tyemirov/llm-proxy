@@ -360,15 +360,16 @@ ci:
 
 FWD_EXECUTABLE ?= fwd
 
+require_fwd = command -v "$(FWD_EXECUTABLE)" >/dev/null 2>&1 || { \
+	printf 'fwd executable "%s" is unavailable. Install fwd on PATH or set FWD_EXECUTABLE to its full path.\n' "$(FWD_EXECUTABLE)" >&2; \
+	exit 2; \
+}
+
 .PHONY: release publish deploy
 
 release publish deploy:
-	@application_root="$$(git rev-parse --show-toplevel)"; \
-	if ! command -v "$(FWD_EXECUTABLE)" >/dev/null 2>&1; then \
-		printf 'Gateway runtime is unavailable: %s. Install a released runtime and add its command directory to PATH.\n' \
-			"$(FWD_EXECUTABLE)" >&2; \
-		exit 2; \
-	fi; \
+	@$(require_fwd)
+	@application_root="$$(git rev-parse --show-toplevel)" && \
 	exec "$(FWD_EXECUTABLE)" "$@" --app-root "$${application_root}"
 
 .PHONY: test-client-protocols test-protocol-acceptance test-media-operations
@@ -436,14 +437,10 @@ generate-api-docs:
 	$(NPM) exec -- node scripts/generate_anthropic_messages_schema.mjs
 	$(NPM) exec -- node scripts/generate_openapi_docs.mjs
 
-.PHONY: test-installed-gateway
-test-installed-gateway:
-	@if ! command -v "$(FWD_EXECUTABLE)" >/dev/null 2>&1; then \
-		printf 'Gateway runtime is unavailable: %s. Install a released runtime and add its command directory to PATH.\n' \
-			"$(FWD_EXECUTABLE)" >&2; \
-		exit 2; \
-	fi
-	FWD_EXECUTABLE="$(FWD_EXECUTABLE)" $(GO) test -tags=installed_gateway ./tests -run '^TestOperationalInstalledGateway(PlansCurrentTrackedManifest)?$$' -count=1
+.PHONY: test-installed-fwd
+test-installed-fwd:
+	@$(require_fwd)
+	FWD_EXECUTABLE="$(FWD_EXECUTABLE)" $(GO) test -tags=installed_fwd ./tests -run '^TestOperationalInstalledFwd(PlansCurrentTrackedManifest)?$$' -count=1 -v
 
 .PHONY: test-release-policy
 test-release-policy:
