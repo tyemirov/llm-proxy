@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 - GitHub Actions runs the full unit suite (`make test`) for every pull request and every push to `master` through `.github/workflows/unit-tests.yml`.
   The workflow replaces the path-filtered `Test` workflow and its `ci-backend`, `ci-backend-checks`, and `ci-frontend` partitions, which are removed.
-  The iOS and Android SDK conformance jobs no longer run in GitHub Actions. `make ci` remains the final local gate, and `make deploy` owns release, publication, and deployment.
+  The iOS and Android SDK conformance jobs no longer run in GitHub Actions. Development checks cover the affected behavior. Full CI runs through `make deploy` or on explicit user request.
 - Raised the buffered request body limit from 8 MiB to 32 MiB, so a client can send a whole document's page images in one request.
   The limit applies to `POST /v2`, `POST /mcp`, the Anthropic-compatible `POST /v1/messages`, and financial quotes.
   The OpenAI-compatible text routes keep the `server.max_prompt_bytes` limit.
