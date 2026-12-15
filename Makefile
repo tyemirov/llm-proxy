@@ -14,7 +14,7 @@ FRONTEND_DEPENDENCY_STAMP := $(PLAYWRIGHT_BROWSERS_PATH)/.llm-proxy-frontend-dep
 
 export PLAYWRIGHT_BROWSERS_PATH
 
-GO_SOURCES := $(shell find . -name '*.go' -not -path './vendor/*')
+GO_SOURCES := $(shell find . -name '*.go' -not -path './vendor/*' -not -path './_scratch/*')
 
 .PHONY: fmt check-format lint go-lint python-lint frontend-dependencies frontend-lint test go-test python-test python-package-install-test frontend-test test-frontend-dependency-contract test-openapi-pages-artifact test-management-auth-blackbox test-live-provider-harness test-live-providers test-live-provider-media test-live-gemini test-live-local-providers test-live-local-gemini live-test build clean ci up down
 
@@ -302,7 +302,7 @@ test-ci-runner:
 test-coverage-contract:
 	$(GO) test ./tests -run '^TestOperationalCoverage' -count=1
 
-test-live-provider-harness:
+test-live-provider-harness: node-dependencies
 	@GO="$(GO)" ./scripts/test_live_providers.sh --preflight
 
 test-live-providers:
@@ -312,17 +312,17 @@ test-live-provider-media:
 	@GO="$(GO)" ./scripts/test_live_providers.sh --media
 
 .PHONY: test-live-provider-candidate test-live-provider-candidate-media
-test-live-provider-candidate:
+test-live-provider-candidate: node-dependencies
 	@GO="$(GO)" ./scripts/test_live_providers.sh --candidate-model "$(LIVE_CANDIDATE_MODEL)"
 
-test-live-provider-candidate-media:
+test-live-provider-candidate-media: node-dependencies
 	@GO="$(GO)" ./scripts/test_live_providers.sh --candidate-model "$(LIVE_CANDIDATE_MODEL)" --media
 
-test-live-gemini:
+test-live-gemini: node-dependencies
 	@GO="$(GO)" ./scripts/test_live_gemini.sh
 
 .PHONY: test-live-gemini-candidate
-test-live-gemini-candidate:
+test-live-gemini-candidate: node-dependencies
 	@GO="$(GO)" ./scripts/test_live_providers.sh --gemini-candidates
 
 test-live-local-providers:
@@ -452,8 +452,8 @@ test-provider-resources: frontend-dependencies
 	cd $(PYTHON_PROJECT_DIR) && $(UV) run --group dev pytest tests/test_client.py -k provider_resources
 
 .PHONY: test-provider-catalog
-test-provider-catalog: frontend-dependencies
-	$(GO) test ./internal/proxy ./tests ./cmd/cli -run 'Test(ProviderCatalog|PublicCapabilityCatalog|CatalogDefined|ModelActivation|RootCommandPrintsCatalogDerivedLiveDiscovery|RootCommandLoadsPackagedConfigWithManagementEnvironment|RootCommandServesSanitizedPublicCapabilityAPI|RootCommandRejectsInvalidProviderCatalog)' -count=1
+test-provider-catalog: check-brand-icons
+	$(GO) test ./internal/proxy ./tests ./cmd/cli -run 'Test(ProviderCatalog|PublicCapabilityCatalog|CatalogDefined|CatalogReplacement|ModelActivation|HostedInventory|PackagedHostedScopes|HostedRuntime(Text|Multimodal)CatalogFinancialAcceptance|HostedRuntimeFundsOrdinaryRequest|HostedTextProviderBodies|RootCommandPrintsCatalogDerivedLiveDiscovery|RootCommandLoadsPackagedConfigWithManagementEnvironment|RootCommandServesSanitizedPublicCapabilityAPI|RootCommandRejectsInvalidProviderCatalog)' -count=1
 
 .PHONY: test-deepseek-retirement
 test-deepseek-retirement: frontend-dependencies
@@ -488,7 +488,7 @@ test-claude-current:
 test-gemini-current:
 	$(GO) test ./internal/proxy -run '^TestGemini(CurrentModels|InlineRequestLimit)' -count=1
 
-test-gemini-candidate-contract:
+test-gemini-candidate-contract: node-dependencies
 	$(GO) test ./tests -run '^TestOperational(GeminiCandidateHarness|ShellScriptsDoNotUseHeredocs)' -count=1
 
 .PHONY: test-gemini-transcription
@@ -496,11 +496,11 @@ test-gemini-transcription:
 	$(GO) test ./internal/proxy -run '^TestGeminiTranscription' -count=1
 
 .PHONY: test-live-candidate-contract
-test-live-candidate-contract:
+test-live-candidate-contract: node-dependencies
 	$(GO) test ./tests -run TestOperationalLiveCandidateCatalogIsolation -count=1
 
 .PHONY: test-live-minimax-m3
-test-live-minimax-m3:
+test-live-minimax-m3: node-dependencies
 	LIVE_ENV_FILE="$(LIVE_ENV_FILE)" ./scripts/test_live_providers.sh --candidate-model minimax/minimax-m3
 	LIVE_ENV_FILE="$(LIVE_ENV_FILE)" ./scripts/test_live_providers.sh --candidate-model minimax/minimax-m3 --media
 
