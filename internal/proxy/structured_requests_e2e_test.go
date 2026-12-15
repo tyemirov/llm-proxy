@@ -116,6 +116,7 @@ func TestStructuredRequestSingleGeneration(t *testing.T) {
 type asyncStructuredTestRequest struct {
 	router          http.Handler
 	key, path, body string
+	mode            string
 }
 
 func (job asyncStructuredTestRequest) submit() *httptest.ResponseRecorder {
@@ -123,6 +124,9 @@ func (job asyncStructuredTestRequest) submit() *httptest.ResponseRecorder {
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(llmproxycontract.HeaderPrefer, llmproxycontract.PreferenceRespondAsync)
 	request.Header.Set(llmproxycontract.HeaderIdempotencyKey, job.key)
+	if job.mode != "" {
+		request.Header.Set(llmproxycontract.HeaderExecutionMode, job.mode)
+	}
 	response := httptest.NewRecorder()
 	job.router.ServeHTTP(response, request)
 	return response
@@ -144,6 +148,92 @@ func (job asyncStructuredTestRequest) awaitResult() *httptest.ResponseRecorder {
 		response = job.read()
 	}
 	return response
+}
+
+func TestStructuredRequestExecutionMode(t *testing.T) {
+	var posts, polls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(llmproxycontract.HeaderExecutionMode) != "" {
+			t.Error("proxy header reached provider")
+		}
+		switch r.Method {
+		case http.MethodPost:
+			posts.Add(1)
+			var payload struct{ Background *bool }
+			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.Background == nil {
+				t.Errorf("missing background flag or malformed payload: %v", err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			if *payload.Background {
+				_, _ = io.WriteString(w, `{"id":"resp_mode","status":"queued"}`)
+				return
+			}
+		case http.MethodGet:
+			polls.Add(1)
+		}
+		_, _ = io.WriteString(w, `{"id":"resp_mode","status":"completed","output_text":"{\"decision\":\"pass\"}"}`)
+	}))
+	t.Cleanup(upstream.Close)
+	endpoints := proxy.NewEndpoints()
+	endpoints.SetResponsesURL(upstream.URL)
+	endpoints.SetProviderBaseURL(proxy.ProviderNameAnthropic, upstream.URL)
+	tenant := proxy.StandardManagedTenantTestConfiguration(TestSecret)
+	tenant.Defaults.Model = "gpt-6-sol"
+	router, err := buildRouterWithManagedTenant(t, proxy.Configuration{
+		Endpoints: endpoints, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: TestTimeout,
+	}, coverageLogger(), tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := structuredV2Body("review", false, tenant.Defaults.Model)
+	for index, mode := range []string{"", "background"} {
+		job := asyncStructuredTestRequest{router: router, key: "mode:default" + mode, path: "/v2?store=false", body: body, mode: mode}
+		if response := job.submit(); response.Code != http.StatusAccepted {
+			t.Fatalf("admission %q: %d %s", mode, response.Code, response.Body)
+		}
+		if result := job.awaitResult(); result.Code != http.StatusOK || int(polls.Load()) != index+1 {
+			t.Fatalf("polling %q: %d %s, polls=%d", mode, result.Code, result.Body, polls.Load())
+		}
+		job.mode = "background"
+		if replay := job.submit(); replay.Code != http.StatusOK {
+			t.Fatalf("equivalent background replay: %d %s", replay.Code, replay.Body)
+		}
+		job.mode = "foreground"
+		if replay := job.submit(); replay.Code != http.StatusConflict || !strings.Contains(replay.Body.String(), llmproxycontract.ErrorCodeStructuredRequestIntentConflict) {
+			t.Fatalf("changed mode: %d %s", replay.Code, replay.Body)
+		}
+	}
+	for _, tc := range []struct {
+		path, body, key string
+		modes           []string
+		want            int
+	}{
+		{"/v2", body, "sync", []string{"foreground"}, http.StatusOK},
+		{"/v2", body, "sync", nil, http.StatusConflict},
+		{"/v2", body, "bad", []string{"auto"}, http.StatusBadRequest},
+		{"/v2", body, "bad", []string{""}, http.StatusBadRequest},
+		{"/v2", body, "bad", []string{"foreground", "background"}, http.StatusBadRequest},
+		{"/v2", `{"messages":[{"role":"user","content":"review"}]}`, "", []string{"foreground"}, http.StatusBadRequest},
+		{"/v2?provider=anthropic", structuredV2Body("review", false, "claude-sonnet-5"), "other", []string{"foreground"}, http.StatusBadRequest},
+	} {
+		request := testhttp.BearerRequest(http.MethodPost, tc.path, strings.NewReader(tc.body), TestSecret)
+		request.Header.Set("Content-Type", "application/json")
+		if tc.key != "" {
+			request.Header.Set(llmproxycontract.HeaderIdempotencyKey, tc.key)
+		}
+		for _, mode := range tc.modes {
+			request.Header.Add(llmproxycontract.HeaderExecutionMode, mode)
+		}
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		if response.Code != tc.want {
+			t.Errorf("key %q modes %q: %d %s, want %d", tc.key, tc.modes, response.Code, response.Body, tc.want)
+		}
+	}
+	if posts.Load() != 3 || polls.Load() != 2 {
+		t.Fatalf("provider posts=%d polls=%d", posts.Load(), polls.Load())
+	}
 }
 
 func TestStructuredRequestAsyncOutlivesAdmission(t *testing.T) {
@@ -207,7 +297,7 @@ func TestStructuredRequestAsyncOutlivesAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := asyncStructuredTestRequest{
-		router: router, key: "review:await-original", path: "/v2",
+		router: router, key: "review:await-original", path: "/v2", mode: "foreground",
 		body: `{"model":"` + model + `","reasoning_effort":"high","messages":[{"role":"user","content":"review","attachments":[{"type":"image","mime_type":"image/png","data":"` + image + `"}]}],"structured_output":{"schema":` + structuredDecisionSchema + `}}`,
 	}
 	response := job.submit()
@@ -263,7 +353,7 @@ func TestStructuredRequestAsyncOpenAIAmbiguousSubmission(t *testing.T) {
 				t.Fatal(err)
 			}
 			job := asyncStructuredTestRequest{
-				router: router, key: "review:uncertain", path: "/v2?store=false",
+				router: router, key: "review:uncertain", path: "/v2?store=false", mode: "foreground",
 				body: structuredV2Body("review", false, tenant.Defaults.Model),
 			}
 			if admission := job.submit(); admission.Code != http.StatusAccepted {

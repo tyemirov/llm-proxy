@@ -142,11 +142,13 @@ func submitStructuredChatRequest(
 		recordManagedUsageValidationFailure(managedTenants, structuredLogger, ginContext, requestTenant, usageEndpointV2, requestStart)
 		return false
 	}
-	if chatRequest.storeResponses != nil {
+	// Omission and explicit background share the original request identity.
+	if chatRequest.storeResponses != nil || chatRequest.openAIForeground {
 		canonicalBody, _ = json.Marshal(struct {
-			Request json.RawMessage `json:"request"`
-			Store   bool            `json:"store"`
-		}{Request: canonicalBody, Store: *chatRequest.storeResponses})
+			Request    json.RawMessage `json:"request"`
+			Store      *bool           `json:"store,omitempty"`
+			Foreground bool            `json:"foreground,omitempty"`
+		}{Request: canonicalBody, Store: chatRequest.storeResponses, Foreground: chatRequest.openAIForeground})
 	}
 	intentSHA256 := structuredRequestIntent(chatRequest.provider.identifier.string(), chatRequest.model.string(), canonicalBody)
 	record, _, beginError := store.beginWithMode(
