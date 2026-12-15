@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
 	"go.uber.org/zap"
 	"gopkg.in/yaml.v3"
 )
@@ -170,7 +172,7 @@ PAYMENT_TEST_WEBHOOK_SECRET=paddle-webhook-fixture
 		t.Fatalf("deepseek default offering=%+v found=%t", deepSeekDefault, deepSeekDefaultFound)
 	}
 	miniMaxOfferings := configuredProviderOfferings(capturedConfiguration.ModelCatalog, proxy.ProviderNameMiniMax)
-	if len(miniMaxOfferings) != 7 || miniMaxOfferings[0].Model != proxy.ModelNameMiniMaxM27 || !slices.Equal(miniMaxOfferings[0].DefaultOperations, []string{proxy.ModelOperationText}) {
+	if len(miniMaxOfferings) != 7 || miniMaxOfferings[0].Model != catalogdata.ModelNameMiniMaxM27 || !slices.Equal(miniMaxOfferings[0].DefaultOperations, []string{proxy.ModelOperationText}) {
 		t.Fatalf("miniMax offerings=%+v", miniMaxOfferings)
 	}
 	for _, offering := range miniMaxOfferings {
@@ -410,11 +412,7 @@ func TestRootCommandLoadsPackagedConfigWithManagementEnvironment(t *testing.T) {
 	processEnvironment = func() []string { return nil }
 	t.Cleanup(func() { processEnvironment = originalProcessEnvironment })
 	tempDir := t.TempDir()
-	packagedConfigPath := filepath.Join("..", "..", "configs", "config.yml")
-	packagedConfig, readError := os.ReadFile(packagedConfigPath)
-	if readError != nil {
-		t.Fatalf("read packaged config: %v", readError)
-	}
+	packagedConfig := catalogdata.YAML(t, catalogdata.ShippedConfig)
 	var packagedSettings struct {
 		Payments struct {
 			CheckoutEnabled bool `yaml:"checkout_enabled"`
@@ -427,7 +425,7 @@ func TestRootCommandLoadsPackagedConfigWithManagementEnvironment(t *testing.T) {
 	if writeError := os.WriteFile(configPath, packagedConfig, 0600); writeError != nil {
 		t.Fatalf("write packaged config copy: %v", writeError)
 	}
-	writeTestProviderCatalog(t, tempDir, canonicalProviderCatalogYAML())
+	writeTestProviderCatalog(t, tempDir, string(catalogdata.YAML(t, catalogdata.ShippedProviders)))
 	writeTestDotEnv(t, tempDir, `
 LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN=https://llm-proxy.mprlab.com
 LLM_PROXY_MANAGEMENT_UI_DESCRIPTION=LLM Proxy
@@ -510,17 +508,15 @@ PADDLE_WEBHOOK_SECRET=packaged-paddle-webhook-fixture
 	if capturedConfiguration.Hosted == nil || len(capturedConfiguration.Hosted.Offerings) == 0 {
 		t.Fatal("the packaged configuration did not enable hosted offering scopes")
 	}
-	metaOfferings := configuredProviderOfferings(capturedConfiguration.ModelCatalog, proxy.ProviderNameMeta)
-	metaDefault, metaDefaultFound := configuredDefaultOffering(capturedConfiguration.ModelCatalog, proxy.ProviderNameMeta, proxy.ModelOperationText)
-	if !metaDefaultFound || metaDefault.Model != proxy.ModelNameMuseSpark11 || len(metaOfferings) != 5 ||
-		metaOfferings[0].Model != proxy.ModelNameMuseSpark11 || metaOfferings[1].Model != proxy.ModelNameMuseSpark12 ||
-		metaOfferings[3].Model != "muse-ember-1.0" || metaOfferings[4].Model != "muse-wonder-1.0" {
-		t.Fatalf("meta offerings=%+v default=%+v", metaOfferings, metaDefault)
+	expected := testfixtures.ShippedProviderCatalog(t).ModelCatalog()
+	if !reflect.DeepEqual(capturedConfiguration.ModelCatalog, expected) {
+		t.Fatalf("CLI changed the shipped model catalog: revision=%s want=%s", capturedConfiguration.ModelCatalog.Revision, expected.Revision)
 	}
 }
 
 func TestRootCommandServesSanitizedPublicCapabilityAPI(t *testing.T) {
 	tempDir := t.TempDir()
+	writeTestProviderCatalog(t, tempDir, string(catalogdata.YAML(t, catalogdata.ShippedProviders)))
 	configPath := writeTestConfig(t, tempDir, `
 server:
   port: 9191
@@ -544,7 +540,7 @@ management:
 	if capturedConfiguration.Port != 9191 || capturedConfiguration.LogLevel != proxy.LogLevelDebug {
 		t.Fatalf("public API server=%+v", capturedConfiguration)
 	}
-	expectedProviders := len(testfixtures.ProviderCatalog(t).Schema().Providers)
+	expectedProviders := len(testfixtures.ShippedProviderCatalog(t).ModelCatalog().Providers)
 	if len(capturedConfiguration.Catalog.Providers) != expectedProviders {
 		t.Fatalf("provider count=%d want=%d", len(capturedConfiguration.Catalog.Providers), expectedProviders)
 	}
@@ -595,7 +591,9 @@ func TestRootCommandReturnsPublicCapabilityCatalogProjectionError(t *testing.T) 
 }
 
 func TestRootCommandPrintsCatalogDerivedLiveDiscovery(t *testing.T) {
-	configPath := writeTestConfig(t, t.TempDir(), completeManagementYAML())
+	tempDir := t.TempDir()
+	writeTestProviderCatalog(t, tempDir, string(catalogdata.YAML(t, catalogdata.ShippedProviders)))
+	configPath := writeTestConfig(t, tempDir, completeManagementYAML())
 	var output bytes.Buffer
 	originalOutput := rootCmd.OutOrStdout()
 	rootCmd.SetOut(&output)
@@ -637,8 +635,21 @@ func TestRootCommandPrintsCatalogDerivedLiveDiscovery(t *testing.T) {
 	if !metaFound {
 		t.Fatal("Meta live discovery must require MUSE_API_KEY")
 	}
-	if discovery.SchemaVersion != proxy.ProviderCatalogSchemaVersion || len(discovery.Providers) != 20 {
+	expected := testfixtures.ShippedProviderCatalog(t).Schema()
+	if discovery.SchemaVersion != expected.SchemaVersion || len(discovery.Providers) != len(expected.Providers) {
 		t.Fatalf("provider discovery=%+v", discovery)
+	}
+	for index, provider := range expected.Providers {
+		actual := discovery.Providers[index]
+		if actual.ID != provider.ID || len(actual.Fields) != len(provider.Fields) {
+			t.Fatalf("provider %s discovery=%+v", provider.ID, actual)
+		}
+		for fieldIndex, field := range provider.Fields {
+			want := providerCatalogDiscoveryField{ID: field.ID, Kind: field.Kind, Required: field.Required, Environment: field.Environment, Default: *field.Default}
+			if actual.Fields[fieldIndex] != want {
+				t.Fatalf("provider %s field %s discovery=%+v want=%+v", provider.ID, field.ID, actual.Fields[fieldIndex], want)
+			}
+		}
 	}
 	if !vertexProjectFound {
 		t.Fatal("project-scoped Vertex discovery must require a key and project URL")
@@ -676,7 +687,7 @@ func TestRootCommandRejectsMissingProviderCatalogInDiscoveryMode(t *testing.T) {
 
 func TestRootCommandRejectsMissingRuntimeConfigAfterCatalogLoad(t *testing.T) {
 	tempDir := t.TempDir()
-	writeTestProviderCatalog(t, tempDir, canonicalProviderCatalogYAML())
+	writeTestProviderCatalog(t, tempDir, protocolProviderCatalogYAML(t))
 	configPath := filepath.Join(tempDir, "missing.yml")
 	withServeProxy(t, failingServeProxy(t))
 
@@ -707,7 +718,7 @@ func TestRootCommandRejectsInvalidPublicCapabilityConfig(t *testing.T) {
 		{
 			name: "missing config file",
 			prepare: func(subTest *testing.T, tempDir string) string {
-				writeTestProviderCatalog(subTest, tempDir, canonicalProviderCatalogYAML())
+				writeTestProviderCatalog(subTest, tempDir, protocolProviderCatalogYAML(subTest))
 				return filepath.Join(tempDir, "missing.yml")
 			},
 			expectedError: "missing.yml",
@@ -771,7 +782,7 @@ func TestRootCommandRejectsInvalidPublicCapabilityConfig(t *testing.T) {
 			name: "invalid provider catalog",
 			prepare: func(subTest *testing.T, tempDir string) string {
 				configPath := writeTestConfig(subTest, tempDir, "server:\n  port: 9191")
-				writeTestProviderCatalog(subTest, tempDir, strings.Replace(canonicalProviderCatalogYAML(), "          transport: text", "          transport: missing", 1))
+				writeTestProviderCatalog(subTest, tempDir, strings.Replace(protocolProviderCatalogYAML(subTest), "          transport: text", "          transport: missing", 1))
 				return configPath
 			},
 			expectedError: "transport=missing",
@@ -870,7 +881,7 @@ func TestRootCommandRejectsObsoleteTenantConfiguration(t *testing.T) {
 func TestRootCommandRejectsStaleProviderLevelReasoningEffortDeclaration(t *testing.T) {
 	tempDir := t.TempDir()
 	configPath := writeTestConfig(t, tempDir, completeManagementYAML())
-	providerCatalog := strings.Replace(canonicalProviderCatalogYAML(), "      api_service_label: OpenAI API\n      key_acquisition_url:", "      api_service_label: OpenAI API\n      reasoning_effort: high\n      key_acquisition_url:", 1)
+	providerCatalog := strings.Replace(protocolProviderCatalogYAML(t), "      api_service_label: OpenAI API\n      key_acquisition_url:", "      api_service_label: OpenAI API\n      reasoning_effort: high\n      key_acquisition_url:", 1)
 	writeTestProviderCatalog(t, tempDir, providerCatalog)
 	withServeProxy(t, failingServeProxy(t))
 
@@ -1027,7 +1038,7 @@ func TestRootCommandRejectsInvalidProviderCatalog(t *testing.T) {
 		t.Run(testCase.name, func(subTest *testing.T) {
 			tempDir := subTest.TempDir()
 			configPath := writeTestConfig(subTest, tempDir, completeManagementYAML())
-			writeTestProviderCatalog(subTest, tempDir, testCase.mutate(canonicalProviderCatalogYAML()))
+			writeTestProviderCatalog(subTest, tempDir, testCase.mutate(protocolProviderCatalogYAML(subTest)))
 			withServeProxy(subTest, failingServeProxy(subTest))
 
 			executeError := executeRootCommand(subTest, "--config", configPath)
@@ -1150,7 +1161,7 @@ func writeRawTestConfig(t *testing.T, tempDir string, configContent string) stri
 	t.Helper()
 	providerCatalogPath := filepath.Join(tempDir, testProviderCatalogFileName)
 	if _, statError := os.Stat(providerCatalogPath); os.IsNotExist(statError) {
-		writeTestProviderCatalog(t, tempDir, canonicalProviderCatalogYAML())
+		writeTestProviderCatalog(t, tempDir, protocolProviderCatalogYAML(t))
 	} else if statError != nil {
 		t.Fatalf("inspect provider catalog: %v", statError)
 	}
@@ -1164,17 +1175,14 @@ func writeRawTestConfig(t *testing.T, tempDir string, configContent string) stri
 func writeTestProviderCatalog(t *testing.T, tempDir string, catalogContent string) {
 	t.Helper()
 	providerCatalogPath := filepath.Join(tempDir, testProviderCatalogFileName)
-	if writeError := os.WriteFile(providerCatalogPath, []byte(strings.TrimSpace(catalogContent)+"\n"), 0600); writeError != nil {
+	if writeError := os.WriteFile(providerCatalogPath, []byte(catalogContent), 0600); writeError != nil {
 		t.Fatalf("write provider catalog: %v", writeError)
 	}
 }
 
-func canonicalProviderCatalogYAML() string {
-	catalogBytes, readError := os.ReadFile(filepath.Join("..", "..", "configs", testProviderCatalogFileName))
-	if readError != nil {
-		panic(fmt.Sprintf("read canonical provider catalog: %v", readError))
-	}
-	return string(catalogBytes)
+func protocolProviderCatalogYAML(t testing.TB) string {
+	t.Helper()
+	return string(catalogdata.YAML(t, catalogdata.ProtocolProviders))
 }
 
 func writeTestDotEnv(t *testing.T, tempDir string, dotEnvContent string) {
