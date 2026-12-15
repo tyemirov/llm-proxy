@@ -1,4 +1,17 @@
 schema_version: 7
+model_replacements:
+    - provider: moonshot
+      operation: text
+      source_model: kimi-k2.6
+      target_model: kimi-k3.1-pro
+    - provider: moonshot
+      operation: text
+      source_model: kimi-k2.7-code
+      target_model: kimi-k3.1-pro
+    - provider: moonshot
+      operation: text
+      source_model: kimi-k2.7-code-highspeed
+      target_model: kimi-k3.1-pro-highspeed
 model_migrations:
     - managed_schema_version: 19
       provider: anthropic
@@ -320,6 +333,10 @@ families:
       publisher: openai
       label: GPT-6
       weight_access: proprietary
+    - id: gpt-oss
+      publisher: openai
+      label: GPT-OSS
+      weight_access: open_weights
     - id: ernie-5
       publisher: baidu
       label: ERNIE 5
@@ -351,10 +368,6 @@ families:
     - id: qwen3-8
       publisher: alibaba
       label: Qwen3.8
-      weight_access: open_weights
-    - id: kimi-k2
-      publisher: moonshot
-      label: Kimi K2
       weight_access: open_weights
     - id: kimi-k3
       publisher: moonshot
@@ -508,6 +521,12 @@ models:
       family: eleven-voice-conversion
       version: eleven_multilingual_sts_v2
       operations: [speech_conversion]
+    - id: eleven_voice_changer_v2
+      enabled: true
+      publisher: elevenlabs
+      family: eleven-voice-conversion
+      version: eleven_voice_changer_v2
+      operations: [speech_conversion]
     - id: reve-2.1
       enabled: true
       publisher: reve
@@ -569,11 +588,34 @@ models:
         - text
       media_inputs:
         - image
+    - id: gpt-6.3-astra
+      enabled: true
+      publisher: openai
+      family: gpt-6
+      version: gpt-6.3-astra
+      operations:
+        - text
+      media_inputs:
+        - image
+    - id: gpt-oss-120b
+      enabled: true
+      publisher: openai
+      family: gpt-oss
+      version: gpt-oss-120b
+      operations: [text]
+      media_inputs: []
     - id: ernie-5.0
       enabled: true
       publisher: baidu
       family: ernie-5
       version: ernie-5.0
+      operations: [text]
+      media_inputs: []
+    - id: ernie-5.5-flash-preview
+      enabled: false
+      publisher: baidu
+      family: ernie-5
+      version: ernie-5.5-flash-preview
       operations: [text]
       media_inputs: []
     - id: deepseek-v3.2
@@ -640,7 +682,7 @@ models:
       enabled: true
       publisher: deepseek
       family: deepseek-v4
-      version: DeepSeek-V4.1-Flash-1017
+      version: DeepSeek-V4.1-Flash-1214
       operations:
         - text
       media_inputs: []
@@ -753,38 +795,11 @@ models:
         - text
       media_inputs:
         - image
-    - id: kimi-k2.6
-      enabled: true
-      publisher: moonshot
-      family: kimi-k2
-      version: kimi-k2.6
-      operations:
-        - text
-      media_inputs:
-        - image
     - id: kimi-k3
       enabled: true
       publisher: moonshot
       family: kimi-k3
       version: kimi-k3
-      operations:
-        - text
-      media_inputs:
-        - image
-    - id: kimi-k2.7-code
-      enabled: true
-      publisher: moonshot
-      family: kimi-k2
-      version: kimi-k2.7-code
-      operations:
-        - text
-      media_inputs:
-        - image
-    - id: kimi-k2.7-code-highspeed
-      enabled: true
-      publisher: moonshot
-      family: kimi-k2
-      version: kimi-k2.7-code-highspeed
       operations:
         - text
       media_inputs:
@@ -916,6 +931,14 @@ models:
       publisher: google
       family: gemini
       version: gemini-3.5-transcribe
+      operations:
+        - dictation
+      media_inputs: []
+    - id: gemini-transcribe-1
+      enabled: true
+      publisher: google
+      family: gemini
+      version: gemini-transcribe-1
       operations:
         - dictation
       media_inputs: []
@@ -1150,6 +1173,13 @@ models:
       version: muse-ember-1.0
       operations: [text]
       media_inputs: []
+    - id: muse-ember-1.1
+      enabled: true
+      publisher: meta
+      family: muse-ember
+      version: muse-ember-1.1
+      operations: [text]
+      media_inputs: []
     - id: muse-wonder-1.0
       enabled: true
       publisher: meta
@@ -1174,7 +1204,7 @@ models:
         - text
       media_inputs: []
     - id: grok-4.6
-      enabled: false
+      enabled: true
       publisher: xai
       family: grok
       version: grok-4.6
@@ -2310,6 +2340,137 @@ providers:
             - id: output_tokens
               value: 128000
               unit: tokens
+        - model: gpt-6.3-astra
+          created: 1796595975
+          upstream_model: gpt-6.3-astra
+          transport: text
+          structured_output: *openai_schema
+          operations:
+            - text
+          request_profile: openai_responses_reasoning_tools
+          caller_tools: true
+          web_search: true
+          reasoning_effort:
+            adapter: openai_responses
+            efforts:
+              - low
+              - medium
+              - high
+              - xhigh
+              - max
+          media_inputs:
+            - image
+          media_limits:
+            - id: inline_request_bytes
+              media_type: all
+              transport: inline
+              status: bounded
+              value: 512000000
+              unit: bytes
+              scope: request_encoded_bytes
+              source: https://developers.openai.com/api/docs/guides/images-vision
+              last_verified: '2026-12-14'
+            - id: image_count
+              media_type: image
+              transport: any
+              status: bounded
+              value: 1500
+              unit: files
+              scope: request
+              source: https://developers.openai.com/api/docs/guides/images-vision
+              last_verified: '2026-12-14'
+            - id: image_inline_bytes
+              media_type: image
+              transport: inline
+              status: unknown
+              unit: bytes
+              scope: attachment
+              source: https://developers.openai.com/api/docs/guides/images-vision
+              last_verified: '2026-12-14'
+          prices:
+            - operation: text
+              available: true
+              rates:
+                - component: input_tokens
+                  currency: USD
+                  rate: '8'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      maximum_exclusive: 272001
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '40'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      maximum_exclusive: 272001
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: prompt_cache_read_tokens
+                  currency: USD
+                  rate: '0.4'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      maximum_exclusive: 272001
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: input_tokens
+                  currency: USD
+                  rate: '16'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      minimum: 272001
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '60'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      minimum: 272001
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: prompt_cache_read_tokens
+                  currency: USD
+                  rate: '0.8'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      minimum: 272001
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-12-14T00:00:00Z
+              source: https://developers.openai.com/api/docs/models/gpt-6.3-astra
+              last_verified: '2026-12-14'
+          output_token_limit: 128000
+          controls:
+            - id: max_tokens
+              kind: integer
+              minimum: 1
+              maximum: 128000
+          limits:
+            - id: context_tokens
+              value: 1050000
+              unit: tokens
+            - id: input_tokens
+              value: 922000
+              unit: tokens
+            - id: output_tokens
+              value: 128000
+              unit: tokens
         - model: gpt-5.6
           created: 1787276456
           upstream_model: gpt-5.6
@@ -3150,7 +3311,7 @@ providers:
     - id: dashscope
       verification:
         transport: text
-        model: qwen-plus
+        model: qwen3.8-flash
       connection_ownership: tenant
       label: Alibaba Cloud
       api_service_label: Alibaba Cloud
@@ -3205,8 +3366,6 @@ providers:
           upstream_model: qwen-plus
           transport: text
           operations:
-            - text
-          default_operations:
             - text
           prices:
             - operation: text
@@ -3596,6 +3755,7 @@ providers:
           transport: text
           operations:
             - text
+          default_operations: [text]
           output_token_limit: 65536
           controls:
             - id: max_tokens
@@ -3909,46 +4069,6 @@ providers:
             execution:
               id: synchronous_completion
       offerings:
-        - model: kimi-k2.6
-          created: 1787276456
-          upstream_model: kimi-k2.6
-          transport: text
-          operations:
-            - text
-          media_inputs:
-            - image
-          media_limits:
-            - id: inline_request_bytes
-              media_type: all
-              transport: inline
-              status: bounded
-              value: 100000000
-              unit: bytes
-              scope: request_encoded_bytes
-              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
-              last_verified: "2026-08-13"
-            - id: image_count
-              media_type: image
-              transport: any
-              status: unbounded
-              unit: files
-              scope: request
-              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
-              last_verified: "2026-08-13"
-            - id: image_inline_bytes
-              media_type: image
-              transport: inline
-              status: unknown
-              unit: bytes
-              scope: attachment
-              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
-              last_verified: "2026-08-13"
-          prices:
-            - operation: text
-              available: false
-              source: https://platform.moonshot.ai/docs/pricing/chat
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
         - model: kimi-k3
           created: 1787276456
           upstream_model: kimi-k3
@@ -3963,6 +4083,10 @@ providers:
                 - low
                 - high
                 - max
+          limits:
+            - id: context_tokens
+              value: 1048576
+              unit: tokens
           media_inputs:
             - image
           media_limits:
@@ -3993,90 +4117,35 @@ providers:
               last_verified: "2026-08-13"
           prices:
             - operation: text
-              available: false
-              source: https://platform.moonshot.ai/docs/pricing/chat
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
-        - model: kimi-k2.7-code
-          created: 1787276456
-          upstream_model: kimi-k2.7-code
-          transport: text
-          operations:
-            - text
-          media_inputs:
-            - image
-          media_limits:
-            - id: inline_request_bytes
-              media_type: all
-              transport: inline
-              status: bounded
-              value: 100000000
-              unit: bytes
-              scope: request_encoded_bytes
-              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
-              last_verified: "2026-08-13"
-            - id: image_count
-              media_type: image
-              transport: any
-              status: unbounded
-              unit: files
-              scope: request
-              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
-              last_verified: "2026-08-13"
-            - id: image_inline_bytes
-              media_type: image
-              transport: inline
-              status: unknown
-              unit: bytes
-              scope: attachment
-              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
-              last_verified: "2026-08-13"
-          prices:
-            - operation: text
-              available: false
-              source: https://platform.moonshot.ai/docs/pricing/chat
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
-        - model: kimi-k2.7-code-highspeed
-          created: 1787276456
-          upstream_model: kimi-k2.7-code-highspeed
-          transport: text
-          operations:
-            - text
-          media_inputs:
-            - image
-          media_limits:
-            - id: inline_request_bytes
-              media_type: all
-              transport: inline
-              status: bounded
-              value: 100000000
-              unit: bytes
-              scope: request_encoded_bytes
-              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
-              last_verified: "2026-08-13"
-            - id: image_count
-              media_type: image
-              transport: any
-              status: unbounded
-              unit: files
-              scope: request
-              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
-              last_verified: "2026-08-13"
-            - id: image_inline_bytes
-              media_type: image
-              transport: inline
-              status: unknown
-              unit: bytes
-              scope: attachment
-              source: https://platform.kimi.ai/docs/guide/use-kimi-vision-model
-              last_verified: "2026-08-13"
-          prices:
-            - operation: text
-              available: false
-              source: https://platform.moonshot.ai/docs/pricing/chat
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
+              available: true
+              source: https://platform.kimi.ai/
+              last_verified: "2026-12-14"
+              rates:
+                - component: input_tokens
+                  currency: USD
+                  rate: '3'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '15'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.3'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-12-14T00:00:00Z
         - model: kimi-k3.1-pro
           created: 1795824000
           upstream_model: kimi-k3.1-pro
@@ -5182,12 +5251,38 @@ providers:
             - text
           default_operations:
             - text
+          limits:
+            - id: context_tokens
+              value: 200000
+              unit: tokens
           prices:
             - operation: text
-              available: false
+              available: true
               source: https://docs.z.ai/guides/overview/pricing
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
+              last_verified: "2026-12-14"
+              rates:
+                - component: input_tokens
+                  rate: '1.4'
+                  currency: USD
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go_list
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: output_tokens
+                  rate: '4.4'
+                  currency: USD
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go_list
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: cache_read
+                  rate: '0.26'
+                  currency: USD
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go_list
+                    cache_class: read
+                    effective_from: 2026-12-14T00:00:00Z
         - model: glm-5.2
           created: 1787276456
           upstream_model: glm-5.2
@@ -5195,12 +5290,38 @@ providers:
           operations:
             - text
           output_token_limit: 131072
+          limits:
+            - id: context_tokens
+              value: 1000000
+              unit: tokens
           prices:
             - operation: text
-              available: false
+              available: true
               source: https://docs.z.ai/guides/overview/pricing
-              last_verified: "2026-08-10"
-              unavailable_reason: Exact published pricing has not been imported for this provider offering.
+              last_verified: "2026-12-14"
+              rates:
+                - component: input_tokens
+                  rate: '1.4'
+                  currency: USD
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go_list
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: output_tokens
+                  rate: '4.4'
+                  currency: USD
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go_list
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: cache_read
+                  rate: '0.26'
+                  currency: USD
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go_list
+                    cache_class: read
+                    effective_from: 2026-12-14T00:00:00Z
         - model: glm-asr-2512
           created: 1787276456
           upstream_model: glm-asr-2512
@@ -5461,8 +5582,42 @@ providers:
                     cache_class: storage
                     effective_from: 2026-09-05T00:00:00Z
                     effective_until: 2027-01-01T00:00:00Z
+                - component: input_text
+                  currency: USD
+                  rate: '1.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2027-01-01T00:00:00Z
+                - component: output_text
+                  currency: USD
+                  rate: '7.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2027-01-01T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.15'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2027-01-01T00:00:00Z
+                - component: cache_storage
+                  currency: USD
+                  rate: '1'
+                  unit: USD/1M_token_hours
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: storage
+                    effective_from: 2027-01-01T00:00:00Z
               source: https://ai.google.dev/gemini-api/docs/pricing
-              last_verified: "2026-09-23"
+              last_verified: "2026-12-14"
         - model: gemini-3.8-flash
           created: 1788307200
           upstream_model: gemini-3.8-flash
@@ -5571,8 +5726,489 @@ providers:
                     cache_class: storage
                     effective_from: 2026-09-05T00:00:00Z
                     effective_until: 2027-01-01T00:00:00Z
+                - component: input_text
+                  currency: USD
+                  rate: '1.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2027-01-01T00:00:00Z
+                - component: output_text
+                  currency: USD
+                  rate: '7.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2027-01-01T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.15'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2027-01-01T00:00:00Z
+                - component: cache_storage
+                  currency: USD
+                  rate: '1'
+                  unit: USD/1M_token_hours
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: storage
+                    effective_from: 2027-01-01T00:00:00Z
               source: https://ai.google.dev/gemini-api/docs/pricing
-              last_verified: "2026-09-23"
+              last_verified: "2026-12-14"
+        - model: gemini-4-carbon
+          enabled: true
+          created: 1794268800
+          upstream_model: gemini-4-carbon
+          transport: text_pollable
+          structured_output: *gemini_schema
+          operations:
+            - text
+          output_token_limit: 32768
+          reasoning_effort:
+            adapter: gemini_interactions
+            efforts:
+                - low
+                - medium
+                - high
+          limits:
+            - id: context_tokens
+              value: 1048576
+              unit: tokens
+          media_inputs:
+            - image
+            - audio
+          media_limits:
+            - id: inline_request_bytes
+              media_type: all
+              transport: inline
+              status: bounded
+              value: 20000000
+              unit: bytes
+              scope: request_encoded_bytes
+              source: https://ai.google.dev/gemini-api/docs/image-understanding
+              last_verified: "2026-12-14"
+            - id: image_count
+              media_type: image
+              transport: any
+              status: bounded
+              value: 3600
+              unit: files
+              scope: request
+              source: https://ai.google.dev/gemini-api/docs/image-understanding
+              last_verified: "2026-12-14"
+            - id: audio_count
+              media_type: audio
+              transport: any
+              status: unknown
+              unit: files
+              scope: request
+              source: https://ai.google.dev/gemini-api/docs/audio
+              last_verified: "2026-12-14"
+            - id: image_file_bytes
+              media_type: image
+              transport: file
+              status: bounded
+              value: 2000000000
+              unit: bytes
+              scope: attachment
+              source: https://ai.google.dev/gemini-api/docs/files
+              last_verified: "2026-12-14"
+            - id: audio_file_bytes
+              media_type: audio
+              transport: file
+              status: bounded
+              value: 2000000000
+              unit: bytes
+              scope: attachment
+              source: https://ai.google.dev/gemini-api/docs/files
+              last_verified: "2026-12-14"
+          prices:
+            - operation: text
+              available: true
+              rates:
+                - component: input_text
+                  currency: USD
+                  rate: '4'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
+                - component: output_text
+                  currency: USD
+                  rate: '20'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.2'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-12-14T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
+              source: https://aistudio.google.com/docs/pricing#gemini-4-carbon
+              last_verified: "2026-12-14"
+        - model: gemini-4-neon
+          enabled: true
+          created: 1794960000
+          upstream_model: gemini-4-neon
+          transport: text_pollable
+          structured_output: *gemini_schema
+          operations:
+            - text
+          output_token_limit: 65536
+          reasoning_effort:
+            adapter: gemini_interactions
+            efforts:
+                - low
+                - medium
+                - high
+          limits:
+            - id: context_tokens
+              value: 1048576
+              unit: tokens
+          media_inputs:
+            - image
+            - audio
+          media_limits:
+            - id: inline_request_bytes
+              media_type: all
+              transport: inline
+              status: bounded
+              value: 20000000
+              unit: bytes
+              scope: request_encoded_bytes
+              source: https://ai.google.dev/gemini-api/docs/image-understanding
+              last_verified: "2026-12-14"
+            - id: image_count
+              media_type: image
+              transport: any
+              status: bounded
+              value: 3600
+              unit: files
+              scope: request
+              source: https://ai.google.dev/gemini-api/docs/image-understanding
+              last_verified: "2026-12-14"
+            - id: audio_count
+              media_type: audio
+              transport: any
+              status: unknown
+              unit: files
+              scope: request
+              source: https://ai.google.dev/gemini-api/docs/audio
+              last_verified: "2026-12-14"
+            - id: image_file_bytes
+              media_type: image
+              transport: file
+              status: bounded
+              value: 2000000000
+              unit: bytes
+              scope: attachment
+              source: https://ai.google.dev/gemini-api/docs/files
+              last_verified: "2026-12-14"
+            - id: audio_file_bytes
+              media_type: audio
+              transport: file
+              status: bounded
+              value: 2000000000
+              unit: bytes
+              scope: attachment
+              source: https://ai.google.dev/gemini-api/docs/files
+              last_verified: "2026-12-14"
+          prices:
+            - operation: text
+              available: true
+              rates:
+                - component: input_text
+                  currency: USD
+                  rate: '3'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
+                - component: output_text
+                  currency: USD
+                  rate: '15'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.15'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-12-14T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
+              source: https://aistudio.google.com/docs/pricing#gemini-4-neon
+              last_verified: "2026-12-14"
+        - model: gemini-4-hydrogen
+          enabled: true
+          created: 1794441600
+          upstream_model: gemini-4-hydrogen
+          transport: text_pollable
+          structured_output: *gemini_schema
+          operations:
+            - text
+          output_token_limit: 65536
+          reasoning_effort:
+            adapter: gemini_interactions
+            efforts:
+                - low
+                - medium
+                - high
+          limits:
+            - id: context_tokens
+              value: 1048576
+              unit: tokens
+          media_inputs:
+            - image
+            - audio
+          media_limits:
+            - id: inline_request_bytes
+              media_type: all
+              transport: inline
+              status: bounded
+              value: 20000000
+              unit: bytes
+              scope: request_encoded_bytes
+              source: https://ai.google.dev/gemini-api/docs/image-understanding
+              last_verified: "2026-12-14"
+            - id: image_count
+              media_type: image
+              transport: any
+              status: bounded
+              value: 3600
+              unit: files
+              scope: request
+              source: https://ai.google.dev/gemini-api/docs/image-understanding
+              last_verified: "2026-12-14"
+            - id: audio_count
+              media_type: audio
+              transport: any
+              status: unknown
+              unit: files
+              scope: request
+              source: https://ai.google.dev/gemini-api/docs/audio
+              last_verified: "2026-12-14"
+            - id: image_file_bytes
+              media_type: image
+              transport: file
+              status: bounded
+              value: 2000000000
+              unit: bytes
+              scope: attachment
+              source: https://ai.google.dev/gemini-api/docs/files
+              last_verified: "2026-12-14"
+            - id: audio_file_bytes
+              media_type: audio
+              transport: file
+              status: bounded
+              value: 2000000000
+              unit: bytes
+              scope: attachment
+              source: https://ai.google.dev/gemini-api/docs/files
+              last_verified: "2026-12-14"
+          prices:
+            - operation: text
+              available: true
+              rates:
+                - component: input_text
+                  currency: USD
+                  rate: '1.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
+                - component: output_text
+                  currency: USD
+                  rate: '7.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.075'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-12-14T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
+              source: https://aistudio.google.com/docs/pricing#gemini-4-hydrogen
+              last_verified: "2026-12-14"
+        - model: gemini-3.1-pro-preview
+          enabled: true
+          created: 1771459200
+          upstream_model: gemini-3.1-pro-preview
+          transport: text_pollable
+          structured_output: *gemini_schema
+          operations:
+            - text
+          output_token_limit: 65536
+          reasoning_effort:
+            adapter: gemini_interactions
+            efforts:
+                - low
+                - medium
+                - high
+          limits:
+            - id: context_tokens
+              value: 1048576
+              unit: tokens
+          media_inputs:
+            - image
+            - audio
+          media_limits:
+            - id: inline_request_bytes
+              media_type: all
+              transport: inline
+              status: bounded
+              value: 20000000
+              unit: bytes
+              scope: request_encoded_bytes
+              source: https://ai.google.dev/gemini-api/docs/image-understanding
+              last_verified: "2026-09-05"
+            - id: image_count
+              media_type: image
+              transport: any
+              status: bounded
+              value: 3600
+              unit: files
+              scope: request
+              source: https://ai.google.dev/gemini-api/docs/image-understanding
+              last_verified: "2026-09-05"
+            - id: audio_count
+              media_type: audio
+              transport: any
+              status: unknown
+              unit: files
+              scope: request
+              source: https://ai.google.dev/gemini-api/docs/audio
+              last_verified: "2026-09-05"
+            - id: image_file_bytes
+              media_type: image
+              transport: file
+              status: bounded
+              value: 2000000000
+              unit: bytes
+              scope: attachment
+              source: https://ai.google.dev/gemini-api/docs/files
+              last_verified: "2026-09-05"
+            - id: audio_file_bytes
+              media_type: audio
+              transport: file
+              status: bounded
+              value: 2000000000
+              unit: bytes
+              scope: attachment
+              source: https://ai.google.dev/gemini-api/docs/files
+              last_verified: "2026-09-05"
+          prices:
+            - operation: text
+              available: true
+              rates:
+                - component: input_text
+                  currency: USD
+                  rate: '2'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      maximum_exclusive: 200001
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: output_text
+                  currency: USD
+                  rate: '12'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      maximum_exclusive: 200001
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.2'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      maximum_exclusive: 200001
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: input_text
+                  currency: USD
+                  rate: '4'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      minimum: 200001
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: output_text
+                  currency: USD
+                  rate: '18'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      minimum: 200001
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.4'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    input_tokens:
+                      minimum: 200001
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: cache_storage
+                  currency: USD
+                  rate: '4.5'
+                  unit: USD/1M_token_hours
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: storage
+                    effective_from: 2026-12-14T00:00:00Z
+              source: https://aistudio.google.com/docs/pricing#gemini-3.1-pro-preview
+              last_verified: "2026-12-14"
         - model: gemini-3.5-flash-lite
           enabled: true
           created: 1784592000
@@ -5773,6 +6409,34 @@ providers:
                     effective_from: 2026-09-05T00:00:00Z
               source: https://ai.google.dev/gemini-api/docs/pricing
               last_verified: "2026-09-05"
+        - model: gemini-transcribe-1
+          created: 1796860800
+          upstream_model: gemini-transcribe-1
+          transport: dictation
+          operations:
+            - dictation
+          prices:
+            - operation: dictation
+              available: true
+              rates:
+                - component: input_audio
+                  currency: USD
+                  rate: '1.25'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: output_text
+                  currency: USD
+                  rate: '7.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+              source: https://ai.google.dev/gemini-api/docs/pricing
+              last_verified: "2026-12-14"
     - id: anthropic
       verification:
         transport: text
@@ -7118,6 +7782,50 @@ providers:
                     input_tokens: {minimum: 200001}
                     cache_class: read
                     effective_from: 2026-11-28T00:00:00Z
+        - model: muse-ember-1.1
+          created: 1797206400
+          upstream_model: muse-ember-1.1
+          transport: text
+          operations: [text]
+          output_token_limit: 524288
+          reasoning_effort:
+            adapter: openai_chat_completions
+            efforts: [minimal, low, medium, high, xhigh, max]
+          limits:
+            - id: context_tokens
+              value: 1048576
+              unit: tokens
+          prices:
+            - operation: text
+              available: true
+              source: https://dev.meta.ai/docs/pricing-rate-limits
+              last_verified: "2026-12-14"
+              rates:
+                - component: input_tokens
+                  currency: USD
+                  rate: '0.07'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: output_tokens
+                  currency: USD
+                  rate: '0.35'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: cache_read
+                  currency: USD
+                  rate: '0.002'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    cache_class: read
+                    effective_from: 2026-12-14T00:00:00Z
         - model: muse-wonder-1.0
           created: 1795824000
           upstream_model: muse-wonder-1.0
@@ -7387,7 +8095,7 @@ providers:
                     cache_class: read
                     effective_from: 2026-09-05T00:00:00Z
               source: https://docs.x.ai/developers/pricing
-              last_verified: "2026-09-05"
+              last_verified: "2026-12-14"
         - model: grok-4.7
           created: 1795824000
           upstream_model: grok-4.7
@@ -7734,6 +8442,40 @@ providers:
                   conditions:
                     billing_mode: pay_as_you_go
                     effective_from: 2026-09-05T00:00:00Z
+        - model: ernie-5.5-flash-preview
+          created: 1797206400
+          upstream_model: ernie-5.5-flash-preview
+          transport: text
+          operations: [text]
+          output_token_limit: 65536
+          prices:
+            - operation: text
+              available: true
+              source: https://intl.cloud.baidu.com/en/doc/qianfan/s/Jm8r1826a-intl-en
+              last_verified: "2026-12-14"
+              rates:
+                - component: input_tokens
+                  rate: '0.28'
+                  currency: USD
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: output_tokens
+                  rate: '1.13'
+                  currency: USD
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: cache_read
+                  rate: '0.028'
+                  currency: USD
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go
+                    cache_class: read
+                    effective_from: 2026-12-14T00:00:00Z
         - model: deepseek-v4-pro
           created: 1788566400
           upstream_model: deepseek-v4-pro
@@ -8167,14 +8909,71 @@ providers:
           transport: generate_content
           operations:
             - dictation
-          default_operations:
-            - dictation
           prices:
             - operation: dictation
               available: false
               unavailable_reason: Exact Vertex prices require import for this offering.
               source: https://cloud.google.com/vertex-ai/generative-ai/pricing
               last_verified: '2026-09-07'
+        - model: gemini-3.5-transcribe
+          created: 1797206400
+          upstream_model: gemini-3.5-transcribe
+          transport: generate_content
+          operations:
+            - dictation
+          default_operations:
+            - dictation
+          prices:
+            - operation: dictation
+              available: true
+              rates:
+                - component: input_audio
+                  currency: USD
+                  rate: '2'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: output_text
+                  currency: USD
+                  rate: '12'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+              source: https://cloud.google.com/model-garden/pricing
+              last_verified: "2026-12-14"
+        - model: gemini-transcribe-1
+          enabled: false
+          created: 1796860800
+          upstream_model: gemini-transcribe-1
+          transport: generate_content
+          operations:
+            - dictation
+          prices:
+            - operation: dictation
+              available: true
+              rates:
+                - component: input_audio
+                  currency: USD
+                  rate: '1.25'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: output_text
+                  currency: USD
+                  rate: '7.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-14T00:00:00Z
+              source: https://cloud.google.com/model-garden/pricing
+              last_verified: "2026-12-14"
     - id: vertex-project
       verification:
         transport: project_generate_content
@@ -8298,7 +9097,7 @@ providers:
             - operation: text
               available: true
               source: https://cloud.google.com/model-garden/pricing
-              last_verified: '2026-11-19'
+              last_verified: '2026-12-14'
               rates:
                 - component: input_tokens
                   currency: USD
@@ -8309,6 +9108,7 @@ providers:
                     region: global
                     service_tier: standard
                     effective_from: 2026-11-19T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
                 - component: output_tokens
                   currency: USD
                   rate: '15'
@@ -8318,6 +9118,7 @@ providers:
                     region: global
                     service_tier: standard
                     effective_from: 2026-11-19T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
                 - component: prompt_cache_read_tokens
                   currency: USD
                   rate: '0.15'
@@ -8327,6 +9128,7 @@ providers:
                     region: global
                     service_tier: standard
                     effective_from: 2026-11-19T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
                     cache_class: read
         - model: gemini-4-hydrogen
           enabled: true
@@ -8403,7 +9205,7 @@ providers:
             - operation: text
               available: true
               source: https://cloud.google.com/model-garden/pricing
-              last_verified: '2026-11-19'
+              last_verified: '2026-12-14'
               rates:
                 - component: input_tokens
                   currency: USD
@@ -8414,6 +9216,7 @@ providers:
                     region: global
                     service_tier: standard
                     effective_from: 2026-11-19T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
                 - component: output_tokens
                   currency: USD
                   rate: '7.5'
@@ -8423,6 +9226,7 @@ providers:
                     region: global
                     service_tier: standard
                     effective_from: 2026-11-19T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
                 - component: prompt_cache_read_tokens
                   currency: USD
                   rate: '0.075'
@@ -8432,6 +9236,7 @@ providers:
                     region: global
                     service_tier: standard
                     effective_from: 2026-11-19T00:00:00Z
+                    effective_until: 2027-01-12T00:00:00Z
                     cache_class: read
 
         - model: gemini-4-carbon
@@ -9227,8 +10032,6 @@ providers:
               values: [alaw_8000, mp3_22050_32, mp3_24000_48, mp3_44100_32, mp3_44100_64, mp3_44100_96, mp3_44100_128, mp3_44100_192, opus_48000_32, opus_48000_64, opus_48000_96, opus_48000_128, opus_48000_192, pcm_8000, pcm_16000, pcm_22050, pcm_24000, pcm_32000, pcm_44100, pcm_48000, wav_8000, wav_16000, wav_22050, wav_24000, wav_32000, wav_44100, wav_48000, ulaw_8000]
             - {id: stability, kind: number, minimum: 0, maximum: 1}
             - {id: similarity_boost, kind: number, minimum: 0, maximum: 1}
-            - {id: style, kind: number, minimum: 0, maximum: 1}
-            - {id: use_speaker_boost, kind: boolean}
             - {id: speed, kind: number, minimum: 0.7, maximum: 1.2}
             - {id: seed, kind: integer, minimum: 0, maximum: 4294967295}
             - {id: timestamps, kind: boolean}
@@ -9257,8 +10060,6 @@ providers:
               values: [alaw_8000, mp3_22050_32, mp3_24000_48, mp3_44100_32, mp3_44100_64, mp3_44100_96, mp3_44100_128, mp3_44100_192, opus_48000_32, opus_48000_64, opus_48000_96, opus_48000_128, opus_48000_192, pcm_8000, pcm_16000, pcm_22050, pcm_24000, pcm_32000, pcm_44100, pcm_48000, wav_8000, wav_16000, wav_22050, wav_24000, wav_32000, wav_44100, wav_48000, ulaw_8000]
             - {id: stability, kind: number, minimum: 0, maximum: 1}
             - {id: similarity_boost, kind: number, minimum: 0, maximum: 1}
-            - {id: style, kind: number, minimum: 0, maximum: 1}
-            - {id: use_speaker_boost, kind: boolean}
             - {id: speed, kind: number, minimum: 0.7, maximum: 1.2}
             - {id: seed, kind: integer, minimum: 0, maximum: 4294967295}
             - {id: timestamps, kind: boolean}
@@ -9345,7 +10146,6 @@ providers:
           transport: conversion
           created: 1789862400
           operations: [speech_conversion]
-          default_operations: [speech_conversion]
           controls:
             - id: output_format
               kind: enum
@@ -9388,6 +10188,30 @@ providers:
               available: false
               source: https://elevenlabs.io/docs/api-reference/speech-to-speech/convert
               last_verified: "2026-09-20"
+              unavailable_reason: Exact voice conversion pricing has not been imported.
+
+        - model: eleven_voice_changer_v2
+          upstream_model: eleven_voice_changer_v2
+          transport: conversion
+          created: 1797206400
+          operations: [speech_conversion]
+          default_operations: [speech_conversion]
+          controls:
+            - id: output_format
+              kind: enum
+              account_dependent: true
+              values: [alaw_8000, mp3_22050_32, mp3_24000_48, mp3_44100_32, mp3_44100_64, mp3_44100_96, mp3_44100_128, mp3_44100_192, opus_48000_32, opus_48000_64, opus_48000_96, opus_48000_128, opus_48000_192, pcm_8000, pcm_16000, pcm_22050, pcm_24000, pcm_32000, pcm_44100, pcm_48000, wav_8000, wav_16000, wav_22050, wav_24000, wav_32000, wav_44100, wav_48000, ulaw_8000]
+            - {id: input_format, kind: enum, values: [other, pcm_s16le_16]}
+            - {id: stability, kind: number, minimum: 0, maximum: 1}
+            - {id: similarity_boost, kind: number, minimum: 0, maximum: 1}
+            - {id: seed, kind: integer, minimum: 0, maximum: 4294967295}
+            - {id: remove_background_noise, kind: boolean}
+          limits: []
+          prices:
+            - operation: speech_conversion
+              available: false
+              source: https://elevenlabs.io/docs/api-reference/speech-to-speech/convert
+              last_verified: "2026-12-14"
               unavailable_reason: Exact voice conversion pricing has not been imported.
 
     - id: heygen
@@ -9802,3 +10626,43 @@ providers:
                   conditions:
                     billing_mode: pay_as_you_go_list
                     effective_from: 2026-11-16T00:00:00Z
+        - model: gpt-oss-120b
+          created: 1754438400
+          upstream_model: gpt-oss-120b
+          transport: text
+          structured_output: *cerebras_schema
+          operations:
+            - text
+          output_token_limit: 32768
+          reasoning_effort:
+            adapter: openai_chat_completions
+            efforts: [low, medium, high]
+          controls:
+            - id: max_tokens
+              kind: integer
+              minimum: 1
+              maximum: 32768
+          limits:
+            - id: context_tokens
+              value: 65536
+              unit: tokens
+          prices:
+            - operation: text
+              available: true
+              source: https://api.cerebras.ai/public/v1/models
+              last_verified: "2026-12-14"
+              rates:
+                - component: input_tokens
+                  rate: '0.35'
+                  currency: USD
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go_list
+                    effective_from: 2026-12-14T00:00:00Z
+                - component: output_tokens
+                  rate: '0.75'
+                  currency: USD
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: pay_as_you_go_list
+                    effective_from: 2026-12-14T00:00:00Z

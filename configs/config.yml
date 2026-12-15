@@ -93,6 +93,11 @@ hosted:
       operation: text
       maximum_attempts: 1
       conditions: {billing_mode: standard, service_tier: standard}
+    - provider: openai
+      model: gpt-6.3-astra
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
     - provider: dashscope
       model: qwen3.7-max
       operation: text
@@ -123,6 +128,11 @@ hosted:
       operation: text
       maximum_attempts: 1
       conditions: {billing_mode: standard, service_tier: standard}
+    - provider: zai
+      model: glm-5.2
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: pay_as_you_go_list}
     - provider: gemini
       model: gemini-3.6-flash
       operation: text
@@ -130,6 +140,26 @@ hosted:
       conditions: {billing_mode: standard, service_tier: standard}
     - provider: gemini
       model: gemini-3.8-flash
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: gemini
+      model: gemini-3.1-pro-preview
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: gemini
+      model: gemini-4-hydrogen
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: gemini
+      model: gemini-4-neon
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: gemini
+      model: gemini-4-carbon
       operation: text
       maximum_attempts: 1
       conditions: {billing_mode: standard, service_tier: standard}
@@ -173,6 +203,11 @@ hosted:
       operation: text
       maximum_attempts: 1
       conditions: {billing_mode: standard, service_tier: standard}
+    - provider: meta
+      model: muse-ember-1.1
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
     - provider: vertex-project
       model: gemini-4-neon
       operation: text
@@ -195,6 +230,11 @@ hosted:
       conditions: {billing_mode: standard, service_tier: standard, region: global}
     - provider: cerebras
       model: qwen3.8-27b
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: pay_as_you_go_list}
+    - provider: cerebras
+      model: gpt-oss-120b
       operation: text
       maximum_attempts: 1
       conditions: {billing_mode: pay_as_you_go_list}
