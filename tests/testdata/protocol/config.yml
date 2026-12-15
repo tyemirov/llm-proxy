@@ -1,0 +1,223 @@
+server:
+  qualification_budget: ${LLM_PROXY_QUALIFICATION_BUDGET}
+  mcp_ingress: ${LLM_PROXY_MCP_INGRESS}
+  port: 8080
+  log_level: info
+  upstream_capacity:
+    global: {active: 32, admitted: 739}
+    tenant: {active: 8, admitted: 32}
+    account: {active: 8, admitted: 32}
+    media: {active: 24, admitted: 256}
+    status: {active: 8, admitted: 128}
+    transfer: {active: 8, admitted: 128}
+    interactive_reserve: 1
+    origins:
+      - {origin: https://ws-s8jvkkuq2w12az3h.ap-southeast-1.maas.aliyuncs.com, provider: dashscope, active: 4, queued: 24}
+      - {origin: https://api.fal.ai, active: 4, queued: 24}
+      - {origin: https://api.elevenlabs.io, active: 5, queued: 24}
+      - {origin: https://api.heygen.com, active: 4, queued: 24}
+      - {origin: https://resource.heygen.ai, active: 4, queued: 24}
+      - {origin: https://files.heygen.ai, active: 4, queued: 24}
+      - {origin: https://files2.heygen.ai, active: 4, queued: 24}
+      - {origin: https://resource2.heygen.ai, active: 4, queued: 24}
+      - {origin: https://storage.googleapis.com, active: 2, queued: 1}
+      - {origin: https://api.us.elevenlabs.io, active: 2, queued: 1}
+      - {origin: https://queue.fal.run, active: 4, queued: 24}
+      - {origin: https://fal.media, active: 4, queued: 24}
+      - {origin: https://v3.fal.media, active: 4, queued: 24}
+      - {origin: https://v3b.fal.media, active: 4, queued: 24}
+      - {origin: https://api.openai.com, active: 8, queued: 24}
+      - {origin: https://api.cerebras.ai, active: 4, queued: 24}
+      - {origin: https://api.deepseek.com, active: 4, queued: 24}
+      - {origin: https://api.moonshot.ai, active: 4, queued: 24}
+      - {origin: https://api.minimax.io, active: 4, queued: 24}
+      - {origin: https://api.siliconflow.com, active: 4, queued: 24}
+      - {origin: https://api.z.ai, active: 4, queued: 24}
+      - {origin: https://generativelanguage.googleapis.com, active: 4, queued: 24}
+      - {origin: https://api.anthropic.com, active: 4, queued: 24}
+      - {origin: https://api.typesafe.ai, active: 4, queued: 24}
+      - {origin: https://api.meta.ai, active: 4, queued: 24}
+      - {origin: https://api.x.ai, active: 4, queued: 24}
+      - {origin: https://api.baiduqianfan.ai, active: 4, queued: 24}
+      - {origin: https://aiplatform.googleapis.com, active: 4, queued: 24}
+  request_timeout_seconds: 360
+  max_request_timeout_seconds: 3600
+  max_prompt_bytes: 4194304
+  request_memory_budget_bytes: 1073741824
+  max_asset_bytes: 2000000000
+  asset_retention_seconds: 172800
+  dictator_media_operation_workers: 1
+  media_operation_lifetime_seconds: 900
+  media_operation_claim_seconds: 60
+  media_operation_claim_renewal_seconds: 20
+  asset_store_path: /data/assets
+  max_input_audio_bytes: 26214400
+  upstream_rate_limits: []
+payments:
+  environment: production
+  checkout_enabled: true
+  checkout_url: https://llm-proxy.mprlab.com/app/
+  client_token: "${PADDLE_CLIENT_TOKEN}"
+  processor_account_id: slr_01kgtaq3a0qyht2skncvt4hkem
+  supplier_id: marco-polo-research-lab
+  api_key: "${PADDLE_API_KEY}"
+  webhook_secret: "${PADDLE_WEBHOOK_SECRET}"
+  offers:
+    - code: five
+      price_id: pri_01m7tvjahkr1qcax59g9cn2e7j
+      funding_cents: 500
+hosted:
+  offerings:
+    - provider: openai
+      model: gpt-6.2-sol
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: openai
+      model: gpt-6-sol
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: openai
+      model: gpt-6.1-sol
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: openai
+      model: gpt-6.1-terra
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: openai
+      model: gpt-6.2-astra
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: dashscope
+      model: qwen3.7-max
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: pay_as_you_go_list}
+    - provider: dashscope
+      model: qwen3.8-flash
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: pay_as_you_go_list, region: singapore}
+    - provider: dashscope
+      model: qwen3.8-27b
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: pay_as_you_go_list, region: singapore}
+    - provider: dashscope
+      model: qwen4-max
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: pay_as_you_go_list, region: singapore}
+    - provider: moonshot
+      model: kimi-k3.1-pro
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: moonshot
+      model: kimi-k3.1-pro-highspeed
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: gemini
+      model: gemini-3.6-flash
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: gemini
+      model: gemini-3.8-flash
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: gemini
+      model: gemini-3.5-flash-lite
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: anthropic
+      model: claude-fable-5-1
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: anthropic
+      model: claude-haiku-5-5
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: anthropic
+      model: claude-opus-5
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: anthropic
+      model: claude-sonnet-5-5
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: anthropic
+      model: claude-opus-5-5
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: anthropic
+      model: claude-fable-5-2
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: meta
+      model: muse-ember-1.0
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard}
+    - provider: vertex-project
+      model: gemini-4-neon
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard, region: global}
+    - provider: vertex-project
+      model: gemini-4-hydrogen
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard, region: global}
+    - provider: vertex-project
+      model: gemini-4-carbon
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard, region: global}
+    - provider: vertex-project
+      model: gemini-4-argon
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: standard, service_tier: standard, region: global}
+    - provider: cerebras
+      model: qwen3.8-27b
+      operation: text
+      maximum_attempts: 1
+      conditions: {billing_mode: pay_as_you_go_list}
+management:
+  public_origin: "${LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN}"
+  ui_description: "${LLM_PROXY_MANAGEMENT_UI_DESCRIPTION}"
+  ui_origins:
+  - "${LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN}"
+  - "${LLM_PROXY_MANAGEMENT_LOOPBACK_ORIGIN}"
+  - "${LLM_PROXY_MANAGEMENT_LOCALHOST_ORIGIN}"
+  admin_emails: ${LLM_PROXY_MANAGEMENT_ADMIN_EMAILS}
+  tauth_url: "${LLM_PROXY_MANAGEMENT_TAUTH_URL}"
+  tauth_tenant_id: "${LLM_PROXY_MANAGEMENT_TAUTH_TENANT_ID}"
+  google_client_id: "${LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID}"
+  login_path: "${LLM_PROXY_MANAGEMENT_TAUTH_LOGIN_PATH}"
+  logout_path: "${LLM_PROXY_MANAGEMENT_TAUTH_LOGOUT_PATH}"
+  nonce_path: "${LLM_PROXY_MANAGEMENT_TAUTH_NONCE_PATH}"
+  session_path: "${LLM_PROXY_MANAGEMENT_TAUTH_SESSION_PATH}"
+  jwt_signing_key: "${LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY}"
+  jwt_issuer: "${LLM_PROXY_MANAGEMENT_JWT_ISSUER}"
+  session_cookie_name: "${LLM_PROXY_MANAGEMENT_SESSION_COOKIE_NAME}"
+  database_path: "${LLM_PROXY_MANAGEMENT_DATABASE_PATH}"
+  usage_queue_size: 1024
+  provider_key_encryption_key: "${LLM_PROXY_MANAGEMENT_PROVIDER_KEY_ENCRYPTION_KEY}"
+  management_api_origin: "${LLM_PROXY_MANAGEMENT_API_ORIGIN}"
+  proxy_origin: "${LLM_PROXY_MANAGEMENT_PROXY_ORIGIN}"
