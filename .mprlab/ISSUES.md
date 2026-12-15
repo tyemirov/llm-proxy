@@ -431,7 +431,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 - [-] [B360] (P1) Move Moonshot connection verification off restricted Kimi K2.6.
   Production advertises `kimi-k2.6` and the catalog selects it for both Moonshot text defaults and connection verification. The account connection handler always uses the catalog verification selector on creation and credential changes. Kimi restricts K2 access to accounts registered before November 1, 2026, so eligible K3 accounts can fail verification on the K2 probe. [Kimi model list](https://platform.kimi.ai/docs/models)
   Qualify the already enabled `kimi-k3` for verification and the provider text default. Prove that a provider fixture with K3 access and no K2 access can create and update a connection and use the current default. M031R tracks retirement of the K2 selectors.
-  The K3-only provider fixture reproduced HTTP 422 `provider_key_rejected` before the cutover. The source now selects `kimi-k3` for verification and the provider text default. The same fixture passes connection creation, credential rotation, and omitted-model routing. Existing K2 offerings remain explicit selections under M031R.
+  The K3-only provider fixture reproduced HTTP 422 `provider_key_rejected` before the cutover. The source now selects `kimi-k3` for verification and the provider text default. The same fixture passes connection creation, credential rotation, and omitted-model routing. The initial cutover kept K2 explicit. M031R removed those selections on December 14, 2026.
   The existing Moonshot credential passed account model discovery, connection verification, and exact `kimi-k3` generation through a disposable tenant. The generation returned HTTP 200 and 124 measured tokens (request `FLUZ5TST2INXQLPS4OHBEC6RP3`). The private assignment now uses `MOONSHOT_API_KEY`. Final CI remains pending.
 
 - [-] [B359] (P1) Replace redirected Gemini Developer API model selectors.
@@ -3056,11 +3056,13 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
-- [-] [I375] (P1) Support successive model replacements without model-specific Go edits.
+- [x] [I375] (P1) Support successive model replacements without model-specific Go edits.
   The catalog declares replacements, but `managedTextCutovers` registers versions 18 and 19 in Go. Startup rejects an affected selection under an already applied version. Catalog validation permits only text and dictation migrations. The capability test also hardcodes offering counts and model-specific verification dates.
   Allow successive catalog changes to migrate stored selections for supported operations once, independently of database schema releases. Coordinate with I372. Preserve prior migration history and validate replacement capability and inherited controls before writing. Keep explicit requests for removed models invalid.
   Verify two successive refreshes on an existing database, a fresh database, repeated startup, incompatible settings, rollback, and unchanged usage and accepted work. Use the ORM. Test discovery and limits against independent contract fixtures without hardcoding the size of the live inventory.
   Prove an addition and a retirement on an existing adapter with configuration changes alone. Keep new provider behavior outside this scope.
+  Implemented 2026-12-14. The catalog owns successive replacements. Startup uses the ORM to check saved settings and active jobs, transfer selections and record each direct decision once. Existing history and accepted identities stay intact. The shipped catalog drives discovery, controls, dispatch, prepaid admission and price boundary tests. Protocol examples are independent. Dictator clients take model IDs from discovery. Speech models can omit unsupported controls.
+  Focused tests passed for additions and removals by configuration alone, successive and skipped versions, restart, rollback, requalified selectors and historical usage. The five SDKs passed conformance, including the iOS simulator and Android emulator. Independent review passed. Initial CI caught HTTP 400 from a simulated preflight that sent `gpt-4.1`. The fixture now reads the verification and default routes independently. Both preflight paths and the operational tests passed. The next run found `unsupported_dictator_engine` in the browser fixture. It now changes only the public model ID and retains the native engine. All 14 authenticated management tests passed. All 16 CI gates passed with 100.0% Go statement coverage.
 
 - [x] [I374] (P1) Forward caller media declarations across the five SDKs.
   Preserve uploaded bytes, media type case, and parameters. Keep required
@@ -3269,11 +3271,12 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Run three concurrent whole-Story speech operations and one image operation for one tenant. Verify that no submission receives HTTP 429 and that the speech operations run at the same time.
 
 - [ ] [I357] (P2) Bound the prices of the remaining available text offerings.
-  On 2026-12-07, 18 available priced text offerings cannot bound a funds reservation, so F131 does not enable them.
-  - No fixed catalog input or output ceiling: `baidu` `ernie-5.0`, `deepseek-v4-pro`, `deepseek-v4-flash`, and `deepseek-v3.2`; `meta` `muse-spark-1.3` and `muse-wonder-1.0`; `xai` `grok-4.7`.
+  M031R found 21 priced text offerings without bounded reservations on December 14, 2026. F131 excludes them from prepaid access.
+  - No fixed catalog input or output ceiling: `baidu` `ernie-5.0`, `deepseek-v4-pro`, `deepseek-v4-flash`, and `deepseek-v3.2`, Meta `muse-spark-1.3` and `muse-wonder-1.0`, Moonshot `kimi-k3`, xAI `grok-4.6` and `grok-4.7`, and Z.AI `glm-5.1`. Verify the native output allowance on omitted GLM requests before changing it.
   - Incomplete token tier schedule: `dashscope` `qwen3.6-flash` and `qwen3.7-plus`.
   - A cache write price without a native billing quantity: `minimax` `minimax-m2`, `minimax-m2.1`, `minimax-m2.1-highspeed`, `minimax-m2.5`, `minimax-m2.5-highspeed`, `minimax-m2.7`, and `minimax-m2.7-highspeed`; `openai` `gpt-6-astra` and `gpt-6-luna`.
   Requirements:
+  - Before January 12, 2027 UTC, meter [automatic cache writes](https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes) and add successor rates for Developer API Carbon, Neon and Hydrogen and [Vertex Project Neon and Hydrogen](https://cloud.google.com/model-garden/pricing). Their current prepaid scopes expire at that boundary. Check the write charge, cache hits, replay and earlier snapshots.
   - Add the missing catalog ceilings and tier schedules from provider sources, or meter the cache write quantities.
   - Add each corrected offering to `hosted.offerings`. The F131 packaged scope test requires this.
   Validation:
@@ -4795,7 +4798,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Prove that the administrator Usage response retains its current schema.
   - Validate the updated OpenAPI document against real HTTP responses.
   - Run `make ci` after the last application change.
-- [!] [I234] (P1) Restore Gemini 3.1 Pro Preview after live acceptance.
+- [x] [I234] (P1) Restore Gemini 3.1 Pro Preview after live acceptance.
   Goal:
   Restore the exact upstream route only after its current Google contract
   passes.
@@ -4811,12 +4814,11 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
     checks pass.
   - Do not add a `gemini-3.1-pro` alias or change the Gemini default model.
   - Keep the completed schema-version-11 migration unchanged.
-  - Restore the catalog, public capabilities, route constants, tests, and
-    current documentation together.
+  - Restore the exact catalog offering, public capabilities and current documentation. I375 derives tests and selectors from configuration.
   Validation:
   - Run the exact paid candidate acceptance before source changes.
   - Run `make ci` after the last application change.
-  Blocked: The omitted-thinking acceptance request returned HTTP 429. The test
+  Earlier result. The omitted-thinking acceptance request returned HTTP 429. The test
   stopped before the other thinking levels and background lifecycle. The
   provider catalog remains unchanged.
   Progress (2026-09-05):
@@ -4833,8 +4835,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   The provider reports zero free-tier input-token quota and zero free-tier request quota for the `gemini-3.1-pro` quota group.
   The requested exact API model remains `gemini-3.1-pro-preview`.
   The process has no Gemini key. The repository's two populated environment inputs contain one distinct key.
-  The operator must supply a project with nonzero quota before the full candidate acceptance can run.
-  Evidence: `/tmp/llm-proxy-i234-diagnosis.log`.
+  The original project required nonzero quota. Evidence is in `/tmp/llm-proxy-i234-diagnosis.log`.
+  M031R verified the exact Developer API ID on December 14, 2026. All four effort cases, active retrieval, completion, cancellation, deletion, ordered images, schema output and structured audio passed. The catalog restores this offering and its two price tiers. Version 11, earlier saved transfers and the default stay unchanged. [Acceptance](../docs/gemini-current-models.md#gemini-31-pro-preview) and restart tests passed. All 16 CI gates passed with 100.0% Go statement coverage.
+
 - [!] [I228] (P1) Add current MiniMax text model offerings.
   Goal:
   Give managed tenants access to the current MiniMax M2 text models through
@@ -5403,15 +5406,16 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   4. For retirements, check explicit callers, migrate affected settings once and verify replacement dispatch. Preserve historical usage, accepted requests, jobs and price snapshots. Reject removed IDs on new requests.
   5. Verify discovery, controls, price boundaries and admission with focused tests. Run full CI at the final implementation checkpoint. Record the date, changes, validation and pending items here before removing the plan. Report production activation separately.
   Complete independent updates when one route is blocked. Carry the missing evidence or input forward here. Open a separate issue only for a reproducible defect or missing functionality, such as an unsupported protocol or migration. I375 covers reusable catalog updates.
-  Pending from the 2026-12-14 audit
-  - Qualify [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) with the existing Responses features. Both 6.3 and 6.2 returned HTTP 200 on model retrieval with no shutdown date. Keep the current default. Evaluate native audio, video and persistent reasoning separately.
-  - Check the [Kimi K2](https://platform.kimi.ai/docs/models) deprecation expected in late December. Verify B360 and move affected K2.6 and K2.7 Code selections, including Highspeed, to qualified K3 routes before shutdown.
-  - Replace Alibaba [qwen-plus](https://www.alibabacloud.com/help/en/model-studio/model-depreciation) for verification and the text default. New purchases end December 30, 2026 and shutdown is March 1, 2027 (UTC+8). Check Singapore key scope for `qwen3.8-flash`.
-  - Refresh [Gemini](https://ai.google.dev/gemini-api/docs/pricing) 3.6 and 3.8 Flash rates before January 1, 2027. Test prepaid admission on both sides of the expiry.
-  - Move [GPT Image 2](https://developers.openai.com/api/docs/deprecations) generation and edits to qualified 2.6 routes (F108) before February 10, 2027. Qualify [ElevenLabs](https://elevenlabs.io/docs/overview/models#deprecated-models) Flash v2.5 for Turbo v2.5 and Voice Changer v2 for both deprecated speech conversion models. Check saved voices and controls.
-  - Verify the Baidu default `ernie-5.0` and `deepseek-v3.2` absent from the account list, and the seven MiniMax M2 routes absent from its API guide (F111). Review the GPT-5.6, Haiku 4.5 and Grok 4.3 Latest aliases.
-  - Evaluate Qwen4 35B, Muse Ember 1.1, MiniMax M4 and Highspeed, GLM 5.4, Gemini Developer API Carbon, Neon and Hydrogen, and GA transcription on projectless Vertex.
-  Last audit (2026-12-14) covered 20 providers and 11 authenticated provider inventories. All 103 enabled pairs matched public discovery. All 32 migration sources and nine disabled offerings were absent. No confirmed shutdown affected a live pair. Tenant discovery and inference remain unverified.
+  Last run on December 14, 2026
+  - Compared all 20 providers and 11 authenticated account inventories. Production listed 103 pairs and 99 exact models. The local catalog has 111 pairs and 102 exact models. Production activation remains separate.
+  - Added or restored [GPT-6.3 Astra](../docs/astra.md), [Cerebras GPT OSS 120B](../docs/cerebras.md), [Muse Ember 1.1](../docs/meta-current-model.md), [Grok 4.6](../docs/grok-current-model.md), [Gemini Developer Carbon, Neon, Hydrogen and 3.1 Pro Preview](../docs/gemini-current-models.md), [Developer Transcribe 1](../docs/gemini-transcription.md), [projectless Vertex 3.5 Transcribe](../docs/vertex-gemini.md) and [Voice Changer v2](../docs/provider-speech.md). GPT-6.2 Astra remains available. No change to the OpenAI default.
+  - Removed Kimi K2.6, K2.7 Code and Code Highspeed before [Moonshot’s planned December retirement](https://platform.kimi.ai/docs/pricing/chat). Saved selectors move to K3.1 Pro or its Highspeed variant. Verification and the text default use K3. The disposable tenant listed the three K3 offerings and rejected each K2 ID with HTTP 400. The searched consumer repositories had no active K2 selectors.
+  - Changed DashScope verification and text default to Qwen 3.8 Flash, Vertex dictation default to GA 3.5 and ElevenLabs conversion default to Voice Changer v2. [Flash rates](../docs/gemini-qualified-models.md#prices) now change on January 1. The shipped scope test verifies 34 bounded prepaid text routes, including GLM 5.2. I357 tracks unbounded offers and the January 12 cache deadline.
+  - All eleven additions passed the applicable live checks. Proxy and provider checks covered reasoning, images, schemas, tools, audio and replay where supported. GPT-5.6, Haiku 4.5, Grok 4.3 Latest and xAI STT worked despite metadata omissions. Disposable tenant and public discovery, migrations, browser, CLI, price and admission checks passed. Final CI passed all 16 gates in 906 seconds with 100.0% Go statement coverage, 280 browser tests and 14 authenticated management tests. No event contract changed.
+  Carry forward
+  - Move remaining [GPT Image 2](../docs/request-execution.md) callers and both defaults before February 10, 2027. The 2.6 routes cover the Images surface. Check Creative Director and MediaOps requests that use Responses. Transfer [Qwen Plus](../docs/qwen-current-models.md) selections before March 1, 2027 (UTC+8). New sales end December 30, 2026. Check MediaOps voice settings and controls before removing Turbo v2.5 and the two older conversion models.
+  - [Baidu](../docs/baidu-qianfan.md) returned HTTP 403 `account_overdue`. Restore billing and recheck ERNIE 5.0, DeepSeek V3.2 and the disabled ERNIE 5.5 Flash Preview. Singapore denied Qwen4 35B access with HTTP 403. Projectless Vertex returned HTTP 404 for Transcribe 1. Keep those candidates out of discovery.
+  - Verify the MiniMax M2 inventory and M4 variants, GLM 5.4 and SiliconFlow with authorized provider keys. F054 retains the Meta file retention and size questions. F025 covers xAI video execution. Recheck Cerebras Inkling 2 Small if its preview terms change. DeepSeek, Anthropic, Dictator, FAL, HeyGen and TypeSafe required no catalog changes this run.
 
 - [-] [M024] (P0) Migrate Claude Sonnet 4.5 before the November 30 shutdown.
   Production advertises both `claude-sonnet-4-5` and `claude-sonnet-4-5-20250929`. Anthropic retires both on November 30, 2026 and recommends Sonnet 5.5, which F106 tracks. `claude-sonnet-5` is already enabled and is a candidate for the immediate cutover. [Anthropic retirement notice](https://platform.claude.com/docs/en/about-claude/model-deprecations)
@@ -5841,7 +5845,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Both exact models passed live Images generation and editing, image download and decoding, and idempotent result recovery. The requests exercised `xhigh` and `max`, PNG, JPEG, and WebP. Exact model request counts and measured token metering are covered by the focused local usage fixtures. The source enables both image offerings. The request execution guide records receipts, pricing, and the failed live usage-summary filter. Final CI remains pending.
 
 - [-] [F107] (P1) Qualify Grok 4.7 through xAI Responses.
-  xAI offers `grok-4.7` for text and image input, reasoning, functions, and structured output. The proxy lacks an exact 4.7 offering. The earlier 4.6 candidate remains disabled under F048. [xAI model reference](https://docs.x.ai/developers/models/grok-4.7), [xAI release notes](https://docs.x.ai/developers/release-notes)
+  xAI offers `grok-4.7` for text and image input, reasoning, functions, and structured output. The proxy lacks an exact 4.7 offering. M031R subsequently qualified the earlier 4.6 candidate under F048. [xAI model reference](https://docs.x.ai/developers/models/grok-4.7), [xAI release notes](https://docs.x.ai/developers/release-notes)
   Verify exact synchronous Responses dispatch, reasoning controls and private output, including the encrypted reasoning item, and the current price tiers. Prove caller tools, structured output, image handling, and text continuation before activation.
   Exact Grok 4.7 passed key verification, omitted and all four explicit efforts, measured usage, ordered images, schema output, caller-function round trip, and bounded stateless text continuation. Local tests cover encrypted reasoning exclusion and the exact 200,000-token price boundary. The route is enabled in source. The Grok guide records receipts and the semantic text fixture used after the fixed-phrase probe. Final CI remains pending.
 
@@ -8100,7 +8104,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Focused public HTTP tests pass, and discovery and browser expectations include the enabled model.
   Production deployment belongs to the operator.
   Evidence: `/tmp/llm-proxy-f049-qualified-live.log`, `/tmp/llm-proxy-f049-activation-green.log`, `/tmp/llm-proxy-f049-browser.log`, and `/tmp/llm-proxy-f049-activation-ci.log`.
-- [!] [F048] (P1) Add Grok 4.6.
+- [x] [F048] (P1) Add Grok 4.6.
   Goal:
   Expose the exact current xAI model after live qualification.
   Requirements:
@@ -8129,11 +8133,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Validation:
   Focused HTTP tests pass. Final CI passes all 12 gates and 95 browser tests with 100.0% Go statement coverage in 185 seconds.
   The Governor check passes. Changed technical prose has no STE findings.
-  Blocked:
-  `XAI_API_KEY` is absent from the process and all six private repository environment files.
-  The candidate harness stops with `required catalog environment is not set: XAI_API_KEY` before provider dispatch.
-  Live key, reasoning, image, structured-output, and function-call qualification remain incomplete.
-  Keep the model disabled until these checks pass.
+  The original attempt stopped before dispatch because the key was missing.
+  M031R verified the current key on December 14, 2026. [Grok 4.6](../docs/grok-current-model.md#qualification) passed omitted and all four explicit efforts with measured usage, image input, strict schema and a two-turn caller function. Public and tenant discovery now include the exact ID. The default stays on Grok 4.3. All 16 CI gates passed with 100.0% Go statement coverage.
+
 - [!] [F047] (P1) Add Gemini 3.8 Flash and 3.5 Flash-Lite.
   Goal:
   Expose both current Gemini models through the existing text and media contract after live qualification.
