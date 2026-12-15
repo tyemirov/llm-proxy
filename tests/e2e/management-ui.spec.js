@@ -272,6 +272,7 @@ const mimeTypes = Object.freeze({
   ".css": "text/css",
   ".html": "text/html",
   ".js": "application/javascript",
+  ".json": "application/json",
   ".svg": "image/svg+xml",
   ".txt": "text/plain",
   ".xml": "application/xml",
