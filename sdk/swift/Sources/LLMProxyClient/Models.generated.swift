@@ -740,14 +740,6 @@ public enum DictatorAlignmentOperationRequestProvider: String, Codable, Sendable
     case `dictator` = "dictator"
 }
 
-public enum DictatorAlignmentOperationRequestModel: String, Codable, Sendable, Equatable {
-    case `whisperTiny` = "whisper-tiny"
-    case `whisperBase` = "whisper-base"
-    case `whisperSmall` = "whisper-small"
-    case `whisperMedium` = "whisper-medium"
-    case `whisperLargeV3` = "whisper-large-v3"
-}
-
 public struct DictatorAlignmentOperationRequestInput: Codable, Sendable, Equatable {
     public var `audioAssetId`: String
     public var `transcript`: String
@@ -793,33 +785,33 @@ public struct DictatorAlignmentOperationRequestControls: Codable, Sendable, Equa
 public struct DictatorAlignmentOperationRequest: Codable, Sendable, Equatable {
     public var `capability`: DictatorAlignmentOperationRequestCapability
     public var `provider`: DictatorAlignmentOperationRequestProvider
-    public var `model`: DictatorAlignmentOperationRequestModel
     public var `input`: DictatorAlignmentOperationRequestInput
     public var `controls`: DictatorAlignmentOperationRequestControls
-    public init(`capability`: DictatorAlignmentOperationRequestCapability, `provider`: DictatorAlignmentOperationRequestProvider, `model`: DictatorAlignmentOperationRequestModel, `input`: DictatorAlignmentOperationRequestInput, `controls`: DictatorAlignmentOperationRequestControls) {
+    public var `model`: String
+    public init(`capability`: DictatorAlignmentOperationRequestCapability, `provider`: DictatorAlignmentOperationRequestProvider, `input`: DictatorAlignmentOperationRequestInput, `controls`: DictatorAlignmentOperationRequestControls, `model`: String) {
         self.`capability` = `capability`
         self.`provider` = `provider`
-        self.`model` = `model`
         self.`input` = `input`
         self.`controls` = `controls`
+        self.`model` = `model`
     }
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: WireKey.self)
         self.`capability` = try container.decode(DictatorAlignmentOperationRequestCapability.self, forKey: WireKey("capability"))
         self.`provider` = try container.decode(DictatorAlignmentOperationRequestProvider.self, forKey: WireKey("provider"))
-        self.`model` = try container.decode(DictatorAlignmentOperationRequestModel.self, forKey: WireKey("model"))
         self.`input` = try container.decode(DictatorAlignmentOperationRequestInput.self, forKey: WireKey("input"))
         self.`controls` = try container.decode(DictatorAlignmentOperationRequestControls.self, forKey: WireKey("controls"))
-        let known = Set(["capability","provider","model","input","controls"])
+        self.`model` = try container.decode(String.self, forKey: WireKey("model"))
+        let known = Set(["capability","provider","input","controls","model"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("DictatorAlignmentOperationRequest: undeclared property") }
     }
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`capability`, forKey: WireKey("capability"))
         try container.encode(`provider`, forKey: WireKey("provider"))
-        try container.encode(`model`, forKey: WireKey("model"))
         try container.encode(`input`, forKey: WireKey("input"))
         try container.encode(`controls`, forKey: WireKey("controls"))
+        try container.encode(`model`, forKey: WireKey("model"))
     }
 }
 
@@ -848,14 +840,6 @@ public enum DictatorDiarizationOperationRequestProvider: String, Codable, Sendab
     case `dictator` = "dictator"
 }
 
-public enum DictatorDiarizationOperationRequestModel: String, Codable, Sendable, Equatable {
-    case `whisperTiny` = "whisper-tiny"
-    case `whisperBase` = "whisper-base"
-    case `whisperSmall` = "whisper-small"
-    case `whisperMedium` = "whisper-medium"
-    case `whisperLargeV3` = "whisper-large-v3"
-}
-
 public indirect enum DictatorDiarizationOperationRequestControls: Codable, Sendable, Equatable {
     case `variant1`(JSONValue)
     case `variant2`(JSONValue)
@@ -875,33 +859,33 @@ public indirect enum DictatorDiarizationOperationRequestControls: Codable, Senda
 public struct DictatorDiarizationOperationRequest: Codable, Sendable, Equatable {
     public var `capability`: DictatorDiarizationOperationRequestCapability
     public var `provider`: DictatorDiarizationOperationRequestProvider
-    public var `model`: DictatorDiarizationOperationRequestModel
     public var `input`: DictatorAudioInput
     public var `controls`: DictatorDiarizationOperationRequestControls
-    public init(`capability`: DictatorDiarizationOperationRequestCapability, `provider`: DictatorDiarizationOperationRequestProvider, `model`: DictatorDiarizationOperationRequestModel, `input`: DictatorAudioInput, `controls`: DictatorDiarizationOperationRequestControls) {
+    public var `model`: String
+    public init(`capability`: DictatorDiarizationOperationRequestCapability, `provider`: DictatorDiarizationOperationRequestProvider, `input`: DictatorAudioInput, `controls`: DictatorDiarizationOperationRequestControls, `model`: String) {
         self.`capability` = `capability`
         self.`provider` = `provider`
-        self.`model` = `model`
         self.`input` = `input`
         self.`controls` = `controls`
+        self.`model` = `model`
     }
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: WireKey.self)
         self.`capability` = try container.decode(DictatorDiarizationOperationRequestCapability.self, forKey: WireKey("capability"))
         self.`provider` = try container.decode(DictatorDiarizationOperationRequestProvider.self, forKey: WireKey("provider"))
-        self.`model` = try container.decode(DictatorDiarizationOperationRequestModel.self, forKey: WireKey("model"))
         self.`input` = try container.decode(DictatorAudioInput.self, forKey: WireKey("input"))
         self.`controls` = try container.decode(DictatorDiarizationOperationRequestControls.self, forKey: WireKey("controls"))
-        let known = Set(["capability","provider","model","input","controls"])
+        self.`model` = try container.decode(String.self, forKey: WireKey("model"))
+        let known = Set(["capability","provider","input","controls","model"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("DictatorDiarizationOperationRequest: undeclared property") }
     }
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`capability`, forKey: WireKey("capability"))
         try container.encode(`provider`, forKey: WireKey("provider"))
-        try container.encode(`model`, forKey: WireKey("model"))
         try container.encode(`input`, forKey: WireKey("input"))
         try container.encode(`controls`, forKey: WireKey("controls"))
+        try container.encode(`model`, forKey: WireKey("model"))
     }
 }
 
@@ -927,11 +911,6 @@ public enum DictatorSpeechGenerationOperationRequestCapability: String, Codable,
 
 public enum DictatorSpeechGenerationOperationRequestProvider: String, Codable, Sendable, Equatable {
     case `dictator` = "dictator"
-}
-
-public enum DictatorSpeechGenerationOperationRequestModel: String, Codable, Sendable, Equatable {
-    case `qwen3Tts` = "qwen3-tts"
-    case `sileroRu` = "silero-ru"
 }
 
 public struct DictatorSpeechGenerationOperationRequestInput: Codable, Sendable, Equatable {
@@ -996,33 +975,33 @@ public struct DictatorSpeechGenerationOperationRequestControls: Codable, Sendabl
 public struct DictatorSpeechGenerationOperationRequest: Codable, Sendable, Equatable {
     public var `capability`: DictatorSpeechGenerationOperationRequestCapability
     public var `provider`: DictatorSpeechGenerationOperationRequestProvider
-    public var `model`: DictatorSpeechGenerationOperationRequestModel
     public var `input`: DictatorSpeechGenerationOperationRequestInput
     public var `controls`: DictatorSpeechGenerationOperationRequestControls
-    public init(`capability`: DictatorSpeechGenerationOperationRequestCapability, `provider`: DictatorSpeechGenerationOperationRequestProvider, `model`: DictatorSpeechGenerationOperationRequestModel, `input`: DictatorSpeechGenerationOperationRequestInput, `controls`: DictatorSpeechGenerationOperationRequestControls) {
+    public var `model`: String
+    public init(`capability`: DictatorSpeechGenerationOperationRequestCapability, `provider`: DictatorSpeechGenerationOperationRequestProvider, `input`: DictatorSpeechGenerationOperationRequestInput, `controls`: DictatorSpeechGenerationOperationRequestControls, `model`: String) {
         self.`capability` = `capability`
         self.`provider` = `provider`
-        self.`model` = `model`
         self.`input` = `input`
         self.`controls` = `controls`
+        self.`model` = `model`
     }
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: WireKey.self)
         self.`capability` = try container.decode(DictatorSpeechGenerationOperationRequestCapability.self, forKey: WireKey("capability"))
         self.`provider` = try container.decode(DictatorSpeechGenerationOperationRequestProvider.self, forKey: WireKey("provider"))
-        self.`model` = try container.decode(DictatorSpeechGenerationOperationRequestModel.self, forKey: WireKey("model"))
         self.`input` = try container.decode(DictatorSpeechGenerationOperationRequestInput.self, forKey: WireKey("input"))
         self.`controls` = try container.decode(DictatorSpeechGenerationOperationRequestControls.self, forKey: WireKey("controls"))
-        let known = Set(["capability","provider","model","input","controls"])
+        self.`model` = try container.decode(String.self, forKey: WireKey("model"))
+        let known = Set(["capability","provider","input","controls","model"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("DictatorSpeechGenerationOperationRequest: undeclared property") }
     }
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`capability`, forKey: WireKey("capability"))
         try container.encode(`provider`, forKey: WireKey("provider"))
-        try container.encode(`model`, forKey: WireKey("model"))
         try container.encode(`input`, forKey: WireKey("input"))
         try container.encode(`controls`, forKey: WireKey("controls"))
+        try container.encode(`model`, forKey: WireKey("model"))
     }
 }
 
@@ -1032,14 +1011,6 @@ public enum DictatorSubtitleOperationRequestCapability: String, Codable, Sendabl
 
 public enum DictatorSubtitleOperationRequestProvider: String, Codable, Sendable, Equatable {
     case `dictator` = "dictator"
-}
-
-public enum DictatorSubtitleOperationRequestModel: String, Codable, Sendable, Equatable {
-    case `whisperTiny` = "whisper-tiny"
-    case `whisperBase` = "whisper-base"
-    case `whisperSmall` = "whisper-small"
-    case `whisperMedium` = "whisper-medium"
-    case `whisperLargeV3` = "whisper-large-v3"
 }
 
 public struct DictatorSubtitleOperationRequestInput: Codable, Sendable, Equatable {
@@ -1082,33 +1053,33 @@ public indirect enum DictatorSubtitleOperationRequestControls: Codable, Sendable
 public struct DictatorSubtitleOperationRequest: Codable, Sendable, Equatable {
     public var `capability`: DictatorSubtitleOperationRequestCapability
     public var `provider`: DictatorSubtitleOperationRequestProvider
-    public var `model`: DictatorSubtitleOperationRequestModel
     public var `input`: DictatorSubtitleOperationRequestInput
     public var `controls`: DictatorSubtitleOperationRequestControls
-    public init(`capability`: DictatorSubtitleOperationRequestCapability, `provider`: DictatorSubtitleOperationRequestProvider, `model`: DictatorSubtitleOperationRequestModel, `input`: DictatorSubtitleOperationRequestInput, `controls`: DictatorSubtitleOperationRequestControls) {
+    public var `model`: String
+    public init(`capability`: DictatorSubtitleOperationRequestCapability, `provider`: DictatorSubtitleOperationRequestProvider, `input`: DictatorSubtitleOperationRequestInput, `controls`: DictatorSubtitleOperationRequestControls, `model`: String) {
         self.`capability` = `capability`
         self.`provider` = `provider`
-        self.`model` = `model`
         self.`input` = `input`
         self.`controls` = `controls`
+        self.`model` = `model`
     }
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: WireKey.self)
         self.`capability` = try container.decode(DictatorSubtitleOperationRequestCapability.self, forKey: WireKey("capability"))
         self.`provider` = try container.decode(DictatorSubtitleOperationRequestProvider.self, forKey: WireKey("provider"))
-        self.`model` = try container.decode(DictatorSubtitleOperationRequestModel.self, forKey: WireKey("model"))
         self.`input` = try container.decode(DictatorSubtitleOperationRequestInput.self, forKey: WireKey("input"))
         self.`controls` = try container.decode(DictatorSubtitleOperationRequestControls.self, forKey: WireKey("controls"))
-        let known = Set(["capability","provider","model","input","controls"])
+        self.`model` = try container.decode(String.self, forKey: WireKey("model"))
+        let known = Set(["capability","provider","input","controls","model"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("DictatorSubtitleOperationRequest: undeclared property") }
     }
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`capability`, forKey: WireKey("capability"))
         try container.encode(`provider`, forKey: WireKey("provider"))
-        try container.encode(`model`, forKey: WireKey("model"))
         try container.encode(`input`, forKey: WireKey("input"))
         try container.encode(`controls`, forKey: WireKey("controls"))
+        try container.encode(`model`, forKey: WireKey("model"))
     }
 }
 
@@ -1120,44 +1091,36 @@ public enum DictatorTranscriptionOperationRequestProvider: String, Codable, Send
     case `dictator` = "dictator"
 }
 
-public enum DictatorTranscriptionOperationRequestModel: String, Codable, Sendable, Equatable {
-    case `whisperTiny` = "whisper-tiny"
-    case `whisperBase` = "whisper-base"
-    case `whisperSmall` = "whisper-small"
-    case `whisperMedium` = "whisper-medium"
-    case `whisperLargeV3` = "whisper-large-v3"
-}
-
 public struct DictatorTranscriptionOperationRequest: Codable, Sendable, Equatable {
     public var `capability`: DictatorTranscriptionOperationRequestCapability
     public var `provider`: DictatorTranscriptionOperationRequestProvider
-    public var `model`: DictatorTranscriptionOperationRequestModel
     public var `input`: DictatorAudioInput
     public var `controls`: DictatorLanguageControls
-    public init(`capability`: DictatorTranscriptionOperationRequestCapability, `provider`: DictatorTranscriptionOperationRequestProvider, `model`: DictatorTranscriptionOperationRequestModel, `input`: DictatorAudioInput, `controls`: DictatorLanguageControls) {
+    public var `model`: String
+    public init(`capability`: DictatorTranscriptionOperationRequestCapability, `provider`: DictatorTranscriptionOperationRequestProvider, `input`: DictatorAudioInput, `controls`: DictatorLanguageControls, `model`: String) {
         self.`capability` = `capability`
         self.`provider` = `provider`
-        self.`model` = `model`
         self.`input` = `input`
         self.`controls` = `controls`
+        self.`model` = `model`
     }
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: WireKey.self)
         self.`capability` = try container.decode(DictatorTranscriptionOperationRequestCapability.self, forKey: WireKey("capability"))
         self.`provider` = try container.decode(DictatorTranscriptionOperationRequestProvider.self, forKey: WireKey("provider"))
-        self.`model` = try container.decode(DictatorTranscriptionOperationRequestModel.self, forKey: WireKey("model"))
         self.`input` = try container.decode(DictatorAudioInput.self, forKey: WireKey("input"))
         self.`controls` = try container.decode(DictatorLanguageControls.self, forKey: WireKey("controls"))
-        let known = Set(["capability","provider","model","input","controls"])
+        self.`model` = try container.decode(String.self, forKey: WireKey("model"))
+        let known = Set(["capability","provider","input","controls","model"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("DictatorTranscriptionOperationRequest: undeclared property") }
     }
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`capability`, forKey: WireKey("capability"))
         try container.encode(`provider`, forKey: WireKey("provider"))
-        try container.encode(`model`, forKey: WireKey("model"))
         try container.encode(`input`, forKey: WireKey("input"))
         try container.encode(`controls`, forKey: WireKey("controls"))
+        try container.encode(`model`, forKey: WireKey("model"))
     }
 }
 
@@ -1167,14 +1130,6 @@ public enum DictatorVoiceExtractionOperationRequestCapability: String, Codable, 
 
 public enum DictatorVoiceExtractionOperationRequestProvider: String, Codable, Sendable, Equatable {
     case `dictator` = "dictator"
-}
-
-public enum DictatorVoiceExtractionOperationRequestModel: String, Codable, Sendable, Equatable {
-    case `whisperTiny` = "whisper-tiny"
-    case `whisperBase` = "whisper-base"
-    case `whisperSmall` = "whisper-small"
-    case `whisperMedium` = "whisper-medium"
-    case `whisperLargeV3` = "whisper-large-v3"
 }
 
 public struct DictatorVoiceExtractionOperationRequestInput: Codable, Sendable, Equatable {
@@ -1230,33 +1185,33 @@ public struct DictatorVoiceExtractionOperationRequestControls: Codable, Sendable
 public struct DictatorVoiceExtractionOperationRequest: Codable, Sendable, Equatable {
     public var `capability`: DictatorVoiceExtractionOperationRequestCapability
     public var `provider`: DictatorVoiceExtractionOperationRequestProvider
-    public var `model`: DictatorVoiceExtractionOperationRequestModel
     public var `input`: DictatorVoiceExtractionOperationRequestInput
     public var `controls`: DictatorVoiceExtractionOperationRequestControls
-    public init(`capability`: DictatorVoiceExtractionOperationRequestCapability, `provider`: DictatorVoiceExtractionOperationRequestProvider, `model`: DictatorVoiceExtractionOperationRequestModel, `input`: DictatorVoiceExtractionOperationRequestInput, `controls`: DictatorVoiceExtractionOperationRequestControls) {
+    public var `model`: String
+    public init(`capability`: DictatorVoiceExtractionOperationRequestCapability, `provider`: DictatorVoiceExtractionOperationRequestProvider, `input`: DictatorVoiceExtractionOperationRequestInput, `controls`: DictatorVoiceExtractionOperationRequestControls, `model`: String) {
         self.`capability` = `capability`
         self.`provider` = `provider`
-        self.`model` = `model`
         self.`input` = `input`
         self.`controls` = `controls`
+        self.`model` = `model`
     }
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: WireKey.self)
         self.`capability` = try container.decode(DictatorVoiceExtractionOperationRequestCapability.self, forKey: WireKey("capability"))
         self.`provider` = try container.decode(DictatorVoiceExtractionOperationRequestProvider.self, forKey: WireKey("provider"))
-        self.`model` = try container.decode(DictatorVoiceExtractionOperationRequestModel.self, forKey: WireKey("model"))
         self.`input` = try container.decode(DictatorVoiceExtractionOperationRequestInput.self, forKey: WireKey("input"))
         self.`controls` = try container.decode(DictatorVoiceExtractionOperationRequestControls.self, forKey: WireKey("controls"))
-        let known = Set(["capability","provider","model","input","controls"])
+        self.`model` = try container.decode(String.self, forKey: WireKey("model"))
+        let known = Set(["capability","provider","input","controls","model"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("DictatorVoiceExtractionOperationRequest: undeclared property") }
     }
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`capability`, forKey: WireKey("capability"))
         try container.encode(`provider`, forKey: WireKey("provider"))
-        try container.encode(`model`, forKey: WireKey("model"))
         try container.encode(`input`, forKey: WireKey("input"))
         try container.encode(`controls`, forKey: WireKey("controls"))
+        try container.encode(`model`, forKey: WireKey("model"))
     }
 }
 
