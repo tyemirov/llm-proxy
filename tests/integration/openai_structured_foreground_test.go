@@ -93,6 +93,7 @@ func TestIntegrationOpenAIUpstreamCapacityStructuredForeground(t *testing.T) {
 		if method == http.MethodPost {
 			request.Header.Set("Content-Type", contentTypeJSON)
 			request.Header.Set(llmproxycontract.HeaderPrefer, llmproxycontract.PreferenceRespondAsync)
+			request.Header.Set(llmproxycontract.HeaderExecutionMode, "foreground")
 		}
 		response, err := application.Client().Do(request.WithContext(ctx))
 		if err != nil {
