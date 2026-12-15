@@ -32,6 +32,7 @@ type OpenAIClient struct {
 	httpClient         HTTPDoer
 	endpoints          *Endpoints
 	resourceVisibility pollableResourceVisibilityPolicy
+	foreground         bool
 	storeResponses     bool
 	outputLimitPolicy  textOutputLimitPolicy
 }
@@ -87,7 +88,7 @@ func hasFinalMessage(rawPayload []byte) bool {
 
 // openAIRequest sends messages to the OpenAI responses API and returns the resulting text.
 func (client *OpenAIClient) openAIRequest(parentContext context.Context, openAIKey string, modelIdentifier textModelDefinition, messages chatMessages, webSearchEnabled bool, maxTokens *int, reasoningEffort string, structuredOutput *structuredOutputSchema, tools *callerTools, structuredLogger *zap.SugaredLogger) (textGenerationResult, error) {
-	codec := responsesCodec{variation: responsesOpenAI, storeResponses: client.storeResponses, outputLimitPolicy: client.outputLimitPolicy}
+	codec := responsesCodec{variation: responsesOpenAI, foreground: client.foreground, storeResponses: client.storeResponses, outputLimitPolicy: client.outputLimitPolicy}
 	payloadBytes, inputError := codec.encodeRequest(modelIdentifier, messages, webSearchEnabled, maxTokens, reasoningEffort, structuredOutput, tools)
 	if inputError != nil {
 		return textGenerationResult{}, inputError
@@ -166,6 +167,11 @@ func (client *OpenAIClient) resolveOpenAIResponse(parentContext context.Context,
 	}
 	if !responseSnapshot.isPending() {
 		return client.resolveTerminalOpenAIResponse(parentContext, openAIKey, modelIdentifier, webSearchEnabled, maxTokens, reasoningEffort, responseSnapshot, structuredLogger)
+	}
+	if client.foreground {
+		// A pending reply can represent billable work. Preserve the original
+		// attempt without polling or submitting another generation.
+		return textGenerationResult{usage: responseSnapshot.usage}, errTextSubmissionUncertain
 	}
 	if utils.IsBlank(responseSnapshot.identifier) {
 		return textGenerationResult{usage: responseSnapshot.usage}, errors.New(errorOpenAIAPI)

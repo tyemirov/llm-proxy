@@ -113,7 +113,42 @@ func TestStructuredRequestSingleGeneration(t *testing.T) {
 	}
 }
 
+type asyncStructuredTestRequest struct {
+	router          http.Handler
+	key, path, body string
+}
+
+func (job asyncStructuredTestRequest) submit() *httptest.ResponseRecorder {
+	request := testhttp.BearerRequest(http.MethodPost, job.path, strings.NewReader(job.body), TestSecret)
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(llmproxycontract.HeaderPrefer, llmproxycontract.PreferenceRespondAsync)
+	request.Header.Set(llmproxycontract.HeaderIdempotencyKey, job.key)
+	response := httptest.NewRecorder()
+	job.router.ServeHTTP(response, request)
+	return response
+}
+
+func (job asyncStructuredTestRequest) read() *httptest.ResponseRecorder {
+	request := testhttp.BearerRequest(http.MethodGet, "/v2/requests", nil, TestSecret)
+	request.Header.Set(llmproxycontract.HeaderIdempotencyKey, job.key)
+	response := httptest.NewRecorder()
+	job.router.ServeHTTP(response, request)
+	return response
+}
+
+func (job asyncStructuredTestRequest) awaitResult() *httptest.ResponseRecorder {
+	deadline := time.Now().Add(2 * time.Second)
+	response := job.read()
+	for response.Code == http.StatusAccepted && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		response = job.read()
+	}
+	return response
+}
+
 func TestStructuredRequestAsyncOutlivesAdmission(t *testing.T) {
+	const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="
+	const model = "gpt-6.2-sol"
 	var providerCalls atomic.Int64
 	finish := make(chan struct{})
 	var finishOnce sync.Once
@@ -121,6 +156,38 @@ func TestStructuredRequestAsyncOutlivesAdmission(t *testing.T) {
 	defer finishProvider()
 	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		providerCalls.Add(1)
+		var payload struct {
+			Background *bool
+			Store      bool
+			Model      string
+			Reasoning  struct{ Effort string }
+			Input      []struct {
+				Content []struct {
+					Type     string
+					ImageURL string `json:"image_url"`
+				}
+			}
+			Text struct {
+				Format struct {
+					Strict bool
+					Schema json.RawMessage
+				}
+			}
+		}
+		if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+			t.Error(err)
+			writer.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if request.Method != http.MethodPost || payload.Background == nil || *payload.Background || !payload.Store ||
+			payload.Model != model || payload.Reasoning.Effort != "high" || !payload.Text.Format.Strict ||
+			!jsonBodiesEqual(payload.Text.Format.Schema, []byte(structuredDecisionSchema)) {
+			t.Error("expected one stored foreground request with the selected model, effort and strict schema")
+		}
+		if len(payload.Input) != 1 || len(payload.Input[0].Content) != 2 || payload.Input[0].Content[0].Type != "input_image" ||
+			payload.Input[0].Content[0].ImageURL != "data:image/png;base64,"+image {
+			t.Error("the inspection image changed or was omitted")
+		}
 		select {
 		case <-finish:
 			_, _ = writer.Write([]byte(`{"id":"structured","status":"completed","output_text":"{\"decision\":\"pass\"}"}`))
@@ -131,7 +198,7 @@ func TestStructuredRequestAsyncOutlivesAdmission(t *testing.T) {
 	endpoints := proxy.NewEndpoints()
 	endpoints.SetResponsesURL(upstream.URL)
 	tenant := proxy.StandardManagedTenantTestConfiguration(TestSecret)
-	tenant.Defaults.Model = "gpt-6-sol"
+	tenant.Defaults.Model = model
 	router, err := buildRouterWithManagedTenant(t, proxy.Configuration{
 		UpstreamCapacity: testfixtures.UpstreamCapacity(1, 2), RequestTimeoutSeconds: 1,
 		Endpoints: endpoints, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600,
@@ -139,41 +206,76 @@ func TestStructuredRequestAsyncOutlivesAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const key = "review:await-original"
-	submit := func() *httptest.ResponseRecorder {
-		request := testhttp.BearerRequest(http.MethodPost, "/v2", strings.NewReader(structuredV2Body("review", false, "gpt-6-sol")), TestSecret)
-		request.Header.Set("Content-Type", "application/json")
-		request.Header.Set(llmproxycontract.HeaderPrefer, llmproxycontract.PreferenceRespondAsync)
-		request.Header.Set(llmproxycontract.HeaderIdempotencyKey, key)
-		response := httptest.NewRecorder()
-		router.ServeHTTP(response, request)
-		return response
+	job := asyncStructuredTestRequest{
+		router: router, key: "review:await-original", path: "/v2",
+		body: `{"model":"` + model + `","reasoning_effort":"high","messages":[{"role":"user","content":"review","attachments":[{"type":"image","mime_type":"image/png","data":"` + image + `"}]}],"structured_output":{"schema":` + structuredDecisionSchema + `}}`,
 	}
-	read := func() *httptest.ResponseRecorder {
-		request := testhttp.BearerRequest(http.MethodGet, "/v2/requests", nil, TestSecret)
-		request.Header.Set(llmproxycontract.HeaderIdempotencyKey, key)
-		response := httptest.NewRecorder()
-		router.ServeHTTP(response, request)
-		return response
-	}
-	response := submit()
+	response := job.submit()
 	if response.Code != http.StatusAccepted || response.Header().Get(llmproxycontract.HeaderPreferenceApplied) != llmproxycontract.PreferenceRespondAsync {
 		t.Fatalf("asynchronous admission status=%d body=%s", response.Code, response.Body.String())
 	}
 	time.Sleep(1100 * time.Millisecond)
-	if pending := read(); pending.Code != http.StatusAccepted {
+	if pending := job.read(); pending.Code != http.StatusAccepted {
 		t.Fatalf("request did not remain active past the admission deadline: status=%d body=%s", pending.Code, pending.Body.String())
 	}
-	if replay := submit(); replay.Code != http.StatusAccepted {
+	if replay := job.submit(); replay.Code != http.StatusAccepted {
 		t.Fatalf("active replay status=%d body=%s", replay.Code, replay.Body.String())
 	}
 	finishProvider()
-	deadline := time.Now().Add(2 * time.Second)
-	for response = read(); response.Code == http.StatusAccepted && time.Now().Before(deadline); response = read() {
-		time.Sleep(10 * time.Millisecond)
-	}
+	response = job.awaitResult()
 	if response.Code != http.StatusOK || !jsonBodiesEqual(response.Body.Bytes(), []byte(`{"decision":"pass"}`)) || providerCalls.Load() != 1 {
 		t.Fatalf("completion status=%d body=%s provider calls=%d", response.Code, response.Body.String(), providerCalls.Load())
+	}
+}
+
+func TestStructuredRequestAsyncOpenAIAmbiguousSubmission(t *testing.T) {
+	for _, scenario := range []struct{ name, response string }{
+		{"queued", `{"id":"resp_pending","status":"queued"}`},
+		{"in progress", `{"id":"resp_pending","status":"in_progress"}`},
+		{"lost response", ""},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			var calls atomic.Int32
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if calls.Add(1) != 1 || r.Method != http.MethodPost {
+					t.Errorf("unexpected additional provider request %s", r.Method)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				var payload map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload["background"] != false || payload["store"] != false {
+					t.Errorf("OpenAI background=%v store=%v error=%v", payload["background"], payload["store"], err)
+				}
+				if scenario.response == "" {
+					panic(http.ErrAbortHandler)
+				}
+				_, _ = io.WriteString(w, scenario.response)
+			}))
+			t.Cleanup(upstream.Close)
+			endpoints := proxy.NewEndpoints()
+			endpoints.SetResponsesURL(upstream.URL)
+			tenant := proxy.StandardManagedTenantTestConfiguration(TestSecret)
+			tenant.Defaults.Model = "gpt-6-sol"
+			router, err := buildRouterWithManagedTenant(t, proxy.Configuration{
+				Endpoints: endpoints, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: TestTimeout,
+			}, coverageLogger(), tenant)
+			if err != nil {
+				t.Fatal(err)
+			}
+			job := asyncStructuredTestRequest{
+				router: router, key: "review:uncertain", path: "/v2?store=false",
+				body: structuredV2Body("review", false, tenant.Defaults.Model),
+			}
+			if admission := job.submit(); admission.Code != http.StatusAccepted {
+				t.Fatalf("admission status=%d body=%s", admission.Code, admission.Body)
+			}
+			for _, result := range []*httptest.ResponseRecorder{job.awaitResult(), job.submit()} {
+				if result.Code != http.StatusConflict || result.Header().Get(llmproxycontract.HeaderStructuredRequestState) != "uncertain" ||
+					!strings.Contains(result.Body.String(), llmproxycontract.ErrorCodeStructuredRequestOutcomeUnknown) || calls.Load() != 1 {
+					t.Fatalf("status=%d body=%s provider calls=%d", result.Code, result.Body, calls.Load())
+				}
+			}
+		})
 	}
 }
 

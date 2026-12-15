@@ -164,6 +164,8 @@ func (openAIResponsesTextRouteAdapter) generateText(requestContext context.Conte
 		newEndpointsForResponsesURL(request.provider.textEndpointURL),
 		request.provider.activeTransport.resourceVisibility,
 	)
+	// The asynchronous structured worker already owns the wait after admission.
+	client.foreground = request.structuredAsync
 	client.storeResponses = request.openAIResponseStorage()
 	client.outputLimitPolicy = request.outputLimitPolicy
 	return client.openAIRequest(
