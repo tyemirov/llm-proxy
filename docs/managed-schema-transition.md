@@ -49,6 +49,8 @@ A model retired only in a predecessor schema can return after qualification. If 
 Startup checks every queued and running model-backed operation against the enabled provider, model and operation.
 For image jobs that use Responses, it also checks the saved text model, the image control and the original execution binding.
 FAL queue jobs retain the accepted offering, including its default operations. ElevenLabs speech jobs retain their transport binding and catalog-specific voice authority.
+Dictator jobs record the native engine from `upstream_model` at acceptance. If a queued or running job has a missing or different engine binding, startup stops with `pending_media_operation` and the operation ID.
+Before upgrading from a version that did not record the engine, let that version finish its pending Dictator jobs.
 If the new catalog would strand a job, let the existing version complete the work and retry startup.
 The transfer leaves accepted requests, operation identities, output assets, usage and price snapshots intact.
 The application rejects retired IDs on new requests.
