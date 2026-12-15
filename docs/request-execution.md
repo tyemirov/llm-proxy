@@ -212,7 +212,8 @@ Invalid provider JSON causes one terminal provider failure. This rule prevents
 a malformed response from causing a second paid inference.
 
 The idempotency key binds one request intent to one authenticated tenant. The
-intent contains the resolved provider, model, and canonical request body. A
+intent includes the resolved provider, model, canonical request body, explicit
+storage override and effective OpenAI execution mode. A
 different intent with the same key returns `409 Conflict`. Request-timeout and
 transport settings are not part of the request intent.
 
@@ -291,12 +292,21 @@ An asynchronous key identifies one provider attempt. Replaying the submission
 returns its retained state, including a saved terminal error. The proxy retains
 the identity after the result expires and returns `410` for the expired result.
 
-For OpenAI Responses, the asynchronous worker sends one foreground request
-(`background: false`) with the effective `store` value. This includes requests
-with images. The call occupies an upstream slot until the response closes.
-If OpenAI returns `queued` or `in_progress`, the worker records an `uncertain`
-outcome and stops. Reads and replays return
-`409 structured_request_outcome_unknown` without polling or resubmitting to OpenAI.
+For structured OpenAI Responses requests using customer-owned credentials,
+the optional `X-LLM-Proxy-Execution-Mode` header controls one upstream call.
+It works with either synchronous or asynchronous admission and preserves the
+effective `store` value, schema and images.
+
+| Header value | OpenAI execution |
+| --- | --- |
+| Omitted or `background` | The proxy sends `background: true` and polls a pending response. Each wait releases the upstream slot. |
+| `foreground` | The proxy sends `background: false` and holds the slot until the response closes. |
+
+A foreground reply of `queued` or `in_progress` leaves the outcome `uncertain`.
+Reads and replays return `409 structured_request_outcome_unknown` without
+polling or resubmitting to OpenAI. Changing the effective mode on the same
+key returns `409 structured_request_intent_conflict`. Unsupported routes,
+duplicate headers and other values return `400` before dispatch.
 
 The proxy stores private records under
 `server.asset_store_path/structured-requests`. A record contains tenant, key, and intent hashes. It

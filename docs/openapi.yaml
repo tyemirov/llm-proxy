@@ -1596,10 +1596,10 @@ paths:
         when configured. Current Moonshot Kimi image routes preserve attachment
         order and exact bytes through Chat Completions Data URL blocks.
         Customer-owned structured requests may request asynchronous execution
-        without an overall work deadline. For these requests, the proxy worker
-        makes one foreground OpenAI Responses call when routed to OpenAI.
-        A pending OpenAI reply leaves the outcome uncertain. Read GET /v2/requests
-        with the original idempotency key for the result.
+        without an overall work deadline. Read GET /v2/requests with the
+        original idempotency key for the result. The OpenAI execution mode
+        is independent of this preference. Changing the effective mode for
+        a retained key returns HTTP 409.
       tags:
         - Proxy
       security:
@@ -1622,6 +1622,17 @@ paths:
           schema:
             type: string
             enum: [respond-async]
+        - name: X-LLM-Proxy-Execution-Mode
+          in: header
+          description: |
+            Select upstream execution for one structured OpenAI Responses request
+            using customer-owned credentials. Omission and background both enable
+            provider polling. Foreground waits for the original provider response.
+            A pending foreground reply leaves the outcome uncertain. Invalid or
+            repeated values and unsupported routes return HTTP 400 before dispatch.
+          schema:
+            type: string
+            enum: [background, foreground]
       requestBody:
         $ref: '#/components/requestBodies/V2Request'
       responses:

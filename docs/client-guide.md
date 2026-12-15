@@ -246,6 +246,22 @@ Go or `LLMProxyRequestPendingError` in Python. Read the original key with
 `GetStructuredRequest` or `get_text_request` until the request reaches a terminal
 state.
 
+For structured OpenAI requests using your own credentials, select the
+[upstream execution mode](request-execution.md#structured-json-output-and-reconciliation)
+independently. Omission and `background` enable polling. To accept a job
+immediately and have the proxy wait for the original OpenAI response, send
+these headers on `POST /v2` along with the usual API key and idempotency key.
+
+```http
+Prefer: respond-async
+X-LLM-Proxy-Execution-Mode: foreground
+```
+
+In Go, set `MessagesRequestInput.RespondAsync` to `true` and
+`MessagesRequestInput.ExecutionMode` to `"foreground"`. In Python, set
+`respond_async=True` and `execution_mode="foreground"` on `ClientMessagesRequest`.
+Keep the same mode for replays. Only the original key is needed for status reads.
+
 Both `HTTPFailure.RetryAfter(now)` and `StructuredRequestResult.RetryAfter(now)`
 return a future deadline from the response's `Retry-After` header, or zero when
 no future deadline is available. This includes empty-body HTTP failures such as

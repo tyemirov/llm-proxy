@@ -267,10 +267,10 @@ provider-specific control flow. The caller context bounds every wait. Protocol
 adapters continue to own resource wire formats and provider status parsing.
 
 Every OpenAI Responses text request uses the effective `store` value.
-For [asynchronous structured requests](../request-execution.md#structured-json-output-and-reconciliation),
-the worker sends `background: false` and treats a pending reply as uncertain.
-Other text requests use `background: true`. In that mode, the proxy polls a
-nonblank response id only for the
+When a customer-owned [structured request](../request-execution.md#structured-json-output-and-reconciliation)
+selects foreground execution, the adapter sends `background: false` and treats
+a pending reply as uncertain. The default is `background: true`. In that
+mode, the proxy polls a nonblank response id only for the
 documented `queued` and `in_progress` pending states or for a proxy-initiated
 stored background synthesis. Documented terminal states are resolved
 immediately, and missing or unknown states are rejected rather than guessed.
@@ -1031,7 +1031,7 @@ that response or structured provider-failure logs.
   API `uri` content from the exact provider offering limits.
 - xAI uses its own synchronous Responses codec for all text models. The `grok-4.5` route also accepts images.
 - OpenAI-compatible chat providers receive validated and sorted `messages[]` as provider-supported `role` and `content` items.
-- The selected model's `request_profile` determines the OpenAI Responses payload shape. Its catalog entry defines web-search support. The execution preference for structured requests determines whether the proxy worker waits for the initial response or polls a background resource.
+- The selected model's `request_profile` determines the OpenAI Responses payload shape. Its catalog entry defines web-search support. The `X-LLM-Proxy-Execution-Mode` header selects upstream execution independently of `Prefer: respond-async`.
 - Gemini receives user messages as `user_input` steps and system messages as
   `system_instruction`. The resolved route rejects each assistant message.
 - OpenAI-compatible Chat Completions adapters remain text-only and reject media declarations at startup.

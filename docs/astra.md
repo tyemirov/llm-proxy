@@ -22,7 +22,7 @@ Omit the effort to use the provider default.
 The proxy rejects `none`, `minimal`, and a requested output above 128,000 tokens before provider dispatch.
 
 Public `max_tokens` maps to Responses `max_output_tokens`.
-The proxy sends `background: false` for [asynchronous structured requests](request-execution.md#structured-json-output-and-reconciliation) and `background: true` for other text requests. Both modes honor the response storage setting.
+The proxy defaults to background execution. Customer-owned [structured requests](request-execution.md#structured-json-output-and-reconciliation) can select foreground execution. Both modes honor the response storage setting.
 The output budget includes reasoning tokens.
 Usage totals include these tokens, but visible output excludes reasoning summaries.
 

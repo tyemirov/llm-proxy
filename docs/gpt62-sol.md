@@ -2,7 +2,7 @@
 
 The proxy exposes the following text and image models through OpenAI Responses. M031R qualified [GPT-6.3 Astra](astra.md) on December 14, 2026. GPT-5.6 and earlier supported GPT-6 offerings remain selectable. The GPT-5.6 cutoff below describes the version 18 transfer for older routes.
 
-Each route supports strict JSON Schema output, caller function tools and web search through the current proxy interfaces. The `openai_responses_reasoning_tools` profile omits sampling controls. The proxy uses foreground execution for [asynchronous structured requests](request-execution.md#structured-json-output-and-reconciliation) and background execution for other text requests. Model discovery uses catalog registration time for `created`, as specified by the [client contract](client-protocols.md).
+Each route supports strict JSON Schema output, caller function tools and web search through the current proxy interfaces. The `openai_responses_reasoning_tools` profile omits sampling controls. The proxy defaults to background execution. Customer-owned [structured requests](request-execution.md#structured-json-output-and-reconciliation) can select foreground execution. Model discovery uses catalog registration time for `created`, as specified by the [client contract](client-protocols.md).
 
 ## Reasoning and token limits
 
