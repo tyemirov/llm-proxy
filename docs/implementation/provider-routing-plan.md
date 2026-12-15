@@ -266,8 +266,11 @@ applies the declared statuses, interval, and retry limit without
 provider-specific control flow. The caller context bounds every wait. Protocol
 adapters continue to own resource wire formats and provider status parsing.
 
-Every OpenAI Responses text request includes `background: true` and
-`store: true`. A nonblank response id is polled server-side only for the
+Every OpenAI Responses text request uses the effective `store` value.
+For [asynchronous structured requests](../request-execution.md#structured-json-output-and-reconciliation),
+the worker sends `background: false` and treats a pending reply as uncertain.
+Other text requests use `background: true`. In that mode, the proxy polls a
+nonblank response id only for the
 documented `queued` and `in_progress` pending states or for a proxy-initiated
 stored background synthesis. Documented terminal states are resolved
 immediately, and missing or unknown states are rejected rather than guessed.
@@ -278,9 +281,8 @@ Other incomplete reasons are canonical `502` upstream failures. Usage objects
 observed while polling one response id are cumulative snapshots, so the newest
 nonempty snapshot replaces earlier observations. Usage is summed across
 distinct missing-suffix attempts and completed-response synthesis requests.
-Callers use one normal `GET /`, `POST /`, or `POST /v2` request and receive a
-complete formatted answer or a non-2xx response; there is no streaming,
-client-side polling, durable provider-job queue, or later resume contract.
+Synchronous callers use one `GET /`, `POST /`, or `POST /v2` request and receive a
+complete formatted answer or a non-2xx response.
 
 Every Gemini text request uses `POST /interactions`, `x-goog-api-key`, and
 `Api-Revision: 2026-05-20`. The configured base URL is the `v1beta` API because
@@ -1029,7 +1031,7 @@ that response or structured provider-failure logs.
   API `uri` content from the exact provider offering limits.
 - xAI uses its own synchronous Responses codec for all text models. The `grok-4.5` route also accepts images.
 - OpenAI-compatible chat providers receive validated and sorted `messages[]` as provider-supported `role` and `content` items.
-- OpenAI Responses payload shape comes from the selected configured model's stable `request_profile`; model-specific web-search support comes from the selected model catalog entry. OpenAI Responses text calls run in background mode with stored responses so long provider work can be polled by llm-proxy while the caller waits on one REST request.
+- The selected model's `request_profile` determines the OpenAI Responses payload shape. Its catalog entry defines web-search support. The execution preference for structured requests determines whether the proxy worker waits for the initial response or polls a background resource.
 - Gemini receives user messages as `user_input` steps and system messages as
   `system_instruction`. The resolved route rejects each assistant message.
 - OpenAI-compatible Chat Completions adapters remain text-only and reject media declarations at startup.

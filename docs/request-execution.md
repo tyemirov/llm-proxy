@@ -140,8 +140,8 @@ base URL, and serialize the request body as `"web_search": true` or
 An ordinary request does not stream tokens, poll a job endpoint, or use a
 resume token.
 
-OpenAI Responses and Gemini 3-series Interactions use pollable upstream
-lifecycles. The proxy sends background requests and holds the client
+For ordinary requests, OpenAI Responses and Gemini 3-series Interactions use
+pollable upstream lifecycles. The proxy sends background requests and holds the client
 connection. It polls a nonblank resource id through `status=queued` and
 `status=in_progress`. The shared `pollable_resource` lifecycle makes the first
 resource read immediately. The selected transport declares the retry statuses,
@@ -290,6 +290,13 @@ Changing the execution preference for a retained key causes an intent conflict.
 An asynchronous key identifies one provider attempt. Replaying the submission
 returns its retained state, including a saved terminal error. The proxy retains
 the identity after the result expires and returns `410` for the expired result.
+
+For OpenAI Responses, the asynchronous worker sends one foreground request
+(`background: false`) with the effective `store` value. This includes requests
+with images. The call occupies an upstream slot until the response closes.
+If OpenAI returns `queued` or `in_progress`, the worker records an `uncertain`
+outcome and stops. Reads and replays return
+`409 structured_request_outcome_unknown` without polling or resubmitting to OpenAI.
 
 The proxy stores private records under
 `server.asset_store_path/structured-requests`. A record contains tenant, key, and intent hashes. It

@@ -13,9 +13,9 @@ info:
     The filename extension selects a supported audio MIME type. An unsupported
     extension returns HTTP 400 with invalid_audio_input. The upload byte limit
     applies. Gemini enforces its one-hour audio duration limit.
-    OpenAI Responses and background Gemini Interactions use stored pollable resources.
+    Background OpenAI Responses and background Gemini Interactions use pollable resources.
     OpenAI-compatible Chat Completions and Anthropic Messages complete
-    synchronously. Generation responses remain synchronous. A hosted duplicate
+    synchronously. Generation responses are synchronous by default. A hosted duplicate
     can return an active receipt. The proxy does not expose provider resource identifiers.
     For customer-owned credentials, OpenAI resource ids remain in memory only.
     The adapter does not cancel or delete stored Responses. The OpenAI account retention policy applies.
@@ -1596,8 +1596,10 @@ paths:
         when configured. Current Moonshot Kimi image routes preserve attachment
         order and exact bytes through Chat Completions Data URL blocks.
         Customer-owned structured requests may request asynchronous execution
-        without an overall work deadline. Read GET /v2/requests with the original
-        idempotency key for the result.
+        without an overall work deadline. For these requests, the proxy worker
+        makes one foreground OpenAI Responses call when routed to OpenAI.
+        A pending OpenAI reply leaves the outcome uncertain. Read GET /v2/requests
+        with the original idempotency key for the result.
       tags:
         - Proxy
       security:

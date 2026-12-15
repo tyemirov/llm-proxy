@@ -296,7 +296,7 @@ The startup composer accepts these codec and lifecycle combinations:
 
 The three Responses identifiers select closed protocol variations in one shared implementation.
 They identify wire behavior, independent of provider identity.
-OpenAI keeps background execution, polling, response synthesis, and its current text extraction rules.
+OpenAI uses foreground execution for asynchronous structured requests and supports background polling and synthesis for ordinary text.
 xAI keeps synchronous completion, image detail, caller tools, and reason-specific output-limit continuation.
 DashScope keeps synchronous completion, images without detail, and continuation after any error-free terminal `incomplete` result.
 Both synchronous variations send `store:false` and omit `background`.
@@ -765,12 +765,14 @@ Offerings use `request_profile` to select a stable payload shape:
 | `openai_responses_reasoning_tools` | Adds reasoning controls and enabled web-search tools. |
 | `minimax_chat_completions` | Sends `reasoning_split: true` for separate reasoning output. |
 
-OpenAI Responses text requests send `background: true` and the effective
-`store` value. llm-proxy polls the OpenAI response server-side until it
+For [asynchronous structured requests](request-execution.md#structured-json-output-and-reconciliation),
+the proxy worker sends `background: false` to OpenAI Responses. All other
+OpenAI Responses text requests send `background: true`. Both modes send the
+effective `store` value. In background mode, llm-proxy polls the response until it
 reaches a documented terminal state or the request's effective work budget
 expires. Only `queued` and `in_progress` are pending states; unknown states do
 not trigger polling. Only `completed` can produce a successful response.
-Plain REST callers use one `GET /`, `POST /`, or `POST /v2` request and receive
+Synchronous callers use one `GET /`, `POST /`, or `POST /v2` request and receive
 the final formatted answer; they do not stream, poll, or follow a separate
 resume endpoint. Separately published provider-specific deferred, batch, or
 asynchronous APIs are not implicit variants of these routes and are not
