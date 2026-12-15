@@ -60,7 +60,7 @@ func TestStructuredMessagesSubmitWithAsyncPreference(t *testing.T) {
 	const key = "review:async-submit"
 	input := MessagesRequestInput{
 		Messages: []MessageInput{{Role: "user", Content: "review"}}, Model: "gpt-6-sol", IdempotencyKey: key,
-		StructuredOutput: &StructuredOutputInput{JSONSchema: []byte(`{"type":"object"}`)}, RespondAsync: true,
+		StructuredOutput: &StructuredOutputInput{JSONSchema: []byte(`{"type":"object"}`)}, RespondAsync: true, ExecutionMode: "foreground",
 	}
 	request, err := NewMessagesRequest(input)
 	if err != nil {
@@ -73,6 +73,7 @@ func TestStructuredMessagesSubmitWithAsyncPreference(t *testing.T) {
 	client, err := NewClient(configuration, structuredClientDoer(func(request *http.Request) (*http.Response, error) {
 		if request.Method != http.MethodPost || request.URL.Path != "/v2" ||
 			request.Header.Get(llmproxycontract.HeaderPrefer) != llmproxycontract.PreferenceRespondAsync ||
+			request.Header.Get("X-LLM-Proxy-Execution-Mode") != "foreground" ||
 			request.Header.Get(llmproxycontract.HeaderIdempotencyKey) != key ||
 			request.Header.Get(llmproxycontract.HeaderRequestTimeoutSeconds) != "" {
 			t.Errorf("unexpected submission method=%s path=%s headers=%v", request.Method, request.URL.Path, request.Header)
@@ -98,6 +99,28 @@ func TestStructuredMessagesSubmitWithAsyncPreference(t *testing.T) {
 		if _, err := NewMessagesRequest(invalid); !errors.Is(err, ErrInvalidClientRequest) {
 			t.Fatalf("invalid async submission error=%v", err)
 		}
+	}
+}
+
+func TestStructuredMessagesExecutionMode(t *testing.T) {
+	input := MessagesRequestInput{
+		Messages: []MessageInput{{Role: "user", Content: "review"}}, Model: "gpt-6-sol", IdempotencyKey: "review:mode",
+		StructuredOutput: &StructuredOutputInput{JSONSchema: []byte(`{"type":"object"}`)}, ExecutionMode: "background",
+	}
+	request, err := NewMessagesRequest(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewNativeFinancialQuoteInput(strings.Repeat("a", 64), "openai", request); !errors.Is(err, ErrInvalidClientRequest) {
+		t.Fatalf("execution mode accepted in a quote: %v", err)
+	}
+	input.ExecutionMode = "auto"
+	if _, err := NewMessagesRequest(input); !errors.Is(err, ErrInvalidClientRequest) {
+		t.Fatalf("unknown execution mode: %v", err)
+	}
+	input.ExecutionMode, input.StructuredOutput = "foreground", nil
+	if _, err := NewMessagesRequest(input); !errors.Is(err, ErrInvalidClientRequest) {
+		t.Fatalf("execution mode without structured output: %v", err)
 	}
 }
 

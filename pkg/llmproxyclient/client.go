@@ -261,6 +261,8 @@ type MessagesRequestInput struct {
 	IdempotencyKey string
 	// RespondAsync selects asynchronous execution for native structured output without a work timeout.
 	RespondAsync bool
+	// ExecutionMode optionally selects foreground or background OpenAI generation for native structured output.
+	ExecutionMode llmproxycontract.ExecutionMode
 }
 
 // MessagesRequest is a validated v2 messages-only JSON POST request.
@@ -278,6 +280,7 @@ type MessagesRequest struct {
 	structuredOutput      *structuredOutput
 	idempotencyKey        string
 	respondAsync          bool
+	executionMode         llmproxycontract.ExecutionMode
 }
 
 // NewMessagesRequest validates v2 messages-only request input.
@@ -307,6 +310,9 @@ func NewMessagesRequest(input MessagesRequestInput) (MessagesRequest, error) {
 	}
 	if input.RespondAsync && (structuredOutput == nil || input.RequestTimeoutSeconds != nil) {
 		return MessagesRequest{}, fmt.Errorf("%w: respond-async requires structured_output and an omitted request timeout", ErrInvalidClientRequest)
+	}
+	if input.ExecutionMode != "" && (!input.ExecutionMode.Valid() || structuredOutput == nil) {
+		return MessagesRequest{}, fmt.Errorf("%w: execution mode requires foreground or background and structured_output", ErrInvalidClientRequest)
 	}
 	var requestTimeoutSeconds *int
 	if input.RequestTimeoutSeconds != nil {
@@ -342,6 +348,7 @@ func NewMessagesRequest(input MessagesRequestInput) (MessagesRequest, error) {
 		structuredOutput:      structuredOutput,
 		idempotencyKey:        idempotencyKey,
 		respondAsync:          input.RespondAsync,
+		executionMode:         input.ExecutionMode,
 	}, nil
 }
 
@@ -566,6 +573,9 @@ func (client Client) postMessagesPayload(contextValue context.Context, requestUR
 	}
 	if request.respondAsync {
 		httpRequest.Header.Set(llmproxycontract.HeaderPrefer, llmproxycontract.PreferenceRespondAsync)
+	}
+	if request.executionMode != "" {
+		httpRequest.Header.Set(llmproxycontract.HeaderExecutionMode, string(request.executionMode))
 	}
 
 	return client.readCompletionResponse(httpRequest)
