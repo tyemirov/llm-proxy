@@ -5622,6 +5622,11 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Features
 
+- [x] [F135] (P1) Let clients select upstream execution mode on individual structured OpenAI requests.
+  Keep background polling as the default. Support explicit foreground and background execution with synchronous or asynchronous admission. Reject invalid modes and incompatible routes before dispatch. Preserve the original key on replay and reject changes to the effective mode.
+  This supersedes the automatic selection in I376. The native POST /v2 header `X-LLM-Proxy-Execution-Mode` accepts `foreground` and `background` for structured OpenAI Responses requests with customer-owned credentials. The Go and Python clients and generated SDKs expose the option. Focused HTTP, replay, storage, capacity and race tests passed.
+  All 16 local CI gates passed on December 15, 2026, with 100.0% Go statement coverage.
+
 - [x] [F134] (P1) Move billing records from the dashboard to Billing history in the account menu.
   Evidence: On 2026-12-10 the dashboard showed Funding history, the Usage journal, and a View financial history action below the working controls. The customer asked for these records in an account-level place instead of the main dashboard.
   Resolved: the account menu has `Billing history`. It opens a separate view with Funding history, Balance activity (reservations and Ledger entries), and the Usage journal, and `Connections and usage` returns to the dashboard. Each panel states when it has no records, so the hidden-until-records rule is removed. `Continue payment` in funding history returns to the dashboard and continues that order in Add funds through a one-time handoff that the checkout takes when it mounts, then scrolls the checkout into view after the dashboard finishes its layout. Opening Billing history drops a handoff that no checkout took. Billing history reads the account again on each automatic update until it can show its panels. Usage refresh pauses while Billing history is open. `docs/tenant-connections.md` and `docs/hosted-billing.md` describe the new view.
