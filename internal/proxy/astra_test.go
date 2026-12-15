@@ -6,10 +6,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -217,6 +219,57 @@ func TestAstraFunctionCalls(t *testing.T) {
 	}
 }
 
+func TestAstraQualificationUsesSelectedModel(t *testing.T) {
+	const selected = "fixture-current-astra"
+	schema := astraCatalog(t).Schema()
+	for index := range schema.Models {
+		if schema.Models[index].ID == astraModel {
+			schema.Models[index].ID = selected
+		}
+	}
+	for _, provider := range schema.Providers {
+		for index := range provider.Offerings {
+			offering := &provider.Offerings[index]
+			if offering.Model == astraModel {
+				offering.Model = selected
+				offering.UpstreamModel = "fixture-upstream-astra"
+			}
+		}
+	}
+	catalog, err := proxy.NewProviderCatalog(schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LLM_PROXY_LIVE_OPENAI_MODEL", selected)
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Model string                  `json:"model"`
+			Tools []struct{ Type string } `json:"tools"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Model != "fixture-upstream-astra" {
+			t.Errorf("unexpected qualification request: model=%s err=%v", request.Model, err)
+		}
+		calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case len(request.Tools) == 0:
+			io.WriteString(w, `{"status":"completed","output_text":"{\"answer\":\"OK\"}"}`)
+		case request.Tools[0].Type == "function":
+			io.WriteString(w, `{"status":"completed","output":[{"type":"function_call","call_id":"answer_1","name":"answer","arguments":"{\"answer\":\"OK\"}"}]}`)
+		case strings.HasPrefix(request.Tools[0].Type, "web_search"):
+			io.WriteString(w, `{"status":"completed","output_text":"https://developers.openai.com"}`)
+		default:
+			t.Errorf("unexpected tool=%s", request.Tools[0].Type)
+		}
+	}))
+	defer upstream.Close()
+	exerciseAstraQualification(t, proxy.Configuration{ProviderCatalog: catalog, Endpoints: providerEndpointOverrides(map[string]string{"openai": upstream.URL}, nil)}, "fixture-key")
+	if calls.Load() != 3 {
+		t.Fatalf("qualification requests=%d want=3", calls.Load())
+	}
+}
+
 func TestAstraLive(t *testing.T) {
 	if os.Getenv("LLM_PROXY_LIVE_ASTRA") != "true" {
 		t.Skip("explicit live acceptance required")
@@ -225,9 +278,22 @@ func TestAstraLive(t *testing.T) {
 	if key == "" {
 		t.Fatal("OPENAI_API_KEY is required")
 	}
-	tenant := proxy.StandardManagedTenantTestConfiguration(TestSecret)
-	tenant.ProviderKeys["openai"] = key
-	router, err := buildRouterWithManagedTenant(t, proxy.Configuration{ProviderCatalog: astraCatalog(t), RequestTimeoutSeconds: 60}, zap.NewNop().Sugar(), tenant)
+	exerciseAstraQualification(t, proxy.Configuration{ProviderCatalog: testfixtures.ShippedProviderCatalog(t), RequestTimeoutSeconds: 60}, key)
+}
+
+func exerciseAstraQualification(t *testing.T, configuration proxy.Configuration, key string) {
+	t.Helper()
+	offering := proxy.OpenAIResponseQualificationOffering(t, configuration.ProviderCatalog, "low")
+	if offering.StructuredOutput == nil || !offering.CallerTools || !offering.WebSearch {
+		t.Fatalf("openai/%s must support schemas, caller tools and web search", offering.Model)
+	}
+	tenant := proxy.ManagedTenantTestConfiguration{
+		Secret:       TestSecret,
+		Defaults:     proxy.TenantDefaults{Provider: offering.Provider, Model: offering.Model},
+		ProviderKeys: map[string]string{offering.Provider: key},
+	}
+	configuration.AssetStorePath = t.TempDir()
+	router, err := buildRouterWithManagedTenant(t, configuration, zap.NewNop().Sugar(), tenant)
 	if err != nil {
 		t.Fatal("build Astra qualification proxy failed")
 	}
@@ -235,7 +301,7 @@ func TestAstraLive(t *testing.T) {
 	defer server.Close()
 	client := &http.Client{Timeout: 65 * time.Second}
 	for _, scenario := range []string{"structured", "function"} {
-		payload := `{"model":"openai/gpt-6-astra","reasoning":{"effort":"low"},"max_output_tokens":4096,"input":"Return the answer OK.",`
+		payload := `{"model":"openai/` + offering.Model + `","reasoning":{"effort":"low"},"max_output_tokens":4096,"input":"Return the answer OK.",`
 		if scenario == "structured" {
 			payload += `"text":{"format":{"type":"json_schema","name":"answer","schema":{"type":"object","properties":{"answer":{"type":"string","enum":["OK"]}},"required":["answer"],"additionalProperties":false}}}}`
 		} else {
@@ -280,9 +346,9 @@ func TestAstraLive(t *testing.T) {
 		if !accepted {
 			t.Fatalf("Astra %s did not return the expected typed result", scenario)
 		}
-		t.Logf("Astra live %s passed", scenario)
+		t.Logf("openai/%s qualification %s passed", offering.Model, scenario)
 	}
-	response, err := testhttp.Get(client, server.URL+"/?"+"provider=openai&model=gpt-6-astra&reasoning_effort=low&max_tokens=4096&web_search=true&prompt=Find+the+official+OpenAI+API+documentation+homepage+and+return+its+URL.", TestSecret)
+	response, err := testhttp.Get(client, server.URL+"/?provider=openai&model="+url.QueryEscape(offering.Model)+"&reasoning_effort=low&max_tokens=4096&web_search=true&prompt=Find+the+official+OpenAI+API+documentation+homepage+and+return+its+URL.", TestSecret)
 	if err != nil {
 		t.Fatal("Astra web search transport failed")
 	}
@@ -291,5 +357,5 @@ func TestAstraLive(t *testing.T) {
 	if err != nil || response.StatusCode != 200 || !strings.Contains(string(body), "openai.com") {
 		t.Fatalf("Astra web search status=%d", response.StatusCode)
 	}
-	t.Log("Astra live web search passed")
+	t.Logf("openai/%s qualification web search passed", offering.Model)
 }

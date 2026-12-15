@@ -78,14 +78,14 @@ var catalogEnvironmentNamePattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 
 // ProviderCatalogSchema is the strict persisted shape of configs/providers.yml.
 type ProviderCatalogSchema struct {
-	SchemaVersion   int                             `yaml:"schema_version"`
-	ModelMigrations []ProviderCatalogModelMigration `yaml:"model_migrations,omitempty"`
+	SchemaVersion     int                               `yaml:"schema_version"`
+	ModelMigrations   []ProviderCatalogModelMigration   `yaml:"model_migrations,omitempty"`
 	ModelReplacements []ProviderCatalogModelReplacement `yaml:"model_replacements,omitempty"`
-	Operations      []ModelOperationKind            `yaml:"operations"`
-	Publishers      []ModelPublisher                `yaml:"publishers"`
-	Families        []ModelFamily                   `yaml:"families"`
-	Models          []ProviderCatalogModel          `yaml:"models"`
-	Providers       []ProviderCatalogProvider       `yaml:"providers"`
+	Operations        []ModelOperationKind              `yaml:"operations"`
+	Publishers        []ModelPublisher                  `yaml:"publishers"`
+	Families          []ModelFamily                     `yaml:"families"`
+	Models            []ProviderCatalogModel            `yaml:"models"`
+	Providers         []ProviderCatalogProvider         `yaml:"providers"`
 }
 
 // ModelActivation is the explicit activation state of a persisted exact model.
@@ -272,7 +272,7 @@ type ProviderCatalogPrice struct {
 
 // ProviderCatalog is one validated immutable catalog snapshot.
 type ProviderCatalog struct {
-	replacements catalogReplacements
+	replacements  catalogReplacements
 	schema        ProviderCatalogSchema
 	runtimeSchema ProviderCatalogSchema
 	modelCatalog  ModelCatalog

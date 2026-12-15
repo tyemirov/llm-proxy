@@ -22,7 +22,7 @@ type storageTestConnection struct {
 	secret string
 }
 
-func createStorageTestConnection(t *testing.T, router http.Handler, providerKey string) storageTestConnection {
+func createStorageTestConnection(t *testing.T, router http.Handler, providerKey, model string) storageTestConnection {
 	t.Helper()
 	owner := managementSessionCookie(t, "response-storage-owner")
 	tenantID := requestManagementAccount(t, router, owner).Tenants[0].ID
@@ -34,7 +34,9 @@ func createStorageTestConnection(t *testing.T, router http.Handler, providerKey 
 	accountConnectionExchange(t, router, owner, http.MethodPut, "/tenants/"+tenantID+"/connections/openai", map[string]string{
 		"kind": "account_connection", "resource_id": id,
 	}, http.StatusOK)
-	saveManagementDefaults(t, router, owner, tenantID, storageTestModel, "")
+	accountConnectionExchange(t, router, owner, http.MethodPut, "/tenants/"+tenantID+"/defaults", map[string]string{
+		"provider": proxy.ProviderNameOpenAI, "model": model, "reasoning_effort": "",
+	}, http.StatusOK)
 	return storageTestConnection{owner: owner, path: "/connections/" + id, secret: generateManagementTenantSecret(t, router, owner, tenantID)}
 }
 
@@ -123,7 +125,7 @@ func TestAccountConnectionResponseStorage(t *testing.T) {
 	configuration := proxy.Configuration{Endpoints: providerEndpoints(upstream.URL, "openai"), AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600}
 	databasePath := filepath.Join(t.TempDir(), "connections.db")
 	router := newManagementRouterWithDatabasePath(t, configuration, databasePath)
-	connection := createStorageTestConnection(t, router, testManagementOpenAIKey)
+	connection := createStorageTestConnection(t, router, testManagementOpenAIKey, storageTestModel)
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 	const prompt = `{"messages":[{"role":"user","content":"Synthetic classification"}],"model":"gpt-6-luna"}`

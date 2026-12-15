@@ -777,7 +777,7 @@
           "model": {
             "type": "string",
             "title": "Model",
-            "description": "Name or alias of the model to use. Available names are returned by GET /v1/models.",
+            "description": "TypeSafe model name or alias. GET /v1/models?operation=typed_decision lists the available model IDs without a provider prefix.",
             "examples": [
               "jev-latest"
             ]

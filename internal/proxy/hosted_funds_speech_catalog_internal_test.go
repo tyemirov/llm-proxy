@@ -1,89 +1,27 @@
 package proxy
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 )
 
-func TestHostedFundsSpeechCatalogSettlesExactProviderUnits(t *testing.T) {
-	count := 0
-	for _, offering := range internalCanonicalProviderCatalog().ModelCatalog().Offerings {
-		if offering.WireContract != CatalogProtocolElevenLabsSpeech && offering.WireContract != CatalogProtocolElevenLabsConversion {
-			continue
-		}
-		count++
+func TestHostedInventorySpeechFinancialAcceptance(t *testing.T) {
+	for _, route := range hostedInventorySpeechRoutes(t) {
+		offering := route.offering
 		t.Run(offering.Provider+"/"+offering.Model, func(t *testing.T) {
 			database, _, management, _ := newHostedRatingFixture(t)
-			var calls atomic.Int64
-			upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-				calls.Add(1)
-				if request.Method != http.MethodPost || request.Header.Get("xi-api-key") != "hosted-voice-secret" {
-					t.Error("speech lost accepted platform authority")
-				}
-				var model string
-				if offering.WireContract == CatalogProtocolElevenLabsConversion {
-					if err := request.ParseMultipartForm(1 << 20); err != nil {
-						t.Error(err)
-						return
-					}
-					defer request.MultipartForm.RemoveAll()
-					model = request.FormValue("model_id")
-					file, _, err := request.FormFile("audio")
-					if err != nil {
-						t.Error(err)
-						return
-					}
-					defer file.Close()
-					data, err := io.ReadAll(file)
-					if err != nil || string(data) != "1234" {
-						t.Error("conversion changed its owned audio input")
-					}
-				} else {
-					var input struct {
-						Model string `json:"model_id"`
-					}
-					if err := json.NewDecoder(request.Body).Decode(&input); err != nil {
-						t.Error(err)
-						return
-					}
-					model = input.Model
-				}
-				if model != offering.ProviderModel {
-					t.Errorf("native model=%s want=%s", model, offering.ProviderModel)
-				}
-				writer.Header().Set("request-id", "funded-catalog-speech")
-				writer.Header().Set(speechCharacterCostHeader, "12.5")
-				if strings.HasSuffix(request.URL.Path, "/with-timestamps") {
-					writer.Header().Set("Content-Type", "application/json")
-					fmt.Fprintf(writer, `{"audio_base64":%q}`, base64.StdEncoding.EncodeToString([]byte("controlled audio")))
-				} else {
-					writer.Header().Set("Content-Type", "audio/mpeg")
-					fmt.Fprint(writer, "controlled audio")
-				}
-			}))
-			t.Cleanup(upstream.Close)
-			operation := ModelOperationSpeechGeneration
-			modes := []string{"plain", "timed"}
-			if offering.WireContract == CatalogProtocolElevenLabsConversion {
-				operation = ModelOperationSpeechConversion
-				modes = modes[:1]
-			}
-			server, worker, intent := newHostedSpeechUsageFixture(t, database, offering.Provider, offering.Model, upstream.URL, hostedSpeechFundsConfiguration(t, offering, operation))
+			upstream, calls := route.upstream(t)
+			pricing := controlledSpeechFundsConfiguration(t, route.catalog.ModelCatalog(), offering, route.operation)
+			server, worker, intent := route.serve(t, database, upstream.URL, pricing)
 			hostedSpeechHTTP(t, server, "unfunded", intent, http.StatusPaymentRequired)
 			if calls.Load() != 0 {
 				t.Fatal("unfunded speech reached the provider")
 			}
 			seedHostedFunds(t, database, 500)
-			for index, mode := range modes {
+			for index, mode := range route.modes {
 				body := intent
 				if mode == "timed" {
 					body = strings.Replace(body, `"timestamps":false`, `"timestamps":true`, 1)
@@ -119,8 +57,8 @@ func TestHostedFundsSpeechCatalogSettlesExactProviderUnits(t *testing.T) {
 				assertFundsCreditRemainder(t, database, numerator, denominator)
 			}
 			charges := ratingHTTPExchange(t, management, http.MethodGet, "/billing-accounts/billing-journal/charges", "", http.StatusOK)["charges"].([]any)
-			if len(charges) != len(modes) || calls.Load() != int64(len(modes)) {
-				t.Fatalf("charges=%d provider calls=%d expected=%d", len(charges), calls.Load(), len(modes))
+			if len(charges) != len(route.modes) || calls.Load() != int64(len(route.modes)) {
+				t.Fatalf("charges=%d provider calls=%d expected=%d", len(charges), calls.Load(), len(route.modes))
 			}
 			for _, value := range charges {
 				charge := value.(map[string]any)
@@ -130,16 +68,17 @@ func TestHostedFundsSpeechCatalogSettlesExactProviderUnits(t *testing.T) {
 			}
 		})
 	}
-	if count == 0 {
-		t.Fatal("catalog has no speech or conversion offerings")
-	}
 }
 
-// Supply rates and ceilings at the existing catalog/configuration boundary.
-// No reservation, rating, journal, or financial worker is replaced.
 func hostedSpeechFundsConfiguration(t *testing.T, offering ProviderOffering, operation string) func(*mediaOperationService) {
 	t.Helper()
-	catalog := internalCanonicalProviderCatalog().ModelCatalog()
+	return controlledSpeechFundsConfiguration(t, internalCanonicalProviderCatalog().ModelCatalog(), offering, operation)
+}
+
+// The synthetic price and ceiling belong only to the detached admission catalog.
+// Keep service dispatch and its registered adapters on the unmodified offering.
+func controlledSpeechFundsConfiguration(t *testing.T, catalog ModelCatalog, offering ProviderOffering, operation string) func(*mediaOperationService) {
+	t.Helper()
 	for index := range catalog.Offerings {
 		route := &catalog.Offerings[index]
 		if route.Provider == offering.Provider && route.Model == offering.Model {
@@ -158,7 +97,6 @@ func hostedSpeechFundsConfiguration(t *testing.T, offering ProviderOffering, ope
 		t.Fatal(err)
 	}
 	return func(service *mediaOperationService) {
-		service.catalog = settings.catalog
 		service.hostedAdmission = settings.mediaAdmission(service.providers)
 	}
 }

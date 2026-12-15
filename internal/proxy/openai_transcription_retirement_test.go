@@ -142,9 +142,13 @@ func TestOpenAITranscriptionRetirementLive(t *testing.T) {
 	if err != nil {
 		t.Fatal("LIVE_TRANSCRIPTION_AUDIO must name the qualification WAV file")
 	}
-	catalog := testfixtures.ProviderCatalog(t)
-	tenant := proxy.StandardManagedTenantTestConfiguration(TestSecret)
-	tenant.ProviderKeys["openai"] = key
+	catalog := testfixtures.ShippedProviderCatalog(t)
+	offering := qualificationDefaultOffering(t, catalog, proxy.ProviderNameOpenAI, proxy.ModelOperationDictation)
+	tenant := proxy.ManagedTenantTestConfiguration{
+		Secret:       TestSecret,
+		Defaults:     proxy.TenantDefaults{TranscriptionProvider: offering.Provider, TranscriptionModel: offering.Model},
+		ProviderKeys: map[string]string{offering.Provider: key},
+	}
 	router, err := buildRouterWithManagedTenant(t, proxy.Configuration{ProviderCatalog: catalog}, zap.NewNop().Sugar(), tenant)
 	if err != nil {
 		t.Fatal("build live qualification proxy failed")
@@ -152,7 +156,7 @@ func TestOpenAITranscriptionRetirementLive(t *testing.T) {
 	server := httptest.NewServer(router)
 	defer server.Close()
 	for _, endpoint := range []string{"/dictate", "/v1/audio/transcriptions"} {
-		status, body := requestOpenAITranscription(t, server.URL, endpoint, openAITranscriptionReplacement, audio)
+		status, body := requestOpenAITranscription(t, server.URL, endpoint, offering.Model, audio)
 		if status != 200 {
 			t.Fatalf("live transcription status=%d", status)
 		}
@@ -162,6 +166,6 @@ func TestOpenAITranscriptionRetirementLive(t *testing.T) {
 		if err := json.Unmarshal(body, &result); err != nil || !strings.Contains(strings.ToLower(result.Text), "quick brown fox") || !strings.Contains(strings.ToLower(result.Text), "lazy dog") {
 			t.Fatal("live transcript did not preserve the known speech fixture")
 		}
-		t.Logf("complete transcription passed: model=%s endpoint=%s", openAITranscriptionReplacement, strings.Split(endpoint, "?")[0])
+		t.Logf("complete transcription passed: model=%s endpoint=%s", offering.Model, strings.Split(endpoint, "?")[0])
 	}
 }

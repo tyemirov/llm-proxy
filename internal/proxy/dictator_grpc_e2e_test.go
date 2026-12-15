@@ -164,7 +164,7 @@ func TestDictatorSecondProviderUsesCatalogRegistration(t *testing.T) {
 			for index := range provider.Offerings {
 				if provider.Offerings[index].Model == proxy.ModelNameDictatorWhisperBase {
 					provider.Offerings[index].Model = modelID
-					provider.Offerings[index].UpstreamModel = "private-speech-fixture"
+					provider.Offerings[index].UpstreamModel = proxy.ModelNameDictatorWhisperBase
 				}
 			}
 			schema.Providers = append(schema.Providers, provider)
@@ -303,6 +303,9 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 	if err != nil || completed.State != "succeeded" || len(completed.Outputs) != 1 {
 		t.Fatalf("transcription=%+v error=%v", completed, err)
 	}
+	if completed.Model != model || fixture.transcriptionRequest.Load().GetModelSize() != "base" {
+		t.Fatalf("public model=%q native size=%q", completed.Model, fixture.transcriptionRequest.Load().GetModelSize())
+	}
 	output, err := client.GetAsset(ctx, completed.Outputs[0].AssetID)
 	if err != nil {
 		t.Fatal(err)
@@ -352,8 +355,11 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 			}
 		})
 	}
-	if request := fixture.extractionRequest.Load(); request == nil || request.DurationSeconds != 0.5 {
-		t.Fatalf("extraction duration was not preserved: %v", request)
+	if request := fixture.extractionRequest.Load(); request.GetModelSize() != "base" || request.DurationSeconds != 0.5 {
+		t.Fatalf("extraction controls were not preserved: %v", request)
+	}
+	if size := fixture.diarizationRequest.Load().GetModelSize(); size != "base" {
+		t.Fatalf("diarization model_size=%q, want base", size)
 	}
 	for index, controls := range []string{`{"model_size":"base","duration_seconds":2.75}`, `{"model_size":"base"}`} {
 		accepted, err := client.CreateMediaOperation(ctx, fmt.Sprintf("extraction-duration-%d", index), llmproxyclient.MediaOperationInput{Provider: provider, Model: model, Capability: "audio.voice.extract", Input: json.RawMessage(scenarios[4].input), Controls: json.RawMessage(controls)})
@@ -653,7 +659,7 @@ func (fixture *dictatorGRPCFixture) jobState(jobID string) int32 {
 }
 
 func (fixture *dictatorGRPCFixture) SubmitDiarizeAudioJob(_ context.Context, request *dictator.DiarizeAudioRequest) (*dictator.SubmitDiarizeAudioJobResponse, error) {
-	if request.AudioArtifactId != "private-input" || request.ModelSize != "base" || !request.IncludeWords || !request.IncludeSpeakers || !request.IncludeUtterances || !request.IncludeSpeakerSegments {
+	if request.AudioArtifactId != "private-input" || request.ModelSize == "" || !request.IncludeWords || !request.IncludeSpeakers || !request.IncludeUtterances || !request.IncludeSpeakerSegments {
 		return nil, status.Error(codes.InvalidArgument, "wrong diarization controls")
 	}
 	fixture.diarizationRequest.Store(request)
@@ -704,7 +710,7 @@ func (fixture *dictatorGRPCFixture) GetSynthesizeSpeechJob(_ context.Context, re
 }
 func (fixture *dictatorGRPCFixture) SubmitExtractReferenceSampleJob(_ context.Context, request *dictator.ExtractReferenceSampleRequest) (*dictator.SubmitExtractReferenceSampleJobResponse, error) {
 	fixture.extractionRequest.Store(request)
-	if request.SourceArtifactId != "private-input" || request.ModelSize != "base" || request.LanguageCode != "en" {
+	if request.SourceArtifactId != "private-input" || request.ModelSize == "" || request.LanguageCode != "en" {
 		return nil, status.Error(codes.InvalidArgument, "wrong extraction controls")
 	}
 	return &dictator.SubmitExtractReferenceSampleJobResponse{JobId: "private-extraction", State: dictator.ExtractReferenceSampleJobState_EXTRACT_REFERENCE_SAMPLE_JOB_STATE_QUEUED}, nil
@@ -797,15 +803,15 @@ func newDictatorAcceptanceUpstream(t *testing.T, provider string) (*dictatorGRPC
 
 func TestDictatorGatewayAcceptanceHarness(t *testing.T) {
 	fixture, listener := newDictatorAcceptanceUpstream(t, proxy.ProviderNameDictator)
-	client := newDictatorGatewayAcceptanceClient(t, listener.Addr().String(), fixture.token, "false")
-	exerciseDictatorGatewayAcceptance(t, client, []byte("fixture audio"), dictatorAcceptanceText{
+	client := newDictatorGatewayAcceptanceClient(t, testfixtures.ProviderCatalog(t), listener.Addr().String(), fixture.token, "false")
+	exerciseDictatorGatewayAcceptance(t, testfixtures.ProviderCatalog(t), client, []byte("fixture audio"), dictatorAcceptanceText{
 		transcript: "A clear transcript.", transcription: "A clear transcript.", diarization: "Speaker one.", alignment: "A", subtitles: "A clear transcript.",
 	})
 }
 
 func TestDictatorGranularModelsReachUpstream(t *testing.T) {
 	fixture, listener := newDictatorAcceptanceUpstream(t, proxy.ProviderNameDictator)
-	client := newDictatorGatewayAcceptanceClient(t, listener.Addr().String(), fixture.token, "false")
+	client := newDictatorGatewayAcceptanceClient(t, testfixtures.ProviderCatalog(t), listener.Addr().String(), fixture.token, "false")
 	ctx := t.Context()
 	asset, err := client.UploadAsset(ctx, llmproxyclient.AssetUploadInput{MIMEType: "audio/wav", Data: []byte("fixture audio")})
 	if err != nil {
@@ -842,7 +848,7 @@ func TestDictatorGranularModelsReachUpstream(t *testing.T) {
 
 func TestDictatorRejectsVoiceFromAnotherSynthesisEngine(t *testing.T) {
 	fixture, listener := newDictatorAcceptanceUpstream(t, proxy.ProviderNameDictator)
-	client := newDictatorGatewayAcceptanceClient(t, listener.Addr().String(), fixture.token, "false")
+	client := newDictatorGatewayAcceptanceClient(t, testfixtures.ProviderCatalog(t), listener.Addr().String(), fixture.token, "false")
 	voicesPage, err := client.GetMediaVoices(t.Context(), llmproxyclient.MediaVoiceQuery{Provider: proxy.ProviderNameDictator})
 	voices := voicesPage.Voices
 	if err != nil || len(voices) != 1 {

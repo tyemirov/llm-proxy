@@ -13,12 +13,13 @@ import (
 // accountDictatorAdapter binds every provider interaction to the tenant's
 // current account connection. The protocol-neutral adapter owns job handling.
 type accountDictatorAdapter struct {
-	provider  string
-	model     string
-	transport providerTransportDefinition
-	tenants   *managedTenantStore
-	store     *mediaOperationStore
-	assets    *tenantAssetStore
+	provider      string
+	model         string
+	upstreamModel string
+	transport     providerTransportDefinition
+	tenants       *managedTenantStore
+	store         *mediaOperationStore
+	assets        *tenantAssetStore
 }
 
 func (adapter *accountDictatorAdapter) bind(ctx context.Context, tenantID, reference string) (*dictatorMediaOperationAdapter, func(), error) {
@@ -26,7 +27,7 @@ func (adapter *accountDictatorAdapter) bind(ctx context.Context, tenantID, refer
 	if err != nil {
 		return nil, nil, err
 	}
-	bound := &dictatorMediaOperationAdapter{provider: adapter.provider, model: adapter.model, protocol: protocol, voiceAuthority: protocol.binding, assets: adapter.assets, store: adapter.store, pollInterval: 250 * time.Millisecond}
+	bound := &dictatorMediaOperationAdapter{provider: adapter.provider, model: adapter.model, upstreamModel: adapter.upstreamModel, protocol: protocol, voiceAuthority: protocol.binding, assets: adapter.assets, store: adapter.store, pollInterval: 250 * time.Millisecond}
 	return bound, closeConnection, nil
 }
 
@@ -46,12 +47,12 @@ func (adapter *accountDictatorAdapter) bindProtocol(ctx context.Context, tenantI
 		recordUsage, _ := ctx.Value(hostedMediaUsageContextKey{}).(func(journalUsageEvidenceInput) error)
 		transport = &hostedMediaGRPCConnection{next: connection, authorize: authorize, recordUsage: recordUsage}
 	}
-	protocol := &dictatorGRPCProtocol{provider: adapter.provider, model: adapter.model, connection: transport, token: settings.connectionValues[adapter.transport.authentication.Field], binding: binding, maxAssetBytes: adapter.assets.maxAssetBytes}
+	protocol := &dictatorGRPCProtocol{provider: adapter.provider, model: adapter.model, upstreamModel: adapter.upstreamModel, connection: transport, token: settings.connectionValues[adapter.transport.authentication.Field], binding: binding, maxAssetBytes: adapter.assets.maxAssetBytes}
 	return protocol, func() { _ = connection.Close() }, nil
 }
 
 func (adapter *accountDictatorAdapter) Validate(ctx context.Context, request MediaOperationAdapterRequest) (MediaOperationValidatedRequest, error) {
-	validated, err := (&dictatorMediaOperationAdapter{provider: adapter.provider, model: adapter.model, assets: adapter.assets}).Validate(ctx, request)
+	validated, err := (&dictatorMediaOperationAdapter{provider: adapter.provider, model: adapter.model, upstreamModel: adapter.upstreamModel, assets: adapter.assets}).Validate(ctx, request)
 	if err != nil || request.Capability != llmproxycontract.MediaCapabilityAudioSpeechGenerate {
 		return validated, err
 	}

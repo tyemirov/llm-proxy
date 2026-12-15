@@ -8,13 +8,16 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
+	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 )
 
 // This test qualifies the current gateway against the selected live upstream.
@@ -45,15 +48,16 @@ func TestDictatorGatewayLiveAcceptance(t *testing.T) {
 	if len(audio) < 12 || string(audio[:4]) != "RIFF" || string(audio[8:12]) != "WAVE" {
 		t.Fatal("live fixture must be a WAV recording of 'hello world'")
 	}
-	client := newDictatorGatewayAcceptanceClient(t, address, token, tls)
-	exerciseDictatorGatewayAcceptance(t, client, audio, dictatorAcceptanceText{
+	catalog := testfixtures.ShippedProviderCatalog(t)
+	client := newDictatorGatewayAcceptanceClient(t, catalog, address, token, tls)
+	exerciseDictatorGatewayAcceptance(t, catalog, client, audio, dictatorAcceptanceText{
 		transcript: "hello world", transcription: "hello", diarization: "hello", alignment: "hello", subtitles: "hello world",
 	})
 }
 
-func newDictatorGatewayAcceptanceClient(t *testing.T, address, token, tls string) llmproxyclient.Client {
+func newDictatorGatewayAcceptanceClient(t *testing.T, catalog *proxy.ProviderCatalog, address, token, tls string) llmproxyclient.Client {
 	t.Helper()
-	configuration := proxy.Configuration{AssetStorePath: t.TempDir(), MaxAssetBytes: 64 * 1024 * 1024, MediaOperationLifetimeSeconds: 900}
+	configuration := proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir(), MaxAssetBytes: 64 * 1024 * 1024, MediaOperationLifetimeSeconds: 900}
 	router := newManagementRouterWithDatabasePath(t, configuration, filepath.Join(t.TempDir(), "acceptance.sqlite"))
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
@@ -93,8 +97,46 @@ type dictatorAcceptanceText struct {
 	transcript, transcription, diarization, alignment, subtitles string
 }
 
+func dictatorAcceptanceRoutes(t *testing.T, catalog *proxy.ProviderCatalog, advertised []llmproxyclient.MediaCapabilityRoute) map[string]string {
+	t.Helper()
+	defaults := map[string]string{}
+	var synthesis string
+	for _, offering := range catalog.ModelCatalog().Offerings {
+		if offering.Provider != proxy.ProviderNameDictator {
+			continue
+		}
+		for _, operation := range offering.DefaultOperations {
+			defaults[operation] = offering.Model
+		}
+		// The extracted English reference requires Qwen even when preset
+		// synthesis is the provider's default.
+		if offering.ProviderModel == proxy.ModelNameDictatorQwen3TTS {
+			synthesis = offering.Model
+		}
+	}
+	if synthesis == "" {
+		t.Fatal("English reference voice acceptance requires a configured Dictator Qwen synthesis offering")
+	}
+	routes := map[string]string{
+		llmproxycontract.MediaCapabilityAudioTranscribe:     defaults[proxy.ModelOperationAudioTranscription],
+		llmproxycontract.MediaCapabilityAudioDiarize:        defaults[proxy.ModelOperationAudioDiarization],
+		llmproxycontract.MediaCapabilityAudioAlign:          defaults[proxy.ModelOperationAudioAlignment],
+		llmproxycontract.MediaCapabilitySubtitlesCreate:     defaults[proxy.ModelOperationSubtitleCreation],
+		llmproxycontract.MediaCapabilityAudioVoiceExtract:   defaults[proxy.ModelOperationVoiceExtraction],
+		llmproxycontract.MediaCapabilityAudioSpeechGenerate: synthesis,
+	}
+	for capability, model := range routes {
+		if model == "" || !slices.ContainsFunc(advertised, func(route llmproxyclient.MediaCapabilityRoute) bool {
+			return route.Provider == proxy.ProviderNameDictator && route.Capability == capability && route.Model == model
+		}) {
+			t.Fatalf("missing advertised Dictator route for %s with configured model %q", capability, model)
+		}
+	}
+	return routes
+}
+
 // The same assertions run against a local protocol fixture and the live provider.
-func exerciseDictatorGatewayAcceptance(t *testing.T, client llmproxyclient.Client, audio []byte, expected dictatorAcceptanceText) {
+func exerciseDictatorGatewayAcceptance(t *testing.T, catalog *proxy.ProviderCatalog, client llmproxyclient.Client, audio []byte, expected dictatorAcceptanceText) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
@@ -102,16 +144,7 @@ func exerciseDictatorGatewayAcceptance(t *testing.T, client llmproxyclient.Clien
 	if err != nil {
 		t.Fatal(err)
 	}
-	routes := map[string]bool{}
-	for _, route := range capabilities.Routes {
-		if route.Provider != proxy.ProviderNameDictator {
-			continue
-		}
-		switch route.Model {
-		case proxy.ModelNameDictatorWhisperBase, proxy.ModelNameDictatorWhisperLargeV3, proxy.ModelNameDictatorQwen3TTS, proxy.ModelNameDictatorSileroRU:
-			routes[route.Capability] = true
-		}
-	}
+	routes := dictatorAcceptanceRoutes(t, catalog, capabilities.Routes)
 	voicesPage, err := client.GetMediaVoices(ctx, llmproxyclient.MediaVoiceQuery{Provider: proxy.ProviderNameDictator})
 	voices := voicesPage.Voices
 	if err != nil || len(voices) == 0 {
@@ -128,18 +161,9 @@ func exerciseDictatorGatewayAcceptance(t *testing.T, client llmproxyclient.Clien
 		}
 		return encoded
 	}
-	dictatorModelForCapability := func(capability string) string {
-		if capability == "audio.speech.generate" {
-			return proxy.ModelNameDictatorQwen3TTS
-		}
-		return proxy.ModelNameDictatorWhisperBase
-	}
 	execute := func(capability string, input json.RawMessage, controls string) [][]byte {
 		t.Helper()
-		if !routes[capability] {
-			t.Fatalf("missing advertised capability %s", capability)
-		}
-		request := llmproxyclient.MediaOperationInput{Provider: proxy.ProviderNameDictator, Model: dictatorModelForCapability(capability), Capability: capability, Input: input, Controls: json.RawMessage(controls)}
+		request := llmproxyclient.MediaOperationInput{Provider: proxy.ProviderNameDictator, Model: routes[capability], Capability: capability, Input: input, Controls: json.RawMessage(controls)}
 		operation, err := client.CreateMediaOperation(ctx, "gateway-acceptance-"+capability, request)
 		if err != nil {
 			t.Fatalf("%s admission: %v", capability, err)
@@ -151,6 +175,9 @@ func exerciseDictatorGatewayAcceptance(t *testing.T, client llmproxyclient.Clien
 		result, err := client.WaitMediaOperation(ctx, operation.OperationID, 100*time.Millisecond)
 		if err != nil || result.State != "succeeded" {
 			t.Fatalf("%s state=%s error=%v provider_error=%v", capability, result.State, err, result.Error)
+		}
+		if result.Model != request.Model {
+			t.Fatalf("%s reported model %q, want %q", capability, result.Model, request.Model)
 		}
 		if result.Cost.Available || result.Cost.Reason == "" {
 			t.Fatalf("%s lacks explicit unavailable cost evidence", capability)
@@ -176,9 +203,9 @@ func exerciseDictatorGatewayAcceptance(t *testing.T, client llmproxyclient.Clien
 		}
 	}
 	source := jsonObject(map[string]string{"audio_asset_id": asset.AssetID})
-	transcription := execute("audio.transcribe", source, `{"language":"en"}`)
+	transcription := execute(llmproxycontract.MediaCapabilityAudioTranscribe, source, `{"language":"en"}`)
 	assertText(transcription, 1, 0, expected.transcription)
-	diarization := execute("audio.diarize", source, `{"language":"en","model_size":"base","utterance_gap_seconds":0.5}`)
+	diarization := execute(llmproxycontract.MediaCapabilityAudioDiarize, source, `{"language":"en","utterance_gap_seconds":0.5}`)
 	assertText(diarization, 1, 0, expected.diarization)
 	var diarized struct {
 		Words    []json.RawMessage `json:"words"`
@@ -188,13 +215,13 @@ func exerciseDictatorGatewayAcceptance(t *testing.T, client llmproxyclient.Clien
 		t.Fatal("diarization lacks words or speaker segments")
 	}
 	alignedInput := jsonObject(map[string]string{"audio_asset_id": asset.AssetID, "transcript": expected.transcript})
-	aligned := execute("audio.align", alignedInput, `{"language":"en","remove_punctuation":true}`)
+	aligned := execute(llmproxycontract.MediaCapabilityAudioAlign, alignedInput, `{"language":"en","remove_punctuation":true}`)
 	assertText(aligned, 2, 1, expected.alignment)
 	assertText(aligned, 2, 1, "-->")
-	subtitles := execute("subtitles.create", alignedInput, `{"language":"en","granularity":"sentence","group_size":2}`)
+	subtitles := execute(llmproxycontract.MediaCapabilitySubtitlesCreate, alignedInput, `{"language":"en","granularity":"sentence","group_size":2}`)
 	assertText(subtitles, 1, 0, expected.subtitles)
 	assertText(subtitles, 1, 0, "-->")
-	extracted := execute("audio.voice.extract", jsonObject(map[string]string{"audio_asset_id": asset.AssetID, "transcript": expected.transcript, "display_name": "Acceptance voice", "language": "en"}), `{"model_size":"base","duration_seconds":0.5}`)
+	extracted := execute(llmproxycontract.MediaCapabilityAudioVoiceExtract, jsonObject(map[string]string{"audio_asset_id": asset.AssetID, "transcript": expected.transcript, "display_name": "Acceptance voice", "language": "en"}), `{"duration_seconds":0.5}`)
 	if len(extracted) != 1 {
 		t.Fatal("voice extraction lacks its public result")
 	}
@@ -212,7 +239,7 @@ func exerciseDictatorGatewayAcceptance(t *testing.T, client llmproxyclient.Clien
 	if extractedID == "" {
 		t.Fatal("extracted voice missing from tenant discovery")
 	}
-	generated := execute("audio.speech.generate", jsonObject(map[string]string{"voice_id": extractedID, "text": "Hello world"}), `{"language":"en","text_format":"plain","sample_rate_hz":24000,"include_timeline":true}`)
+	generated := execute(llmproxycontract.MediaCapabilityAudioSpeechGenerate, jsonObject(map[string]string{"voice_id": extractedID, "text": "Hello world"}), `{"language":"en","text_format":"plain","sample_rate_hz":24000,"include_timeline":true}`)
 	if len(generated) != 2 {
 		t.Fatal("synthesis lacks audio and timeline")
 	}

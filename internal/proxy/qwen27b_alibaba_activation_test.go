@@ -82,13 +82,13 @@ func TestQwenCurrentAlibaba27BActivation(t *testing.T) {
 // Candidate coverage proves the existing transport with an explicitly injected
 // policy hypothesis. Actual provider support requires separate live qualification.
 func TestQwenCurrentAlibaba27BCandidateStructuredHTTP(t *testing.T) {
-	catalog := qwen27BStrictCandidateCatalog(t)
+	catalog := qwen27BStrictCandidateCatalog(t, testfixtures.ProviderCatalog(t))
 	qwen27BStrictCandidateHTTP(t, catalog)
 }
 
-func qwen27BStrictCandidateCatalog(t *testing.T) *proxy.ProviderCatalog {
+func qwen27BStrictCandidateCatalog(t *testing.T, source *proxy.ProviderCatalog) *proxy.ProviderCatalog {
 	t.Helper()
-	schema := testfixtures.ProviderCatalog(t).Schema()
+	schema := source.Schema()
 	for providerIndex := range schema.Providers {
 		provider := &schema.Providers[providerIndex]
 		if provider.ID != proxy.ProviderNameDashScope {
@@ -195,7 +195,8 @@ func TestQwenCurrentAlibaba27BLiveStrictProbe(t *testing.T) {
 	tenant.ProviderKeys = map[string]string{proxy.ProviderNameDashScope: key}
 	tenant.ProviderTextModels = map[string]string{proxy.ProviderNameDashScope: currentQwenSharedModel}
 	tenant.Defaults = proxy.TenantDefaults{Provider: proxy.ProviderNameDashScope, Model: currentQwenSharedModel}
-	router, err := buildRouterWithManagedTenant(t, proxy.Configuration{ProviderCatalog: qwen27BStrictCandidateCatalog(t), AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, Endpoints: providerEndpointOverrides(map[string]string{proxy.ProviderNameDashScope: baseURL}, nil)}, zap.NewNop().Sugar(), tenant)
+	catalog := qwen27BStrictCandidateCatalog(t, testfixtures.ShippedProviderCatalog(t))
+	router, err := buildRouterWithManagedTenant(t, proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, Endpoints: providerEndpointOverrides(map[string]string{proxy.ProviderNameDashScope: baseURL}, nil)}, zap.NewNop().Sugar(), tenant)
 	if err != nil {
 		t.Fatal(err)
 	}

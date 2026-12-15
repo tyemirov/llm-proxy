@@ -10,7 +10,7 @@ import (
 )
 
 type providerRegistry struct {
-	replacements catalogReplacements
+	replacements    catalogReplacements
 	catalog         *ProviderCatalog
 	definitions     map[providerID]providerDefinition
 	order           []providerID
@@ -224,7 +224,7 @@ func newProviderRegistry(configuration Configuration) *providerRegistry {
 	applyDefaultEndpointOverrides(configuration.ProviderCatalog.runtimeSchema, definitions, configuration.Endpoints)
 
 	registry := &providerRegistry{
-		replacements: configuration.ProviderCatalog.replacements,
+		replacements:    configuration.ProviderCatalog.replacements,
 		catalog:         configuration.ProviderCatalog,
 		definitions:     definitions,
 		order:           order,
@@ -308,6 +308,7 @@ func (registry *providerRegistry) forTenant(requestTenant tenant) *providerRegis
 	}
 	return &providerRegistry{
 		catalog:         registry.catalog,
+		replacements:    registry.replacements,
 		definitions:     definitions,
 		order:           registry.order,
 		aliases:         registry.aliases,

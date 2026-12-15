@@ -69,6 +69,17 @@ func NewTestRouter(t *testing.T, serverURL string) *gin.Engine {
 	return router
 }
 
+func qualificationDefaultOffering(t testing.TB, catalog *proxy.ProviderCatalog, provider, operation string) proxy.ProviderOffering {
+	t.Helper()
+	for _, offering := range catalog.ModelCatalog().Offerings {
+		if offering.Provider == provider && slices.Contains(offering.DefaultOperations, operation) {
+			return offering
+		}
+	}
+	t.Fatalf("no enabled %s default for %s", operation, provider)
+	return proxy.ProviderOffering{}
+}
+
 func catalogWithOpenAIDefaultFixture(t *testing.T, configure func(*proxy.ProviderCatalogOffering)) *proxy.ProviderCatalog {
 	t.Helper()
 	schema := testfixtures.ProviderCatalog(t).Schema()

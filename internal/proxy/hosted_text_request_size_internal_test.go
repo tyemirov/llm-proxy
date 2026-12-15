@@ -207,7 +207,7 @@ func TestHostedTextProviderBodiesDoNotRepeatCanonicalPayload(t *testing.T) {
 		t.Fatal("the packaged configuration has no hosted offerings")
 	}
 	upstream := newHostedTextSizeUpstream(t)
-	registry := newProviderRegistry(Configuration{ProviderCatalog: internalCanonicalProviderCatalog()})
+	registry := newProviderRegistry(Configuration{ProviderCatalog: internalShippedProviderCatalog(t)})
 	for identifier, definition := range registry.definitions {
 		values := map[string]string{}
 		for field := range definition.fields {

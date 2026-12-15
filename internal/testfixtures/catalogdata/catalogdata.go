@@ -18,6 +18,18 @@ const (
 	ShippedConfig    = "configs/config.yml"
 )
 
+// These model IDs belong to fixed wire examples shared by several test packages.
+const (
+	DefaultModel                 = "gpt-6.2-sol"
+	DefaultTranscriptionModel    = "gpt-transcribe"
+	ModelNameDashScopeQwen37Plus = "qwen3.7-plus"
+	ModelNameGemini36Flash       = "gemini-3.6-flash"
+	ModelNameGPT56               = "gpt-5.6"
+	ModelNameMiniMaxM27          = "minimax-m2.7"
+	ModelNameMoonshotKimiK3      = "kimi-k3"
+	ModelNameMuseSpark11         = "muse-spark-1.1"
+)
+
 // Read returns a fresh copy of a repository YAML input.
 func Read(path string) ([]byte, error) {
 	_, source, _, _ := runtime.Caller(0)

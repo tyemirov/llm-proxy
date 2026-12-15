@@ -15,6 +15,14 @@ import (
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 )
 
+// Standalone protocol fixtures use the native engine ID as their public selector.
+func newDictatorMediaOperationAdapter(provider, model string, protocol dictatorProtocol, assets *tenantAssetStore, store *mediaOperationStore, pollInterval time.Duration) (*dictatorMediaOperationAdapter, error) {
+	if protocol == nil || assets == nil || store == nil || pollInterval <= 0 {
+		return nil, errors.New("invalid Dictator adapter configuration")
+	}
+	return &dictatorMediaOperationAdapter{provider: provider, model: model, upstreamModel: model, protocol: protocol, assets: assets, store: store, pollInterval: pollInterval}, nil
+}
+
 type controlledDictatorProtocol struct {
 	submitRequest dictatorProtocolRequest
 	submit        dictatorProtocolObservation

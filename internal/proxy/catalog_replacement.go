@@ -1,6 +1,9 @@
 package proxy
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // ProviderCatalogModelReplacement is one immutable retirement in providers.yml.
 // Only saved selections follow this edge. Requests always require a current ID.
@@ -13,6 +16,12 @@ type ProviderCatalogModelReplacement struct {
 
 type replacementKey struct {
 	provider, operation, model string
+}
+
+// Saved selectors use the same spelling rules as normal route resolution.
+// Catalog declarations, receipts and usage retain their exact identifiers.
+func storedReplacementKey(provider, operation, model string) replacementKey {
+	return replacementKey{newProviderID(provider).string(), operation, textCutoverSourceKey(model)}.stored()
 }
 
 // Several audio capabilities share a single persisted transcription selection.
@@ -91,10 +100,24 @@ func compileCatalogReplacements(runtime ProviderCatalogSchema, catalog ModelCata
 	// retire. Project only the runtime copy and retain the persisted document.
 	for index := range runtime.ModelMigrations {
 		migration := &runtime.ModelMigrations[index]
-		if _, overlap := replacements.target(migration.Provider, migration.Operation, migration.SourceModel); overlap {
-			return catalogReplacements{}, fmt.Errorf("%w: field=model_migrations[%d] reason=duplicate_source model=%s", ErrInvalidModelCatalog, index, migration.SourceModel)
+		if migration.TargetModel == migration.SourceModel {
+			// Keep the original self-reference visible to migration validation.
+			continue
 		}
 		migration.TargetModel, _ = replacements.target(migration.Provider, migration.Operation, migration.TargetModel)
+		// A predecessor-only source can return to service and later retire
+		// again if both histories lead to the same selection. A marked text
+		// cutover rejects any later use of its source during startup.
+		target, overlap := replacements.target(migration.Provider, migration.Operation, migration.SourceModel)
+		if !overlap {
+			continue
+		}
+		marked := slices.ContainsFunc(managedTextCutovers[:], func(cutover managedTextCutover) bool {
+			return cutover.version == migration.ManagedSchemaVersion
+		})
+		if marked || target != migration.TargetModel {
+			return catalogReplacements{}, fmt.Errorf("%w: field=model_migrations[%d] reason=duplicate_source model=%s", ErrInvalidModelCatalog, index, migration.SourceModel)
+		}
 	}
 	return replacements, nil
 }

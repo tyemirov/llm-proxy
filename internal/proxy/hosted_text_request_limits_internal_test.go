@@ -98,11 +98,12 @@ func TestHostedTextReservationBoundsAnthropicCacheWrites(t *testing.T) {
 	}
 }
 
-// I356: the request input bound selects the price tier, so an ordinary
-// gpt-6.2-sol request reserves the short-context rates.
+// I356 uses a fixed two-tier price fixture to verify exact reservation amounts.
 func TestHostedTextReservationSelectsTierFromRequestInput(t *testing.T) {
+	catalog := internalCanonicalProviderCatalog().modelCatalog
+	verified := hostedInventoryVerificationTime(t, catalog)
 	settings, err := newHostedRuntimeSettings(&HostedConfiguration{Offerings: []HostedOfferingConfiguration{{Provider: "openai", Model: "gpt-6.2-sol", Operation: ModelOperationText, MaximumAttempts: 1,
-		Conditions: CatalogPriceConditions{BillingMode: "standard", ServiceTier: "standard"}}}}, internalCanonicalProviderCatalog().modelCatalog)
+		Conditions: CatalogPriceConditions{BillingMode: "standard", ServiceTier: "standard"}}}}, catalog)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +121,7 @@ func TestHostedTextReservationSelectsTierFromRequestInput(t *testing.T) {
 		{"request input and output", hostedTextRequestLimits{inputTokens: hostedTextLimitValue(6096), outputTokens: hostedTextLimitValue(4096)}, 7},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			snapshot, bounds, err := scope.pricing(CatalogProtocolOpenAIResponses, packagedHostedScopesDecisionTime, false, test.limits)
+			snapshot, bounds, err := scope.pricing(CatalogProtocolOpenAIResponses, verified, false, test.limits)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -242,9 +243,12 @@ func TestHostedRuntimeFundsOrdinaryRequestFromMinimumPurchase(t *testing.T) {
 
 	unresolved := func(want int64) func() bool {
 		return func() bool {
+			var requests []string
+			if err := database.database.Model(&managedChargeRecord{}).Where(&managedChargeRecord{State: chargeLimitUnresolved}).Pluck("request_id", &requests).Error; err != nil {
+				t.Fatal(err)
+			}
 			var count int64
-			if err := database.database.Model(&managedFundsReservationRecord{}).Where("state = ?", fundsReservationReconciliation).
-				Where("request_id IN (?)", database.database.Model(&managedChargeRecord{}).Select("request_id").Where("state = ?", chargeLimitUnresolved)).Count(&count).Error; err != nil {
+			if err := database.database.Model(&managedFundsReservationRecord{}).Where(map[string]any{"state": fundsReservationReconciliation, "request_id": requests}).Count(&count).Error; err != nil {
 				t.Fatal(err)
 			}
 			return count == want
@@ -262,11 +266,11 @@ func TestHostedRuntimeFundsOrdinaryRequestFromMinimumPurchase(t *testing.T) {
 func hostedRuntimeRetainedPrice(t *testing.T, database *gormManagedTenantDatabase, key string) restoredHostedPriceDocument {
 	t.Helper()
 	var request managedJournalRequestRecord
-	if err := database.database.Where("key_digest = ?", sha256Hex(key)).First(&request).Error; err != nil {
+	if err := database.database.Where(&managedJournalRequestRecord{KeyDigest: sha256Hex(key)}).First(&request).Error; err != nil {
 		t.Fatalf("read journal request %s: %v", key, err)
 	}
 	var retained managedPriceSnapshotRecord
-	if err := database.database.Where("request_id = ?", request.ID).First(&retained).Error; err != nil {
+	if err := database.database.Where(&managedPriceSnapshotRecord{RequestID: request.ID}).First(&retained).Error; err != nil {
 		t.Fatal(err)
 	}
 	_, document, err := restoreHostedPriceSnapshot(retained)

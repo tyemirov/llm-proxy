@@ -66,17 +66,21 @@ func managedTextCutoverTarget(providers *providerRegistry, provider, model strin
 			return target, true
 		}
 	}
-	return providers.replacements.target(provider, ModelOperationText, model)
+	key := storedReplacementKey(provider, ModelOperationText, model)
+	target, changed := providers.replacements.terminal[key]
+	if changed {
+		return target, true
+	}
+	return model, false
 }
 
 // This projection is confined to predecessor-schema validation. Current request
 // routing never resolves a retired selection through a replacement model.
 func projectTextCutoverPredecessorDefaults(providers *providerRegistry, defaults TenantDefaults) TenantDefaults {
-	if target, changed := managedTextCutoverTarget(providers, defaults.Provider, defaults.Model); changed {
-		defaults.Model = target
-	}
 	for _, route := range prepaidRoutes(&defaults) {
-		if target, changed := providers.replacements.target(*route.provider, route.operation, *route.model); changed {
+		if route.operation == ModelOperationText {
+			*route.model, _ = managedTextCutoverTarget(providers, *route.provider, *route.model)
+		} else if target, changed := providers.replacements.terminal[storedReplacementKey(*route.provider, route.operation, *route.model)]; changed {
 			*route.model = target
 		}
 	}

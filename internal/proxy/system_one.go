@@ -254,8 +254,15 @@ func (registry *providerRegistry) resolveSystemOneRequest(name string) (provider
 		model    typedDecisionModelDefinition
 	}
 	var candidates []route
+	retired := false
 	for _, identifier := range registry.order {
 		provider := registry.definitions[identifier]
+		// TypeSafe also accepts native names. Never forward an exact ID
+		// retired by this provider through that native-name path.
+		if _, removed := registry.replacements.direct[replacementKey{identifier.string(), ModelOperationTypedDecision, name}]; removed {
+			retired = true
+			continue
+		}
 		for _, model := range provider.typedDecisionModels {
 			resolved, _ := provider.resolvedTransport(model.transportIdentifier)
 			configured := resolved.credentialFor(endpointKindText) != "" && resolved.hostedGrantID == ""
@@ -270,7 +277,7 @@ func (registry *providerRegistry) resolveSystemOneRequest(name string) (provider
 			}
 		}
 	}
-	if len(candidates) == 1 {
+	if !retired && len(candidates) == 1 {
 		return candidates[0].provider, candidates[0].model, nil
 	}
 	return providerDefinition{}, typedDecisionModelDefinition{}, ErrUnknownModel

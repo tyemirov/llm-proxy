@@ -89,9 +89,13 @@ func newProviderSpeechAdapter(offering ProviderOffering, provider providerDefini
 	for _, control := range offering.Controls {
 		controls[control.ID] = control
 	}
-	route := ProviderCatalogService{Operation: operation, Transport: offering.Transport, Controls: offering.Controls, Limits: offering.Limits}
-	binding := providerServiceBinding(route, provider, codec) + ":" + offering.ProviderModel + ":" + provider.transports[offering.Transport].protocolParameters.SpeechRate
+	binding := speechExecutionBinding(offering, provider, operation, codec)
 	return &providerSpeechAdapter{offering: offering, provider: provider, tenants: tenants, store: store, assets: assets, controls: controls, binding: binding, revision: revision}
+}
+
+func speechExecutionBinding(offering ProviderOffering, provider providerDefinition, operation, codec string) string {
+	route := ProviderCatalogService{Operation: operation, Transport: offering.Transport, Controls: offering.Controls, Limits: offering.Limits}
+	return providerServiceBinding(route, provider, codec) + ":" + offering.ProviderModel + ":" + provider.transports[offering.Transport].protocolParameters.SpeechRate
 }
 
 func (adapter *providerConversionAdapter) Validate(ctx context.Context, request MediaOperationAdapterRequest) (MediaOperationValidatedRequest, error) {
@@ -101,10 +105,13 @@ func (adapter *providerConversionAdapter) Validate(ctx context.Context, request 
 		return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 	}
 	for id, value := range map[string]*float64{speechControlStability: controls.Stability, speechControlSimilarity: controls.SimilarityBoost, speechControlStyle: controls.Style} {
-		control := adapter.controls[id]
-		if value != nil && (*value < *control.Minimum || *value > *control.Maximum) {
+		control, supported := adapter.controls[id]
+		if value != nil && (!supported || *value < *control.Minimum || *value > *control.Maximum) {
 			return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 		}
+	}
+	if _, supported := adapter.controls[speechControlSpeakerBoost]; controls.UseSpeakerBoost != nil && !supported {
+		return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 	}
 	if controls.Seed != nil && float64(*controls.Seed) > *adapter.controls[speechControlSeed].Maximum {
 		return MediaOperationValidatedRequest{}, errMediaOperationInvalid

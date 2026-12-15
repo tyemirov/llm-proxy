@@ -15,12 +15,62 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+const (
+	vertexProjectDefaultModel = "gemini-4-hydrogen"
+	vertexProjectCarbonModel  = "gemini-4-carbon"
+)
+
+var vertexGemini4Models = []string{"gemini-4-neon", vertexProjectDefaultModel, vertexProjectCarbonModel}
+
+func TestGeminiCurrentModelsVertexQualificationSelection(t *testing.T) {
+	offerings := []proxy.ProviderOffering{
+		{Provider: "vertex", Model: "current", Operations: []string{proxy.ModelOperationText}},
+		{Provider: vertexProjectProvider, Model: "audio", Operations: []string{proxy.ModelOperationDictation}},
+		{Provider: vertexProjectProvider, Model: "current", ProviderModel: "native-model", Operations: []string{proxy.ModelOperationText}},
+		{Provider: vertexProjectProvider, Model: "another", Operations: []string{proxy.ModelOperationText}},
+	}
+	for _, scenario := range []struct {
+		selector string
+		want     []string
+	}{
+		{"", []string{"current", "another"}},
+		{"current", []string{"current"}},
+		{"native-model", nil},
+		{"vertex-project/current", nil},
+		{"audio", nil},
+		{"retired", nil},
+	} {
+		var got []string
+		for _, offering := range vertexQualificationOfferings(offerings, vertexProjectProvider, scenario.selector) {
+			got = append(got, offering.Model)
+		}
+		if !slices.Equal(got, scenario.want) {
+			t.Errorf("selector=%q got=%v want=%v", scenario.selector, got, scenario.want)
+		}
+	}
+}
+
+func TestGeminiCurrentModelsVertexQualificationCases(t *testing.T) {
+	offering := proxy.ProviderOffering{
+		ReasoningEffort:  &proxy.ReasoningEffortCapability{Efforts: []string{"minimal", "high"}},
+		StructuredOutput: &proxy.StructuredOutputPolicy{},
+		MediaInputs:      []string{"audio"},
+	}
+	if got := vertexQualificationCases(offering); !slices.Equal(got, []string{"default", "minimal", "high", "schema", "audio"}) {
+		t.Fatalf("qualification cases=%v", got)
+	}
+	if got := vertexQualificationCases(proxy.ProviderOffering{}); !slices.Equal(got, []string{"default"}) {
+		t.Fatalf("plain qualification cases=%v", got)
+	}
+}
 
 func TestGeminiCurrentModelsVertexOfferingActivation(t *testing.T) {
 	schema := testfixtures.ProviderCatalog(t).Schema()
@@ -333,7 +383,27 @@ func TestGeminiCurrentModelsVertexFailures(t *testing.T) {
 }
 
 func TestGeminiCurrentModelsVertexShippedRoute(t *testing.T) {
-	server, _ := vertexHTTPFixture(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, vertexSuccess) })
+	catalog := testfixtures.ShippedProviderCatalog(t)
+	selected := qualificationDefaultOffering(t, catalog, "vertex", proxy.ModelOperationText)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/publishers/google/models/"+selected.ProviderModel+":generateContent") || r.Header.Get("x-goog-api-key") != "vertex-key" {
+			t.Errorf("unexpected Vertex default dispatch: %s", r.URL.Path)
+		}
+		io.WriteString(w, vertexSuccess)
+	}))
+	defer upstream.Close()
+	configuration := proxy.Configuration{ProviderCatalog: catalog, Endpoints: providerEndpointOverrides(map[string]string{"vertex": upstream.URL}, nil)}
+	tenant := proxy.ManagedTenantTestConfiguration{
+		Secret:       TestSecret,
+		Defaults:     proxy.TenantDefaults{Provider: selected.Provider, Model: selected.Model},
+		ProviderKeys: map[string]string{selected.Provider: "vertex-key"},
+	}
+	router, err := buildRouterWithManagedTenant(t, configuration, zap.NewNop().Sugar(), tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(router)
+	defer server.Close()
 	response, err := testhttp.Get(http.DefaultClient, server.URL+"/?"+"provider=vertex&prompt=test", TestSecret)
 	if err != nil {
 		t.Fatal(err)

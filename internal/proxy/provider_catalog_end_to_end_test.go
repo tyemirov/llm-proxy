@@ -6,9 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-
-	"github.com/tyemirov/llm-proxy/internal/testhttp"
-
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -18,6 +15,9 @@ import (
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
+	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -51,7 +51,7 @@ func TestProviderCatalogDeclaresProviderSpecificResourceVisibilityPolicies(testi
 		},
 	}
 	observedPolicies := map[string]proxy.ProviderCatalogResourceVisibility{}
-	for _, provider := range testfixtures.ProviderCatalog(testingInstance).Schema().Providers {
+	for _, provider := range testfixtures.ShippedProviderCatalog(testingInstance).Schema().Providers {
 		if _, expected := expectedPolicies[provider.ID]; !expected {
 			continue
 		}
@@ -74,7 +74,7 @@ func TestProviderCatalogDeclaresProviderSpecificResourceVisibilityPolicies(testi
 }
 
 func TestProviderCatalogDeclaresGeminiInteractionsProtocolReference(testingInstance *testing.T) {
-	for _, provider := range testfixtures.ProviderCatalog(testingInstance).Schema().Providers {
+	for _, provider := range testfixtures.ShippedProviderCatalog(testingInstance).Schema().Providers {
 		if provider.ID != proxy.ProviderNameGemini {
 			continue
 		}
@@ -92,7 +92,7 @@ func TestProviderCatalogDeclaresGeminiInteractionsProtocolReference(testingInsta
 }
 
 func TestProviderCatalogProjectsProviderCardTaxonomy(testingInstance *testing.T) {
-	configuration := proxy.Configuration{ProviderCatalog: testfixtures.ProviderCatalog(testingInstance)}
+	configuration := proxy.Configuration{ProviderCatalog: testfixtures.ShippedProviderCatalog(testingInstance)}
 	router := newManagementRouterWithDatabasePath(testingInstance, configuration, filepath.Join(testingInstance.TempDir(), "managed-tenants.db"))
 	sessionCookie := managementSessionCookie(testingInstance, "tauth-provider-card-owner")
 	tenantPath := managementDefaultTenantTestPath(testingInstance, router, sessionCookie, "")
@@ -103,52 +103,89 @@ func TestProviderCatalogProjectsProviderCardTaxonomy(testingInstance *testing.T)
 	if response.Code != http.StatusOK {
 		testingInstance.Fatalf("provider card profile status=%d body=%s", response.Code, response.Body.String())
 	}
+	type familyCard struct {
+		ID    string `json:"id"`
+		Label string `json:"label"`
+	}
+	type providerCard struct {
+		ID                string       `json:"id"`
+		Label             string       `json:"label"`
+		KeyAcquisitionURL string       `json:"key_acquisition_url"`
+		APIServiceLabel   string       `json:"api_service_label"`
+		ModelFamilies     []familyCard `json:"model_families"`
+		Capabilities      []string     `json:"capabilities"`
+		TextDefaultModel  string       `json:"text_default_model"`
+		SpeechDefault     string       `json:"speech_default_model"`
+		Transcription     string       `json:"transcription_default_model"`
+	}
 	var profile struct {
-		Providers []struct {
-			ID                string `json:"id"`
-			Label             string `json:"label"`
-			KeyAcquisitionURL string `json:"key_acquisition_url"`
-			APIServiceLabel   string `json:"api_service_label"`
-			ModelFamilies     []struct {
-				Label string `json:"label"`
-			} `json:"model_families"`
-			Capabilities []string `json:"capabilities"`
-		} `json:"providers"`
+		Providers []providerCard `json:"providers"`
 	}
 	if decodeError := json.Unmarshal(response.Body.Bytes(), &profile); decodeError != nil {
 		testingInstance.Fatalf("decode provider card profile: %v", decodeError)
 	}
-	expected := map[string]struct {
-		apiServiceLabel string
-		families        []string
-		capabilities    []string
-	}{
-		proxy.ProviderNameOpenAI:      {apiServiceLabel: "OpenAI API", families: []string{"GPT-6", "GPT-5", "GPT Transcribe", "GPT Image"}, capabilities: []string{proxy.ModelOperationText, proxy.PublicModelCapabilityImageInput, proxy.ModelOperationDictation, proxy.ModelOperationImageGeneration, proxy.ModelOperationImageEditing}},
-		proxy.ProviderNameDashScope:   {apiServiceLabel: "Alibaba Cloud", families: []string{"Qwen", "Qwen3.8"}, capabilities: []string{proxy.ModelOperationText, proxy.PublicModelCapabilityImageInput}},
-		proxy.ProviderNameGemini:      {apiServiceLabel: "Gemini API", families: []string{"Gemini"}, capabilities: []string{proxy.ModelOperationText, proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityAudioInput, proxy.ModelOperationDictation}},
-		proxy.ProviderNameMeta:        {apiServiceLabel: "Meta API", families: []string{"Muse Spark", "Muse Ember", "Muse Wonder"}, capabilities: []string{proxy.ModelOperationText}},
-		proxy.ProviderNameSiliconFlow: {apiServiceLabel: "SiliconFlow API", families: []string{"DeepSeek R1", "SenseVoice"}, capabilities: []string{proxy.ModelOperationText, proxy.ModelOperationDictation}},
+	var schema proxy.ProviderCatalogSchema
+	if err := yaml.Unmarshal(catalogdata.YAML(testingInstance, catalogdata.ShippedProviders), &schema); err != nil {
+		testingInstance.Fatal(err)
 	}
-	observed := map[string]bool{}
-	for _, provider := range profile.Providers {
-		if provider.ID == proxy.ProviderNameDashScope && (provider.Label != "Alibaba Cloud" || provider.KeyAcquisitionURL != "https://www.alibabacloud.com/help/en/model-studio/get-api-key") {
-			testingInstance.Fatalf("Alibaba Cloud setup label=%q URL=%q", provider.Label, provider.KeyAcquisitionURL)
+	families := make(map[string]familyCard)
+	for _, family := range schema.Families {
+		families[family.ID] = familyCard{ID: family.ID, Label: family.Label}
+	}
+	models := make(map[string]familyCard)
+	for _, model := range schema.Models {
+		if model.Enabled == proxy.ModelEnabled {
+			models[model.ID] = families[model.Family]
 		}
-		expectedProvider, required := expected[provider.ID]
-		if !required {
+	}
+	var expected []providerCard
+	for _, provider := range schema.Providers {
+		if provider.Enabled == proxy.ModelDisabled || provider.ConnectionOwnership != proxy.CatalogProviderConnectionTenant {
 			continue
 		}
-		familyLabels := make([]string, 0, len(provider.ModelFamilies))
-		for _, family := range provider.ModelFamilies {
-			familyLabels = append(familyLabels, family.Label)
+		card := providerCard{
+			ID: provider.ID, Label: provider.Label, KeyAcquisitionURL: provider.KeyAcquisitionURL, APIServiceLabel: provider.APIServiceLabel,
+			ModelFamilies: []familyCard{}, Capabilities: []string{},
 		}
-		if provider.APIServiceLabel != expectedProvider.apiServiceLabel || !slices.Equal(familyLabels, expectedProvider.families) || !slices.Equal(provider.Capabilities, expectedProvider.capabilities) {
-			testingInstance.Fatalf("provider card taxonomy provider=%s API=%q families=%v capabilities=%v", provider.ID, provider.APIServiceLabel, familyLabels, provider.Capabilities)
+		addCapability := func(capability string) {
+			if !slices.Contains(card.Capabilities, capability) {
+				card.Capabilities = append(card.Capabilities, capability)
+			}
 		}
-		observed[provider.ID] = true
+		for _, offering := range provider.Offerings {
+			family, enabled := models[offering.Model]
+			if !enabled || offering.Enabled == proxy.ModelDisabled {
+				continue
+			}
+			if !slices.Contains(card.ModelFamilies, family) {
+				card.ModelFamilies = append(card.ModelFamilies, family)
+			}
+			for _, operation := range offering.Operations {
+				addCapability(operation)
+			}
+			for _, media := range offering.MediaInputs {
+				addCapability(media + "_input")
+			}
+			for _, operation := range offering.DefaultOperations {
+				switch operation {
+				case proxy.ModelOperationText:
+					card.TextDefaultModel = offering.Model
+				case proxy.ModelOperationSpeechGeneration:
+					card.SpeechDefault = offering.Model
+				case proxy.ModelOperationDictation, proxy.ModelOperationAudioTranscription, proxy.ModelOperationAudioDiarization, proxy.ModelOperationAudioAlignment, proxy.ModelOperationSubtitleCreation:
+					card.Transcription = offering.Model
+				}
+			}
+		}
+		expected = append(expected, card)
 	}
-	if len(observed) != len(expected) {
-		testingInstance.Fatalf("provider card identities=%v want=%v", observed, expected)
+	if len(profile.Providers) != len(expected) {
+		testingInstance.Fatalf("management returned %d provider cards, want %d", len(profile.Providers), len(expected))
+	}
+	for index, card := range expected {
+		if !reflect.DeepEqual(profile.Providers[index], card) {
+			testingInstance.Errorf("provider card=%+v want=%+v", profile.Providers[index], card)
+		}
 	}
 }
 

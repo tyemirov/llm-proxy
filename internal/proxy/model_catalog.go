@@ -409,6 +409,8 @@ func validateProviderOfferings(offerings []ProviderOffering, catalog validatedMo
 		mediaCapabilities.Limits = mediaCapabilityLimits(offering)
 		var speechRouteError error
 		switch offering.WireContract {
+		case CatalogProtocolDictatorSpeechV1:
+			speechRouteError = validateDictatorOffering(offering, fieldPrefix)
 		case CatalogProtocolElevenLabsSpeech:
 			speechRouteError = validateSpeechGenerationOffering(mediaCapabilities, fieldPrefix)
 		case CatalogProtocolElevenLabsConversion:

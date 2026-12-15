@@ -255,6 +255,142 @@ func speechConversionInput(t *testing.T, client llmproxyclient.Client) llmproxyc
 	return llmproxyclient.MediaOperationInput{Capability: "audio.speech.convert", Provider: "elevenlabs", Model: "eleven_multilingual_sts_v2", Input: json.RawMessage(fmt.Sprintf(`{"voice_id":%q,"audio_asset_id":%q}`, page.Voices[0].VoiceID, asset.AssetID)), Controls: json.RawMessage(`{"input_format":"other","output_format":"mp3_44100_128"}`)}
 }
 
+func TestProviderSpeechConversionCatalogRequiredControls(t *testing.T) {
+	for _, name := range []string{"input_format", "output_format", "stability", "similarity_boost", "seed", "remove_background_noise", "style", "use_speaker_boost"} {
+		t.Run("without "+name, func(t *testing.T) {
+			catalog := testfixtures.ModelCatalog(t)
+			index := slices.IndexFunc(catalog.Offerings, func(offering proxy.ProviderOffering) bool {
+				return offering.WireContract == proxy.CatalogProtocolElevenLabsConversion
+			})
+			if index < 0 {
+				t.Fatal("missing conversion fixture")
+			}
+			offering := &catalog.Offerings[index]
+			offering.Controls = slices.DeleteFunc(offering.Controls, func(control proxy.CatalogControl) bool {
+				return control.ID == name
+			})
+			_, err := proxy.NewCatalogService(catalog)
+			optional := name == "style" || name == "use_speaker_boost"
+			if (err == nil) != optional {
+				t.Fatalf("removed %q, want valid=%v, got %v", name, optional, err)
+			}
+		})
+	}
+}
+
+func TestProviderSpeechWithoutOptionalVoiceControls(t *testing.T) {
+	for _, protocol := range []struct {
+		name, source string
+		input        func(*testing.T, llmproxyclient.Client) llmproxyclient.MediaOperationInput
+	}{
+		{"conversion", "eleven_multilingual_sts_v2", speechConversionInput},
+		{"generation", "eleven_multilingual_v2", speechGenerationInput},
+	} {
+		t.Run(protocol.name, func(t *testing.T) {
+			model := "fixture-" + protocol.name
+			var posts atomic.Int32
+			client, _, _ := speechFixture(t, "elevenlabs", func(w http.ResponseWriter, r *http.Request) {
+				posts.Add(1)
+				switch r.URL.Path {
+				case "/v1/speech-to-speech/native-voice":
+					if err := r.ParseMultipartForm(1 << 20); err != nil {
+						t.Error(err)
+						return
+					}
+					defer r.MultipartForm.RemoveAll()
+					if _, present := r.MultipartForm.Value["voice_settings"]; present || r.FormValue("model_id") != model {
+						t.Errorf("conversion fields=%v", r.MultipartForm.Value)
+					}
+				case "/v1/text-to-speech/native-voice":
+					var body map[string]any
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+						t.Error(err)
+						return
+					}
+					if _, present := body["voice_settings"]; present || body["model_id"] != model {
+						t.Errorf("generation fields=%v", body)
+					}
+				default:
+					t.Errorf("unexpected native path %s", r.URL.Path)
+				}
+				w.Header().Set("Content-Type", "audio/mpeg")
+				w.Header().Set("request-id", "private-speech-request")
+				_, _ = w.Write([]byte{1, 2})
+			}, func(configuration *proxy.Configuration) {
+				schema := configuration.ProviderCatalog.Schema()
+				for index := range schema.Models {
+					if schema.Models[index].ID == protocol.source {
+						schema.Models[index].ID = model
+					}
+				}
+				for _, provider := range schema.Providers {
+					for index := range provider.Offerings {
+						offering := &provider.Offerings[index]
+						if offering.Model == protocol.source {
+							offering.Model, offering.UpstreamModel = model, model
+							offering.Controls = slices.DeleteFunc(offering.Controls, func(control proxy.CatalogControl) bool {
+								return control.ID == "style" || control.ID == "use_speaker_boost"
+							})
+						}
+					}
+				}
+				catalog, err := proxy.NewProviderCatalog(schema)
+				if err != nil {
+					t.Fatal(err)
+				}
+				configuration.ProviderCatalog = catalog
+			})
+			base := protocol.input(t, client)
+			base.Model = model
+			capabilities, err := client.GetMediaCapabilities(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			index := slices.IndexFunc(capabilities.Routes, func(route llmproxyclient.MediaCapabilityRoute) bool {
+				return route.Provider == base.Provider && route.Model == model && route.Capability == base.Capability
+			})
+			if index < 0 {
+				t.Fatalf("missing %s route", model)
+			}
+			for _, encoded := range capabilities.Routes[index].Controls {
+				var control proxy.CatalogControl
+				if err := json.Unmarshal(encoded, &control); err != nil {
+					t.Fatal(err)
+				}
+				if control.ID == "style" || control.ID == "use_speaker_boost" {
+					t.Fatalf("unsupported control advertised: %s", control.ID)
+				}
+			}
+			for _, setting := range []struct {
+				name  string
+				value any
+			}{{"style", 0}, {"use_speaker_boost", false}} {
+				input := base
+				var controls map[string]any
+				if err := json.Unmarshal(base.Controls, &controls); err != nil {
+					t.Fatal(err)
+				}
+				controls[setting.name] = setting.value
+				input.Controls, _ = json.Marshal(controls)
+				_, err := client.CreateMediaOperation(t.Context(), "unsupported-"+setting.name, input)
+				if httpFailureStatus(err) != http.StatusBadRequest || posts.Load() != 0 {
+					t.Fatalf("%s=%v error=%v submissions=%d", setting.name, setting.value, err, posts.Load())
+				}
+			}
+			accepted, err := client.CreateMediaOperation(t.Context(), "absent-voice-controls", base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			result, err := client.WaitMediaOperation(ctx, accepted.OperationID, time.Millisecond)
+			if err != nil || result.State != "succeeded" || result.Model != model || posts.Load() != 1 {
+				t.Fatalf("operation=%+v error=%v submissions=%d", result, err, posts.Load())
+			}
+		})
+	}
+}
+
 func TestProviderSpeechConversionRawInputAndOptionalSettings(t *testing.T) {
 	client, database, _ := speechFixture(t, "elevenlabs", func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseMultipartForm(1 << 20); err != nil {
@@ -467,6 +603,7 @@ func TestProviderSpeechConversionRetainsUncertainReceiptStorageFailure(t *testin
 func TestProviderSpeechConversionCatalogRejectsInvalidCompositions(t *testing.T) {
 	for name, change := range map[string]func(*proxy.ProviderOffering){
 		"wrong codec":      func(o *proxy.ProviderOffering) { o.WireContract = proxy.CatalogProtocolElevenLabsAlignment },
+		"wrong lifecycle":  func(o *proxy.ProviderOffering) { o.ExecutionLifecycle = "pollable_resource" },
 		"missing controls": func(o *proxy.ProviderOffering) { o.Controls = nil },
 		"text behavior":    func(o *proxy.ProviderOffering) { o.WebSearch = true },
 		"unknown control":  func(o *proxy.ProviderOffering) { o.Controls[0].ID = "unknown" },
@@ -475,6 +612,8 @@ func TestProviderSpeechConversionCatalogRejectsInvalidCompositions(t *testing.T)
 			o.Controls[1] = proxy.CatalogControl{ID: "input_format", Kind: "boolean"}
 		},
 		"unbounded stability": func(o *proxy.ProviderOffering) { value := 2.0; o.Controls[2].Maximum = &value },
+		"unbounded style":     func(o *proxy.ProviderOffering) { value := 2.0; o.Controls[4].Maximum = &value },
+		"wrong boost kind":    func(o *proxy.ProviderOffering) { o.Controls[5].Kind = proxy.CatalogControlStringList },
 		"unbounded seed":      func(o *proxy.ProviderOffering) { value := 4294967296.0; o.Controls[6].Maximum = &value },
 		"account noise flag":  func(o *proxy.ProviderOffering) { o.Controls[7].AccountDependent = true },
 	} {
@@ -544,7 +683,13 @@ func TestProviderSpeechConversionRejectsChangedDependenciesBeforeDispatch(t *tes
 				posts.Add(1)
 				w.Header().Set("Content-Type", "audio/mpeg")
 				_, _ = w.Write([]byte{1, 2})
-			}, func(configuration *proxy.Configuration) { root = configuration.AssetStorePath })
+			}, func(configuration *proxy.Configuration) {
+				root = configuration.AssetStorePath
+				if scenario == "binding" {
+					// Startup rejects a changed binding. Exercise the running worker's check.
+					configuration.MediaOperationClaimRenewalSeconds = 1
+				}
+			})
 			input := speechConversionInput(t, client)
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
@@ -565,7 +710,7 @@ func TestProviderSpeechConversionRejectsChangedDependenciesBeforeDispatch(t *tes
 			case "credential":
 				updates["credential_reference"] = "obsolete"
 			case "voice":
-				if err := database.Table("media_voice_records").Where("1 = 1").Update("authority", "obsolete").Error; err != nil {
+				if err := database.Table("media_voice_records").Where(map[string]any{"voice_id": fields["voice_id"]}).Update("authority", "obsolete").Error; err != nil {
 					t.Fatal(err)
 				}
 			case "metadata", "content":
@@ -577,10 +722,13 @@ func TestProviderSpeechConversionRejectsChangedDependenciesBeforeDispatch(t *tes
 					t.Fatal(err)
 				}
 			}
-			if err := database.Table("media_operation_records").Where("operation_id = ?", operation.OperationID).Updates(updates).Error; err != nil {
+			if err := database.Table("media_operation_records").Where(map[string]any{"operation_id": operation.OperationID}).Updates(updates).Error; err != nil {
 				t.Fatal(err)
 			}
-			result, err = restart().WaitMediaOperation(ctx, operation.OperationID, time.Millisecond)
+			if scenario != "binding" {
+				client = restart()
+			}
+			result, err = client.WaitMediaOperation(ctx, operation.OperationID, time.Millisecond)
 			if err != nil || result.State != "failed" || posts.Load() != 1 {
 				t.Fatalf("changed dependency=%+v error=%v submissions=%d", result, err, posts.Load())
 			}
