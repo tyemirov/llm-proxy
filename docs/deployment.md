@@ -180,10 +180,16 @@ Publication and activation consume that exact release.
 Retries reuse completed state and reject conflicting immutable state.
 The selected app transaction reads no unrelated app repository.
 
-This repository owns one production declaration:
-`.mprlab/deploy/resources.yml`. It declares the container image and service,
-retained data volume, HTTP endpoints, Caddy route, public health observations,
-GitHub Pages publication, and private inputs.
+The production manifest is `.mprlab/deploy/resources.yml`.
+The Compose service selects the `llm-proxy-image` artifact and the
+`llm-proxy-registry` entry in `resources.ghcr.repositories`. This entry
+references the existing `ghcr.io/tyemirov/llm-proxy` repository.
+The GitHub Pages site declares its snapshot in `targets.github_pages.sites[].snapshot`.
+It keeps the `website` binding for immutable snapshots and activates the site
+on the `gh-pages` branch of `tyemirov/llm-proxy`.
+
+The manifest also declares the retained data volume, HTTP endpoints, Caddy
+route, public health observations, and private inputs.
 Runtime readiness uses the existing `http` endpoint at `llm-proxy:8080/healthz`.
 It requires HTTP 200 through the same alias that public API routing uses.
 The API route keeps the resource ID `llm-proxy-public-api` for reconciliation of the existing shared configuration.

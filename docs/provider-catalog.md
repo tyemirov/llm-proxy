@@ -122,7 +122,7 @@ Use M031R for each run. Record each affected provider, operation, exact ID, evid
 2. Add a new model and its offering in `configs/providers.yml`. For an existing model on another provider, add only the offering. Qualify an unverified route with `enabled: false` and the [disposable harness](development.md#local-provider-credentials). Use the existing transport and its native `upstream_model`. Check reasoning, media, controls and prices for every operation you enable.
 3. Review `verification.model`, `default_operations` and any control that names another model. Update `hosted.offerings` in `configs/config.yml` for each change in prepaid eligibility. A new family or provider also needs a [logo mapping](provider-model-icons.md#implementation). Models in an existing family use that mapping automatically.
 4. Before retiring a route, move explicit callers, enable the qualified replacement, and remove the old operation from discovery. Append one `model_replacements` record per retired provider, operation and source. Keep all previous records intact. A shared model may remain enabled on another provider.
-5. Run `make test-provider-catalog`, `make test-live-candidate-contract`, `make test-live-provider-harness` and the [hosted checks](hosted-billing.md#text-price-admission). The current inventory drives route, price, control, default, verification and saved-selection checks. The [protocol examples](../tests/testdata/protocol/README.md) remain independent. Run final CI after qualification and review.
+5. Run `make test-provider-catalog`. For affected candidate, harness, or hosted behavior, select `make test-live-candidate-contract`, `make test-live-provider-harness` or the [hosted checks](hosted-billing.md#text-price-admission) as applicable. The current inventory drives route, price, control, default, verification and saved-selection checks. The [protocol examples](../tests/testdata/protocol/README.md) remain independent.
 6. Before activation, let affected jobs finish on the current version. Check [pending jobs and voice authority](managed-schema-transition.md#current-model-selection-transfers) even when only a default changes. Confirm deployed discovery and replacement dispatch after activation.
 
 For example, when a second replacement follows the first, the history contains both decisions.
@@ -565,7 +565,7 @@ provider contract:
 10. Add one valid price for every offering operation.
 11. Keep all credential values and tenant setting values outside the file.
 12. Run `make test-protocol-acceptance` after the catalog change.
-13. Run `make ci` after the local qualification passes.
+13. Run `make test-provider-catalog` to verify the updated catalog.
 14. Run the authorized paid live gate separately when the issue requires it.
 
 Do not change provider-specific production source for this case. The generic

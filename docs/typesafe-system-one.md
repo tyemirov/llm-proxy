@@ -108,7 +108,6 @@ Both methods accept content metadata and experimental headers without their own 
 Run `make test-system-one` for real HTTP and official SDK acceptance with local provider fixtures.
 Run `make test-system-one-clients` for the Go and Python clients.
 Run `make test-provider-catalog` and `make test-protocol-acceptance` for connection and route contracts.
-Run `make ci` after the final implementation change.
 
 The local tests cover compressed JSON, multipart images, typed answers, errors, tenant isolation, and cancellation.
 The SDK consumer version is `0.7.0`.

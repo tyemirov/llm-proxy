@@ -319,7 +319,6 @@ The target starts the real service and uses the official Go client.
 It also runs the OpenAI SDK, native client, OpenCode, connection, persistence, media, lifecycle, and usage scenarios.
 The tests use fake provider servers and isolated local data.
 OpenAI SDK `7.10.0` and OpenCode `1.18.28` are pinned in test dependencies.
-Run `make ci` for repository validation after the final change.
 
 ## Qualify another provider
 
@@ -336,7 +335,7 @@ Use this procedure when a provider can use a current protocol adapter.
 7. Verify wrong endpoints, malformed results, and incorrect usage totals with the negative controls.
 8. Run `make test-protocol-acceptance`.
 9. Add the provider definition to `configs/providers.yml` only after the local qualification passes.
-10. Run `make ci` after the catalog change.
+10. Run `make test-provider-catalog` after the catalog change.
 
 Do not add a production provider constant for the disposable definition.
 Keep live-provider qualification in the live-provider harness.

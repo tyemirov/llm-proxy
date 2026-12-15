@@ -241,7 +241,6 @@ It also verifies the pinned OpenCode client connection.
 Run `make test-mcp-versions` for the three handshake revisions, authorization, isolation, generation, and version negotiation.
 Run `make test-mcp-codex` with Codex installed for actual Codex MCP calls after the local TAuth flow.
 This target creates an ephemeral client context and runs no model turn.
-Run `make ci` for repository validation.
 These commands do not provide production acceptance evidence.
 
 For `2026-07-28`, low-level callers must send the method headers and per-request `_meta` fields.

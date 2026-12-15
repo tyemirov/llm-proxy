@@ -121,7 +121,7 @@ The new user priority controls this provider sequence.
 The media migration retains its internal I274 dependency order.
 Financial defects B288 through B291 remain release acceptance work for the affected financial paths.
 Each implementation issue requires its own failing public test before production edits.
-The final stack checkpoint requires `make ci` after the last application change.
+Select [development checks](development.md#local-automation) for each affected behavior.
 
 ## F064 implementation milestones
 
@@ -210,7 +210,7 @@ Past implementation results do not establish the current checkout's acceptance.
 | F081 | Decision | Complete I277 and select the transition from digest-only keys to retained secrets. |
 | F082, F083 | Conditional | Complete F081 before configuration errors and connection attribution in dependency order. |
 | F072, F073 | Ready | Expose granular Dictator models before the capability taxonomy change. |
-| F061 | Conditional | Complete the recorded F060 formatting correction and rerun final CI. |
+| F061 | Conditional | Complete the recorded F060 formatting correction and verify it with `make check-format`. |
 | F060 | Conditional | Complete the documented Vertex credential, quota, and acceptance investigations. |
 | F051, F052, F049, F048, F047, F045 | Conditional | Complete each exact provider and model qualification matrix. |
 | F054 | Conditional | Confirm Meta provider access before native transcription qualification. |

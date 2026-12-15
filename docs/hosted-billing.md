@@ -1908,7 +1908,7 @@ Production payments remain disabled.
 
 On 2026-09-23, the operator moved sandbox setup and actual qualification to F087.
 F087 does not block F069 or F070 development completion.
-The controlled acceptance suite and final CI remain required.
+The controlled acceptance suite remains required.
 
 Read-only product and notification requests succeeded with the sandbox API key from this private local file:
 
@@ -2204,7 +2204,6 @@ The account retains USD 4.99 and an exact USD 0.003 unsettled charge remainder.
 The test also verifies the payment receipt, account isolation, suspension, and layouts at 1440, 390, and 320 pixels.
 This scenario does not prove actual Paddle connectivity or acceptance for every provider operation.
 The target also includes the combined funding, usage, approved correction, and refund workflow.
-Final stack validation also requires `make ci`.
 F087 owns sandbox resource setup and actual processor qualification. Neither is a gate for F069 or F070 development completion.
 Record actual sandbox evidence separately from local protocol tests.
 Use real HTTP entry points and automated browsers at desktop and mobile widths.
@@ -2220,7 +2219,7 @@ This checklist controls production readiness and activation evidence. It does no
 The tracked configuration enables hosted admission for the selected offerings. An operator activates prepaid provider access for a provider with its platform connection. Create none until the applicable prerequisites pass.
 Record the source revision, configuration identity, date, and result for each check.
 
-- [ ] Complete F065 through F070 development acceptance. Attach successful `make ci` and `make test-hosted-billing` results for the selected source.
+- [ ] Complete F065 through F070 development acceptance. Attach the `make test-hosted-billing` result for the selected source.
 - [ ] Resolve the remaining [launch decisions](#launch-decisions).
 - [ ] Create a qualified platform connection for each provider with enabled offerings. Follow the [prepaid provider access procedure](#prepaid-provider-access-procedure).
 - [ ] Record commercial authorization and paid capacity for every selected offering.

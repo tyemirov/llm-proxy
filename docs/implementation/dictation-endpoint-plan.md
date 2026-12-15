@@ -55,4 +55,4 @@ It also accepts a nonblank plain-text upstream response. Empty or malformed succ
 - Exercise `/dictate` through the public HTTP router.
 - Verify tenant authentication, provider and model resolution, multipart validation, and the audio-size limit.
 - Verify successful provider routing, timeout handling, rate-limit handling, sanitized failures, and managed usage recording.
-- Run final `make ci` after focused validation.
+- Run `make test-dictator` for the dictation contract.

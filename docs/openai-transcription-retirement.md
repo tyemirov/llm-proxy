@@ -68,7 +68,7 @@ Local CI and production activation are separate acceptance results.
 OpenAI [announced removal](https://developers.openai.com/api/docs/deprecations) of both old models for February 26, 2027.
 Complete the production migration before that date.
 
-1. Select the reviewed revision after final CI and provider acceptance pass.
+1. Select the reviewed revision after `make test-openai-transcription-retirement` and provider acceptance pass.
 2. Back up the managed SQLite database through the repository's existing operator procedure.
 3. Inventory OpenAI tenant defaults that use either retired selector.
 4. Apply the release and start the service through the operator-owned deployment procedure.

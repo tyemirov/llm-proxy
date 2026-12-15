@@ -66,7 +66,7 @@ Do not convert an ambiguous marketing abbreviation into a precise token limit.
 6. Run a small request for omitted effort and every declared explicit effort.
 7. Add qualified offerings to the canonical catalog with unchanged existing defaults.
 8. Update public discovery, management selectors, official client fixtures, prices, and current documentation.
-9. Run final CI after the last application change.
+9. Verify the added offerings with `make test-provider-catalog`.
 
 Qualify one provider offering at a time.
 A local protocol test proves the request mapping.

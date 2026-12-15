@@ -72,7 +72,7 @@ F043 owns the typed Google credential profiles needed by that transport.
 5. Preserve structured output, media order, deadlines, output-limit errors, and usage accounting through the public proxy APIs.
 6. Qualify each existing Gemini offering that the migration affects, including separate dictation work where applicable.
 7. Migrate tenant credentials and routes through one explicit transition into the Vertex contract.
-8. Run proxy acceptance and final CI before the operator production cutover.
+8. Verify the affected proxy routes before the operator production cutover.
 
 F060 adds the separate Vertex provider and its Google credential profiles.
 See the [Vertex contract and cutover procedure](vertex-gemini.md).

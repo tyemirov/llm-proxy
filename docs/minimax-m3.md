@@ -80,7 +80,7 @@ The M3 candidate remains disabled under F045.
 
 3. If qualification fails, correct the reported provider or request error before activation.
 4. After both tests pass, record the evidence in F045 and enable M3 in the canonical catalog.
-5. Run `make ci` after the activation change.
+5. Verify the activation with `make test-minimax-m3` and `make test-provider-catalog`.
 
 The command stops at the first failure.
 A complete run submits two key verifications and two generation requests.

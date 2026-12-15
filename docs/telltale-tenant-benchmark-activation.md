@@ -48,10 +48,9 @@ credentials, network calls, or datastores.
 
 ## Remaining execution gates
 
-1. Use the explicit November 16 ordering decision: finish Proxy prerequisites,
-   run Proxy full CI and deploy, then run the benchmark and final TellTale CI.
-   The selected manifest's enabled CI remains intact. This is the scoped
-   exception to the earlier whole-task CI timing instruction.
+1. Preserve the November 16 order. Finish Proxy prerequisites, let the
+   authorized Proxy deployment run its full CI, then run the benchmark
+   and final TellTale CI.
 2. Prepare normal source delivery from the primary checkout. The current checkout
    has uncommitted changes on a working branch; the installed lifecycle requires
    the checked-out remote default-branch source. Preserve unrelated changes.

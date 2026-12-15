@@ -4,11 +4,16 @@ Run commands from the repository root. Live-provider checks can incur provider c
 
 ## Local Automation
 
-This repository exposes the standard local targets used by MPR app repos:
+During development, run only the tests and checks that cover the change.
+For example, use `make test-lifecycle-contract` and `make test-installed-fwd` for deployment manifest changes.
+Use the [repository CI requirements](../.mprlab/POLICY.md#repository-ci-requirements) for all tasks, including issue closure and pull request preparation.
+
+For an authorized deployment, `make deploy` lets `fwd` run `make ci` when it prepares a release.
+Run `make ci` separately only when the user explicitly requests full CI.
 
 GitHub Actions runs the full unit suite with `make test` for every pull request and every push to `master`.
 The [unit test workflow](../.github/workflows/unit-tests.yml) prepares the Python SDK bindings and then runs `make test` in one job with a 60-minute limit.
-The unit suite runs without an installed `fwd` runtime or operator credentials. The final validation gate is `make ci`.
+The unit suite runs without an installed `fwd` runtime or operator credentials.
 Go coverage uses nine passes across every package: funds, payments, media, runtime, two other hosted groups, and three remaining groups.
 Each pass retains the existing ten-minute Go test limit. The coverage gate combines all profiles and the executable probes.
 The protocol acceptance gate exercises the pinned OpenCode executable against a local gateway for Chat Completions and Responses. The test uses an offline npm cache and captures startup logs on failure.
@@ -43,7 +48,7 @@ Playwright clears each output directory before the next run of that suite.
 | `make up` | Require the ignored private `configs/.env.local`, then build and run the complete local browser orchestration: ghttp static UI and same-origin TAuth routes on `localhost:4179`, plus the API on `localhost:8080`. It waits for Compose startup before verifying the static/config/auth/API boundaries and reporting ready. |
 | `make down` | Stop the exact local Compose project started by `make up`, including orphaned services and its project network, while retaining the named local TAuth and management data volumes. |
 | `make test` | Run Go coverage, client protocol, Python, frontend, Pages artifact, management authentication, and provider harness checks. GitHub Actions runs this target. |
-| `make ci` | Check the installed `fwd` runtime, run all portable gates, and require 100% Go statement coverage. Report each gate and the final `CI PASSED` receipt. |
+| `make ci` | Run full CI during deployment or on explicit user request. Check the installed `fwd` runtime, run all portable gates, and require 100% Go statement coverage. Report each gate and the final `CI PASSED` receipt. |
 | `make test-dictator` | Run speech protocol acceptance with local providers and the official client. |
 | `make test-dictator-live` | Run all six speech capabilities against the selected live service. See [Dictator live acceptance](dictator-live-acceptance.md). |
 | `make test-live-provider-harness` | Save a temporary managed OpenAI connection and route one request through a loopback provider. |

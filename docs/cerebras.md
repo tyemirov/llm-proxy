@@ -102,9 +102,9 @@ violations, idempotency, reasoning controls, and truthful usage.
 A second arbitrary provider identity must work with the same codec and policy;
 provider-specific production code is not part of this contract.
 
-Run the focused Cerebras tests and `make test-protocol-acceptance`, then final
-`make ci`. Local fixtures establish implementation behavior; live connectivity and
-the matched Story benchmark require the selected private credential.
+Run the focused Cerebras tests and `make test-protocol-acceptance` for protocol changes.
+Local fixtures establish implementation behavior. Live connectivity and the
+matched Story benchmark require the selected private credential.
 Keep publication and production activation separate from these results.
 
 On November 16, 2026, the matched TellTale pilot and one separately declared
