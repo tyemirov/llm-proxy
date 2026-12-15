@@ -3,15 +3,26 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { brandIconManifest } from "../site/assets/llm-proxy/js/brandIconManifest.js";
+import { brandAssets } from "../site/assets/llm-proxy/js/brandIconManifest.js";
 
 /** @typedef {import("../site/assets/llm-proxy/js/brandIconManifest.js").BrandIconManifest} BrandIconManifest */
+
+/** @param {string} siteRoot
+ * @returns {Promise<BrandIconManifest>}
+ */
+export async function readBrandIconManifest(siteRoot) {
+  const mappings = JSON.parse(await readFile(join(siteRoot, "assets/llm-proxy/js/brandIconMappings.json"), "utf8"));
+  if (!mappings || Object.keys(mappings).sort().join(",") !== "families,providers") {
+    throw new Error(`brand_icon_mappings_invalid: ${siteRoot}`);
+  }
+  return { assets: brandAssets, providers: mappings.providers, families: mappings.families };
+}
 
 /** Validate presentation data against every private catalog identity.
  * @param {{providers: {id: string}[], families: {id: string}[]}} catalog
  * @param {BrandIconManifest} manifest
  */
-export function validateBrandMappings(catalog, manifest = brandIconManifest) {
+export function validateBrandMappings(catalog, manifest) {
   for (const kind of /** @type {const} */ (["providers", "families"])) {
     const records = catalog[kind];
     const mappings = manifest[kind];
@@ -32,7 +43,7 @@ export function validateBrandMappings(catalog, manifest = brandIconManifest) {
  * @param {string} directory
  * @param {BrandIconManifest} manifest
  */
-export async function validateBrandAssets(directory, manifest = brandIconManifest) {
+export async function validateBrandAssets(directory, manifest) {
   await readFile(join(directory, "LICENSE"));
   for (const [identifier, asset] of Object.entries(manifest.assets)) {
     if (!/^[a-z0-9-]+\.svg$/u.test(asset.file) || !/^[a-f0-9]{64}$/u.test(asset.sha256) ||
