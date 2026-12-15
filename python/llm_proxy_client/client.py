@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Mapping, Protocol, Sequence, TypeGuard, cast
+from typing import TYPE_CHECKING, Any, Literal, Mapping, Protocol, Sequence, TypeGuard, cast
 
 from .completion import CompletionResult, completion_from_headers
 
@@ -37,6 +37,7 @@ REQUEST_TIMEOUT_HEADER = "X-LLM-Proxy-Request-Timeout-Seconds"
 IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
 PREFER_HEADER = "Prefer"
 PREFERENCE_RESPOND_ASYNC = "respond-async"
+EXECUTION_MODE_HEADER = "X-LLM-Proxy-Execution-Mode"
 TEXT_REQUEST_STATE_HEADER = "X-LLM-Proxy-Structured-Request-State"
 ASSET_ENDPOINT_PATH = "/model/v1/assets"
 MEDIA_CAPABILITIES_ENDPOINT_PATH = "/model/v1/capabilities"
@@ -695,6 +696,7 @@ class ClientMessagesRequest:
     parallel_tool_calls: bool | None = None
     respond_async: bool = False
     store: bool | None = None
+    execution_mode: Literal["foreground", "background"] | None = None
 
     def __post_init__(self) -> None:
         if len(self.messages) == 0:
@@ -713,6 +715,8 @@ class ClientMessagesRequest:
             raise LLMProxyClientError("llm_proxy_client_invalid_request: web_search must be a boolean")
         if not isinstance(self.respond_async, bool):
             raise LLMProxyClientError("llm_proxy_client_invalid_request: respond_async must be a boolean")
+        if self.execution_mode is not None and (self.execution_mode not in ("foreground", "background") or self.structured_output is None):
+            raise LLMProxyClientError("llm_proxy_client_invalid_request: execution_mode requires foreground or background and structured_output")
         if self.store is not None and not isinstance(self.store, bool):
             raise LLMProxyClientError("llm_proxy_client_invalid_request: store must be a boolean")
         if self.max_tokens is not None and self.max_tokens <= 0:
@@ -1611,6 +1615,8 @@ class Client:
             request_headers[IDEMPOTENCY_KEY_HEADER] = request.idempotency_key
         if request.respond_async:
             request_headers[PREFER_HEADER] = PREFERENCE_RESPOND_ASYNC
+        if request.execution_mode is not None:
+            request_headers[EXECUTION_MODE_HEADER] = request.execution_mode
         prepared_request = urllib.request.Request(
             request_url,
             data=request_body,

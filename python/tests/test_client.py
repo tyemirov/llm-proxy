@@ -519,6 +519,7 @@ class CapturedRequest:
     authorization: str = ""
     idempotency_key: str = ""
     preference: str = ""
+    execution_mode: str = ""
     body: dict[str, Any] | None = None
 
 
@@ -545,6 +546,7 @@ class CapturingHandler(BaseHTTPRequestHandler):
             authorization=self.headers.get("Authorization", ""),
             idempotency_key=self.headers.get("Idempotency-Key", ""),
             preference=self.headers.get("Prefer", ""),
+            execution_mode=self.headers.get("X-LLM-Proxy-Execution-Mode", ""),
             body=json.loads(raw_body),
         )
         type(self).captured_request = captured_request
@@ -666,7 +668,7 @@ def assert_python_v2_request_conforms_to_openapi(captured_request: CapturedReque
     client_body_fields = {
         client_field.name
         for client_field in fields(ClientMessagesRequest)
-        if client_field.name not in {"request_timeout_seconds", "idempotency_key", "respond_async", "store"}
+        if client_field.name not in {"request_timeout_seconds", "idempotency_key", "respond_async", "store", "execution_mode"}
     }
     assert client_body_fields == contract_body_fields
     assert captured_request.body is not None
@@ -772,6 +774,7 @@ def test_client_omits_model_when_request_uses_provider_default(running_server: R
     assert "model" not in query_values
     assert captured_request.request_timeout == ""
     assert captured_request.preference == ""
+    assert captured_request.execution_mode == ""
     assert captured_request.body == {
         "messages": [{"role": "user", "content": "Use provider default"}],
         "web_search": False,
@@ -793,6 +796,7 @@ def test_client_submits_async_structured_messages(running_server: RunningServer)
         structured_output=ClientStructuredOutput(schema={"type": "object"}),
         idempotency_key="review:async-submit",
         respond_async=True,
+        execution_mode="foreground",
     )
 
     with pytest.raises(LLMProxyRequestPendingError) as pending:
@@ -800,10 +804,23 @@ def test_client_submits_async_structured_messages(running_server: RunningServer)
     assert pending.value.snapshot.proxy_request_id == "proxy-async"
     captured = CapturingHandler.captured_request
     assert captured.preference == "respond-async"
+    assert captured.execution_mode == "foreground"
     assert captured.idempotency_key == request.idempotency_key
     assert captured.request_timeout == ""
     assert_python_v2_request_conforms_to_openapi(captured)
 
+    with pytest.raises(LLMProxyClientError, match="quoted native requires"):
+        FinancialQuoteInput.native("a" * 64, "openai", request)
+
+
+def test_execution_mode_requires_native_structured_request() -> None:
+    messages = (ClientMessage(role="user", content="review"),)
+    with pytest.raises(LLMProxyClientError, match="execution_mode"):
+        ClientMessagesRequest(messages=messages, execution_mode="foreground")
+    request = ClientMessagesRequest(
+        messages=messages, structured_output=ClientStructuredOutput(schema={"type": "object"}),
+        idempotency_key="mode", execution_mode="background",
+    )
     with pytest.raises(LLMProxyClientError, match="quoted native requires"):
         FinancialQuoteInput.native("a" * 64, "openai", request)
 
@@ -1193,6 +1210,10 @@ def test_config_validation_errors(config_kwargs: dict[str, object], expected_err
         (
             {"messages": (ClientMessage(role="user", content="prompt"),), "structured_output": "invalid"},
             "invalid structured output",
+        ),
+        (
+            {"messages": (ClientMessage(role="user", content="prompt"),), "execution_mode": "auto"},
+            "execution_mode",
         ),
         (
             {"messages": (ClientMessage(role="user", content="prompt"),), "respond_async": "true"},
