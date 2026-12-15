@@ -33,10 +33,8 @@ Apply this section to deployment or publication work for a browser frontend.
 
 ## Repository CI Requirements
 
-Implementation changes require final full CI. Use equivalent passing pull-request CI for the same validated state or run `make ci` locally at the selected final checkpoint.
-
-GitHub Actions runs the full unit suite with `make test` for every pull request and every push to `master` through `.github/workflows/unit-tests.yml`. Keep this workflow. It is routine unit validation and does not replace the final `make ci` gate.
-
-For read-only work, inspect source facts. For documentation-only work, run the applicable document and repository checks. For changes confined to `.mprlab/`, run the Governor check and `git diff --check`, and review changed prose.
-
-When `make ci` covers format, lint, and test targets, reuse that result. Run additional focused targets only for required coverage outside that gate. Keep artifact, signing, and platform release checks for their additional coverage.
+- During development, run only the tests and checks relevant to the change. Choose the smallest Make targets that exercise the affected behavior. Apply this rule through review, issue completion, and pull request preparation, regardless of which files changed.
+- Run `make ci` only as part of `make deploy` when the user authorizes deployment, or separately when the user explicitly requests full CI for the current task. Leave deployment CI to `fwd`. Apply the same rule to scripts, wrappers, and delegated work.
+- A reference to full CI in an issue, plan, or runbook does not authorize a standalone run. Complete development with the relevant focused checks. Keep deployment a separate operator action.
+- For documentation, check the changed prose and links. For governance changes, run the Governor check and `git diff --check`. For deployment manifest changes, check the manifest with Governor and `make test-installed-fwd`.
+- Keep the GitHub Actions unit workflow in `.github/workflows/unit-tests.yml`. It runs `make test` on every pull request and every push to `master`.

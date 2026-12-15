@@ -16,6 +16,9 @@ Format: `- [ ] [B042] (P1) {I007} Title`
 Issue work tracks the development SDLC. Development completion requires the
 specified repository changes and repository validation.
 
+Use the [repository CI requirements](POLICY.md#repository-ci-requirements)
+to select checks for every issue, including older entries that specify full CI.
+
 Production state is outside development completion. An issue can include
 production state only when its goal explicitly specifies an activation issue
 or production acceptance. Keep repository validation separate from production
@@ -43,6 +46,14 @@ Prioritize F095 Flash tenant acceptance and F094 production access. F093 is defe
 Keep I038, I226, and F095 live qualification separate from regional implementation.
 
 ## BugFixes
+
+- [x] [B420] (P1) Restore deployment planning for the LLM Proxy image and GitHub Pages site.
+  FWD v9.3.42 rejected the `publications` catalog and both target references.
+  Compose now selects the image and existing GHCR repository directly.
+  The Pages site keeps its binding, branch, domain, and release marker in
+  its snapshot. The Make recipe exits if Git cannot find the application root.
+  The installed planner, lifecycle, release policy, and wrapper checks passed.
+  Validation used focused deployment checks. The standalone CI run was canceled.
 
 - [x] [B419] (P2) Keep the accepted Dictator engine across catalog changes.
   A restart accepted a swap of the native Whisper engines under unchanged public model IDs. The worker also marked the job dispatched with the wrong engine.
@@ -3061,6 +3072,12 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [x] [I377] (P1) Select development tests by the affected behavior.
+  Development now uses only the checks relevant to the change. Full CI
+  runs through `make deploy` or on explicit user request. Governor reproduced
+  the same CI rule from the local policy source. The deployment and GitHub
+  Actions commands remain unchanged.
+
 - [x] [I376] (P1) Run OpenAI generation in the foreground for asynchronous structured requests.
   Preserve asynchronous admission, request keys, stored results and the connection's storage choice. Use one foreground OpenAI Responses call for accepted customer-owned structured jobs, including images. Keep other operations on their existing routes.
   The adapter now sets `background: false` for this route. A lost reply or unexpected pending status retains an uncertain outcome. Ordinary requests retain background execution.
@@ -5415,7 +5432,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   2. Before edits, write `.mprlab/M031R-PLAN.md`. For each affected provider, model and operation, record the evidence and date, action, deadline, replacement, affected defaults, verification model, saved selections, prepaid access and checks.
   3. Qualify additions and replacements through the existing adapter. Update the catalog, capabilities, limits, prices and defaults. Synchronize `hosted.offerings` in `configs/config.yml` when eligibility changes. Keep a supported predecessor until a retirement or migration decision applies.
   4. For retirements, check explicit callers, migrate affected settings once and verify replacement dispatch. Preserve historical usage, accepted requests, jobs and price snapshots. Reject removed IDs on new requests.
-  5. Verify discovery, controls, price boundaries and admission with focused tests. Run full CI at the final implementation checkpoint. Record the date, changes, validation and pending items here before removing the plan. Report production activation separately.
+  5. Verify discovery, controls, price boundaries and admission with focused tests. Record the date, changes, validation and pending items here before removing the plan. Report production activation separately.
   Complete independent updates when one route is blocked. Carry the missing evidence or input forward here. Open a separate issue only for a reproducible defect or missing functionality, such as an unsupported protocol or migration. I375 covers reusable catalog updates.
   Last run on December 14, 2026
   - Compared all 20 providers and 11 authenticated account inventories. Production listed 103 pairs and 99 exact models. The local catalog has 111 pairs and 102 exact models. Production activation remains separate.

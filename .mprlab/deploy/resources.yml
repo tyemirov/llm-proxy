@@ -92,24 +92,15 @@ mprlab_resources:
         private_inputs:
             operations: []
     owner: llm-proxy
-    publications:
-        ghcr:
-            images:
-                - artifact: llm-proxy-image
-                  id: llm-proxy-image
-                  repository: ghcr.io/tyemirov/llm-proxy
-        github_pages:
-            sites:
-                - artifact: website
-                  branch: gh-pages
-                  domain: llm-proxy.mprlab.com
-                  id: website
-                  marker:
-                    path: /.mprlab-release.json
-                  repository: tyemirov/llm-proxy
     release:
         fixed_major: 1
         scheme: semver
+    resources:
+        ghcr:
+            repositories:
+                - existing:
+                    repository: ghcr.io/tyemirov/llm-proxy
+                  id: llm-proxy-registry
     targets:
         access:
             hosts:
@@ -220,7 +211,8 @@ mprlab_resources:
                           value: '{"port":8081,"gateway_network_alias":"llm-proxy-mcp","exempt_networks":["127.0.0.1/32","172.19.0.0/16","192.168.1.158/32"]}'
                       id: llm-proxy
                       image:
-                        publication: llm-proxy-image
+                        artifact: llm-proxy-image
+                        registry: llm-proxy-registry
                       mounts:
                         - read_only: false
                           target: /data
@@ -241,7 +233,14 @@ mprlab_resources:
         github_pages:
             sites:
                 - id: website
-                  publication: website
+                  snapshot:
+                    artifact: website
+                    binding: website
+                    branch: gh-pages
+                    domain: llm-proxy.mprlab.com
+                    marker:
+                        path: /.mprlab-release.json
+                    repository: tyemirov/llm-proxy
                   url: https://llm-proxy.mprlab.com/
         ingress:
             caddy:
