@@ -1,6 +1,7 @@
 // @ts-check
 
 import { renderBrandIcon } from "./brandIcons.js?v=20261208f132";
+import brandIconMappings from "./brandIconMappings.json" with { type: "json" };
 
 /** Present a catalog logo when Alpine supplies its identity. */
 class BrandIconElement extends HTMLElement {
@@ -18,7 +19,7 @@ class BrandIconElement extends HTMLElement {
     const kind = this.getAttribute("kind");
     const identifier = this.getAttribute("identifier");
     if (kind === null || identifier === null) return;
-    const markup = renderBrandIcon(kind, identifier);
+    const markup = renderBrandIcon(brandIconMappings, kind, identifier);
     this.hidden = markup === "";
     this.innerHTML = markup;
   }
