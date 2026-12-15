@@ -13,9 +13,9 @@ info:
     The filename extension selects a supported audio MIME type. An unsupported
     extension returns HTTP 400 with invalid_audio_input. The upload byte limit
     applies. Gemini enforces its one-hour audio duration limit.
-    OpenAI Responses and background Gemini Interactions use stored pollable resources.
+    Background OpenAI Responses and background Gemini Interactions use pollable resources.
     OpenAI-compatible Chat Completions and Anthropic Messages complete
-    synchronously. Generation responses remain synchronous. A hosted duplicate
+    synchronously. Generation responses are synchronous by default. A hosted duplicate
     can return an active receipt. The proxy does not expose provider resource identifiers.
     For customer-owned credentials, OpenAI resource ids remain in memory only.
     The adapter does not cancel or delete stored Responses. The OpenAI account retention policy applies.
@@ -1596,8 +1596,10 @@ paths:
         when configured. Current Moonshot Kimi image routes preserve attachment
         order and exact bytes through Chat Completions Data URL blocks.
         Customer-owned structured requests may request asynchronous execution
-        without an overall work deadline. Read GET /v2/requests with the original
-        idempotency key for the result.
+        without an overall work deadline. Read GET /v2/requests with the
+        original idempotency key for the result. The OpenAI execution mode
+        is independent of this preference. Changing the effective mode for
+        a retained key returns HTTP 409.
       tags:
         - Proxy
       security:
@@ -1620,6 +1622,17 @@ paths:
           schema:
             type: string
             enum: [respond-async]
+        - name: X-LLM-Proxy-Execution-Mode
+          in: header
+          description: |
+            Select upstream execution for one structured OpenAI Responses request
+            using customer-owned credentials. Omission and background both enable
+            provider polling. Foreground waits for the original provider response.
+            A pending foreground reply leaves the outcome uncertain. Invalid or
+            repeated values and unsupported routes return HTTP 400 before dispatch.
+          schema:
+            type: string
+            enum: [background, foreground]
       requestBody:
         $ref: '#/components/requestBodies/V2Request'
       responses:

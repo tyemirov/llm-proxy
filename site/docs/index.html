@@ -11,7 +11,7 @@
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/docs/">
     <meta name="twitter:card" content="summary">
-    <meta name="openapi-source-sha256" content="d164761b89245b935daa501c9a2f5979f5b8ef5590d253fc6c830873b211e8a5">
+    <meta name="openapi-source-sha256" content="149ea3e5fd485cf578ea4fcc70b6f4219715e46bf141248047c2b6f5d724ce1d">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css?v=20261204referencefixes">
     <script type="module" src="/assets/llm-proxy/js/ui/apiReference.js?v=20261204referencefixes"></script>
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="d164761b89245b935daa501c9a2f5979f5b8ef5590d253fc6c830873b211e8a5">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="149ea3e5fd485cf578ea4fcc70b6f4219715e46bf141248047c2b6f5d724ce1d">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -563,7 +563,7 @@
           <span>Generate text from canonical messages</span>
         </summary>
         <section class="api-operation" id="operation-postV2Messages">
-          <p>The current messages-only operation. `messages` is required. User messages may include ordered inline or tenant-asset-backed image and audio attachments. `model`, `web_search`, `max_tokens`, `reasoning_effort`, and `structured_output` are optional. A structured request requires one Idempotency-Key and a supported provider protocol. The proxy compiles the schema and validates the selected provider subset before dispatch. It saves its provider result for reconciliation through `GET /v2/requests`. Omitting `reasoning_effort` selects the tenant or route default. A supplied value must be non-blank and supported by the resolved route. The selected provider offering owns media admission and transport limits. Unsupported media or route capabilities return HTTP 400 before an upstream call. Each Gemini Interactions route returns HTTP 400 when any message has the assistant role. The service rejects an encoded request body above 32 MiB before JSON decoding. Before it reads the body, the service admits the request against the buffered request memory budget. It charges the declared Content-Length, or the body limit for a chunked body, times the measured heap multiplier. When the budget cannot admit the request within two seconds, the service returns HTTP 503 with Retry-After and request_memory_capacity_exceeded. An asynchronous structured request keeps its charge until its worker ends. A smaller catalog-derived body limit applies when configured. Current Moonshot Kimi image routes preserve attachment order and exact bytes through Chat Completions Data URL blocks. Customer-owned structured requests may request asynchronous execution without an overall work deadline. Read GET /v2/requests with the original idempotency key for the result.</p>
+          <p>The current messages-only operation. `messages` is required. User messages may include ordered inline or tenant-asset-backed image and audio attachments. `model`, `web_search`, `max_tokens`, `reasoning_effort`, and `structured_output` are optional. A structured request requires one Idempotency-Key and a supported provider protocol. The proxy compiles the schema and validates the selected provider subset before dispatch. It saves its provider result for reconciliation through `GET /v2/requests`. Omitting `reasoning_effort` selects the tenant or route default. A supplied value must be non-blank and supported by the resolved route. The selected provider offering owns media admission and transport limits. Unsupported media or route capabilities return HTTP 400 before an upstream call. Each Gemini Interactions route returns HTTP 400 when any message has the assistant role. The service rejects an encoded request body above 32 MiB before JSON decoding. Before it reads the body, the service admits the request against the buffered request memory budget. It charges the declared Content-Length, or the body limit for a chunked body, times the measured heap multiplier. When the budget cannot admit the request within two seconds, the service returns HTTP 503 with Retry-After and request_memory_capacity_exceeded. An asynchronous structured request keeps its charge until its worker ends. A smaller catalog-derived body limit applies when configured. Current Moonshot Kimi image routes preserve attachment order and exact bytes through Chat Completions Data URL blocks. Customer-owned structured requests may request asynchronous execution without an overall work deadline. Read GET /v2/requests with the original idempotency key for the result. The OpenAI execution mode is independent of this preference. Changing the effective mode for a retained key returns HTTP 409.</p>
           <p class="api-security"><strong>Authentication:</strong> TenantBearerKey (Authorization: Bearer &lt;API key&gt;)</p>
           <div class="api-contract-block api-example">
           <div class="api-example-heading">
@@ -594,6 +594,12 @@
 <tr><td><code>Idempotency-Key</code></td><td>header</td><td>No</td><td>string</td><td>Required for hosted text and structured output. A hosted key identifies one tenant request across native and client protocols. An identical request returns its saved result or active receipt. Changed intent or execution preference returns 409. Expired hosted or asynchronous results return 410. A hosted replay never starts another execution. For account-owned credentials, the key requires structured_output. A known failed synchronous request with account-owned credentials permits an explicit new attempt. Replaying an asynchronous submission returns its retained state without another attempt.</td></tr>
 <tr><td><code>store</code></td><td>query</td><td>No</td><td>boolean</td><td>Override OpenAI Responses application-state storage for this request. Omission inherits the connection setting and provider default. Other routes accept false and use their own storage policy.</td></tr>
 <tr><td><code>Prefer</code></td><td>header</td><td>No</td><td>string</td><td>Start asynchronous execution for a customer-owned structured request. Omit the work timeout when using this preference.</td></tr>
+<tr><td><code>X-LLM-Proxy-Execution-Mode</code></td><td>header</td><td>No</td><td>string</td><td>Select upstream execution for one structured OpenAI Responses request
+using customer-owned credentials. Omission and background both enable
+provider polling. Foreground waits for the original provider response.
+A pending foreground reply leaves the outcome uncertain. Invalid or
+repeated values and unsupported routes return HTTP 400 before dispatch.
+</td></tr>
               </tbody>
             </table>
           </div>
@@ -4719,8 +4725,8 @@
         <summary>OpenAPI YAML</summary>
         <section id="openapi-yaml" aria-labelledby="openapi-yaml-title">
           <h2 id="openapi-yaml-title">Canonical OpenAPI source</h2>
-          <p>The sole canonical wire contract for llm-proxy-owned proxy, browser configuration, and management endpoints. Each configured text model owns one explicit upstream wire contract and execution lifecycle. GET /v1/models?operation=text returns the capabilities, reasoning efforts, and output token limit for each eligible route in llm_proxy_text_offering. GET /v1/models?operation=dictation lists the available transcription routes. Gemini processes file dictation through synchronous Interactions. The filename extension selects a supported audio MIME type. An unsupported extension returns HTTP 400 with invalid_audio_input. The upload byte limit applies. Gemini enforces its one-hour audio duration limit. OpenAI Responses and background Gemini Interactions use stored pollable resources. OpenAI-compatible Chat Completions and Anthropic Messages complete synchronously. Generation responses remain synchronous. A hosted duplicate can return an active receipt. The proxy does not expose provider resource identifiers. For customer-owned credentials, OpenAI resource ids remain in memory only. The adapter does not cancel or delete stored Responses. The OpenAI account retention policy applies. For hosted work, the journal keeps private provider resource identifiers. For customer-owned credentials, background Gemini interaction ids are request-local. The adapter cancels active resources and deletes every stored interaction on exit. Each Gemini Interactions route rejects assistant history before provider dispatch. An incomplete Gemini response returns a provider error without replay. TAuth-owned endpoints are outside this contract. Contributors must update this document in the same change as any owned handler or bundled-client wire change.</p>
-          <p>Source SHA-256 <code>d164761b89245b935daa501c9a2f5979f5b8ef5590d253fc6c830873b211e8a5</code></p>
+          <p>The sole canonical wire contract for llm-proxy-owned proxy, browser configuration, and management endpoints. Each configured text model owns one explicit upstream wire contract and execution lifecycle. GET /v1/models?operation=text returns the capabilities, reasoning efforts, and output token limit for each eligible route in llm_proxy_text_offering. GET /v1/models?operation=dictation lists the available transcription routes. Gemini processes file dictation through synchronous Interactions. The filename extension selects a supported audio MIME type. An unsupported extension returns HTTP 400 with invalid_audio_input. The upload byte limit applies. Gemini enforces its one-hour audio duration limit. Background OpenAI Responses and background Gemini Interactions use pollable resources. OpenAI-compatible Chat Completions and Anthropic Messages complete synchronously. Generation responses are synchronous by default. A hosted duplicate can return an active receipt. The proxy does not expose provider resource identifiers. For customer-owned credentials, OpenAI resource ids remain in memory only. The adapter does not cancel or delete stored Responses. The OpenAI account retention policy applies. For hosted work, the journal keeps private provider resource identifiers. For customer-owned credentials, background Gemini interaction ids are request-local. The adapter cancels active resources and deletes every stored interaction on exit. Each Gemini Interactions route rejects assistant history before provider dispatch. An incomplete Gemini response returns a provider error without replay. TAuth-owned endpoints are outside this contract. Contributors must update this document in the same change as any owned handler or bundled-client wire change.</p>
+          <p>Source SHA-256 <code>149ea3e5fd485cf578ea4fcc70b6f4219715e46bf141248047c2b6f5d724ce1d</code></p>
           <pre class="api-schema-source" tabindex="0"><code>openapi: 3.1.0
 info:
   title: LLM Proxy HTTP API
@@ -4736,9 +4742,9 @@ info:
     The filename extension selects a supported audio MIME type. An unsupported
     extension returns HTTP 400 with invalid_audio_input. The upload byte limit
     applies. Gemini enforces its one-hour audio duration limit.
-    OpenAI Responses and background Gemini Interactions use stored pollable resources.
+    Background OpenAI Responses and background Gemini Interactions use pollable resources.
     OpenAI-compatible Chat Completions and Anthropic Messages complete
-    synchronously. Generation responses remain synchronous. A hosted duplicate
+    synchronously. Generation responses are synchronous by default. A hosted duplicate
     can return an active receipt. The proxy does not expose provider resource identifiers.
     For customer-owned credentials, OpenAI resource ids remain in memory only.
     The adapter does not cancel or delete stored Responses. The OpenAI account retention policy applies.
@@ -6319,8 +6325,10 @@ paths:
         when configured. Current Moonshot Kimi image routes preserve attachment
         order and exact bytes through Chat Completions Data URL blocks.
         Customer-owned structured requests may request asynchronous execution
-        without an overall work deadline. Read GET /v2/requests with the original
-        idempotency key for the result.
+        without an overall work deadline. Read GET /v2/requests with the
+        original idempotency key for the result. The OpenAI execution mode
+        is independent of this preference. Changing the effective mode for
+        a retained key returns HTTP 409.
       tags:
         - Proxy
       security:
@@ -6343,6 +6351,17 @@ paths:
           schema:
             type: string
             enum: [respond-async]
+        - name: X-LLM-Proxy-Execution-Mode
+          in: header
+          description: |
+            Select upstream execution for one structured OpenAI Responses request
+            using customer-owned credentials. Omission and background both enable
+            provider polling. Foreground waits for the original provider response.
+            A pending foreground reply leaves the outcome uncertain. Invalid or
+            repeated values and unsupported routes return HTTP 400 before dispatch.
+          schema:
+            type: string
+            enum: [background, foreground]
       requestBody:
         $ref: &#39;#/components/requestBodies/V2Request&#39;
       responses:

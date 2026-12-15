@@ -78,6 +78,7 @@ type chatRequestParameters struct {
 	structuredOutput           *structuredOutputSchema
 	idempotencyKey             string
 	structuredAsync            bool
+	openAIForeground           bool
 }
 
 type dictationRequestParameters struct {
@@ -380,16 +381,21 @@ func chatV2JSONHandler(upstreamProviders *providerRouter, providers *providerReg
 			}
 		}()
 		chatRequest.structuredAsync = ginContext.GetHeader(llmproxycontract.HeaderPrefer) == llmproxycontract.PreferenceRespondAsync
-		if chatRequest.structuredAsync && (chatRequest.structuredOutput == nil || chatRequest.provider.hostedGrantID != "" ||
-			ginContext.GetHeader(llmproxycontract.HeaderRequestTimeoutSeconds) != "") {
+		modes := ginContext.Request.Header.Values(llmproxycontract.HeaderExecutionMode)
+		nativeStructured := chatRequest.structuredOutput != nil && chatRequest.provider.hostedGrantID == ""
+		invalidAdmission := chatRequest.structuredAsync && (!nativeStructured || ginContext.GetHeader(llmproxycontract.HeaderRequestTimeoutSeconds) != "")
+		invalidMode := len(modes) != 0 && (len(modes) != 1 || !llmproxycontract.ExecutionMode(modes[0]).Valid() ||
+			!nativeStructured || chatRequest.model.wireContract != textWireContractOpenAIResponses)
+		if invalidAdmission || invalidMode {
 			writeStructuredRequestError(ginContext, http.StatusBadRequest, llmproxycontract.ErrorCodeStructuredRequestInvalid, "", "", "")
 			recordManagedUsageValidationFailure(managedTenants, structuredLogger, ginContext, requestTenant, usageEndpointV2, requestStart)
 			return
 		}
-		if chatRequest.structuredOutput == nil || chatRequest.provider.hostedGrantID != "" {
+		if !nativeStructured {
 			submitChatRequest(ginContext, upstreamProviders, chatRequest, requestTenant, usageEndpointV2, managedTenants, structuredLogger, nativeChatEncoders)
 			return
 		}
+		chatRequest.openAIForeground = len(modes) == 1 && llmproxycontract.ExecutionMode(modes[0]) == llmproxycontract.ExecutionModeForeground
 		transferred = submitStructuredChatRequest(ginContext, upstreamProviders, chatRequest, requestTenant, bodyBytes, structuredRequests, managedTenants, structuredLogger, requestStart)
 	}
 }

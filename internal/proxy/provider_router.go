@@ -164,6 +164,7 @@ func (openAIResponsesTextRouteAdapter) generateText(requestContext context.Conte
 		newEndpointsForResponsesURL(request.provider.textEndpointURL),
 		request.provider.activeTransport.resourceVisibility,
 	)
+	client.foreground = request.openAIForeground
 	client.storeResponses = request.openAIResponseStorage()
 	client.outputLimitPolicy = request.outputLimitPolicy
 	return client.openAIRequest(

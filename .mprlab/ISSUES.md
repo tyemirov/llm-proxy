@@ -3061,6 +3061,12 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [x] [I376] (P1) Run OpenAI generation in the foreground for asynchronous structured requests.
+  Preserve asynchronous admission, request keys, stored results and the connection's storage choice. Use one foreground OpenAI Responses call for accepted customer-owned structured jobs, including images. Keep other operations on their existing routes.
+  The adapter now sets `background: false` for this route. A lost reply or unexpected pending status retains an uncertain outcome. Ordinary requests retain background execution.
+  Independent review and focused race tests passed. Two jobs shared one upstream slot without duplicate submissions. A local provider stub received ordered synthetic pages unchanged in a three-page request (6,521,160 pixels) and a one-page request (2,176,200 pixels). Both retained the strict schema and completed under the original key.
+  On December 15, 2026, `make ci` passed all 16 gates with 100.0% Go statement coverage.
+
 - [x] [I375] (P1) Support successive model replacements without model-specific Go edits.
   The catalog declares replacements, but `managedTextCutovers` registers versions 18 and 19 in Go. Startup rejects an affected selection under an already applied version. Catalog validation permits only text and dictation migrations. The capability test also hardcodes offering counts and model-specific verification dates.
   Allow successive catalog changes to migrate stored selections for supported operations once, independently of database schema releases. Coordinate with I372. Preserve prior migration history and validate replacement capability and inherited controls before writing. Keep explicit requests for removed models invalid.
@@ -5615,6 +5621,11 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   was required.
 
 ## Features
+
+- [x] [F135] (P1) Let clients select upstream execution mode on individual structured OpenAI requests.
+  Keep background polling as the default. Support explicit foreground and background execution with synchronous or asynchronous admission. Reject invalid modes and incompatible routes before dispatch. Preserve the original key on replay and reject changes to the effective mode.
+  This supersedes the automatic selection in I376. The native POST /v2 header `X-LLM-Proxy-Execution-Mode` accepts `foreground` and `background` for structured OpenAI Responses requests with customer-owned credentials. The Go and Python clients and generated SDKs expose the option. Focused HTTP, replay, storage, capacity and race tests passed.
+  All 16 local CI gates passed on December 15, 2026, with 100.0% Go statement coverage.
 
 - [x] [F134] (P1) Move billing records from the dashboard to Billing history in the account menu.
   Evidence: On 2026-12-10 the dashboard showed Funding history, the Usage journal, and a View financial history action below the working controls. The customer asked for these records in an account-level place instead of the main dashboard.

@@ -2406,6 +2406,7 @@ type PostV2MessagesHeadersFields struct {
 	Accept                         Field[string] `json:"Accept,omitzero"`
 	IdempotencyKey                 Field[string] `json:"Idempotency-Key,omitzero"`
 	Prefer                         Field[string] `json:"Prefer,omitzero"`
+	XLLMProxyExecutionMode         Field[string] `json:"X-LLM-Proxy-Execution-Mode,omitzero"`
 	XLLMProxyRequestTimeoutSeconds Field[int64]  `json:"X-LLM-Proxy-Request-Timeout-Seconds,omitzero"`
 }
 

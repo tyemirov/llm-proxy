@@ -8885,6 +8885,11 @@ public enum PostV2MessagesPrefer: String, Codable, Sendable, Equatable {
     case `respondAsync` = "respond-async"
 }
 
+public enum PostV2MessagesXLLMProxyExecutionMode: String, Codable, Sendable, Equatable {
+    case `background` = "background"
+    case `foreground` = "foreground"
+}
+
 public indirect enum PostV2MessagesStatus200JSON: Codable, Sendable, Equatable {
     case `nativeToolResult`(NativeToolResult)
     case `variant2`(JSONValue)

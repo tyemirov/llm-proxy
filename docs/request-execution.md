@@ -140,8 +140,8 @@ base URL, and serialize the request body as `"web_search": true` or
 An ordinary request does not stream tokens, poll a job endpoint, or use a
 resume token.
 
-OpenAI Responses and Gemini 3-series Interactions use pollable upstream
-lifecycles. The proxy sends background requests and holds the client
+For ordinary requests, OpenAI Responses and Gemini 3-series Interactions use
+pollable upstream lifecycles. The proxy sends background requests and holds the client
 connection. It polls a nonblank resource id through `status=queued` and
 `status=in_progress`. The shared `pollable_resource` lifecycle makes the first
 resource read immediately. The selected transport declares the retry statuses,
@@ -212,7 +212,8 @@ Invalid provider JSON causes one terminal provider failure. This rule prevents
 a malformed response from causing a second paid inference.
 
 The idempotency key binds one request intent to one authenticated tenant. The
-intent contains the resolved provider, model, and canonical request body. A
+intent includes the resolved provider, model, canonical request body, explicit
+storage override and effective OpenAI execution mode. A
 different intent with the same key returns `409 Conflict`. Request-timeout and
 transport settings are not part of the request intent.
 
@@ -290,6 +291,22 @@ Changing the execution preference for a retained key causes an intent conflict.
 An asynchronous key identifies one provider attempt. Replaying the submission
 returns its retained state, including a saved terminal error. The proxy retains
 the identity after the result expires and returns `410` for the expired result.
+
+For structured OpenAI Responses requests using customer-owned credentials,
+the optional `X-LLM-Proxy-Execution-Mode` header controls one upstream call.
+It works with either synchronous or asynchronous admission and preserves the
+effective `store` value, schema and images.
+
+| Header value | OpenAI execution |
+| --- | --- |
+| Omitted or `background` | The proxy sends `background: true` and polls a pending response. Each wait releases the upstream slot. |
+| `foreground` | The proxy sends `background: false` and holds the slot until the response closes. |
+
+A foreground reply of `queued` or `in_progress` leaves the outcome `uncertain`.
+Reads and replays return `409 structured_request_outcome_unknown` without
+polling or resubmitting to OpenAI. Changing the effective mode on the same
+key returns `409 structured_request_intent_conflict`. Unsupported routes,
+duplicate headers and other values return `400` before dispatch.
 
 The proxy stores private records under
 `server.asset_store_path/structured-requests`. A record contains tenant, key, and intent hashes. It

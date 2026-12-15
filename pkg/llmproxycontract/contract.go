@@ -3,6 +3,21 @@ package llmproxycontract
 
 import "net/http"
 
+// ExecutionMode selects how the proxy submits a structured request to OpenAI.
+type ExecutionMode string
+
+const (
+	// ExecutionModeBackground selects the default creation and polling lifecycle.
+	ExecutionModeBackground ExecutionMode = "background"
+	// ExecutionModeForeground waits for the result of the original provider POST.
+	ExecutionModeForeground ExecutionMode = "foreground"
+)
+
+// Valid reports whether the mode is a supported explicit header value.
+func (mode ExecutionMode) Valid() bool {
+	return mode == ExecutionModeBackground || mode == ExecutionModeForeground
+}
+
 // RetryableStructuredFailure reports whether a recorded synchronous failure permits an SDK resubmission.
 func RetryableStructuredFailure(status int, cause string) bool {
 	switch status {
@@ -107,6 +122,8 @@ const (
 	HeaderApplicationErrorMessage = "X-LLM-Proxy-Application-Error-Message"
 	// HeaderIdempotencyKey binds one hosted or structured request intent to one execution.
 	HeaderIdempotencyKey = "Idempotency-Key"
+	// HeaderExecutionMode selects upstream execution independently of HTTP admission.
+	HeaderExecutionMode = "X-LLM-Proxy-Execution-Mode"
 	// HeaderPrefer carries the caller's execution preference.
 	HeaderPrefer = "Prefer"
 	// HeaderPreferenceApplied acknowledges the selected execution preference.

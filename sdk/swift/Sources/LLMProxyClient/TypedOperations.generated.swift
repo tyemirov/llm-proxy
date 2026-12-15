@@ -2723,15 +2723,17 @@ public struct PostV2MessagesRequest: Sendable {
     public var `accept`: String?
     public var `idempotencyKey`: String?
     public var `prefer`: PostV2MessagesPrefer?
+    public var `xLLMProxyExecutionMode`: PostV2MessagesXLLMProxyExecutionMode?
     public var `xLLMProxyRequestTimeoutSeconds`: Int64?
     public var body: PostV2MessagesBody
-    public init(`format`: PostV2MessagesFormat? = nil, `provider`: String? = nil, `store`: Bool? = nil, `accept`: String? = nil, `idempotencyKey`: String? = nil, `prefer`: PostV2MessagesPrefer? = nil, `xLLMProxyRequestTimeoutSeconds`: Int64? = nil, body: PostV2MessagesBody) {
+    public init(`format`: PostV2MessagesFormat? = nil, `provider`: String? = nil, `store`: Bool? = nil, `accept`: String? = nil, `idempotencyKey`: String? = nil, `prefer`: PostV2MessagesPrefer? = nil, `xLLMProxyExecutionMode`: PostV2MessagesXLLMProxyExecutionMode? = nil, `xLLMProxyRequestTimeoutSeconds`: Int64? = nil, body: PostV2MessagesBody) {
         self.`format` = `format`
         self.`provider` = `provider`
         self.`store` = `store`
         self.`accept` = `accept`
         self.`idempotencyKey` = `idempotencyKey`
         self.`prefer` = `prefer`
+        self.`xLLMProxyExecutionMode` = `xLLMProxyExecutionMode`
         self.`xLLMProxyRequestTimeoutSeconds` = `xLLMProxyRequestTimeoutSeconds`
         self.body = body
     }
@@ -2745,6 +2747,7 @@ public struct PostV2MessagesRequest: Sendable {
         if let value = `accept` { headers["Accept"] = try wireParameter(value) }
         if let value = `idempotencyKey` { headers["Idempotency-Key"] = try wireParameter(value) }
         if let value = `prefer` { headers["Prefer"] = try wireParameter(value) }
+        if let value = `xLLMProxyExecutionMode` { headers["X-LLM-Proxy-Execution-Mode"] = try wireParameter(value) }
         if let value = `xLLMProxyRequestTimeoutSeconds` { headers["X-LLM-Proxy-Request-Timeout-Seconds"] = try wireParameter(value) }
         let (contentType, payload) = try body.wire()
         return SDKRequest(path: path, query: query, headers: headers, contentType: contentType, body: payload)

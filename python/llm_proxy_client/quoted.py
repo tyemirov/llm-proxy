@@ -74,6 +74,7 @@ class FinancialQuoteInput:
             or request.structured_output is None
             or request.request_timeout_seconds is not None
             or request.respond_async
+            or request.execution_mode is not None
         ):
             raise _invalid_input("quoted native requires structured output with server work budget")
         return cls(processing_digest, "native_v2", provider, _encoded(request.body()), request.store)
