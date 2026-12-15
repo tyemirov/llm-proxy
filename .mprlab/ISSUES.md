@@ -44,6 +44,11 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B419] (P2) Keep the accepted Dictator engine across catalog changes.
+  A restart accepted a swap of the native Whisper engines under unchanged public model IDs. The worker also marked the job dispatched with the wrong engine.
+  Dictator now saves the native engine in the execution binding. Startup checks queued and running jobs. The worker checks the binding before dispatch.
+  The restart and race tests passed. A label change preserves the queue. The original job finishes once and the engine can then change. All 16 CI gates passed with 100.0% Go statement coverage.
+
 - [x] [B418] (P2) Classify asynchronous queue exhaustion as proxy overload.
   The asynchronous worker now checks the request outcome before logging a
   provider failure. A regression test reproduced the false warning and
