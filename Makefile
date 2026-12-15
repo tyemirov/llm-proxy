@@ -369,7 +369,7 @@ require_fwd = command -v "$(FWD_EXECUTABLE)" >/dev/null 2>&1 || { \
 
 release publish deploy:
 	@$(require_fwd)
-	@application_root="$$(git rev-parse --show-toplevel)" && \
+	@application_root="$$(git rev-parse --show-toplevel)" || exit $$?; \
 	exec "$(FWD_EXECUTABLE)" "$@" --app-root "$${application_root}"
 
 .PHONY: test-client-protocols test-protocol-acceptance test-media-operations
