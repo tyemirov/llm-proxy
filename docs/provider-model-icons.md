@@ -5,7 +5,7 @@ The source review date is September 7, 2026.
 
 ## Scope and placement
 
-The provider catalog defines 20 API providers and 36 model families, including disabled candidates.
+The provider catalog defines API providers and model families, including disabled candidates.
 I237 separates API connection identities from model family identities.
 The icons keep that separation.
 
@@ -58,11 +58,11 @@ Versions, reasoning levels, and capabilities do not receive separate brand artwo
 
 | Catalog families | Logo | Local SVG |
 | --- | --- | --- |
-| `gpt-6`, `gpt-5`, `gpt-transcribe`, `whisper` | OpenAI Blossom | `openai.svg` |
+| `gpt-6`, `gpt-5`, `gpt-oss`, `gpt-transcribe`, `whisper` | OpenAI Blossom | `openai.svg` |
 | `ernie-5` | Baidu paw | `baidu-color.svg` |
 | `deepseek-v3`, `deepseek-v4`, `deepseek-r1` | DeepSeek whale | `deepseek-color.svg` |
 | `qwen`, `qwen3-8`, `qwen3` | Qwen symbol | `qwen-color.svg` |
-| `kimi-k2`, `kimi-k3`, `kimi-k3-1` | Kimi symbol | `kimi-color.svg` |
+| `kimi-k3`, `kimi-k3-1` | Kimi symbol | `kimi-color.svg` |
 | `minimax-m2`, `minimax-m3`, `minimax-m3-1` | MiniMax symbol | `minimax-color.svg` |
 | `sensevoice` | Explicit text-only presentation | No verified small logo |
 | `glm-5`, `glm-asr` | Z.AI symbol | `zai.svg` |
@@ -75,7 +75,7 @@ Versions, reasoning levels, and capabilities do not receive separate brand artwo
 | `reve` | Explicit text-only presentation | No reviewed logo asset |
 | `jev` | Explicit text-only presentation | No reviewed logo asset |
 
-The manifest contains 18 SVG assets, six explicit text-only providers, and six explicit text-only families.
+Run `make check-brand-icons` to validate all current provider and family mappings against the SVG assets and explicit text-only entries.
 The Meta and Z.AI choices represent the model publishers.
 They do not assert separate Muse or GLM product logos.
 
@@ -120,7 +120,9 @@ An asset collection license is not a claim of brand endorsement.
 
 ## Implementation
 
-`site/assets/llm-proxy/js/brandIconManifest.js` owns asset definitions and exact provider and family mappings.
+`site/assets/llm-proxy/js/brandIconManifest.js` owns the reviewed asset definitions.
+`site/assets/llm-proxy/js/brandIconMappings.json` maps each provider and family ID to an asset.
+Add or remove a mapping when the corresponding provider or family enters or leaves the private catalog.
 An explicit `null` mapping selects text-only presentation when no reviewed small logo exists.
 `site/assets/llm-proxy/img/brands/` contains the 18 SVG files and their license.
 The shared stylesheet declares dimensions and background treatments.

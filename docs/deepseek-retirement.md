@@ -3,7 +3,7 @@
 ## Current contract
 
 The direct DeepSeek provider exposes `deepseek-flash` and `deepseek-v4-pro`.
-Verification and the default use `deepseek-flash`, the exact selector for DeepSeek V4.1 Flash 1017.
+Verification and the default use `deepseek-flash`. On December 14, 2026, [DeepSeek updated this selector](https://api-docs.deepseek.com/updates/) to V4.1 Flash 1214. The existing selector passed verification and generation without a saved selection change.
 The direct Flash text offering reports one million context tokens and a 393,216-token provider output ceiling. Omission of `max_tokens` uses the provider's mode-specific output budget.
 DeepSeek still accepts the old name upstream and serves the current Flash model. The proxy rejects the old direct selector and retains the separate Baidu `deepseek-v4-flash` offering. [Model details](https://api-docs.deepseek.com/quick_start/pricing/#model-details) [Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)
 Both models accept `none`, `low`, `high`, and `max` as reasoning efforts.

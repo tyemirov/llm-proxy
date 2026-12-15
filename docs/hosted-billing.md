@@ -560,15 +560,13 @@ Other operations and separate live qualification remain subject to the complete 
 The rendered funded usage flow passed controlled browser acceptance. Actual provider-operation qualification remains separate from the completed F070 development acceptance.
 All existing providers and supported operations remain in scope.
 The tracked configuration enables every catalog text offering whose price bounds a funds reservation. Each scope uses one attempt and the catalog service conditions of its price.
-On 2026-12-07, 26 of the 44 available priced text offerings qualify. I357 tracks the other 18.
+I357 tracks priced offerings with missing token ceilings, incomplete rate schedules or unavailable billing quantities.
 `TestPackagedHostedScopesCoverEveryBoundedTextOffering` keeps the packaged scopes equal to this set. A catalog change that adds or removes a qualifying offering must update `configs/config.yml` in the same change.
 Text admission sizes each reservation from the request (see [Text Price Admission](#text-price-admission)).
-On 2026-12-07, a request with a 2,000-byte canonical intent and no output limit reserves at most USD 8.66.
-Only `claude-fable-5-1` (USD 8.66), `claude-fable-5-2` (USD 6.93), and `gpt-6.2-astra` (USD 6.73) need more than USD 5.
-An output limit of 4,096 tokens lowers each `openai` and `anthropic` reservation to at most USD 0.61. The other offerings keep the model output limit and reserve at most USD 3.45.
+`TestHostedRuntimeFundsOrdinaryRequestFromMinimumPurchase` checks a controlled minimum purchase. The packaged scope test checks reservations at each rate transition in the shipped catalog. Request limits can lower the output allowance for OpenAI Responses and Anthropic Messages. Other codecs retain the model output limit.
 Each request also requires an active hosted access grant and a qualified platform connection for its provider.
 Each scope permits one attempt. A request that needs an empty-response retry or another continuation attempt fails. I358 owns continuation attempts.
-The `gemini` prices for `gemini-3.6-flash` and `gemini-3.8-flash` end on 2027-01-01. M031R covers the rate refresh and admission checks at the price boundary.
+Gemini Developer API 3.6 and 3.8 Flash switch rates at `2027-01-01T00:00:00Z`. Prepaid admission continues across the boundary. The Developer API Gemini 4 routes and Vertex Project Neon and Hydrogen have a different boundary at `2027-01-12T00:00:00Z`. At that time new prepaid requests fail admission until the meter and prices cover the [automatic cache writes](https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes). I357 tracks this work. Accepted requests retain their original price snapshots.
 
 ### Hosted Text Identity
 
@@ -602,7 +600,7 @@ Uncertain outcomes return the retained identifier and an explicit tool error.
 Go, Python, and the CLI accept a request key without a structured-output schema.
 The clients preserve pending states and recognized hosted error codes.
 Media admission now uses the existing operation identity in controlled HTTP tests.
-Controlled acceptance covers all 67 active text offerings through their declared provider codecs.
+Controlled acceptance covers all active text offerings through their declared provider codecs.
 Each route retains exact usage and one execution across replay.
 Request timeout and client disconnect after dispatch retain an uncertain journal outcome.
 Replay cannot repeat this unresolved provider work.
@@ -2251,7 +2249,7 @@ An operator enables prepaid provider access once for each provider. Tenant owner
 4. The account owner funds the billing account and selects **Use prepaid balance** for the provider in the browser. The API equivalent is `PUT /api/management/tenants/{tenant_id}/connections/{provider}` with the body `{"kind": "prepaid_access"}`.
 5. To suspend an account, send `PATCH /api/management/billing-accounts/{billing_account_id}/prepaid-access` with `state` set to `suspended`, the current `revision`, and `reason`. Send `state` set to `active` to restore it.
 
-The `anthropic`, `dashscope`, `moonshot`, and `meta` default text models are not enabled offerings. After selection, tenants of these providers choose an enabled model or name it in each request.
+Check the provider’s text default against `hosted.offerings`. When the default lacks prepaid access, tenants select an enabled model in their profile or name it in each request.
 
 ## Application financial evidence
 

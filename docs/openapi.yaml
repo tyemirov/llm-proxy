@@ -5,16 +5,15 @@ info:
   description: >-
     The sole canonical wire contract for llm-proxy-owned proxy, browser
     configuration, and management endpoints. Each configured text model owns
-    one explicit upstream wire contract and execution lifecycle. OpenAI
-    Gemini 3.5 Transcribe accepts file dictation through synchronous Interactions.
+    one explicit upstream wire contract and execution lifecycle.
+    GET /v1/models?operation=text returns the capabilities, reasoning efforts,
+    and output token limit for each eligible route in llm_proxy_text_offering.
+    GET /v1/models?operation=dictation lists the available transcription routes.
+    Gemini processes file dictation through synchronous Interactions.
     The filename extension selects a supported audio MIME type. An unsupported
     extension returns HTTP 400 with invalid_audio_input. The upload byte limit
     applies. Gemini enforces its one-hour audio duration limit.
-    Gemini 3.6 Flash accepts reasoning efforts minimal, low, medium, and high.
-    Gemini 3.7 Flash accepts low, medium, and high. An omitted effort leaves
-    the provider default in effect. Both routes accept text, image, and audio
-    input with a maximum of 65,536 output tokens.
-    Responses and Gemini 3.x Interactions use stored pollable resources.
+    OpenAI Responses and background Gemini Interactions use stored pollable resources.
     OpenAI-compatible Chat Completions and Anthropic Messages complete
     synchronously. Generation responses remain synchronous. A hosted duplicate
     can return an active receipt. The proxy does not expose provider resource identifiers.
@@ -1408,8 +1407,9 @@ paths:
         - Client protocols
       description: >-
         Return only catalog routes available to the authenticated tenant. The created value records catalog
-        entry creation from repository history. To select a text model, call GET /v1/models?operation=text and
-        use any returned id. Unknown query parameters, an empty or unknown operation, and a repeated operation
+        entry creation from repository history. Use the id returned for the requested operation.
+        Text and dictation use provider/model IDs. System One uses the model name without a provider
+        prefix. Unknown query parameters, an empty or unknown operation, and a repeated operation
         parameter return 400.
       security:
         - TenantBearerKey: []
@@ -7377,7 +7377,7 @@ components:
         model:
           type: string
           title: Model
-          description: Name or alias of the model to use. Available names are returned by GET /v1/models.
+          description: TypeSafe model name or alias. GET /v1/models?operation=typed_decision lists the available model IDs without a provider prefix.
           examples:
             - jev-latest
         state:
@@ -8512,7 +8512,8 @@ components:
       properties:
         id:
           type: string
-          pattern: ^[^/]+/.+$
+          pattern: ^[^/]+(/.+)?$
+          description: Text and dictation use provider/model. Only typed_decision returns the System One model name without a provider prefix.
         object:
           const: model
         created:
@@ -8523,6 +8524,12 @@ components:
         llm_proxy_text_offering:
           $ref: '#/components/schemas/PublicProviderOffering'
           description: Executable text route authorized for the authenticated tenant, including exact model identity, limits, supported controls, and reasoning values. Omitted for records without text eligibility.
+      if:
+        required: [llm_proxy_text_offering]
+      then:
+        properties:
+          id:
+            pattern: ^[^/]+/.+$
     OpenAIModels:
       type: object
       additionalProperties: false
@@ -11254,6 +11261,7 @@ components:
         model:
           type: string
           minLength: 1
+          description: Use the exact model ID for this provider and capability from GET /model/v1/capabilities.
         input:
           type: object
         controls:
@@ -11474,8 +11482,6 @@ components:
               const: audio.transcribe
             provider:
               const: dictator
-            model:
-              enum: [whisper-tiny, whisper-base, whisper-small, whisper-medium, whisper-large-v3]
             input:
               $ref: '#/components/schemas/DictatorAudioInput'
             controls:
@@ -11489,8 +11495,6 @@ components:
               const: audio.diarize
             provider:
               const: dictator
-            model:
-              enum: [whisper-tiny, whisper-base, whisper-small, whisper-medium, whisper-large-v3]
             input:
               $ref: '#/components/schemas/DictatorAudioInput'
             controls:
@@ -11525,8 +11529,6 @@ components:
               const: audio.align
             provider:
               const: dictator
-            model:
-              enum: [whisper-tiny, whisper-base, whisper-small, whisper-medium, whisper-large-v3]
             input:
               type: object
               additionalProperties: false
@@ -11557,8 +11559,6 @@ components:
               const: subtitles.create
             provider:
               const: dictator
-            model:
-              enum: [whisper-tiny, whisper-base, whisper-small, whisper-medium, whisper-large-v3]
             input:
               type: object
               additionalProperties: false
@@ -11602,8 +11602,6 @@ components:
               const: audio.speech.generate
             provider:
               const: dictator
-            model:
-              enum: [qwen3-tts, silero-ru]
             input:
               type: object
               additionalProperties: false
@@ -11643,8 +11641,6 @@ components:
               const: audio.voice.extract
             provider:
               const: dictator
-            model:
-              enum: [whisper-tiny, whisper-base, whisper-small, whisper-medium, whisper-large-v3]
             input:
               type: object
               additionalProperties: false
@@ -12184,7 +12180,8 @@ components:
           description: >-
             Omission selects the tenant or route default. An explicit value
             must be non-blank and supported by the resolved provider/model
-            route. Kimi K3 accepts low, high, or max.
+            route. GET /v1/models?operation=text lists the supported values
+            for each route in llm_proxy_text_offering.reasoning_efforts.
         structured_output:
           $ref: '#/components/schemas/StructuredOutput'
     StructuredOutput:

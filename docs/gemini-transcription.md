@@ -1,18 +1,17 @@
 # Gemini File Transcription
 
-F053 enables `gemini-3.5-transcribe` for the existing file-dictation contract.
-The route uses the tenant Gemini API key.
+The Developer API supports `gemini-3.5-transcribe` and `gemini-transcribe-1` with the tenant Gemini API key. The former remains the dictation default. The [Vertex API](vertex-gemini.md) has separate availability.
 The Gemini Developer API text default is `gemini-3.6-flash`.
 Existing tenant defaults remain unchanged, including an empty dictation selection.
 An empty dictation pair remains valid after a catalog capability change.
-A tenant can select Gemini and `gemini-3.5-transcribe` as its dictation default in Settings.
+A tenant can select either offering as its dictation default in Settings.
 
 ## Public requests
 
 Use `POST /dictate?provider=gemini&model=gemini-3.5-transcribe` with the multipart `audio` field and the tenant's API key.
 If an explicit Gemini provider omits the model, it selects `gemini-3.5-transcribe`.
 The client API accepts `POST /v1/audio/transcriptions` with a multipart `file` field and `model=gemini/gemini-3.5-transcribe`.
-Both return the existing JSON `text` field.
+For Transcribe 1 use `model=gemini-transcribe-1` with `/dictate` and `model=gemini/gemini-transcribe-1` with the client API. Both return the existing JSON `text` field.
 Request accounting uses the existing dictation usage records.
 The route does not add token counts to those records.
 
@@ -40,7 +39,9 @@ An empty, incomplete, pending, or malformed provider result returns an error.
 
 ## Prices and acceptance
 
-Google lists standard rates of USD 2 per million audio input tokens and USD 12 per million text output tokens.
+On December 14, 2026, `gemini-transcribe-1` recognized the expected words in a synthetic WAV file through the proxy and the client transcription endpoint. [Google’s standard rates](https://aistudio.google.com/docs/pricing) are USD 1.25 per million audio input tokens and USD 7.50 per million output tokens.
+
+For `gemini-3.5-transcribe`, Google lists USD 2 per million audio input tokens and USD 12 per million text output tokens.
 The catalog records these rates as verified on September 5, 2026.
 Google estimates a blended rate near USD 0.005 per audio minute.
 Billing uses actual tokens.

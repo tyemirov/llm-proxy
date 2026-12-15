@@ -1,4 +1,4 @@
-# Cerebras Qwen 3.8 27B
+# Cerebras text models
 
 F097 adds a Cerebras provider using the existing OpenAI-compatible Chat Completions
 codec, bearer authentication, and synchronous execution. Provider identity, endpoint,
@@ -6,7 +6,13 @@ model mapping, controls, limits, prices, and the schema policy live in
 [`configs/providers.yml`](../configs/providers.yml). There is no Cerebras-specific
 request profile or transport adapter.
 
-## Offering
+## GPT OSS 120B
+
+Select `cerebras/gpt-oss-120b` for text and strict schema output. The public and upstream model identifiers match. The shared route limits context to 65,536 tokens and completion to 32,768 tokens. Its standard rates are USD 0.35 per million input tokens and USD 0.75 per million output tokens. The [model inventory](https://api.cerebras.ai/public/v1/models) lists both rates. The default and connection verification remain on Qwen.
+
+On December 14, 2026, the account listed the exact ID. The proxy passed text generation with omitted effort and explicit `low`, `medium` and `high`, plus strict schema output. [Cerebras reasoning controls](https://inference-docs.cerebras.ai/capabilities/reasoning)
+
+## Qwen 3.8 27B
 
 The canonical model is `qwen3.8-27b`; Cerebras receives `qwen-3.8-27b`.
 The canonical model and Cerebras provider are enabled in the source catalog

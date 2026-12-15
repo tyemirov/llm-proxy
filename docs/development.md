@@ -48,8 +48,8 @@ Playwright clears each output directory before the next run of that suite.
 | `make test-dictator-live` | Run all six speech capabilities against the selected live service. See [Dictator live acceptance](dictator-live-acceptance.md). |
 | `make test-live-provider-harness` | Save a temporary managed OpenAI connection and route one request through a loopback provider. |
 | `make test-live-providers` | Start a disposable managed tenant, verify every available provider key through the canonical management operation, and run that provider's live text smoke only after verification succeeds; use `LIVE_ENV_FILE=/path/to/env` to load key values. |
-| `make test-live-provider-media` | Verify OpenAI, Anthropic, Gemini, Moonshot, and xAI keys, then send one paid canonical image request through each provider. |
-| `make test-live-gemini` | Run direct acceptance for exact Gemini 3.6 Flash and Gemini 3.8 Flash, then run registered Gemini routes through `make test-live-providers`. |
+| `make test-live-provider-media` | Verify the selected provider keys, then send paid image requests through configured image input routes. |
+| `make test-live-gemini` | Run direct acceptance for the selected Developer API offerings, then run registered Gemini routes through `make test-live-providers`. |
 | `make test-live-minimax-m3` | Qualify MiniMax M3 text and image input through a disposable catalog with M3 enabled. Requires `MINIMAX_API_KEY`. |
 | `make test-live-provider-candidate` | Qualify one disabled model through a copied catalog. Set `LIVE_CANDIDATE_MODEL=provider/model` and `LIVE_ENV_FILE`. |
 | `make test-live-provider-candidate-media` | Qualify image input for one disabled model through a copied catalog. Set `LIVE_CANDIDATE_MODEL=provider/model` and `LIVE_ENV_FILE`. |
@@ -104,11 +104,10 @@ Compose:
 make test-live-local-gemini LIVE_ENV_FILE=/path/to/provider.env
 ```
 
-The Gemini wrapper first tests `gemini-3.6-flash` and `gemini-3.8-flash` directly through Interactions.
-It sends one omitted thinking level and each explicit level that the exact model supports.
-It then proves active retrieval, completion, cancellation, and deletion for stored background interactions.
-Both models passed these checks and are registered through I207.
-See [qualified Gemini models](gemini-qualified-models.md) for their route contract and acceptance evidence.
+By default, the Gemini wrapper tests the first two enabled Developer API text offerings in catalog order that support polling and explicit reasoning levels.
+It sends one request with the level omitted and one for each declared level.
+For background interactions, it checks active retrieval, completion, cancellation and deletion.
+See [qualified Gemini models](gemini-qualified-models.md) for prior acceptance evidence.
 Set `LLM_PROXY_LIVE_GEMINI_CANDIDATES=false` when a run requires only the registered proxy routes.
 
 Select one exact model for independent acceptance:
@@ -118,11 +117,8 @@ LLM_PROXY_LIVE_GEMINI_MODEL=gemini-3.1-pro-preview \
   make test-live-gemini-candidate LIVE_ENV_FILE=configs/.env
 ```
 
-The selector accepts `gemini-3.1-pro-preview`, `gemini-3.6-flash`, `gemini-3.8-flash`, and `gemini-3.5-flash-lite`.
-The harness does not register a model in the provider catalog.
-The preview model uses omitted, `low`, `medium`, and `high` thinking levels.
-Its September 5, 2026 acceptance request returned HTTP 429 before the lifecycle tests.
-I234 retains the restoration gate.
+Use the exact ID from the `gemini` provider. An explicit selection can test a disabled offering, a synchronous text model or a transcription route. The harness reads the native ID, operation, effort values and output limit from the catalog.
+Gemini 3.1 Pro Preview passed all four effort cases and the [background lifecycle checks](gemini-current-models.md#gemini-31-pro-preview) on December 14, 2026.
 Google documents the [preview model](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-pro-preview),
 [thinking levels](https://ai.google.dev/gemini-api/docs/thinking), and
 [background lifecycle](https://ai.google.dev/gemini-api/docs/background-execution).
@@ -158,7 +154,8 @@ LLM_PROXY_LIVE_PROVIDERS=moonshot LLM_PROXY_LIVE_MOONSHOT_MODEL=kimi-k3 \
 Run Argon against the existing billed project. Pass the saved Vertex key to the test process as `VERTEX_PROJECT_API_KEY` and provide the [acceptance WAV](vertex-gemini.md#repeat-acceptance).
 
 ```shell
-LLM_PROXY_LIVE_VERTEX_ARGON=true \
+LLM_PROXY_LIVE_VERTEX_PROJECT=true \
+LLM_PROXY_LIVE_VERTEX_PROJECT_MODEL=gemini-4-argon \
 LLM_PROXY_LIVE_VERTEX_AUDIO=/absolute/path/acceptance.wav \
 VERTEX_PROJECT_BASE_URL=https://aiplatform.googleapis.com/v1/projects/llm-proxy-499919/locations/global \
   uv run --env-file configs/.env -- sh -c \
@@ -199,8 +196,11 @@ checks use a disposable tenant and synthetic text to verify inherited storage,
 request and connection overrides, background polling, and synthesis.
 
 ```shell
-uv run --no-project --env-file configs/.env -- make test-live-openai-response-storage
+LLM_PROXY_LIVE_OPENAI_MODEL=gpt-6-luna \
+  uv run --no-project --env-file configs/.env -- make test-live-openai-response-storage
 ```
+
+Set `LLM_PROXY_LIVE_OPENAI_MODEL` to an enabled Responses model that accepts `none` for the storage checks. The [Astra checks](astra.md) require a model that accepts `low`, structured output, caller tools and web search.
 
 Run the complete current Qwen model matrix through the saved Singapore
 workspace URL:
@@ -266,7 +266,7 @@ LLM_PROXY_LIVE_PROVIDERS=openai,gemini \
 The non-paid `--preflight` mode creates an isolated managed user, tenant, and
 API key. It saves a generated OpenAI key through the management API. It then
 reloads the encrypted provider connection and routes one prompt through a loopback
-Responses server. The `--write-config` mode writes the managed-only service
+Responses server. The server checks the native verification model and the native inference model separately. The `--write-config` mode writes the managed-only service
 configuration without building or starting the proxy. Inspect that config with
 `./scripts/test_live_providers.sh --write-config
 /tmp/llm-proxy-live.yml`. Unless `LLM_PROXY_LIVE_PORT` explicitly selects a
@@ -295,12 +295,12 @@ The command then sends canonical `POST /v2` requests with an explicit provider.
 Its echo cases omit `model`, so they exercise each saved Default-tenant provider
 model. It runs echo markers for OpenAI, Anthropic, Meta, Gemini, and Moonshot.
 It sends the same deterministic request larger than 16 KiB through OpenAI,
-Anthropic, Meta, and Gemini. The long Gemini case explicitly selects
-`gemini-3.6-flash`. This selection proves the default background Interactions
-path.
+Anthropic, Meta, and Gemini. Before the paid cases, the command uses authenticated
+`GET /v1/models?operation=text` to select the newest tenant-visible Gemini
+Interactions route with polling and enough output capacity for the long case.
 
 The long request requires normalized output for every portfolio record before its
-final marker and uses a 900-second request budget. OpenAI and Gemini 3.6 keep
+final marker and uses a 900-second request budget. OpenAI and Gemini keep
 the blocking caller request open while their resource adapters own background
 polling. Anthropic and Meta use their canonical
 synchronous completion paths, including shared output-continuation work when
@@ -311,8 +311,9 @@ request ID, and a completion marker. Its result line prints that request ID for
 log correlation without printing the response body or API key. A
 transport failure with no response prints no request ID.
 
-Two Jev cases call `POST /v1/systemone` through the official TypeScript SDK
-`0.7.0`, with automatic retries disabled and model `jev-1.14.0`.
+Each Jev case uses authenticated `GET /v1/models?operation=typed_decision` to select the most recently created TypeSafe model. The higher bare ID breaks a tie.
+It then calls `POST /v1/systemone` once through the official TypeScript SDK
+`0.7.0` with automatic retries disabled.
 The text case checks typed Choice, Score, and Noul answers.
 The image case sends a synthetic 512 × 512 PNG and checks the Box coordinates
 within a tolerance of 0.1 on the normalized axes.

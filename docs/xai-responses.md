@@ -31,7 +31,7 @@ Each continuation remains stateless. The proxy sums usage across requests.
 It maps `input_tokens`, `output_tokens`, and `total_tokens` without adding reasoning tokens a second time.
 
 Grok 4.5 keeps its current JPEG and PNG image support and media limits.
-The disabled [Grok 4.6 candidate](grok-current-model.md) adds four reasoning levels, image input, structured output, and caller functions.
+[Grok 4.6 and 4.7](grok-current-model.md) support four reasoning levels, image input, structured output and caller functions.
 Speech-to-text keeps its separate multipart transcription transport.
 
 ## Provider evidence
@@ -44,6 +44,7 @@ Stored responses have a 30-day retention period. This integration sets `store:fa
 | Configured model identifiers | Model record |
 |---|---|
 | `grok-4.3`, `grok-4.3-latest` | [Grok 4.3](https://docs.x.ai/developers/models/grok-4.3) |
+| `grok-4.6`, `grok-4.7` | [Grok 4.6](https://docs.x.ai/developers/models/grok-4.6) and [Grok 4.7](https://docs.x.ai/developers/models/grok-4.7) |
 | `grok-4.5` | [Grok 4.5](https://docs.x.ai/developers/models/grok-4.5) |
 | `grok-4.20-0309-reasoning` | [Grok 4.20 reasoning](https://docs.x.ai/developers/models/grok-4.20-0309-reasoning) |
 | `grok-4.20-0309-non-reasoning` | [Grok 4.20 non-reasoning](https://docs.x.ai/developers/models/grok-4.20-0309-non-reasoning) |

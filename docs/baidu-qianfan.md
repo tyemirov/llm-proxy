@@ -27,6 +27,10 @@ Sources: [Quick Start](https://intl.cloud.baidu.com/en/doc/qianfan/s/qm8qxemze-i
 [model list](https://intl.cloud.baidu.com/en/doc/qianfan/s/7m95lyy43-intl-en).
 The source review date is September 5, 2026.
 
+## December 14, 2026 account check
+
+The account list omitted `ernie-5.0` and `deepseek-v3.2`. The international API returned `invalid_model` for those selectors and for a control request. `ernie-5.5-flash-preview` and `deepseek-v4-pro` initially completed native requests. Later verification returned HTTP 403 `account_overdue` at the provider. The preview remains disabled. Restore account service and verify the current default, both missing IDs and the replacement through the proxy before changing saved selections.
+
 ## Response policy
 
 The catalog selects the shared Chat Completions request codec with the

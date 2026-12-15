@@ -1,4 +1,26 @@
-# Current Gemini Candidates
+# Current Gemini models
+
+## Gemini 4 on the Developer API
+
+The Developer API uses Interactions for these text offerings. The default remains `gemini-3.6-flash`. Select the provider and exact model together. [Vertex Project](vertex-gemini.md) has separate routes and controls.
+
+| Model | Output ceiling | Input | Output | Cache read |
+| --- | ---: | ---: | ---: | ---: |
+| `gemini-4-carbon` | 32,768 | 4.00 | 20.00 | 0.20 |
+| `gemini-4-neon` | 65,536 | 3.00 | 15.00 | 0.15 |
+| `gemini-4-hydrogen` | 65,536 | 1.50 | 7.50 | 0.075 |
+
+Each route has a 1,048,576-token input context. Carbon uses the smaller account-reported output ceiling. The table gives [standard prices](https://aistudio.google.com/docs/pricing) in USD per million tokens through January 11, 2027 UTC. [Automatic cache write pricing](https://aistudio.google.com/docs/caching#gemini-4-caching-pricing-changes) starts on January 12. See [prepaid admission](hosted-billing.md#complete-text-catalog-acceptance).
+
+On December 14, 2026, each exact route passed text requests with omitted effort and explicit `low`, `medium` and `high`, ordered PNG and JPEG input, strict schema output and WAV transcription inside a schema. Background interactions also passed active retrieval, completion, cancellation and deletion. The Developer API [redirects Argon](https://aistudio.google.com/docs/deprecations) to Carbon on December 15. Use Carbon directly.
+
+## Gemini 3.1 Pro Preview
+
+On December 14, 2026, the exact Developer API model `gemini-3.1-pro-preview` passed omitted, low, medium and high thinking levels, active retrieval, background completion, cancellation and deletion. The disposable proxy also passed those four text cases, ordered PNG and JPEG input, strict schema output and WAV recognition. The image request ID was `4EOGJOWR4DPUHM4LYQAFO3VHYP`. The model is available again. Schema version 11 and previously migrated selections remain unchanged.
+
+[Standard rates](https://aistudio.google.com/docs/pricing#gemini-3.1-pro-preview) in USD per million tokens are 2 input, 12 output and 0.20 cache read through 200,000 input tokens. Above that threshold they are 4, 18 and 0.40 for the full request. Storage costs USD 4.50 per million token-hours. The model has a 1,048,576-token context and a 65,536-token output ceiling.
+
+## Flash offerings
 
 F047 adds Developer API offerings for `gemini-3.8-flash` and `gemini-3.5-flash-lite`.
 The Flash-Lite offering is enabled in source for the explicitly authorized
@@ -53,8 +75,7 @@ Cache storage uses USD per million token-hours.
 
 The Gemini 3.8 Flash prices apply through December 31, 2026.
 Google lists January 1, 2027 prices of 1.50, 7.50, 0.15, and 1.00 for these respective components.
-The catalog stores the current snapshot and does not apply future prices automatically.
-Refresh the price records before the published change date.
+The catalog applies the [Flash schedules](gemini-qualified-models.md#prices) at midnight UTC.
 
 ## Qualification
 
@@ -84,7 +105,7 @@ Gemini 3.8 Flash passed omitted, `low`, and `medium` effort.
 Its `high` request returned HTTP 429 with `generate_content_free_tier_requests, limit: 5`.
 The provider requested a retry after approximately 41 seconds.
 This error identifies a request quota, not an unsupported reasoning value.
-The stored lifecycle and live audio still require qualification.
+At that point, the stored lifecycle and live audio still required qualification. Both passed on November 28.
 Evidence: `/tmp/llm-proxy-f047-gemini38-diagnosis.log`.
 A separate lifecycle probe timed out after 45,003 milliseconds at its omitted-effort request.
 It produced no further lifecycle evidence.
@@ -104,16 +125,10 @@ Evidence: `/tmp/llm-proxy-b197-lite-proxy-live.log`.
 Flash-Lite then passed disposable key verification and the image smoke test with HTTP 200.
 That run used `.mprlab/deploy/.env` through the standard credential loader.
 The first media attempt stopped at a dotenv parse error in `configs/.env`.
-Live audio remains unqualified for both candidates.
+The later [3.8 Flash acceptance](gemini-qualified-models.md#acceptance) covers WAV input. Flash-Lite still needs its tenant check.
 Evidence: `/tmp/llm-proxy-b197-lite-media-declared-env.log`.
 
-I234 remains blocked by the credential project's Gemini 3.1 Pro quota.
-Its omitted-effort request reports zero free-tier input-token quota and zero free-tier request quota.
-The exact API model remains `gemini-3.1-pro-preview`.
-The quota message names the `gemini-3.1-pro` quota group.
-The repository contains one distinct Gemini credential across its declared environment inputs.
-The operator must provide a project with nonzero quota before Pro acceptance can continue.
-Evidence: `/tmp/llm-proxy-i234-diagnosis.log`.
+The September I234 quota block cleared in the [December acceptance](#gemini-31-pro-preview).
 
 Run each lifecycle check separately:
 
@@ -125,7 +140,7 @@ LLM_PROXY_LIVE_GEMINI_MODEL=gemini-3.5-flash-lite \
 ```
 
 The existing candidate harness accepts one exact model through `LLM_PROXY_LIVE_GEMINI_MODEL`.
-Without that selection, it runs the exact Gemini 3.6 and 3.8 matrix.
+Without that selection, it runs the first two enabled pollable text models with declared efforts in catalog order.
 An unknown candidate fails before a provider request.
 
 For each disabled model, run the disposable proxy qualification:
@@ -148,7 +163,7 @@ B197 and I251 passed the focused HTTP and CLI checks.
 Final CI passed all 12 gates with 100.0% Go statement coverage in 245 seconds.
 The tests cover synchronous key verification, reasoning, output-limit errors, media, public discovery, and the required Gemini default.
 The diagnostic tests verify provider error details and private data exclusion.
-These source checks do not replace the remaining F047 live qualification.
+F047 tracks the remaining Flash-Lite tenant check.
 Evidence: `/tmp/llm-proxy-b197-ci-verified.log`.
 
 ## Sources

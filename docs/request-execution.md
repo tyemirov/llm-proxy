@@ -38,6 +38,8 @@ format, and output count. JPEG and WebP also require explicit compression from
 `0` through `100`. PNG must omit compression. Read exact route limits from
 `GET /model/v1/capabilities`.
 
+OpenAI [retires GPT Image 2](https://developers.openai.com/api/docs/deprecations) on February 10, 2027. Move explicit callers and both catalog defaults before the cutoff. The 2.6 offerings require the `images` surface. Check requests that use Responses or a previous response before switching them.
+
 OpenAI `gpt-image-2.6-sunburst` and `gpt-image-2.6-flare` expose raster generation and editing on the `images` surface. Both add `xhigh` and `max` quality and use the provider's default `high` complexity. Their PNG, JPEG, and WebP routes share the declared 16-pixel dimension multiple, 3,840-pixel edge limit, 655,360–8,294,400-pixel range, and 3:1 maximum aspect ratio. [OpenAI image generation](https://developers.openai.com/api/docs/guides/image-generation)
 
 On November 28, 2026, each exact model passed a paid generation and edit via a disposable proxy tenant. The checks decoded 640 × 1,024 assets and recovered the same completed operation and output on idempotent replay. A controlled managed-usage test verifies two requests per exact model after replay. The hosted Images meter tests verify token subdivisions for generation and editing. The live usage summary probe returned HTTP 400 for the invalid `interval=week` filter.

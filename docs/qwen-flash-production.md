@@ -13,7 +13,7 @@ Use the approved Singapore workspace connection:
 | Access region | `ap-southeast-1` |
 | Provider URL | `https://ws-s8jvkkuq2w12az3h.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1` |
 | Model | `qwen3.8-flash` |
-| Required model grants | `qwen-plus` for canonical connection verification and `qwen3.8-flash` for generation |
+| Required model grants | `qwen3.8-flash` for connection verification and generation |
 | Production website | `https://llm-proxy.mprlab.com/` |
 | Production API | `https://llm-proxy-api.mprlab.com` |
 
@@ -30,7 +30,7 @@ An ordered red PNG and blue JPEG returned `RED BLUE`.
 All six generation requests returned HTTP 200 and consistent, positive measured usage.
 The [execution record](../.mprlab/evidence/F050-flash-20261113.json) retains request IDs, durations, and token counts.
 
-The source catalog enables Flash only. The other four Qwen 3.8 candidates remain disabled.
+The Flash qualification enabled that route. See [Qwen models](qwen-current-models.md) for the current offerings, defaults and grants.
 Local public and tenant discovery include Flash.
 Local tests verify explicit model dispatch, retained provider defaults, image admission boundaries, and browser selection after reload.
 Final `make ci` passed all 15 gates with 100.0% Go statement coverage in 839 seconds.
@@ -53,7 +53,7 @@ See the [DashScope schema contract](dashscope-responses.md#structured-generation
 Omitted reasoning effort uses Alibaba's `xhigh` default.
 Use explicit `none` for requests that should avoid reasoning work, subject to application quality requirements.
 The proxy exposes only the distinct `none`, `low`, `medium`, and `xhigh` controls.
-The `max_tokens` range is 16 through 131,072. It includes reasoning and visible output for each provider response.
+The `max_tokens` range is 16 through 65,536. It includes reasoning and visible output for each provider response.
 Continuation can make additional provider calls; the per-response limit is not a total cost cap.
 
 Singapore list prices are $0.15 input and $0.47 output per million tokens, verified November 13, 2026.

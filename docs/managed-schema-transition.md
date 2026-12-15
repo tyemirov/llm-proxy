@@ -37,10 +37,28 @@ The predecessor branch remains necessary for the inventoried data.
 
 ### Current model-selection transfers
 
+New catalog refreshes use [`model_replacements`](provider-catalog.md#refresh-models) independently of schema versions.
+Startup checks the direct provider, operation, source and target against `managed_model_replacement_records`.
+It records new declarations even when no tenant selected a source. A second startup verifies those records without rewriting them.
+The transaction moves saved text defaults, provider text profiles, transcription defaults and speech generation defaults to the final enabled target.
+Dictation, audio transcription, diarization, alignment and subtitle creation share one transcription selection.
+Earlier schema transfers resolve their original targets through the same replacement history in memory.
+The database retains its previous schema receipts.
+A model retired only in a predecessor schema can return after qualification. If it retires again, both declarations must resolve to the same current model. Version 18 and 19 cutovers reject a saved source after their marker has been applied. A source in `model_replacements` cannot return while that immutable receipt exists.
+
+Startup checks every queued and running model-backed operation against the enabled provider, model and operation.
+For image jobs that use Responses, it also checks the saved text model, the image control and the original execution binding.
+FAL queue jobs retain the accepted offering, including its default operations. ElevenLabs speech jobs retain their transport binding and catalog-specific voice authority.
+If the new catalog would strand a job, let the existing version complete the work and retry startup.
+The transfer leaves accepted requests, operation identities, output assets, usage and price snapshots intact.
+The application rejects retired IDs on new requests.
+
+### Earlier schema transfers
+
 Schema version 18 records the OpenAI text-model retirement. Version 19 records the November provider catalog cutover.
 The version 19 transfer matches saved text defaults and provider profiles by provider and exact model, ignoring model letter case and surrounding whitespace. It changes only their model columns.
 The transfer checks reasoning effort for affected defaults and assigned provider profiles. Predecessor databases use the effort and assignments that earlier migrations produce. Detached profiles still receive the replacement model.
-Hosted defaults and hosted profiles with exact text authorization for the retired model require exact text authorization for the replacement. A preflight conflict rolls back the startup transaction. Historical usage, accepted requests, credentials, and grant scopes retain their stored identities.
+Hosted grants stay scoped to the provider. A saved preference does not authorize execution. The deployed prepaid scope controls admission on each request. A preflight conflict rolls back the startup transaction. Historical usage, accepted requests, credentials and grant scopes retain their stored identities.
 
 | Provider | Former selection | Current selection |
 | --- | --- | --- |
@@ -92,12 +110,12 @@ It remains available to the required transfer queries.
 `validateProviderCatalogModelMigrations` checks each declaration at the catalog boundary.
 Predecessor transfers consume the selected source, target, operation, and reasoning setting.
 
-`managedUsageRouteIsCurrent` accepts historical usage identities marked with `preserve_source_usage` during predecessor startup.
+`managedUsageRouteIsCurrent` accepts the exact sources of catalog replacements and historical usage identities marked with `preserve_source_usage` during predecessor startup.
 Its callers are `clearInvalidManagedUsageRoutes` and `validateManagedResolvedUsageRoutes` within the predecessor transfer paths.
 Current account-connection validation does not call this helper.
 Current usage summaries group stored `ProviderID` and `ModelID` values directly in `managedUsageAccumulator.apply`.
 They do not require model-migration declarations.
-After the retained transfers, remove the declarations and their exclusive catalog validation with the transfer code.
+After the retained schema transfers, remove their version-specific declarations and validation with the transfer code. Keep the catalog replacement history.
 Preserve the stored usage identities and verify them through the public Usage API.
 Keep canonical provider URL validation in the provider catalog.
 
