@@ -102,6 +102,11 @@ func (adapter *dictatorMediaOperationAdapter) DiscoverMediaVoices(requestContext
 	return MediaVoiceDiscovery{Authority: adapter.voiceAuthority, Voices: voices}, err
 }
 
+// A public selector can be remapped independently of the native engine.
+func dictatorExecutionBinding(upstreamModel string) string {
+	return CatalogProtocolDictatorSpeechV1 + ":" + upstreamModel
+}
+
 func (adapter *dictatorMediaOperationAdapter) Validate(_ context.Context, request MediaOperationAdapterRequest) (MediaOperationValidatedRequest, error) {
 	if request.Provider != adapter.provider || request.Model != adapter.model {
 		return MediaOperationValidatedRequest{}, errMediaOperationInvalid
@@ -119,7 +124,10 @@ func (adapter *dictatorMediaOperationAdapter) Validate(_ context.Context, reques
 		}
 		inputAssets = append(inputAssets, input.AudioAssetID)
 	}
-	return MediaOperationValidatedRequest{InputAssetIDs: inputAssets, Input: canonicalInput, Controls: canonicalControls}, nil
+	return MediaOperationValidatedRequest{
+		InputAssetIDs: inputAssets, Input: canonicalInput, Controls: canonicalControls,
+		ExecutionBinding: dictatorExecutionBinding(adapter.upstreamModel),
+	}, nil
 }
 
 func (adapter *dictatorMediaOperationAdapter) Execute(requestContext context.Context, request MediaOperationExecutionRequest) MediaOperationExecutionResult {

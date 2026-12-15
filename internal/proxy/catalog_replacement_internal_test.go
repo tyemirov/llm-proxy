@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"errors"
+	"net/http"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/glebarez/sqlite"
+	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"gopkg.in/yaml.v3"
 	"gorm.io/gorm"
 )
@@ -610,6 +612,11 @@ func TestCatalogReplacementPendingDependencies(t *testing.T) {
 			job.ExecutionBinding = ""
 		}, false},
 		{"model-free service", retired, func(job *mediaOperationRecord) { job.Model = ""; job.Provider = "heygen" }, false},
+		{"running Dictator job without engine", registry, func(job *mediaOperationRecord) {
+			job.Provider, job.Model = ProviderNameDictator, ModelNameDictatorWhisperBase
+			job.CatalogOperation, job.PublicState = ModelOperationAudioTranscription, MediaOperationStateRunning
+			job.ExecutionBinding = ""
+		}, true},
 		{"missing sibling operation", missingSibling, func(job *mediaOperationRecord) {
 			job.Provider, job.Model, job.CatalogOperation, job.PublicState = "dictator", "whisper-small", "audio_diarization", MediaOperationStateRunning
 		}, true},
@@ -630,6 +637,66 @@ func TestCatalogReplacementPendingDependencies(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestCatalogReplacementDictatorQueuedEngineOnRestart(t *testing.T) {
+	database, _, _ := newJournalTransactionFixture(t)
+	upstream := &hostedDictatorOperationsUpstream{}
+	const model = ModelNameDictatorWhisperBase
+	server, worker, intent := newHostedDictatorInputFixture(t, database, model, upstream, hostedDictatorInputScenario{
+		capability: llmproxycontract.MediaCapabilityAudioTranscribe, operation: ModelOperationAudioTranscription, controls: `{"language":"en"}`,
+	})
+	accepted := hostedSpeechHTTP(t, server, "queued-transcription", intent, http.StatusAccepted)
+	id := accepted["operation_id"].(string)
+	if accepted["state"] != MediaOperationStateQueued || upstream.submissions.Load() != 0 {
+		t.Fatalf("expected queued operation, got %v", accepted)
+	}
+
+	// Open the same database through the real startup transaction before any
+	// worker runs. The public selector, provider and operation stay unchanged.
+	restart := func(registry *providerRegistry) error {
+		config := ManagementConfiguration{DatabaseDialector: database.database.Dialector}
+		reopened, err := newGORMManagedTenantDatabase(config, internalManagedProviderKeyCipher(), registry)
+		if err != nil {
+			return err
+		}
+		return reopened.close()
+	}
+	schema := worker.providers.catalog.Schema()
+	var routes []ProviderCatalogOffering
+	for i := range schema.Providers {
+		if provider := &schema.Providers[i]; provider.ID == ProviderNameDictator {
+			provider.Label += " (updated)"
+			routes = provider.Offerings
+		}
+	}
+	relabeled := replacementRegistry(t, schema)
+	// Swap both native IDs so the refreshed catalog still has unique engines.
+	for i := range routes {
+		switch routes[i].Model {
+		case model:
+			routes[i].UpstreamModel = ModelNameDictatorWhisperSmall
+		case ModelNameDictatorWhisperSmall:
+			routes[i].UpstreamModel = model
+		}
+	}
+	remapped := replacementRegistry(t, schema)
+	if err := restart(remapped); !errors.Is(err, errManagedTenantSchemaMigration) || !strings.Contains(err.Error(), "reason=pending_media_operation id="+id) {
+		t.Fatalf("restart with a different Dictator engine for queued job %s: %v", id, err)
+	}
+	if err := restart(relabeled); err != nil {
+		t.Fatalf("restart with the accepted engine: %v", err)
+	}
+	if result := hostedMediaWorkerStatus(t, server, id); result["state"] != MediaOperationStateQueued || upstream.submissions.Load() != 0 {
+		t.Fatalf("restart changed queued work: %v", result)
+	}
+	worker.runOperation("dictator-worker", id)
+	if result := hostedMediaWorkerStatus(t, server, id); result["state"] != MediaOperationStateSucceeded || upstream.submissions.Load() != 1 {
+		t.Fatalf("original job did not finish exactly once: %v", result)
+	}
+	if err := restart(remapped); err != nil {
+		t.Fatalf("completed job blocked the new engine: %v", err)
 	}
 }
 

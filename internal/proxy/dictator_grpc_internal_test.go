@@ -247,6 +247,34 @@ func TestDictatorJobAndVoiceBindingAtSDKBoundary(t *testing.T) {
 	}
 }
 
+func TestDictatorChangedEngineStopsBeforeDispatch(t *testing.T) {
+	fixture := newMediaOperationInternalFixture(t)
+	asset, err := fixture.service.assets.upload(fixture.tenant, "audio/wav", bytesReader("audio"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter := accountDictatorAdapter{provider: ProviderNameDictator, model: "public-recognizer", upstreamModel: ModelNameDictatorWhisperBase, assets: fixture.service.assets}
+	accepted, err := adapter.Validate(t.Context(), MediaOperationAdapterRequest{
+		TenantID: fixture.tenant.identifier.string(), Provider: adapter.provider, Model: adapter.model,
+		Capability: llmproxycontract.MediaCapabilityAudioTranscribe,
+		Input:      json.RawMessage(`{"audio_asset_id":"` + asset.AssetID + `"}`), Controls: json.RawMessage(`{"language":"en"}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter.upstreamModel = ModelNameDictatorWhisperSmall
+	request := MediaOperationExecutionRequest{
+		ExecutionBinding: accepted.ExecutionBinding,
+		dispatch: &upstreamDispatchGate{transition: func() error {
+			t.Fatal("marked a job dispatched with a different Dictator engine")
+			return nil
+		}},
+	}
+	if result := adapter.Execute(t.Context(), request); result.State != MediaOperationStateFailed || result.ErrorCode != errMediaOperationUnavailable.Error() {
+		t.Fatalf("changed engine result = %+v", result)
+	}
+}
+
 func TestDictatorConnectionAuthorityAtExecutionBoundary(t *testing.T) {
 	fixture := newMediaOperationInternalFixture(t)
 	if err := fixture.database.AutoMigrate(&managedConnectionFieldRecord{}); err != nil {
@@ -254,7 +282,11 @@ func TestDictatorConnectionAuthorityAtExecutionBoundary(t *testing.T) {
 	}
 	store := &managedTenantStore{routingDefaults: fixture.service.providers, providerKeyCipher: internalManagedProviderKeyCipher()}
 	adapter := &accountDictatorAdapter{provider: ProviderNameDictator, model: ModelNameDictatorWhisperBase, upstreamModel: ModelNameDictatorWhisperBase, transport: fixture.service.providers.definitions[providerID(ProviderNameDictator)].transports["speech"], tenants: store, store: fixture.service.store, assets: fixture.service.assets}
-	request := MediaOperationExecutionRequest{TenantID: fixture.tenant.identifier.string(), CredentialReference: "connection-internal:v3", ProviderHandle: "private-handle", dispatch: &upstreamDispatchGate{transition: func() error { return nil }}}
+	request := MediaOperationExecutionRequest{
+		TenantID: fixture.tenant.identifier.string(), CredentialReference: "connection-internal:v3", ProviderHandle: "private-handle",
+		ExecutionBinding: dictatorExecutionBinding(adapter.upstreamModel),
+		dispatch:         &upstreamDispatchGate{transition: func() error { return nil }},
+	}
 	if result := adapter.Execute(context.Background(), request); result.State != MediaOperationStateFailed {
 		t.Fatalf("dispatched without assignment: %+v", result)
 	}
@@ -270,20 +302,20 @@ func TestDictatorConnectionAuthorityAtExecutionBoundary(t *testing.T) {
 	if _, err := adapter.DiscoverMediaVoices(context.Background(), request.TenantID, MediaVoiceQuery{}); err == nil {
 		t.Fatal("discovered without assignment")
 	}
-	if err := fixture.database.Model(&managedTenantConnectionRecord{}).Where("tenant_id = ?", request.TenantID).Update("provider_id", ProviderNameDictator).Error; err != nil {
+	if err := fixture.database.Model(&managedTenantConnectionRecord{}).Where(&managedTenantConnectionRecord{TenantID: request.TenantID}).Update("ProviderID", ProviderNameDictator).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := adapter.bind(context.Background(), request.TenantID, "connection-internal:v2"); !errors.Is(err, errMediaOperationUnavailable) {
 		t.Fatalf("obsolete credential error=%v", err)
 	}
-	if err := fixture.database.Model(&managedAccountConnectionRecord{}).Where("id = ?", "connection-internal").Update("provider_id", "unknown").Error; err != nil {
+	if err := fixture.database.Model(&managedAccountConnectionRecord{ID: "connection-internal"}).Update("ProviderID", "unknown").Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := adapter.bind(context.Background(), request.TenantID, request.CredentialReference); !errors.Is(err, errManagedConnectionInvalid) {
 		t.Fatalf("unknown provider error=%v", err)
 	}
 
-	if err := fixture.database.Model(&managedAccountConnectionRecord{}).Where("id = ?", "connection-internal").Update("provider_id", ProviderNameDictator).Error; err != nil {
+	if err := fixture.database.Model(&managedAccountConnectionRecord{ID: "connection-internal"}).Update("ProviderID", ProviderNameDictator).Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := adapter.bind(context.Background(), request.TenantID, request.CredentialReference); !errors.Is(err, errManagedConnectionInvalid) || !strings.Contains(err.Error(), "TLS") {

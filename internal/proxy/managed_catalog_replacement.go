@@ -90,6 +90,8 @@ func (providers *providerRegistry) preservesMediaRoute(work mediaOperationRecord
 	}
 	definition := providers.definitions[providerID(work.Provider)]
 	switch offering.WireContract {
+	case CatalogProtocolDictatorSpeechV1:
+		return work.ExecutionBinding == dictatorExecutionBinding(offering.ProviderModel)
 	case CatalogProtocolFALQueueImages:
 		return work.ExecutionBinding == queueImageExecutionBinding(offering)
 	case CatalogProtocolElevenLabsSpeech, CatalogProtocolElevenLabsConversion:
