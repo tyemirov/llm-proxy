@@ -3061,6 +3061,12 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [x] [I376] (P1) Run OpenAI generation in the foreground for asynchronous structured requests.
+  Preserve asynchronous admission, request keys, stored results and the connection's storage choice. Use one foreground OpenAI Responses call for accepted customer-owned structured jobs, including images. Keep other operations on their existing routes.
+  The adapter now sets `background: false` for this route. A lost reply or unexpected pending status retains an uncertain outcome. Ordinary requests retain background execution.
+  Independent review and focused race tests passed. Two jobs shared one upstream slot without duplicate submissions. A local provider stub received ordered synthetic pages unchanged in a three-page request (6,521,160 pixels) and a one-page request (2,176,200 pixels). Both retained the strict schema and completed under the original key.
+  On December 15, 2026, `make ci` passed all 16 gates with 100.0% Go statement coverage.
+
 - [x] [I375] (P1) Support successive model replacements without model-specific Go edits.
   The catalog declares replacements, but `managedTextCutovers` registers versions 18 and 19 in Go. Startup rejects an affected selection under an already applied version. Catalog validation permits only text and dictation migrations. The capability test also hardcodes offering counts and model-specific verification dates.
   Allow successive catalog changes to migrate stored selections for supported operations once, independently of database schema releases. Coordinate with I372. Preserve prior migration history and validate replacement capability and inherited controls before writing. Keep explicit requests for removed models invalid.
