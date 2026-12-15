@@ -12,7 +12,9 @@ import { brandAssets } from "../site/assets/llm-proxy/js/brandIconManifest.js";
  */
 export async function readBrandIconManifest(siteRoot) {
   const mappings = JSON.parse(await readFile(join(siteRoot, "assets/llm-proxy/js/brandIconMappings.json"), "utf8"));
-  if (!mappings || Object.keys(mappings).sort().join(",") !== "families,providers") {
+  if (!mappings || Object.keys(mappings).length !== 2 || ![mappings.providers, mappings.families].every(
+    records => records !== null && typeof records === "object" && !Array.isArray(records),
+  )) {
     throw new Error(`brand_icon_mappings_invalid: ${siteRoot}`);
   }
   return { assets: brandAssets, providers: mappings.providers, families: mappings.families };

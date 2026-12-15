@@ -4,11 +4,12 @@ set -euo pipefail
 usage() {
   builtin printf '%s\n' 'Usage: scripts/test_live_gemini_candidates.sh
 
-Runs paid Google Interactions acceptance for the exact Gemini 3.6 Flash and
-Gemini 3.8 Flash models. The test covers each supported thinking
-level and one omitted level. Pollable models also require background
-completion, active retrieval, cancellation, and deletion. Flash-Lite uses
-synchronous completion without storage.
+Runs paid Google Interactions acceptance for the first two enabled Gemini
+text routes with polling and reasoning in catalog order. Select one exact
+offering to test a disabled, synchronous, or transcription candidate.
+The text test covers each declared thinking level and one omitted level.
+Pollable routes also require completion, active retrieval, cancellation,
+and deletion.
 
 Required environment:
   GEMINI_API_KEY
@@ -17,7 +18,7 @@ Optional environment:
   LLM_PROXY_LIVE_GEMINI_MODEL      Select one exact supported candidate.
   LLM_PROXY_LIVE_REASONING_MATRIX  Exact true or false. Default: true.
   LLM_PROXY_LIVE_TIMEOUT           Per-request curl timeout. Default: 45.
-  LLM_PROXY_LIVE_GEMINI_AUDIO_FILE  PCM WAV fixture for gemini-3.5-transcribe.
+  LLM_PROXY_LIVE_GEMINI_AUDIO_FILE  PCM WAV fixture for a dictation route.
   LLM_PROXY_LIVE_GEMINI_EXPECTED_TRANSCRIPT
                                   Expected words for transcription acceptance.'
 }
@@ -38,6 +39,7 @@ fi
 
 command -v curl >/dev/null 2>&1 || { echo "error: curl is required for Gemini candidate acceptance" >&2; exit 1; }
 command -v python3 >/dev/null 2>&1 || { echo "error: python3 is required for Gemini candidate acceptance" >&2; exit 1; }
+command -v node >/dev/null 2>&1 || { echo "error: Node.js is required for Gemini candidate acceptance" >&2; exit 1; }
 [[ -n "${GEMINI_API_KEY:-}" ]] || { echo "error: GEMINI_API_KEY is required for Gemini candidate acceptance" >&2; exit 1; }
 
 REASONING_MATRIX="${LLM_PROXY_LIVE_REASONING_MATRIX:-true}"
@@ -218,6 +220,8 @@ write_background_request() {
   local model="$1"
   local lifecycle="$2"
   local request_path="$3"
+  local output_ceiling="$4"
+  local reasoning_effort="$5"
   python3 -c '
 import json
 import pathlib
@@ -235,15 +239,16 @@ payload = {
     "background": True,
     "store": True,
     "generation_config": {
-        "max_output_tokens": output_limit,
-        "thinking_level": "high",
+        "max_output_tokens": min(output_limit, int(sys.argv[4])),
     },
 }
+if sys.argv[5]:
+    payload["generation_config"]["thinking_level"] = sys.argv[5]
 pathlib.Path(sys.argv[3]).write_text(
     json.dumps(payload, separators=(",", ":")),
     encoding="utf-8",
 )
-' "${model}" "${lifecycle}" "${request_path}"
+' "${model}" "${lifecycle}" "${request_path}" "${output_ceiling}" "${reasoning_effort}"
   chmod 600 "${request_path}"
 }
 
@@ -287,13 +292,14 @@ print(value)
 
 run_reasoning_request() {
   local model="$1"
-  local reasoning_effort="$2"
+  local upstream_model="$2"
+  local reasoning_effort="$3"
   local effort_label="${reasoning_effort:-omitted}"
   local request_path="${TMP_DIR}/reasoning-${model}-${effort_label}.json"
   local response_path="${TMP_DIR}/reasoning-${model}-${effort_label}-response.json"
   local http_status
   local summary
-  write_reasoning_request "${model}" "${reasoning_effort}" "${request_path}"
+  write_reasoning_request "${upstream_model}" "${reasoning_effort}" "${request_path}"
   http_status="$(gemini_request POST "${GEMINI_INTERACTIONS_URL}" "${response_path}" "${request_path}")"
   if [[ "${http_status}" != "200" ]]; then
     echo "error: Gemini candidate reasoning failed: model=${model} reasoning_effort=${effort_label} status=${http_status}" >&2
@@ -311,13 +317,16 @@ run_reasoning_request() {
 create_background_interaction() {
   local model="$1"
   local lifecycle="$2"
+  local upstream_model="$3"
+  local output_ceiling="$4"
+  local reasoning_effort="$5"
   local request_path="${TMP_DIR}/${lifecycle}-${model}.json"
   local response_path="${TMP_DIR}/${lifecycle}-${model}-create-response.json"
   local http_status
   local summary
   local interaction_id
   local interaction_status
-  write_background_request "${model}" "${lifecycle}" "${request_path}"
+  write_background_request "${upstream_model}" "${lifecycle}" "${request_path}" "${output_ceiling}" "${reasoning_effort}"
   http_status="$(gemini_request POST "${GEMINI_INTERACTIONS_URL}" "${response_path}" "${request_path}")"
   if [[ "${http_status}" != "200" ]]; then
     echo "error: Gemini candidate background create failed: model=${model} lifecycle=${lifecycle} status=${http_status}" >&2
@@ -422,27 +431,31 @@ cancel_background_interaction() {
   echo "live Gemini candidate cancellation lifecycle passed: model=${model} status=cancelled"
 }
 
-run_reasoning_matrix() {
+run_text_candidate() {
   local model="$1"
-  shift
+  local upstream_model="$2"
+  local lifecycle="$3"
+  local output_ceiling="$4"
+  local declared_efforts="$5"
   local reasoning_effort
-  run_reasoning_request "${model}" ""
-  if [[ "${REASONING_MATRIX}" == "true" ]]; then
-    for reasoning_effort in "$@"; do
-      run_reasoning_request "${model}" "${reasoning_effort}"
-    done
-  fi
-}
-
-run_candidate_model() {
-  local model="$1"
+  local background_effort="${declared_efforts##* }"
+  local efforts=()
   local completion_id
   local cancellation_id
-  run_reasoning_matrix "$@"
-  create_background_interaction "${model}" completion
+  run_reasoning_request "${model}" "${upstream_model}" ""
+  if [[ "${REASONING_MATRIX}" == "true" && -n "${declared_efforts}" ]]; then
+    read -r -a efforts <<<"${declared_efforts}"
+    for reasoning_effort in "${efforts[@]}"; do
+      run_reasoning_request "${model}" "${upstream_model}" "${reasoning_effort}"
+    done
+  fi
+  if [[ "${lifecycle}" == "synchronous_completion" ]]; then
+    return
+  fi
+  create_background_interaction "${model}" completion "${upstream_model}" "${output_ceiling}" "${background_effort}"
   completion_id="${CREATED_INTERACTION_ID}"
   complete_background_interaction "${model}" "${completion_id}"
-  create_background_interaction "${model}" cancellation
+  create_background_interaction "${model}" cancellation "${upstream_model}" "${output_ceiling}" "${background_effort}"
   cancellation_id="${CREATED_INTERACTION_ID}"
   retrieve_active_interaction "${model}" cancellation "${cancellation_id}"
   cancel_background_interaction "${model}" "${cancellation_id}"
@@ -450,6 +463,7 @@ run_candidate_model() {
 
 run_transcription_candidate() {
   local model="$1"
+  local upstream_model="$2"
   local request_path="${TMP_DIR}/transcription.json"
   local response_path="${TMP_DIR}/transcription-response.json"
   local http_status
@@ -480,7 +494,7 @@ encoded = json.dumps(payload, separators=(",", ":"))
 if len(encoded.encode("utf-8")) > 20000000:
     raise SystemExit("error: Gemini transcription fixture exceeds the inline request limit")
 pathlib.Path(sys.argv[3]).write_text(encoded, encoding="utf-8")
-' "${LLM_PROXY_LIVE_GEMINI_AUDIO_FILE}" "${model}" "${request_path}"
+' "${LLM_PROXY_LIVE_GEMINI_AUDIO_FILE}" "${upstream_model}" "${request_path}"
   http_status="$(gemini_request POST "${GEMINI_INTERACTIONS_URL}" "${response_path}" "${request_path}")"
   if [[ "${http_status}" != "200" ]]; then
     echo "error: Gemini candidate transcription failed: model=${model} status=${http_status}" >&2
@@ -502,33 +516,80 @@ if response.get("status") != "completed" or not expected or actual != expected:
   echo "live Gemini candidate transcription passed: model=${model} status=200"
 }
 
-CANDIDATE_MODELS=(gemini-3.6-flash gemini-3.8-flash)
-if [[ -n "${LLM_PROXY_LIVE_GEMINI_MODEL:-}" ]]; then
-  case "${LLM_PROXY_LIVE_GEMINI_MODEL}" in
-    gemini-3.1-pro-preview|gemini-3.6-flash|gemini-3.8-flash|gemini-3.5-flash-lite|gemini-3.5-transcribe)
-      CANDIDATE_MODELS=("${LLM_PROXY_LIVE_GEMINI_MODEL}")
-      ;;
-    *)
-      echo "error: unsupported Gemini candidate model: ${LLM_PROXY_LIVE_GEMINI_MODEL}" >&2
-      exit 1
-      ;;
-  esac
-fi
-for candidate_model in "${CANDIDATE_MODELS[@]}"; do
-  case "${candidate_model}" in
-    gemini-3.5-transcribe)
-      run_transcription_candidate "${candidate_model}"
-      ;;
-    gemini-3.5-flash-lite)
-      run_reasoning_matrix "${candidate_model}" minimal low medium high
-      ;;
-    gemini-3.6-flash)
-      run_candidate_model "${candidate_model}" minimal low medium high
-      ;;
-    gemini-3.1-pro-preview|gemini-3.8-flash)
-      run_candidate_model "${candidate_model}" low medium high
-      ;;
-  esac
-done
+# Select and validate the complete matrix before the first paid request.
+(
+  cd "$(dirname "${BASH_SOURCE[0]}")/.."
+  node --input-type=module -e '
+// @ts-check
+import { readFileSync } from "node:fs";
+import { load } from "js-yaml";
+
+/** @typedef {{id: string, enabled: boolean, operations: string[]}} Model */
+/** @typedef {{id: string, components: {request_codec: {id: string}, response_codec: {id: string}, execution: {id: string}}}} Transport */
+/** @typedef {{model: string, upstream_model: string, enabled?: boolean, transport: string, operations: string[], output_token_limit?: number, reasoning_effort?: {adapter: string, efforts: string[]}}} Offering */
+/** @typedef {{id: string, enabled?: boolean, transports: Transport[], offerings: Offering[]}} Provider */
+
+const catalog = /** @type {{models: Model[], providers: Provider[]}} */ (load(readFileSync("configs/providers.yml", "utf8")));
+const requested = process.argv[1];
+const providers = catalog.providers.filter(provider => provider.id === "gemini");
+if (providers.length !== 1 || (providers[0].enabled !== undefined && providers[0].enabled !== true)) {
+  throw new Error("Gemini Developer API provider must be enabled");
+}
+const provider = providers[0];
+if (new Set(provider.offerings.map(route => route.model)).size !== provider.offerings.length) {
+  throw new Error("duplicate Gemini candidate offering");
+}
+const adapter = "gemini_interactions";
+const maxDefaultModels = 2;
+const rows = [];
+for (const offering of provider.offerings) {
+  if (requested && requested !== offering.model) continue;
+  const models = catalog.models.filter(model => model.id === offering.model);
+  const transports = provider.transports.filter(transport => transport.id === offering.transport);
+  if (models.length !== 1 || transports.length !== 1) throw new Error("Gemini route must have one model and transport");
+  if (typeof models[0].enabled !== "boolean" || (offering.enabled !== undefined && typeof offering.enabled !== "boolean")) {
+    throw new Error("invalid Gemini activation setting");
+  }
+  if (!requested && (!models[0].enabled || offering.enabled === false)) continue;
+  const components = transports[0].components;
+  const lifecycle = components.execution.id;
+  if (components.request_codec.id !== adapter || components.response_codec.id !== adapter) continue;
+  const [operation] = offering.operations;
+  if (offering.operations.length !== 1 || !models[0].operations.includes(operation) || !["text", "dictation"].includes(operation)) continue;
+  const efforts = offering.reasoning_effort?.efforts ?? [];
+  if (!requested && (operation !== "text" || lifecycle !== "pollable_resource" || efforts.length === 0)) continue;
+  if (!["synchronous_completion", "pollable_resource"].includes(lifecycle)
+      || (operation === "dictation" && lifecycle !== "synchronous_completion")) {
+    throw new Error("unsupported Gemini candidate lifecycle");
+  }
+  const limit = offering.output_token_limit ?? 0;
+  if (!/^[a-z0-9][a-z0-9._-]*$/.test(offering.model)
+      || typeof offering.upstream_model !== "string" || !/^\S+$/.test(offering.upstream_model)
+      || (operation === "text" && (!Number.isSafeInteger(limit) || limit < 1))
+      || (offering.reasoning_effort && offering.reasoning_effort.adapter !== adapter)
+      || !Array.isArray(efforts) || new Set(efforts).size !== efforts.length
+      || efforts.some(effort => typeof effort !== "string" || !/^[a-z0-9_-]+$/.test(effort))) {
+    throw new Error("invalid Gemini candidate controls");
+  }
+  rows.push([offering.model, offering.upstream_model, operation, lifecycle, limit, efforts.join(" ")].join("\t"));
+  if (!requested && rows.length === maxDefaultModels) break;
+}
+if (rows.length === 0 || (requested && rows.length !== 1)) {
+  process.stderr.write("error: unsupported Gemini candidate model selection\n");
+  process.exit(1);
+}
+process.stdout.write(rows.join("\n") + "\n");
+' "${LLM_PROXY_LIVE_GEMINI_MODEL:-}"
+) >"${TMP_DIR}/candidates.tsv"
+
+CANDIDATE_MODELS=()
+while IFS=$'\t' read -r model upstream_model operation lifecycle output_ceiling efforts; do
+  if [[ "${operation}" == "dictation" ]]; then
+    run_transcription_candidate "${model}" "${upstream_model}"
+  else
+    run_text_candidate "${model}" "${upstream_model}" "${lifecycle}" "${output_ceiling}" "${efforts}"
+  fi
+  CANDIDATE_MODELS+=("${model}")
+done <"${TMP_DIR}/candidates.tsv"
 printf -v accepted_models '%s,' "${CANDIDATE_MODELS[@]}"
 echo "live Gemini candidate acceptance passed: models=${accepted_models%,}"
