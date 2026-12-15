@@ -106,6 +106,17 @@ command: [make, ci]`)
 		testingInstance.Fatalf("unexpected services: %#v", services)
 	}
 	service := services["llm-proxy"]
+	artifacts := currentContractMap(testingInstance, manifest["artifacts"])
+	images := currentContractIndex(testingInstance, artifacts["container_images"], "id")
+	resources := currentContractMap(testingInstance, manifest["resources"])
+	requireCurrentContractYAML(testingInstance, "resources.ghcr", resources["ghcr"], `
+repositories:
+  - id: llm-proxy-registry
+    existing: {repository: ghcr.io/tyemirov/llm-proxy}`)
+	requireCurrentContractYAML(testingInstance, "llm-proxy.image", service["image"], `{artifact: llm-proxy-image, registry: llm-proxy-registry}`)
+	if images["llm-proxy-image"] == nil {
+		testingInstance.Fatal("missing llm-proxy-image container artifact")
+	}
 	requireCurrentContractYAML(testingInstance, "llm-proxy.ports", service["ports"], `[{container_port: 8080, host_port: 18083, scope: private_lan}]`)
 	endpoints := currentContractIndex(testingInstance, service["endpoints"], "id")
 	if len(endpoints) != 3 || endpoints["http"] == nil || endpoints["http-private-lan"] == nil || endpoints["mcp-http"] == nil {
@@ -208,19 +219,24 @@ command: [make, ci]`)
 	}
 	orderedHandlers := apiRoute["handlers"].([]any)
 	requireCurrentContractValue(testingInstance, "last API handler", currentContractMap(testingInstance, orderedHandlers[len(orderedHandlers)-1])["id"], "default")
-	pages := currentContractIndex(testingInstance, currentContractMap(testingInstance, targets["github_pages"])["sites"], "id")
-	if len(pages) != 1 || pages["website"] == nil {
-		testingInstance.Fatal("unexpected Pages targets")
+	bundles := currentContractIndex(testingInstance, artifacts["web_bundles"], "id")
+	if bundles["website"] == nil {
+		testingInstance.Fatal("missing website bundle")
 	}
+	requireCurrentContractYAML(testingInstance, "targets.github_pages", targets["github_pages"], `
+sites:
+  - id: website
+    url: https://llm-proxy.mprlab.com/
+    snapshot:
+      artifact: website
+      binding: website
+      branch: gh-pages
+      domain: llm-proxy.mprlab.com
+      marker: {path: /.mprlab-release.json}
+      repository: tyemirov/llm-proxy`)
 	observations := currentContractIndex(testingInstance, currentContractMap(testingInstance, lifecycle["observations"])["http"], "id")
 	if len(observations) != 2 || observations["api-health"] == nil || observations["website-health"] == nil {
 		testingInstance.Fatal("unexpected public health observations")
-	}
-	publications := currentContractMap(testingInstance, manifest["publications"])
-	for _, image := range currentContractIndex(testingInstance, currentContractMap(testingInstance, publications["ghcr"])["images"], "id") {
-		if _, exists := image["visibility"]; exists {
-			testingInstance.Fatal("GHCR visibility must remain provider-owned")
-		}
 	}
 	manifestText := string(manifestBytes)
 	for _, required := range []string{"name: mprlab-nginx-gateway_llm-proxy-data", "name: llm-proxy.http", "alias: llm-proxy", "hostname: llm-proxy-api.mprlab.com", "url: https://llm-proxy-api.mprlab.com/healthz", "url: https://llm-proxy.mprlab.com/healthz", "dockerfile: docker/pages/Dockerfile"} {
@@ -439,7 +455,7 @@ func currentManifestContract(t *testing.T, content []byte) map[string]any {
 		keys = append(keys, key)
 	}
 	slices.Sort(keys)
-	expected := []string{"artifacts", "environment", "lifecycle", "owner", "publications", "release", "targets"}
+	expected := []string{"artifacts", "environment", "lifecycle", "owner", "release", "resources", "targets"}
 	if !reflect.DeepEqual(keys, expected) {
 		t.Fatalf("selected manifest root keys=%v want=%v", keys, expected)
 	}
