@@ -1,10 +1,11 @@
 package tests_test
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -14,7 +15,10 @@ import (
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"go.uber.org/zap"
+	"gopkg.in/yaml.v3"
 )
 
 func providerEndpoints(rawBaseURL string, providers ...string) *proxy.Endpoints {
@@ -126,375 +130,224 @@ func TestIntegration_OmitsDisallowedParameters(testingInstance *testing.T) {
 	}
 }
 
-func TestPublicCapabilityCatalogProjectsValidatedRuntimeRegistry(testingInstance *testing.T) {
-	providerCatalog := testfixtures.ProviderCatalog(testingInstance)
-	runtimeCatalog := providerCatalog.ModelCatalog()
-	catalog, catalogError := proxy.NewPublicCapabilityCatalog(proxy.Configuration{
-		ProviderCatalog: providerCatalog,
-	})
-	if catalogError != nil {
-		testingInstance.Fatalf("NewPublicCapabilityCatalog error: %v", catalogError)
+// Decode the shipped input independently. Using the compiled catalog as the
+// expectation would let a dropped offering disappear from both sides.
+func shippedPublicDiscovery(t *testing.T) (proxy.ProviderCatalogSchema, proxy.PublicCapabilityCatalog) {
+	t.Helper()
+	document := catalogdata.YAML(t, catalogdata.ShippedProviders)
+	var source proxy.ProviderCatalogSchema
+	if err := yaml.Unmarshal(document, &source); err != nil {
+		t.Fatal(err)
 	}
-	if catalog.Revision == "" || len(catalog.Operations) != len(runtimeCatalog.Operations) || len(catalog.Prices) != len(runtimeCatalog.Prices) || catalog.Counts.Providers != len(runtimeCatalog.Providers) || catalog.Counts.ModelPublishers != len(runtimeCatalog.Publishers) || catalog.Counts.ModelFamilies != len(runtimeCatalog.Families) || catalog.Counts.ModelFamilies != len(catalog.Families) || catalog.Counts.ExactModels != len(runtimeCatalog.Models) || catalog.Counts.ExactModels != len(catalog.Models) || catalog.Counts.ProviderOfferings != len(runtimeCatalog.Offerings) || catalog.Counts.ProviderOfferings != len(catalog.Offerings) || catalog.MaxPromptBytes != proxy.DefaultMaxPromptBytes || catalog.MaxInputAudioBytes != proxy.DefaultMaxInputAudioBytes {
-		testingInstance.Fatalf("catalog summary=%+v", catalog)
+	published, err := proxy.NewPublicCapabilityCatalog(proxy.Configuration{ProviderCatalog: testfixtures.ShippedProviderCatalog(t)})
+	if err != nil {
+		t.Fatal(err)
 	}
-	weightAccessFound := map[string]bool{}
-	for _, family := range catalog.Families {
-		if family.WeightAccess != proxy.ModelWeightAccessProprietary && family.WeightAccess != proxy.ModelWeightAccessOpenWeights {
-			testingInstance.Fatalf("family=%s weight_access=%q", family.Identifier, family.WeightAccess)
+	response := httptest.NewRecorder()
+	proxy.BuildPublicCapabilityRouter(published, "").ServeHTTP(response, httptest.NewRequest(http.MethodGet, proxy.PublicCapabilitiesPath, nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("public discovery status %d", response.Code)
+	}
+	for _, private := range []string{"model_replacements", "model_migrations", "source_model", "target_model", "upstream_model", "default_operations"} {
+		if strings.Contains(response.Body.String(), fmt.Sprintf("%q:", private)) {
+			t.Fatalf("public catalog exposed %s", private)
 		}
-		weightAccessFound[family.WeightAccess] = true
 	}
-	if !weightAccessFound[proxy.ModelWeightAccessProprietary] || !weightAccessFound[proxy.ModelWeightAccessOpenWeights] {
-		testingInstance.Fatalf("public weight access classifications=%v", weightAccessFound)
+	var catalog proxy.PublicCapabilityCatalog
+	if err := json.Unmarshal(response.Body.Bytes(), &catalog); err != nil {
+		t.Fatal(err)
 	}
-	expectedGeminiModels := map[string][]string{
-		proxy.ModelNameGemini36Flash: {proxy.PublicModelCapabilityAudioInput, proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityReasoning, proxy.PublicModelCapabilityStructuredOutput, proxy.PublicModelCapabilityText},
-		proxy.ModelNameGemini38Flash: {proxy.PublicModelCapabilityAudioInput, proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityReasoning, proxy.PublicModelCapabilityStructuredOutput, proxy.PublicModelCapabilityText},
-		proxy.ModelNameGemini35Flash: {
-			proxy.PublicModelCapabilityAudioInput,
-			proxy.PublicModelCapabilityImageInput,
-			proxy.PublicModelCapabilityStructuredOutput,
-			proxy.PublicModelCapabilityText,
-		},
-		"gemini-3-flash-preview": {
-			proxy.PublicModelCapabilityAudioInput,
-			proxy.PublicModelCapabilityImageInput,
-			proxy.PublicModelCapabilityStructuredOutput,
-			proxy.PublicModelCapabilityText,
-		},
+	slices.SortFunc(source.Operations, func(left, right proxy.ModelOperationKind) int { return strings.Compare(left.ID, right.ID) })
+	if !slices.EqualFunc(catalog.Operations, source.Operations, func(left, right proxy.ModelOperationKind) bool {
+		return left.ID == right.ID && slices.Equal(left.InputArtifacts, right.InputArtifacts) && slices.Equal(left.OutputArtifacts, right.OutputArtifacts)
+	}) {
+		t.Fatalf("public operations=%+v want=%+v", catalog.Operations, source.Operations)
 	}
-	retiredGeminiModels := map[string]struct{}{
-		"gemini-3.1-flash-lite": {},
+	if catalog.Revision != fmt.Sprintf("sha256-%x", sha256.Sum256(document)) || catalog.MaxPromptBytes != proxy.DefaultMaxPromptBytes || catalog.MaxInputAudioBytes != proxy.DefaultMaxInputAudioBytes {
+		t.Fatalf("shipped revision=%s, prompt bytes=%d, audio bytes=%d", catalog.Revision, catalog.MaxPromptBytes, catalog.MaxInputAudioBytes)
 	}
-	openAIDictationCapabilityFound := false
-	expectedKimiModels := map[string]struct{}{
-		proxy.ModelNameMoonshotKimiK26:              {},
-		proxy.ModelNameMoonshotKimiK3:               {},
-		proxy.ModelNameMoonshotKimiK27Code:          {},
-		proxy.ModelNameMoonshotKimiK27CodeHighSpeed: {},
-		"kimi-k3.1-pro":                             {},
-		"kimi-k3.1-pro-highspeed":                   {},
+	return source, catalog
+}
+
+func publicCapabilitiesForRoute(route proxy.ProviderCatalogOffering) []string {
+	capabilities := slices.Clone(route.Operations)
+	for _, kind := range route.MediaInputs {
+		capabilities = append(capabilities, kind+"_input")
 	}
-	gemini4ProjectModels := []string{"gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-argon"}
-	expectedQwenCapabilities := map[string][]string{
-		proxy.ModelNameDashScopeQwenPlus:    {proxy.PublicModelCapabilityText},
-		proxy.ModelNameDashScopeQwen37Max:   {proxy.PublicModelCapabilityText},
-		proxy.ModelNameDashScopeQwen37Plus:  {proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityText},
-		proxy.ModelNameDashScopeQwen36Flash: {proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityText},
+	if route.CallerTools {
+		capabilities = append(capabilities, "caller_tools")
 	}
-	expectedMetaModels := map[string]struct{}{
-		proxy.ModelNameMuseSpark11: {},
-		proxy.ModelNameMuseSpark12: {},
+	if route.WebSearch {
+		capabilities = append(capabilities, "web_search")
+	}
+	if route.StructuredOutput != nil {
+		capabilities = append(capabilities, "structured_output")
+	}
+	if route.ReasoningEffort != nil && len(route.ReasoningEffort.Efforts) > 0 {
+		capabilities = append(capabilities, "reasoning")
+	}
+	slices.Sort(capabilities)
+	return capabilities
+}
+
+func TestPublicCapabilityCatalogProjectsValidatedRuntimeRegistry(t *testing.T) {
+	source, catalog := shippedPublicDiscovery(t)
+	enabled := map[string]proxy.ExactModel{}
+	for _, model := range source.Models {
+		if model.Enabled == proxy.ModelEnabled {
+			enabled[model.ID] = model.ExactModel
+		}
+	}
+	providers := map[string]string{}
+	modelRoutes := map[string][]string{}
+	modelCapabilities := map[string][]string{}
+	offerings := map[string]proxy.PublicProviderOffering{}
+	prices := map[string]proxy.CatalogPriceDescriptor{}
+	publishers := map[string]int{}
+	families := map[string]bool{}
+	for _, provider := range source.Providers {
+		if provider.Enabled == proxy.ModelDisabled {
+			continue
+		}
+		providers[provider.ID] = provider.Label
+		transports := map[string]proxy.ProviderCatalogTransportComponents{}
+		for _, transport := range provider.Transports {
+			transports[transport.ID] = transport.Components
+		}
+		for _, route := range provider.Offerings {
+			model, active := enabled[route.Model]
+			if !active || route.Enabled == proxy.ModelDisabled {
+				continue
+			}
+			identifier := provider.ID + ":" + route.Model
+			transport := transports[route.Transport]
+			controls := slices.Clone(route.Controls)
+			for index := range controls {
+				controls[index].Values = append([]string{}, controls[index].Values...)
+			}
+			efforts := []string{}
+			if route.ReasoningEffort != nil {
+				efforts = route.ReasoningEffort.Efforts
+			}
+			mediaLifecycle := ""
+			if len(route.MediaInputs) > 0 {
+				mediaLifecycle = "synchronous_completion"
+				if transport.RequestCodec.ID == proxy.CatalogProtocolOpenAIResponses {
+					mediaLifecycle = "pollable_resource"
+				}
+				if transport.Execution.ID == proxy.CatalogExecutionAsynchronousJob {
+					mediaLifecycle = transport.Execution.ID
+				}
+			}
+			capabilities := publicCapabilitiesForRoute(route)
+			offerings[identifier] = proxy.PublicProviderOffering{
+				Identifier: identifier, Provider: provider.ID, Model: route.Model, Capabilities: capabilities,
+				Domains:      proxy.PublicCapabilityDomainsForOperations(capabilities),
+				WireContract: transport.RequestCodec.ID, ExecutionLifecycle: transport.Execution.ID, MediaExecutionLifecycle: mediaLifecycle,
+				OutputTokenLimit: route.OutputTokenLimit, ReasoningEfforts: efforts,
+				Controls: append([]proxy.CatalogControl{}, controls...), Limits: append([]proxy.CatalogLimit{}, route.Limits...),
+				ImageMIMETypes: append([]string(nil), route.ImageMIMETypes...), MediaLimits: append([]proxy.CatalogMediaLimit{}, route.MediaLimits...),
+			}
+			if len(modelRoutes[model.ID]) == 0 {
+				publishers[model.Publisher]++
+				families[model.Family] = true
+			}
+			modelRoutes[model.ID] = append(modelRoutes[model.ID], identifier)
+			modelCapabilities[model.ID] = append(modelCapabilities[model.ID], capabilities...)
+			for _, price := range route.Prices {
+				prices[identifier+":"+price.Operation] = proxy.CatalogPriceDescriptor{
+					Provider: provider.ID, Model: route.Model, Operation: price.Operation,
+					Available: price.Available, Source: price.Source, LastVerified: price.LastVerified, UnavailableReason: price.UnavailableReason,
+					Rates: append([]proxy.CatalogPriceRate{}, price.Rates...), MinimumCharge: price.MinimumCharge,
+				}
+			}
+		}
+	}
+	wantCounts := proxy.PublicCapabilityCounts{Providers: len(providers), ModelPublishers: len(publishers), ModelFamilies: len(families), ExactModels: len(modelRoutes), ProviderOfferings: len(offerings)}
+	if catalog.Counts != wantCounts || len(catalog.Prices) != len(prices) {
+		t.Fatalf("summary=%+v prices=%d, want %+v prices=%d", catalog.Counts, len(catalog.Prices), wantCounts, len(prices))
+	}
+	for _, provider := range catalog.Providers {
+		if providers[provider.Identifier] != provider.Label || provider.Label == "" {
+			t.Fatalf("unexpected provider %+v", provider)
+		}
+		delete(providers, provider.Identifier)
+	}
+	for _, publisher := range catalog.Publishers {
+		if publishers[publisher.Identifier] != publisher.ModelCount || publisher.ModelCount == 0 {
+			t.Fatalf("unexpected publisher %+v", publisher)
+		}
+		delete(publishers, publisher.Identifier)
+	}
+	for _, family := range catalog.Families {
+		if !families[family.Identifier] || (family.WeightAccess != proxy.ModelWeightAccessProprietary && family.WeightAccess != proxy.ModelWeightAccessOpenWeights) {
+			t.Fatalf("unexpected family %+v", family)
+		}
+		delete(families, family.Identifier)
 	}
 	for _, model := range catalog.Models {
-		if _, retired := retiredGeminiModels[model.Identifier]; retired {
-			testingInstance.Fatalf("public capability catalog exposed retired Gemini model=%s", model.Identifier)
+		id := model.Identifier
+		raw := enabled[id]
+		slices.Sort(modelRoutes[id])
+		slices.Sort(modelCapabilities[id])
+		if len(modelRoutes[id]) == 0 || !slices.Equal(model.ProviderOfferings, modelRoutes[id]) || !slices.Equal(model.Capabilities, slices.Compact(modelCapabilities[id])) ||
+			!slices.Equal(model.Operations, raw.Operations) || !slices.Equal(model.MediaInputs, raw.MediaInputs) || model.Publisher != raw.Publisher || model.Family != raw.Family || model.Version != raw.Version {
+			t.Fatalf("model %s projected incorrectly: %+v", id, model)
 		}
-		if model.Publisher == "google" && !strings.HasPrefix(model.Identifier, "gemini-3") && !slices.Contains(gemini4ProjectModels, model.Identifier) {
-			testingInstance.Fatalf("public capability catalog exposed retired Gemini model=%s", model.Identifier)
-		}
-		for _, capability := range model.Capabilities {
-			if capability == "background" || capability == "synchronous" {
-				testingInstance.Fatalf("public capability catalog exposed execution lifecycle model=%s capability=%s", model.Identifier, capability)
-			}
-		}
-		switch model.Identifier {
-		case "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-argon":
-			if !slices.Equal(model.ProviderOfferings, []string{"vertex-project:" + model.Identifier}) ||
-				!slices.Equal(model.Capabilities, []string{proxy.PublicModelCapabilityAudioInput, proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityReasoning, proxy.PublicModelCapabilityStructuredOutput, proxy.PublicModelCapabilityText}) {
-				testingInstance.Fatalf("Gemini 4 project capability=%+v", model)
-			}
-		case proxy.DefaultTranscriptionModel:
-			if !slices.Equal(model.Capabilities, []string{proxy.PublicModelCapabilityDictation}) {
-				testingInstance.Fatalf("OpenAI dictation capability=%+v", model)
-			}
-		case proxy.ModelNameMuseSpark11, proxy.ModelNameMuseSpark12:
-			if !slices.Equal(model.Capabilities, []string{proxy.PublicModelCapabilityText}) ||
-				!slices.Equal(model.ProviderOfferings, []string{proxy.ProviderNameMeta + ":" + model.Identifier}) {
-				testingInstance.Fatalf("Meta model capability=%+v", model)
-			}
-			delete(expectedMetaModels, model.Identifier)
-		default:
-			if expectedCapabilities, expected := expectedQwenCapabilities[model.Identifier]; expected {
-				if !slices.Equal(model.Capabilities, expectedCapabilities) {
-					testingInstance.Fatalf("Qwen model=%s capabilities=%v", model.Identifier, model.Capabilities)
-				}
-				delete(expectedQwenCapabilities, model.Identifier)
-				continue
-			}
-			if expectedCapabilities, expected := expectedGeminiModels[model.Identifier]; expected {
-				if !slices.Equal(model.Capabilities, expectedCapabilities) {
-					testingInstance.Fatalf("Gemini model=%s capabilities=%v", model.Identifier, model.Capabilities)
-				}
-				delete(expectedGeminiModels, model.Identifier)
-				continue
-			}
-			if _, expected := expectedKimiModels[model.Identifier]; expected {
-				expectedCapabilities := []string{proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityText}
-				if model.Identifier == proxy.ModelNameMoonshotKimiK3 || strings.HasPrefix(model.Identifier, "kimi-k3.1-") {
-					expectedCapabilities = []string{proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityReasoning, proxy.PublicModelCapabilityText}
-				}
-				if !slices.Equal(model.Capabilities, expectedCapabilities) {
-					testingInstance.Fatalf("Kimi model=%s capabilities=%v", model.Identifier, model.Capabilities)
-				}
-				delete(expectedKimiModels, model.Identifier)
-			}
-		}
+		delete(modelRoutes, id)
 	}
-	for _, offering := range catalog.Offerings {
-		if _, retired := retiredGeminiModels[offering.Model]; retired {
-			testingInstance.Fatalf("public capability catalog exposed retired Gemini offering=%s", offering.Model)
+	for _, route := range catalog.Offerings {
+		if expected, ok := offerings[route.Identifier]; !ok || !reflect.DeepEqual(expected, route) {
+			t.Fatalf("offering %s = %+v, want %+v", route.Identifier, route, expected)
 		}
-		if offering.Provider == proxy.ProviderNameOpenAI && offering.Model == proxy.DefaultTranscriptionModel {
-			openAIDictationCapabilityFound = true
-		}
-		if offering.Provider == proxy.ProviderNameMoonshot && (offering.Model == proxy.ModelNameMoonshotKimiK3 || strings.HasPrefix(offering.Model, "kimi-k3.1-")) {
-			if !reflect.DeepEqual(offering.ReasoningEfforts, []string{"low", "high", "max"}) {
-				testingInstance.Fatalf("Kimi K3 reasoning efforts=%v", offering.ReasoningEfforts)
-			}
-		}
-		if offering.Provider == proxy.ProviderNameGemini && slices.Contains(offering.Capabilities, proxy.ModelOperationText) {
-			expectedLifecycle := "pollable_resource"
-			if offering.Model == "gemini-3.5-flash-lite" {
-				expectedLifecycle = "synchronous_completion"
-			}
-			if !strings.HasPrefix(offering.Model, "gemini-3") || offering.WireContract != "gemini_interactions" ||
-				offering.ExecutionLifecycle != expectedLifecycle || offering.MediaExecutionLifecycle != "synchronous_completion" {
-				testingInstance.Fatalf("Gemini offering does not match its canonical lifecycle=%+v", offering)
-			}
-			expectedEfforts := []string{}
-			if offering.Model == proxy.ModelNameGemini36Flash || offering.Model == "gemini-3.5-flash-lite" {
-				expectedEfforts = []string{"minimal", "low", "medium", "high"}
-			}
-			if offering.Model == proxy.ModelNameGemini38Flash {
-				expectedEfforts = []string{"low", "medium", "high"}
-			}
-			if !reflect.DeepEqual(offering.ReasoningEfforts, expectedEfforts) || offering.OutputTokenLimit != 65536 {
-				testingInstance.Fatalf("Gemini offering=%+v", offering)
-			}
-		}
-	}
-	if len(expectedGeminiModels) != 0 || !openAIDictationCapabilityFound || len(expectedKimiModels) != 0 || len(expectedQwenCapabilities) != 0 || len(expectedMetaModels) != 0 {
-		testingInstance.Fatalf("public capability catalog projections missing Gemini=%v openai_dictation=%t Kimi=%v Qwen=%v Meta=%v", expectedGeminiModels, openAIDictationCapabilityFound, expectedKimiModels, expectedQwenCapabilities, expectedMetaModels)
-	}
-
-	expectedQwenOfferings := map[string]struct{}{
-		proxy.ModelNameDashScopeQwen37Max:   {},
-		proxy.ModelNameDashScopeQwen37Plus:  {},
-		proxy.ModelNameDashScopeQwen36Flash: {},
-	}
-	for _, offering := range catalog.Offerings {
-		if _, expected := expectedQwenOfferings[offering.Model]; !expected || offering.Provider != proxy.ProviderNameDashScope {
-			continue
-		}
-		if offering.WireContract != "dashscope_responses" || offering.ExecutionLifecycle != "synchronous_completion" || offering.OutputTokenLimit != 65536 {
-			testingInstance.Fatalf("Qwen offering route=%+v", offering)
-		}
-		if len(offering.Controls) != 1 || offering.Controls[0].ID != "max_tokens" || offering.Controls[0].Minimum == nil || *offering.Controls[0].Minimum != 16 || offering.Controls[0].Maximum == nil || *offering.Controls[0].Maximum != 65536 {
-			testingInstance.Fatalf("Qwen offering controls=%+v", offering.Controls)
-		}
-		if len(offering.Limits) != 1 || offering.Limits[0].ID != "context_tokens" || offering.Limits[0].Value == nil || *offering.Limits[0].Value != 1000000 || offering.Limits[0].Unit != "tokens" {
-			testingInstance.Fatalf("Qwen offering limits=%+v", offering.Limits)
-		}
-		expectedCapabilities := []string{proxy.PublicModelCapabilityText}
-		if offering.Model == proxy.ModelNameDashScopeQwen37Plus || offering.Model == proxy.ModelNameDashScopeQwen36Flash {
-			expectedCapabilities = []string{proxy.PublicModelCapabilityImageInput, proxy.PublicModelCapabilityText}
-		}
-		if !slices.Equal(offering.Capabilities, expectedCapabilities) {
-			testingInstance.Fatalf("Qwen offering capabilities=%+v", offering)
-		}
-		delete(expectedQwenOfferings, offering.Model)
-	}
-	if len(expectedQwenOfferings) != 0 {
-		testingInstance.Fatalf("public capability catalog omitted Qwen offerings=%v", expectedQwenOfferings)
-	}
-
-	expectedQwenRates := map[string][]proxy.CatalogDecimal{
-		proxy.ModelNameDashScopeQwen37Max:   {"2.5", "7.5"},
-		proxy.ModelNameDashScopeQwen37Plus:  {"0.4", "1.6"},
-		proxy.ModelNameDashScopeQwen36Flash: {"0.25", "1.5"},
+		delete(offerings, route.Identifier)
 	}
 	for _, price := range catalog.Prices {
-		expectedRates, expected := expectedQwenRates[price.Model]
-		if !expected || price.Provider != proxy.ProviderNameDashScope {
-			continue
+		key := price.Provider + ":" + price.Model + ":" + price.Operation
+		if expected, ok := prices[key]; !ok || !reflect.DeepEqual(expected, price) {
+			t.Fatalf("price %s = %+v, want %+v", key, price, expected)
 		}
-		if !price.Available || price.Source != "https://www.alibabacloud.com/help/en/model-studio/model-pricing" || price.LastVerified != "2026-08-13" || len(price.Rates) != 2 || price.Rates[0].Rate != expectedRates[0] || price.Rates[1].Rate != expectedRates[1] {
-			testingInstance.Fatalf("Qwen price=%+v", price)
-		}
-		delete(expectedQwenRates, price.Model)
+		delete(prices, key)
 	}
-	if len(expectedQwenRates) != 0 {
-		testingInstance.Fatalf("public capability catalog omitted Qwen prices=%v", expectedQwenRates)
-	}
-
-	expectedMiniMaxRates := map[string][]proxy.CatalogDecimal{
-		proxy.ModelNameMiniMaxM27:          {"0.3", "1.2", "0.06", "0.375"},
-		proxy.ModelNameMiniMaxM27HighSpeed: {"0.6", "2.4", "0.06", "0.375"},
-		proxy.ModelNameMiniMaxM25:          {"0.3", "1.2", "0.03", "0.375"},
-		proxy.ModelNameMiniMaxM25HighSpeed: {"0.6", "2.4", "0.03", "0.375"},
-		proxy.ModelNameMiniMaxM21:          {"0.3", "1.2", "0.03", "0.375"},
-		proxy.ModelNameMiniMaxM21HighSpeed: {"0.6", "2.4", "0.03", "0.375"},
-		proxy.ModelNameMiniMaxM2:           {"0.3", "1.2", "0.03", "0.375"},
-	}
-	validatedMiniMaxOfferings := 0
-	for _, offering := range catalog.Offerings {
-		if _, expected := expectedMiniMaxRates[offering.Model]; !expected || offering.Provider != proxy.ProviderNameMiniMax {
-			continue
-		}
-		if offering.WireContract != "openai_chat_completions" || offering.ExecutionLifecycle != "synchronous_completion" || offering.OutputTokenLimit != 204800 {
-			testingInstance.Fatalf("MiniMax offering route=%+v", offering)
-		}
-		if len(offering.Controls) != 1 || offering.Controls[0].ID != "max_tokens" || offering.Controls[0].Minimum == nil || *offering.Controls[0].Minimum != 1 || offering.Controls[0].Maximum == nil || *offering.Controls[0].Maximum != 204800 {
-			testingInstance.Fatalf("MiniMax offering controls=%+v", offering.Controls)
-		}
-		if len(offering.Limits) != 1 || offering.Limits[0].ID != "context_tokens" || offering.Limits[0].Value == nil || *offering.Limits[0].Value != 204800 || offering.Limits[0].Unit != "tokens" {
-			testingInstance.Fatalf("MiniMax offering limits=%+v", offering.Limits)
-		}
-		validatedMiniMaxOfferings++
-	}
-	if validatedMiniMaxOfferings != len(expectedMiniMaxRates) {
-		testingInstance.Fatalf("public capability catalog MiniMax offerings=%d want=%d", validatedMiniMaxOfferings, len(expectedMiniMaxRates))
-	}
-	for _, price := range catalog.Prices {
-		expectedRates, expected := expectedMiniMaxRates[price.Model]
-		if !expected || price.Provider != proxy.ProviderNameMiniMax {
-			continue
-		}
-		if !price.Available || price.Source != "https://platform.minimax.io/docs/guides/pricing-paygo" || price.LastVerified != "2026-08-13" || len(price.Rates) != len(expectedRates) {
-			testingInstance.Fatalf("MiniMax price=%+v", price)
-		}
-		for rateIndex, expectedRate := range expectedRates {
-			if price.Rates[rateIndex].Rate != expectedRate || price.Rates[rateIndex].Conditions.BillingMode != "pay_as_you_go_standard" {
-				testingInstance.Fatalf("MiniMax price=%+v", price)
-			}
-		}
-		delete(expectedMiniMaxRates, price.Model)
-	}
-	if len(expectedMiniMaxRates) != 0 {
-		testingInstance.Fatalf("public capability catalog omitted MiniMax prices=%v", expectedMiniMaxRates)
+	if len(providers)+len(publishers)+len(families)+len(modelRoutes)+len(offerings)+len(prices) != 0 {
+		t.Fatalf("missing providers=%v publishers=%v families=%v models=%v offerings=%v prices=%v", providers, publishers, families, modelRoutes, slices.Sorted(maps.Keys(offerings)), slices.Sorted(maps.Keys(prices)))
 	}
 }
 
-func TestPublicCapabilityCatalogPublishesExactProviderMediaLimits(testingInstance *testing.T) {
-	catalog, catalogError := proxy.NewPublicCapabilityCatalog(proxy.Configuration{
-		ProviderCatalog: testfixtures.ProviderCatalog(testingInstance),
-	})
-	if catalogError != nil {
-		testingInstance.Fatalf("NewPublicCapabilityCatalog error: %v", catalogError)
+// Protocol examples exercise bounds, unknown and unbounded limits independently
+// of any future changes to the installed provider inventory.
+func TestPublicCapabilityCatalogPublishesExactProviderMediaLimits(t *testing.T) {
+	catalog, err := proxy.NewPublicCapabilityCatalog(proxy.Configuration{ProviderCatalog: testfixtures.ProviderCatalog(t)})
+	if err != nil {
+		t.Fatal(err)
 	}
-	expectedOfferingCounts := map[string]int{
-		proxy.ProviderNameTypeSafe:  1,
-		proxy.ProviderNameOpenAI:    11,
-		"vertex":                    4,
-		"vertex-project":            4,
-		proxy.ProviderNameDashScope: 5,
-		proxy.ProviderNameGemini:    4,
-		proxy.ProviderNameAnthropic: 12,
-		proxy.ProviderNameMoonshot:  6,
-		proxy.ProviderNameXAI:       2,
-	}
-	expectedDashScopeImageCounts := map[string]int64{
-		proxy.ModelNameDashScopeQwen37Plus:  250,
-		proxy.ModelNameDashScopeQwen36Flash: 250,
-		"qwen3.8-flash":                     250,
-		"qwen3.8-27b":                       250,
-		"qwen4-max":                         250,
-	}
-	observedOfferingCounts := map[string]int{}
-	for _, offering := range catalog.Offerings {
-		if len(offering.MediaLimits) == 0 {
-			continue
-		}
-		observedOfferingCounts[offering.Provider]++
-		expectedLimitCount := 3
-		if offering.Provider == proxy.ProviderNameTypeSafe {
-			expectedLimitCount = 4
-		}
-		if (offering.Provider == proxy.ProviderNameGemini || offering.Provider == "vertex" || offering.Provider == "vertex-project") && slices.Contains(offering.Capabilities, proxy.ModelOperationText) {
-			expectedLimitCount = 5
-		}
-		if _, expectedProvider := expectedOfferingCounts[offering.Provider]; !expectedProvider || len(offering.MediaLimits) != expectedLimitCount {
-			testingInstance.Fatalf("unexpected media offering=%+v", offering)
-		}
-		observedLimitIDs := map[string]proxy.CatalogMediaLimit{}
-		for _, limit := range offering.MediaLimits {
-			expectedVerificationDate := "2026-08-11"
-			if offering.Provider == proxy.ProviderNameTypeSafe {
-				expectedVerificationDate = "2026-11-11"
-			}
-			if offering.Provider == proxy.ProviderNameOpenAI && slices.Contains([]string{"gpt-6-sol", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol"}, offering.Model) {
-				expectedVerificationDate = "2026-11-21"
-			} else if offering.Provider == "vertex-project" && offering.Model == "gemini-4-argon" {
-				expectedVerificationDate = "2026-11-28"
-			} else if offering.Provider == "vertex-project" && offering.Model == "gemini-4-carbon" {
-				expectedVerificationDate = "2026-11-21"
-			} else if offering.Provider == "vertex-project" {
-				expectedVerificationDate = "2026-11-19"
-			} else if offering.Provider == "vertex" || (offering.Provider == proxy.ProviderNameOpenAI && offering.Model == "gpt-6-astra") {
-				expectedVerificationDate = "2026-09-07"
-			} else if offering.Provider == proxy.ProviderNameMoonshot {
-				expectedVerificationDate = "2026-08-13"
-				if strings.HasPrefix(offering.Model, "kimi-k3.1-") {
-					expectedVerificationDate = "2026-11-28"
+	for _, test := range []struct {
+		provider, model, limit, status string
+		value                          int64
+	}{
+		{proxy.ProviderNameMoonshot, catalogdata.ModelNameMoonshotKimiK3, proxy.CatalogMediaLimitIDImageCount, proxy.CatalogMediaLimitStatusUnbounded, 0},
+		{proxy.ProviderNameMoonshot, catalogdata.ModelNameMoonshotKimiK3, proxy.CatalogMediaLimitIDImageInlineBytes, proxy.CatalogMediaLimitStatusUnknown, 0},
+		{proxy.ProviderNameMoonshot, catalogdata.ModelNameMoonshotKimiK3, proxy.CatalogMediaLimitIDInlineRequestBytes, proxy.CatalogMediaLimitStatusBounded, 100000000},
+		{proxy.ProviderNameDashScope, catalogdata.ModelNameDashScopeQwen37Plus, proxy.CatalogMediaLimitIDImageCount, proxy.CatalogMediaLimitStatusBounded, 250},
+		{proxy.ProviderNameDashScope, catalogdata.ModelNameDashScopeQwen37Plus, proxy.CatalogMediaLimitIDImageInlineBytes, proxy.CatalogMediaLimitStatusBounded, 20000000},
+	} {
+		t.Run(test.provider+"/"+test.model+"/"+test.limit, func(t *testing.T) {
+			for _, route := range catalog.Offerings {
+				if route.Provider != test.provider || route.Model != test.model {
+					continue
 				}
-			} else if offering.Provider == proxy.ProviderNameAnthropic && slices.Contains([]string{"claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"}, offering.Model) {
-				expectedVerificationDate = "2026-11-28"
-			} else if offering.Provider == proxy.ProviderNameXAI && offering.Model == "grok-4.7" {
-				expectedVerificationDate = "2026-11-28"
-			} else if offering.Provider == proxy.ProviderNameAnthropic && (offering.Model == "claude-fable-5-1" || offering.Model == "claude-opus-5" || offering.Model == "claude-haiku-5-5") {
-				expectedVerificationDate = "2026-09-05"
-			} else if offering.Provider == proxy.ProviderNameGemini && (limit.ID == proxy.CatalogMediaLimitIDInlineRequestBytes || offering.Model == proxy.ModelNameGemini36Flash || offering.Model == proxy.ModelNameGemini38Flash || offering.Model == "gemini-3.5-flash-lite") {
-				expectedVerificationDate = "2026-09-05"
-			} else if offering.Provider == proxy.ProviderNameDashScope {
-				expectedVerificationDate = "2026-09-05"
-				switch offering.Model {
-				case "qwen3.8-flash":
-					expectedVerificationDate = "2026-11-13"
-				case "qwen4-max":
-					expectedVerificationDate = "2026-11-28"
+				for _, limit := range route.MediaLimits {
+					if limit.ID != test.limit {
+						continue
+					}
+					if limit.Status != test.status || limit.Value == nil && test.value != 0 || limit.Value != nil && *limit.Value != test.value {
+						t.Fatalf("limit=%+v", limit)
+					}
+					return
 				}
 			}
-			if limit.LastVerified != expectedVerificationDate {
-				testingInstance.Fatalf("media limit=%+v", limit)
-			}
-			observedLimitIDs[limit.ID] = limit
-		}
-		for _, requiredLimitID := range []string{proxy.CatalogMediaLimitIDInlineRequestBytes, proxy.CatalogMediaLimitIDImageCount} {
-			if _, found := observedLimitIDs[requiredLimitID]; !found {
-				testingInstance.Fatalf("provider=%s model=%s missing media limit=%s", offering.Provider, offering.Model, requiredLimitID)
-			}
-		}
-		if offering.Provider == proxy.ProviderNameGemini && slices.Contains(offering.Capabilities, proxy.ModelOperationText) {
-			for _, requiredLimitID := range []string{proxy.CatalogMediaLimitIDAudioCount, proxy.CatalogMediaLimitIDImageFileBytes, proxy.CatalogMediaLimitIDAudioFileBytes} {
-				if _, found := observedLimitIDs[requiredLimitID]; !found {
-					testingInstance.Fatalf("provider=%s model=%s missing media limit=%s", offering.Provider, offering.Model, requiredLimitID)
-				}
-			}
-		} else if _, found := observedLimitIDs[proxy.CatalogMediaLimitIDImageInlineBytes]; !found {
-			testingInstance.Fatalf("provider=%s model=%s missing inline image limit", offering.Provider, offering.Model)
-		}
-		if offering.Provider == proxy.ProviderNameMoonshot {
-			requestLimit := observedLimitIDs[proxy.CatalogMediaLimitIDInlineRequestBytes]
-			imageCount := observedLimitIDs[proxy.CatalogMediaLimitIDImageCount]
-			imageBytes := observedLimitIDs[proxy.CatalogMediaLimitIDImageInlineBytes]
-			if requestLimit.Status != proxy.CatalogMediaLimitStatusBounded || requestLimit.Value == nil || *requestLimit.Value != 100000000 || imageCount.Status != proxy.CatalogMediaLimitStatusUnbounded || imageCount.Value != nil || imageBytes.Status != proxy.CatalogMediaLimitStatusUnknown || imageBytes.Value != nil {
-				testingInstance.Fatalf("Moonshot media limits=%+v", offering.MediaLimits)
-			}
-		} else if offering.Provider == proxy.ProviderNameDashScope {
-			requestLimit := observedLimitIDs[proxy.CatalogMediaLimitIDInlineRequestBytes]
-			imageCount := observedLimitIDs[proxy.CatalogMediaLimitIDImageCount]
-			imageBytes := observedLimitIDs[proxy.CatalogMediaLimitIDImageInlineBytes]
-			expectedImageCount, expected := expectedDashScopeImageCounts[offering.Model]
-			if !expected || requestLimit.Status != proxy.CatalogMediaLimitStatusUnknown || requestLimit.Value != nil || imageCount.Status != proxy.CatalogMediaLimitStatusBounded || imageCount.Value == nil || *imageCount.Value != expectedImageCount || imageBytes.Status != proxy.CatalogMediaLimitStatusBounded || imageBytes.Value == nil || *imageBytes.Value != 20000000 || imageBytes.Scope != proxy.CatalogMediaLimitScopeAttachmentDataURIBytes {
-				testingInstance.Fatalf("DashScope media limits=%+v", offering.MediaLimits)
-			}
-			delete(expectedDashScopeImageCounts, offering.Model)
-		}
-	}
-	if !reflect.DeepEqual(observedOfferingCounts, expectedOfferingCounts) || len(expectedDashScopeImageCounts) != 0 {
-		testingInstance.Fatalf("media offering counts=%v want=%v", observedOfferingCounts, expectedOfferingCounts)
+			t.Fatal("missing protocol limit")
+		})
 	}
 }
 
@@ -613,7 +466,7 @@ func TestPublicCapabilityCatalogRejectsNoncanonicalRuntimeRegistries(testingInst
 			name: "missing media limits",
 			mutate: func(catalogs *proxy.ModelCatalog) {
 				for offeringIndex := range catalogs.Offerings {
-					if catalogs.Offerings[offeringIndex].Provider == proxy.ProviderNameGemini && catalogs.Offerings[offeringIndex].Model == proxy.ModelNameGemini36Flash {
+					if catalogs.Offerings[offeringIndex].Provider == proxy.ProviderNameGemini && catalogs.Offerings[offeringIndex].Model == catalogdata.ModelNameGemini36Flash {
 						catalogs.Offerings[offeringIndex].MediaLimits = nil
 						return
 					}
@@ -625,7 +478,7 @@ func TestPublicCapabilityCatalogRejectsNoncanonicalRuntimeRegistries(testingInst
 			name: "bounded media limit without value",
 			mutate: func(catalogs *proxy.ModelCatalog) {
 				for offeringIndex := range catalogs.Offerings {
-					if catalogs.Offerings[offeringIndex].Provider == proxy.ProviderNameGemini && catalogs.Offerings[offeringIndex].Model == proxy.ModelNameGemini36Flash {
+					if catalogs.Offerings[offeringIndex].Provider == proxy.ProviderNameGemini && catalogs.Offerings[offeringIndex].Model == catalogdata.ModelNameGemini36Flash {
 						catalogs.Offerings[offeringIndex].MediaLimits[0].Value = nil
 						return
 					}

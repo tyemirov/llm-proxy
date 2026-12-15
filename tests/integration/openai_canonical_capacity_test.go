@@ -5,12 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/tyemirov/llm-proxy/internal/testhttp"
-	"gopkg.in/yaml.v3"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -19,19 +17,29 @@ import (
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
+	"github.com/tyemirov/llm-proxy/internal/testhttp"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
+	"gopkg.in/yaml.v3"
 )
 
 // This uses the checked-in origin allocation unchanged. Only the upstream
 // protocol transport and managed test account are injected.
 func TestIntegrationCanonicalOpenAIUpstreamCapacityStructuredBackground(t *testing.T) {
-	document, err := os.ReadFile("../../configs/config.yml")
-	if err != nil {
-		t.Fatal(err)
+	document := catalogdata.YAML(t, catalogdata.ShippedConfig)
+	catalog := testfixtures.ShippedProviderCatalog(t)
+	offerings := catalog.ModelCatalog().Offerings
+	index := slices.IndexFunc(offerings, func(offering proxy.ProviderOffering) bool {
+		return offering.Provider == proxy.ProviderNameOpenAI && offering.WireContract == proxy.CatalogProtocolOpenAIResponses &&
+			offering.ExecutionLifecycle == "pollable_resource" && offering.StructuredOutput != nil && slices.Contains(offering.Operations, proxy.ModelOperationText)
+	})
+	if index < 0 {
+		t.Fatal("no enabled OpenAI Responses offering supports the structured background capacity test")
 	}
+	model := offerings[index].Model
 	var canonical struct {
 		Server struct {
 			Capacity proxy.UpstreamCapacityConfiguration `yaml:"upstream_capacity"`
@@ -57,10 +65,12 @@ func TestIntegrationCanonicalOpenAIUpstreamCapacityStructuredBackground(t *testi
 		}
 		return nil
 	}))
-	tenant := testfixtures.StandardManagedTenant(serviceSecretValue)
-	tenant.ProviderKeys = map[string]string{proxy.ProviderNameOpenAI: openAIKeyValue}
-	tenant.ProviderFields = nil
-	configuration := integrationConfiguration(t, proxy.Configuration{UpstreamCapacity: canonical.Server.Capacity, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: 15})
+	tenant := testfixtures.ManagedTenant{
+		Secret:       serviceSecretValue,
+		Defaults:     proxy.TenantDefaults{Provider: proxy.ProviderNameOpenAI, Model: model},
+		ProviderKeys: map[string]string{proxy.ProviderNameOpenAI: openAIKeyValue},
+	}
+	configuration := proxy.Configuration{ProviderCatalog: catalog, UpstreamCapacity: canonical.Server.Capacity, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: 15}
 	router, err := testfixtures.BuildManagedRouter(t, configuration, logger.Sugar(), tenant)
 	if err != nil {
 		t.Fatalf("canonical capacity validation: %v", err)
@@ -76,7 +86,7 @@ func TestIntegrationCanonicalOpenAIUpstreamCapacityStructuredBackground(t *testi
 	}
 	results := make(chan result, 32)
 	submit := func(index int) result {
-		payload := `{"model":"gpt-6.2-sol","messages":[{"role":"user","content":"capacity"}],"structured_output":{"schema":{"type":"object","additionalProperties":false,"required":["decision"],"properties":{"decision":{"type":"string","enum":["pass"]}}}}}`
+		payload := `{"model":"` + model + `","messages":[{"role":"user","content":"capacity"}],"structured_output":{"schema":{"type":"object","additionalProperties":false,"required":["decision"],"properties":{"decision":{"type":"string","enum":["pass"]}}}}}`
 		request, err := testhttp.NewBearerRequest(http.MethodPost, application.URL+"/v2?provider=openai", bytes.NewBufferString(payload), serviceSecretValue)
 		if err != nil {
 			return result{err: err}

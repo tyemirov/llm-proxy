@@ -20,6 +20,10 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
 )
 
 const (
@@ -382,34 +386,30 @@ func TestOperationalEnvironmentExamplesStayDocumentationOnly(testingInstance *te
 
 func TestOperationalManagedModelMigrationsStayCatalogOwned(testingInstance *testing.T) {
 	repositoryRoot := operationalRepositoryRoot(testingInstance)
-	catalogDocument, readCatalogError := os.ReadFile(filepath.Join(repositoryRoot, "configs", "providers.yml"))
-	if readCatalogError != nil {
-		testingInstance.Fatalf("read provider catalog: %v", readCatalogError)
-	}
-	var catalog struct {
-		ModelMigrations []struct {
-			SourceModel string `yaml:"source_model"`
-			TargetModel string `yaml:"target_model"`
-		} `yaml:"model_migrations"`
-	}
-	if decodeError := yaml.Unmarshal(catalogDocument, &catalog); decodeError != nil {
-		testingInstance.Fatalf("decode provider catalog model migrations: %v", decodeError)
-	}
+	catalog := testfixtures.ShippedProviderCatalog(testingInstance).Schema()
 	if len(catalog.ModelMigrations) == 0 {
 		testingInstance.Fatal("provider catalog has no managed model migrations")
 	}
-	storeDocument, readStoreError := os.ReadFile(filepath.Join(repositoryRoot, "internal", "proxy", "management_store.go"))
-	if readStoreError != nil {
-		testingInstance.Fatalf("read managed store: %v", readStoreError)
+	identifiers := make(map[string]bool)
+	for _, migration := range catalog.ModelMigrations {
+		identifiers[migration.SourceModel] = true
+		identifiers[migration.TargetModel] = true
 	}
-	storeSource := string(storeDocument)
-	if strings.Contains(storeSource, "ModelName") {
-		testingInstance.Fatal("managed store contains a compiled model identifier constant")
+	for _, replacement := range catalog.ModelReplacements {
+		identifiers[replacement.SourceModel] = true
+		identifiers[replacement.TargetModel] = true
 	}
-	for migrationIndex, migration := range catalog.ModelMigrations {
-		for field, model := range map[string]string{"source_model": migration.SourceModel, "target_model": migration.TargetModel} {
-			if model != "" && strings.Contains(storeSource, model) {
-				testingInstance.Fatalf("managed store contains catalog model migration %d %s=%s", migrationIndex, field, model)
+	for _, file := range []string{"management_store.go", "managed_catalog_replacement.go", "catalog_replacement.go"} {
+		source, err := os.ReadFile(filepath.Join(repositoryRoot, "internal", "proxy", file))
+		if err != nil {
+			testingInstance.Fatalf("read managed selection implementation: %v", err)
+		}
+		if bytes.Contains(source, []byte("ModelName")) {
+			testingInstance.Fatalf("%s contains a compiled model identifier constant", file)
+		}
+		for model := range identifiers {
+			if model != "" && bytes.Contains(source, []byte(strconv.Quote(model))) {
+				testingInstance.Fatalf("%s contains catalog model identifier %q", file, model)
 			}
 		}
 	}
@@ -1686,6 +1686,25 @@ if [[ "${request_url}" == "https://llm-proxy-api.mprlab.com/v2/identity" ]]; the
   exit 0
 fi
 
+if [[ "${request_url}" == "https://llm-proxy-api.mprlab.com/v1/models?operation=text" ]]; then
+  builtin printf 'HTTP/1.1 200 OK\r\nX-LLM-Proxy-Request-ID: DDDDDDDDDDDDDDDDDDDDDDDDDD\r\n\r\n' >"${headers_path}"
+  if [[ -n "${FAKE_TEXT_INVENTORY:-}" ]]; then
+    builtin printf '%s' "${FAKE_TEXT_INVENTORY}" >"${response_path}"
+  else
+    cat >"${response_path}" <<'JSON'
+{"object":"list","data":[
+  {"id":"gemini/old-route","created":10,"llm_proxy_text_offering":{"provider":"gemini","model":"old-route","capabilities":["text"],"wire_contract":"gemini_interactions","execution_lifecycle":"pollable_resource","output_token_limit":65536}},
+  {"id":"gemini/poll-route","created":20,"llm_proxy_text_offering":{"provider":"gemini","model":"poll-route","capabilities":["text"],"wire_contract":"gemini_interactions","execution_lifecycle":"pollable_resource","output_token_limit":32768}},
+  {"id":"gemini/sync-route","created":30,"llm_proxy_text_offering":{"provider":"gemini","model":"sync-route","capabilities":["text"],"wire_contract":"gemini_interactions","execution_lifecycle":"synchronous_completion","output_token_limit":65536}},
+  {"id":"gemini/small-route","created":40,"llm_proxy_text_offering":{"provider":"gemini","model":"small-route","capabilities":["text"],"wire_contract":"gemini_interactions","execution_lifecycle":"pollable_resource","output_token_limit":4096}},
+  {"id":"vertex/other-route","created":50,"llm_proxy_text_offering":{"provider":"vertex","model":"other-route","capabilities":["text"],"wire_contract":"gemini_interactions","execution_lifecycle":"pollable_resource","output_token_limit":65536}}
+]}
+JSON
+  fi
+  builtin printf '%s' '200'
+  exit 0
+fi
+
 [[ -n "${request_timeout_seconds}" ]]
 
 response_marker="LLM_PROXY_LIVE_ECHO_OK"
@@ -1735,6 +1754,14 @@ builtin printf '%s' '200'
 	if authError != nil || string(preflightAuthorization) != "Authorization: Bearer "+defaultTenantSecret {
 		testingInstance.Fatal("production identity preflight omitted bearer authentication")
 	}
+	discoveryURL, err := os.ReadFile(filepath.Join(captureDirectory, "url-2"))
+	if err != nil || string(discoveryURL) != "https://llm-proxy-api.mprlab.com/v1/models?operation=text" {
+		testingInstance.Fatalf("expected tenant model discovery before paid calls, got %s: %v", discoveryURL, err)
+	}
+	discoveryAuthorization, err := os.ReadFile(filepath.Join(captureDirectory, "authorization-2"))
+	if err != nil || string(discoveryAuthorization) != "Authorization: Bearer "+defaultTenantSecret {
+		testingInstance.Fatal("tenant model discovery omitted bearer authentication")
+	}
 	for _, expectedCase := range []string{
 		"case=typesafe-text provider=typesafe status=200",
 		"case=typesafe-image provider=typesafe status=200",
@@ -1758,7 +1785,7 @@ builtin printf '%s' '200'
 	}
 	expectedProviders := []string{"openai", "anthropic", "meta", "gemini", "moonshot", "openai", "anthropic", "meta", "gemini"}
 	for callIndex, expectedProvider := range expectedProviders {
-		captureIndex := callIndex + 2
+		captureIndex := callIndex + 3
 		requestURLBytes, readURLError := os.ReadFile(filepath.Join(captureDirectory, "url-"+strconv.Itoa(captureIndex)))
 		if readURLError != nil {
 			testingInstance.Fatalf("read production live-test URL for call %d: %v", captureIndex, readURLError)
@@ -1778,8 +1805,8 @@ builtin printf '%s' '200'
 		if query.Has("key") || query.Get("provider") != expectedProvider || query.Get("format") != "text/plain" {
 			testingInstance.Fatalf("production live-test call %d used unexpected tenant or route query: %s", captureIndex, requestURL)
 		}
-		if captureIndex == 10 {
-			if query.Get("model") != "gemini-3.6-flash" {
+		if expectedProvider == "gemini" && callIndex >= 5 {
+			if query.Get("model") != "poll-route" {
 				testingInstance.Fatalf("production Gemini background call used model=%q", query.Get("model"))
 			}
 		} else if query.Has("model") {
@@ -1818,6 +1845,24 @@ builtin printf '%s' '200'
 		if string(timeoutBytes) != "900" {
 			testingInstance.Fatalf("long completion call %d used unexpected request budget: %s", captureIndex, timeoutBytes)
 		}
+	}
+
+	for _, failure := range []struct{ name, inventory string }{
+		{"missing-pollable-model", `{"object":"list","data":[]}`},
+		{"mismatched-route", `{"object":"list","data":[{"id":"vertex/model","created":1,"llm_proxy_text_offering":{"provider":"gemini","model":"model","capabilities":["text"],"wire_contract":"gemini_interactions","execution_lifecycle":"pollable_resource","output_token_limit":32768}}]}`},
+		{"malformed-inventory", "private response"},
+	} {
+		testingInstance.Run(failure.name, func(t *testing.T) {
+			capture := t.TempDir()
+			command := exec.Command("make", "live-test")
+			command.Dir = fixtureRoot
+			command.Env = append(environment, "FAKE_TEXT_INVENTORY="+failure.inventory, "CURL_CAPTURE_DIRECTORY="+capture)
+			output, err := command.CombinedOutput()
+			count, readErr := os.ReadFile(filepath.Join(capture, "call-count"))
+			if err == nil || readErr != nil || string(count) != "2" || !strings.Contains(string(output), "tenant text discovery failed") || strings.Contains(string(output), defaultTenantSecret) || strings.Contains(string(output), "private response") {
+				t.Fatalf("invalid discovery should stop before paid calls: calls=%s error=%v read=%v output=%s", count, err, readErr, output)
+			}
+		})
 	}
 
 	testingInstance.Run("prerequisite-failure-before-provider-calls", func(testingInstance *testing.T) {
@@ -2161,7 +2206,46 @@ func TestOperationalLiveConfigRequiresManagementAndSafelyLoadsDotenv(testingInst
 }
 
 func TestOperationalGeminiCandidateHarnessExercisesExactAcceptanceMatrix(testingInstance *testing.T) {
-	repositoryRoot := operationalRepositoryRoot(testingInstance)
+	sourceRoot := operationalRepositoryRoot(testingInstance)
+	repositoryRoot := testingInstance.TempDir()
+	for _, path := range []string{"scripts/test_live_providers.sh", "scripts/test_live_gemini_candidates.sh"} {
+		copyOperationalFile(testingInstance, filepath.Join(sourceRoot, path), filepath.Join(repositoryRoot, path))
+	}
+	if err := os.Symlink(filepath.Join(sourceRoot, "node_modules"), filepath.Join(repositoryRoot, "node_modules")); err != nil {
+		testingInstance.Fatal(err)
+	}
+	// Keep known protocol examples independent of the service inventory. Add
+	// an explicit-only candidate and vary a third active route's native ID.
+	schema := testfixtures.ProviderCatalog(testingInstance).Schema()
+	for index := range schema.Providers {
+		provider := &schema.Providers[index]
+		if provider.ID != "gemini" {
+			continue
+		}
+		var disabled proxy.ProviderCatalogOffering
+		for route, offering := range provider.Offerings {
+			switch offering.Model {
+			case "gemini-3.8-flash":
+				disabled = offering
+				disabled.Enabled = proxy.ModelDisabled
+				disabled.Model = "gemini-3.1-pro-preview"
+				disabled.UpstreamModel = disabled.Model
+			case "gemini-3-flash-preview":
+				provider.Offerings[route].UpstreamModel = "probe-native"
+				provider.Offerings[route].ReasoningEffort = &proxy.ReasoningEffortCapability{Adapter: proxy.CatalogProtocolGeminiInteractions, Efforts: []string{"medium"}}
+				provider.Offerings[route].OutputTokenLimit = 8192
+			}
+		}
+		provider.Offerings = append([]proxy.ProviderCatalogOffering{disabled}, provider.Offerings...)
+	}
+	document, err := yaml.Marshal(schema)
+	if err != nil {
+		testingInstance.Fatal(err)
+	}
+	if err := os.CopyFS(filepath.Join(repositoryRoot, "configs"), os.DirFS(filepath.Join(sourceRoot, filepath.Dir(catalogdata.ProtocolProviders)))); err != nil {
+		testingInstance.Fatal(err)
+	}
+	operationalWriteConfigText(testingInstance, filepath.Join(repositoryRoot, catalogdata.ShippedProviders), string(document))
 	fixtureRoot := testingInstance.TempDir()
 	toolDirectory := filepath.Join(fixtureRoot, "tools")
 	environmentFile := filepath.Join(fixtureRoot, "live.env")
@@ -2201,6 +2285,8 @@ background = payload.get("background", "")
 lifecycle = ""
 if background is True:
     lifecycle = "completion" if payload["generation_config"]["max_output_tokens"] == 4096 else "cancellation"
+    if model == "probe-native" and (thinking_level != "medium" or payload["generation_config"]["max_output_tokens"] not in (4096, 8192)):
+        raise SystemExit(46)
     interaction_id = model + "-" + lifecycle
 else:
     interaction_id = "sync"
@@ -2265,6 +2351,8 @@ sys.stdout.write(status_code)
 		os.Environ(),
 		"PATH="+toolDirectory+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"LIVE_ENV_FILE="+environmentFile,
+		"LLM_PROXY_LIVE_GEMINI_MODEL=",
+		"LLM_PROXY_LIVE_REASONING_MATRIX=true",
 		"GEMINI_FAKE_CAPTURE="+capturePath,
 		"GEMINI_FAKE_STATE="+stateDirectory,
 	)
@@ -2318,12 +2406,13 @@ sys.stdout.write(status_code)
 		}
 	}
 	for _, candidate := range []struct {
-		model   string
-		efforts []string
+		model, upstream string
+		efforts         []string
 	}{
-		{model: "gemini-3.1-pro-preview", efforts: []string{"omitted", "low", "medium", "high"}},
-		{model: "gemini-3.8-flash", efforts: []string{"omitted", "low", "medium", "high"}},
-		{model: "gemini-3.5-flash-lite", efforts: []string{"omitted", "minimal", "low", "medium", "high"}},
+		{"gemini-3.1-pro-preview", "gemini-3.1-pro-preview", []string{"omitted", "low", "medium", "high"}},
+		{"gemini-3.8-flash", "gemini-3.8-flash", []string{"omitted", "low", "medium", "high"}},
+		{"gemini-3.5-flash-lite", "gemini-3.5-flash-lite", []string{"omitted", "minimal", "low", "medium", "high"}},
+		{"gemini-3-flash-preview", "probe-native", []string{"omitted", "medium"}},
 	} {
 		if err := os.Truncate(capturePath, 0); err != nil {
 			testingInstance.Fatal(err)
@@ -2340,7 +2429,7 @@ sys.stdout.write(status_code)
 		}
 		candidateCapture := string(captured)
 		for _, effort := range candidate.efforts {
-			if !strings.Contains(candidateCapture, "model="+candidate.model+" background=False thinking_level="+effort) {
+			if !strings.Contains(candidateCapture, "model="+candidate.upstream+" background=False thinking_level="+effort) {
 				testingInstance.Fatalf("missing exact effort=%s capture=%s", effort, candidateCapture)
 			}
 		}
@@ -2442,15 +2531,46 @@ sys.stdout.write(status_code)
 	if err := os.Truncate(capturePath, 0); err != nil {
 		testingInstance.Fatal(err)
 	}
-	invalidCommand := exec.Command(filepath.Join(repositoryRoot, operationalScriptsDirectory, "test_live_providers.sh"), "--gemini-candidates")
-	invalidCommand.Dir = repositoryRoot
-	invalidCommand.Env = append(environment, "LLM_PROXY_LIVE_GEMINI_MODEL=gemini-unknown")
-	invalidOutput, invalidError := invalidCommand.CombinedOutput()
-	invalidCapture, captureError := os.ReadFile(capturePath)
-	if invalidError == nil || !strings.Contains(string(invalidOutput), "unsupported Gemini candidate model") || captureError != nil || len(invalidCapture) != 0 {
-		testingInstance.Fatalf("invalid candidate error=%v output=%s capture=%s capture_error=%v", invalidError, invalidOutput, invalidCapture, captureError)
+	for _, invalid := range []string{"gemini-unknown", "gemini-4-neon", "probe-native"} {
+		invalidCommand := exec.Command(filepath.Join(repositoryRoot, operationalScriptsDirectory, "test_live_providers.sh"), "--gemini-candidates")
+		invalidCommand.Dir = repositoryRoot
+		invalidCommand.Env = append(environment, "LLM_PROXY_LIVE_GEMINI_MODEL="+invalid)
+		invalidOutput, invalidError := invalidCommand.CombinedOutput()
+		invalidCapture, captureError := os.ReadFile(capturePath)
+		if invalidError == nil || !strings.Contains(string(invalidOutput), "unsupported Gemini candidate model") || captureError != nil || len(invalidCapture) != 0 {
+			testingInstance.Fatalf("invalid candidate %s error=%v output=%s capture=%s capture_error=%v", invalid, invalidError, invalidOutput, invalidCapture, captureError)
+		}
 	}
-
+	testingInstance.Run("shipped", func(t *testing.T) {
+		var expected []string
+		for _, offering := range testfixtures.ShippedProviderCatalog(t).ModelCatalog().Offerings {
+			if offering.Provider == "gemini" && slices.Contains(offering.Operations, proxy.ModelOperationText) &&
+				offering.WireContract == proxy.CatalogProtocolGeminiInteractions && offering.ExecutionLifecycle == "pollable_resource" &&
+				offering.ReasoningEffort != nil && len(offering.ReasoningEffort.Efforts) != 0 {
+				expected = append(expected, offering.Model)
+				if len(expected) == 2 {
+					break
+				}
+			}
+		}
+		command := exec.Command(filepath.Join(sourceRoot, operationalScriptsDirectory, "test_live_providers.sh"), "--gemini-candidates")
+		command.Dir = sourceRoot
+		command.Env = append(environment, "LLM_PROXY_LIVE_REASONING_MATRIX=false", "GEMINI_FAKE_STATE="+t.TempDir())
+		output, err := command.CombinedOutput()
+		capture, readErr := os.ReadFile(capturePath)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if len(expected) == 0 {
+			if err == nil || len(capture) != 0 || !strings.Contains(string(output), "unsupported Gemini candidate model") {
+				t.Fatalf("empty candidate set should stop before dispatch: error=%v output=%s", err, output)
+			}
+			return
+		}
+		if err != nil || !strings.Contains(string(output), "acceptance passed: models="+strings.Join(expected, ",")) || strings.Count(string(capture), "POST ") != 4*len(expected) {
+			t.Fatalf("shipped candidates=%v error=%v output=%s capture=%s", expected, err, output, capture)
+		}
+	})
 }
 
 func TestOperationalGeminiCandidateHarnessPreservesExplicitReasoningMatrixOverride(testingInstance *testing.T) {
@@ -3082,7 +3202,36 @@ func TestOperationalLiveHarnessReapsOwnedProxyChild(testingInstance *testing.T) 
 	repositoryRoot := operationalRepositoryRoot(testingInstance)
 	reservedPort := operationalLoopbackPort(testingInstance)
 	fixture := newOperationalLiveHarnessFixture(testingInstance)
-	environment := fixture.environment(reservedPort)
+	// The mock proxy serves the configured public default and sends native IDs,
+	// just as the real proxy does in test-live-provider-harness.
+	catalog := testfixtures.ShippedProviderCatalog(testingInstance)
+	var verificationID, verificationUpstream string
+	var textDefault proxy.ProviderOffering
+	for _, provider := range catalog.Schema().Providers {
+		if provider.ID == "openai" {
+			verificationID = provider.Verification.Model
+		}
+	}
+	for _, route := range catalog.ModelCatalog().Offerings {
+		if route.Provider != "openai" || !slices.Contains(route.Operations, proxy.ModelOperationText) {
+			continue
+		}
+		if route.Model == verificationID {
+			verificationUpstream = route.ProviderModel
+		}
+		if slices.Contains(route.DefaultOperations, proxy.ModelOperationText) {
+			textDefault = route
+		}
+	}
+	if verificationUpstream == "" || textDefault.ProviderModel == "" {
+		testingInstance.Fatal("OpenAI preflight requires a verification route and a default text route")
+	}
+	environment := fixture.environment(reservedPort,
+		"LIVE_ENV_FILE=", "LLM_PROXY_LIVE_OPENAI_MODEL=",
+		"FIXTURE_OPENAI_DEFAULT="+textDefault.Model,
+		"FIXTURE_OPENAI_VERIFICATION_UPSTREAM="+verificationUpstream,
+		"FIXTURE_OPENAI_TEXT_UPSTREAM="+textDefault.ProviderModel,
+	)
 	runOperationalCommand(
 		testingInstance,
 		repositoryRoot,
@@ -3293,6 +3442,38 @@ write_response_headers() {
   fi
 }
 
+submit_preflight_request() {
+  python3 -c '
+import json
+import os
+import sys
+import urllib.request
+
+if sys.argv[1] == "verify":
+    payload = {
+        "model": os.environ["FIXTURE_OPENAI_VERIFICATION_UPSTREAM"],
+        "input": "Verify this provider credential.",
+        "max_output_tokens": 16,
+    }
+else:
+    payload = {
+        "model": os.environ["FIXTURE_OPENAI_TEXT_UPSTREAM"],
+        "input": json.loads(sys.argv[2])["messages"][0]["content"],
+    }
+request = urllib.request.Request(
+    os.environ["PREFLIGHT_PROVIDER_URL"] + "/responses",
+    data=json.dumps(payload).encode("utf-8"),
+    headers={
+        "Authorization": "Bearer " + os.environ["PREFLIGHT_PROVIDER_API_KEY"],
+        "Content-Type": "application/json",
+    },
+    method="POST",
+)
+with urllib.request.urlopen(request, timeout=5) as response:
+    response.read()
+' "$1" "${request_body}"
+}
+
 case "${request_url}" in
   */api/public/capabilities)
     builtin printf '%s' '{"offerings":[{"provider":"openai","model":"gpt-4.1","capabilities":["image_input","text"]},{"provider":"anthropic","model":"claude-sonnet-4-6","capabilities":["image_input","text"]},{"provider":"gemini","model":"gemini-3.6-flash","capabilities":["audio_input","image_input","text"]},{"provider":"moonshot","model":"kimi-k2.6","capabilities":["image_input","text"]},{"provider":"moonshot","model":"kimi-k2.7-code","capabilities":["image_input","text"]},{"provider":"moonshot","model":"kimi-k2.7-code-highspeed","capabilities":["image_input","text"]},{"provider":"moonshot","model":"kimi-k3","capabilities":["image_input","text"]},{"provider":"xai","model":"grok-4.5","capabilities":["image_input","text"]},{"provider":"dashscope","model":"qwen-plus","capabilities":["text"]},{"provider":"dashscope","model":"qwen3.6-flash","capabilities":["image_input","text"]},{"provider":"dashscope","model":"qwen3.7-max","capabilities":["text"]},{"provider":"dashscope","model":"qwen3.7-plus","capabilities":["image_input","text"]},{"provider":"minimax","model":"minimax-m2","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.1","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.1-highspeed","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.5","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.5-highspeed","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.7","capabilities":["text"]},{"provider":"minimax","model":"minimax-m2.7-highspeed","capabilities":["text"]}]}' >"${output_path}"
@@ -3303,6 +3484,11 @@ case "${request_url}" in
     builtin printf '%s' 200
     ;;
   */api/management/tenants/tenant-live/secrets)
+    if [[ -n "${PREFLIGHT_PROVIDER_URL:-}" ]]; then
+      builtin printf '{"secret":"live-generated-secret","profile":{"providers":[{"id":"openai","text_default_model":"%s"}]}}' "${FIXTURE_OPENAI_DEFAULT:?}" >"${output_path}"
+      builtin printf '%s' 200
+      exit 0
+    fi
     builtin printf '%s' '{"secret":"live-generated-secret","profile":{"providers":[{"id":"openai","text_default_model":"gpt-4.1"},{"id":"anthropic","text_default_model":"claude-sonnet-4-6"},{"id":"gemini","text_default_model":"gemini-3.6-flash"},{"id":"moonshot","text_default_model":"kimi-k3"},{"id":"minimax","text_default_model":"minimax-m2.7"},{"id":"xai","text_default_model":"grok-4.3"},{"id":"deepseek","text_default_model":"deepseek-flash"}]}}' >"${output_path}"
     builtin printf '%s' 200
     ;;
@@ -3319,31 +3505,7 @@ case "${request_url}" in
       done
     fi
     if [[ -n "${PREFLIGHT_PROVIDER_URL:-}" ]]; then
-      python3 -c '
-import json
-import os
-import pathlib
-import sys
-import urllib.request
-
-candidate = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
-payload = json.dumps({
-    "model": "gpt-4.1",
-    "input": "Verify this provider credential.",
-    "max_output_tokens": 16,
-}).encode("utf-8")
-request = urllib.request.Request(
-    os.environ["PREFLIGHT_PROVIDER_URL"] + "/responses",
-    data=payload,
-    headers={
-        "Authorization": "Bearer " + os.environ["PREFLIGHT_PROVIDER_API_KEY"],
-        "Content-Type": "application/json",
-    },
-    method="POST",
-)
-with urllib.request.urlopen(request, timeout=5) as response:
-    response.read()
-' "${request_body_path}"
+      submit_preflight_request verify
     fi
     if [[ -n "${LIVE_OPERATION_CAPTURE:-}" ]]; then
       builtin printf 'verify %s %s\n' "${request_method}" "${request_url}" >>"${LIVE_OPERATION_CAPTURE}"
@@ -3375,27 +3537,7 @@ with urllib.request.urlopen(request, timeout=5) as response:
       builtin printf '%s' RED >"${output_path}"
     else
       if [[ -n "${PREFLIGHT_PROVIDER_URL:-}" ]]; then
-        python3 -c '
-import json
-import os
-import urllib.request
-
-payload = json.dumps({
-    "model": "gpt-4.1",
-    "input": "Reply with exactly OK and no punctuation.",
-}).encode("utf-8")
-request = urllib.request.Request(
-    os.environ["PREFLIGHT_PROVIDER_URL"] + "/responses",
-    data=payload,
-    headers={
-        "Authorization": "Bearer " + os.environ["PREFLIGHT_PROVIDER_API_KEY"],
-        "Content-Type": "application/json",
-    },
-    method="POST",
-)
-with urllib.request.urlopen(request, timeout=5) as response:
-    response.read()
-'
+        submit_preflight_request smoke
       fi
       if [[ -n "${LIVE_OPERATION_CAPTURE:-}" ]]; then
         builtin printf 'smoke %s %s\n' "${request_method}" "${request_url}" >>"${LIVE_OPERATION_CAPTURE}"
@@ -3407,27 +3549,7 @@ with urllib.request.urlopen(request, timeout=5) as response:
     ;;
   *provider=*)
     if [[ -n "${PREFLIGHT_PROVIDER_URL:-}" ]]; then
-      python3 -c '
-import json
-import os
-import urllib.request
-
-payload = json.dumps({
-    "model": "gpt-4.1",
-    "input": "Reply with exactly OK and no punctuation.",
-}).encode("utf-8")
-request = urllib.request.Request(
-    os.environ["PREFLIGHT_PROVIDER_URL"] + "/responses",
-    data=payload,
-    headers={
-        "Authorization": "Bearer " + os.environ["PREFLIGHT_PROVIDER_API_KEY"],
-        "Content-Type": "application/json",
-    },
-    method="POST",
-)
-with urllib.request.urlopen(request, timeout=5) as response:
-    response.read()
-'
+      submit_preflight_request smoke
     fi
     if [[ -n "${LIVE_OPERATION_CAPTURE:-}" ]]; then
       builtin printf 'smoke %s %s\n' "${request_method}" "${request_url}" >>"${LIVE_OPERATION_CAPTURE}"
@@ -3641,13 +3763,32 @@ func runOperationalCommand(testingInstance *testing.T, directory string, environ
 }
 
 func TestOperationalLiveCandidateCatalogIsolation(t *testing.T) {
-	root := operationalRepositoryRoot(t)
+	repositoryRoot := operationalRepositoryRoot(t)
+	newCandidateRoot := func(t *testing.T) string {
+		t.Helper()
+		fixtureRoot := t.TempDir()
+		if err := os.Symlink(filepath.Join(repositoryRoot, "node_modules"), filepath.Join(fixtureRoot, "node_modules")); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"scripts/test_live_providers.sh", "scripts/render_nonpayment_config.py"} {
+			contents, err := os.ReadFile(filepath.Join(repositoryRoot, path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeOperationalFile(t, filepath.Join(fixtureRoot, path), string(contents), 0o666)
+		}
+		if err := os.CopyFS(filepath.Join(fixtureRoot, "configs"), os.DirFS(filepath.Join(repositoryRoot, filepath.Dir(catalogdata.ProtocolProviders)))); err != nil {
+			t.Fatalf("copy protocol configurations: %v", err)
+		}
+		return fixtureRoot
+	}
+	root := newCandidateRoot(t)
 	originalPath := filepath.Join(root, "configs", "providers.yml")
 	original, err := os.ReadFile(originalPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkCandidate := func(t *testing.T, sourceRoot, candidate, expectedCatalog, expectedError string) {
+	checkCandidate := func(t *testing.T, sourceRoot, candidate, expectedError string) []byte {
 		t.Helper()
 		output := filepath.Join(t.TempDir(), "config.yml")
 		command := exec.Command("bash", filepath.Join(sourceRoot, "scripts", "test_live_providers.sh"), "--write-config", output, "--candidate-model", candidate)
@@ -3658,7 +3799,7 @@ func TestOperationalLiveCandidateCatalogIsolation(t *testing.T) {
 			if err == nil || !strings.Contains(string(result), expectedError) {
 				t.Fatalf("candidate should fail with %q: error=%v output=%s", expectedError, err, result)
 			}
-			return
+			return nil
 		}
 		if err != nil {
 			t.Fatalf("candidate config error=%v output=%s", err, result)
@@ -3667,19 +3808,28 @@ func TestOperationalLiveCandidateCatalogIsolation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(copied) != expectedCatalog {
-			t.Fatal("candidate must change only its copied activation flags")
-		}
+		return copied
 	}
 	t.Run("minimax/minimax-m3", func(t *testing.T) {
 		expected := strings.Replace(string(original), "    - id: minimax-m3\n      enabled: false", "    - id: minimax-m3\n      enabled: true", 1)
 		if expected == string(original) {
 			t.Fatal("fixture must contain a disabled MiniMax M3 model")
 		}
-		checkCandidate(t, root, "minimax/minimax-m3", expected, "")
+		if copied := checkCandidate(t, root, "minimax/minimax-m3", ""); string(copied) != expected {
+			t.Fatal("candidate must change only its copied model activation flag")
+		}
 	})
 
 	const enabledCandidateError = "candidate must name a disabled model or offering"
+	t.Run("activation order and comments", func(t *testing.T) {
+		fixture := newCandidateRoot(t)
+		input := strings.Replace(string(original), "    - id: minimax-m3\n      enabled: false", "    - enabled: false # explicit candidate\n      id: minimax-m3", 1)
+		operationalWriteConfigText(t, filepath.Join(fixture, "configs", "providers.yml"), input)
+		copied := checkCandidate(t, fixture, "minimax/minimax-m3", "")
+		if string(copied) != strings.Replace(input, "enabled: false # explicit candidate", "enabled: true # explicit candidate", 1) {
+			t.Fatal("activation changed unrelated catalog bytes")
+		}
+	})
 	const absentCandidateError = "candidate offering is absent from the selected provider"
 	for _, scenario := range []struct{ route, reason string }{
 		{"vertex-project/gemini-4-argon", enabledCandidateError},
@@ -3691,18 +3841,11 @@ func TestOperationalLiveCandidateCatalogIsolation(t *testing.T) {
 		{"../minimax-m3", "candidate must be an exact provider/model selector"},
 	} {
 		t.Run(scenario.route, func(t *testing.T) {
-			checkCandidate(t, root, scenario.route, "", scenario.reason)
+			checkCandidate(t, root, scenario.route, scenario.reason)
 		})
 	}
 	t.Run("disabled offering on an enabled model", func(t *testing.T) {
-		fixtureRoot := t.TempDir()
-		for _, path := range []string{"scripts/test_live_providers.sh", "scripts/render_nonpayment_config.py", "configs/config.yml"} {
-			contents, err := os.ReadFile(filepath.Join(root, path))
-			if err != nil {
-				t.Fatal(err)
-			}
-			writeOperationalFile(t, filepath.Join(fixtureRoot, path), string(contents), 0o666)
-		}
+		fixtureRoot := newCandidateRoot(t)
 		const vertexProvider = "\n    - id: vertex\n"
 		const flashOffering = "        - model: gemini-3.8-flash\n"
 		developer, vertex, found := strings.Cut(string(original), vertexProvider)
@@ -3713,11 +3856,57 @@ func TestOperationalLiveCandidateCatalogIsolation(t *testing.T) {
 		input := developer + vertexProvider + strings.Replace(vertex, flashOffering, flashOffering+"          enabled: false\n", 1)
 		expected := developer + vertexProvider + strings.Replace(vertex, flashOffering, flashOffering+"          enabled: true\n", 1)
 		fixturePath := filepath.Join(fixtureRoot, "configs", "providers.yml")
-		writeOperationalFile(t, fixturePath, input, 0o666)
-		checkCandidate(t, fixtureRoot, "vertex/gemini-3.8-flash", expected, "")
+		operationalWriteConfigText(t, fixturePath, input)
+		if copied := checkCandidate(t, fixtureRoot, "vertex/gemini-3.8-flash", ""); string(copied) != expected {
+			t.Fatal("candidate must change only its copied offering activation flag")
+		}
 		retained, err := os.ReadFile(fixturePath)
 		if err != nil || string(retained) != input {
 			t.Fatalf("candidate changed its source catalog: %v", err)
+		}
+	})
+	t.Run("shipped", func(t *testing.T) {
+		original := catalogdata.YAML(t, catalogdata.ShippedProviders)
+		catalog := testfixtures.ShippedProviderCatalog(t)
+		offerings := catalog.ModelCatalog().Offerings
+		if len(offerings) == 0 {
+			t.Fatal("shipped catalog has no enabled offerings")
+		}
+		active := offerings[0]
+		checkCandidate(t, repositoryRoot, active.Provider+"/"+active.Model, enabledCandidateError)
+		schema := catalog.Schema()
+		models := make(map[string]int, len(schema.Models))
+		for index, model := range schema.Models {
+			models[model.ID] = index
+		}
+		for providerIndex, provider := range schema.Providers {
+			for offeringIndex, offering := range provider.Offerings {
+				modelIndex := models[offering.Model]
+				if schema.Models[modelIndex].Enabled != proxy.ModelDisabled && offering.Enabled != proxy.ModelDisabled {
+					continue
+				}
+				t.Run(provider.ID+"/"+offering.Model, func(t *testing.T) {
+					copied := checkCandidate(t, repositoryRoot, provider.ID+"/"+offering.Model, "")
+					var expected proxy.ProviderCatalogSchema
+					if err := yaml.Unmarshal(original, &expected); err != nil {
+						t.Fatalf("decode shipped catalog: %v", err)
+					}
+					expected.Models[modelIndex].Enabled = proxy.ModelEnabled
+					if offering.Enabled == proxy.ModelDisabled {
+						expected.Providers[providerIndex].Offerings[offeringIndex].Enabled = proxy.ModelEnabled
+					}
+					var actual proxy.ProviderCatalogSchema
+					if err := yaml.Unmarshal(copied, &actual); err != nil {
+						t.Fatalf("decode candidate catalog: %v", err)
+					}
+					if !reflect.DeepEqual(actual, expected) {
+						t.Fatal("shipped candidate changed data outside its own activation flags")
+					}
+				})
+			}
+		}
+		if !bytes.Equal(original, catalogdata.YAML(t, catalogdata.ShippedProviders)) {
+			t.Fatal("live qualification changed the shipped catalog")
 		}
 	})
 	after, err := os.ReadFile(originalPath)
@@ -3725,7 +3914,7 @@ func TestOperationalLiveCandidateCatalogIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(after) != string(original) {
-		t.Fatal("live qualification changed the primary catalog")
+		t.Fatal("live qualification changed the protocol source catalog")
 	}
 }
 

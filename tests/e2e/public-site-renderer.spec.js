@@ -144,6 +144,18 @@ test("brand icons public renderer reads family changes from the site configurati
   });
 });
 
+test("brand icons public renderer rejects malformed mapping configuration", async () => {
+  await withCapabilityServer(200, normalizedCapabilityFixture(), async (capabilitiesURL) => {
+    const fixture = await siteFixture();
+    try {
+      await writeFile(path.join(fixture.source, mappingPath), JSON.stringify({ providers: {}, families: [] }));
+      await expect(renderFixture(fixture, capabilitiesURL)).rejects.toThrow(/brand_icon_mappings_invalid/u);
+    } finally {
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  });
+});
+
 test("brand icons public renderer rejects an unmapped runtime family", async () => {
   const capabilities = normalizedCapabilityFixture();
   capabilities.families[0].identifier = "new-family";
