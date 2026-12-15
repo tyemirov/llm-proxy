@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
 	"go.uber.org/zap"
 )
 
@@ -145,10 +145,7 @@ func TestModelActivationExcludesUnusedFamiliesFromHTTP(t *testing.T) {
 
 func modelActivationDocument(t *testing.T) string {
 	t.Helper()
-	document, err := os.ReadFile("../../configs/providers.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
+	document := catalogdata.YAML(t, catalogdata.ProtocolProviders)
 	parts := strings.SplitN(string(document), "\nmodels:\n", 2)
 	modelParts := strings.SplitN(parts[1], "\nproviders:\n", 2)
 	modelParts[0] = strings.ReplaceAll(modelParts[0], "      enabled: false\n", "      enabled: true\n")

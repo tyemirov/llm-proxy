@@ -2,25 +2,17 @@ package proxy_test
 
 import (
 	"errors"
-	"os"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures"
 )
 
 func ratingCatalog(t *testing.T, rates []proxy.CatalogPriceRate, minimum *proxy.CatalogMinimumCharge) (proxy.ModelCatalog, string, string, string) {
 	t.Helper()
-	document, err := os.ReadFile("../../configs/providers.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	catalog, err := proxy.ParseProviderCatalog(document)
-	if err != nil {
-		t.Fatal(err)
-	}
-	model := catalog.ModelCatalog()
+	model := testfixtures.ModelCatalog(t)
 	descriptor := &model.Prices[0]
 	descriptor.Available = true
 	descriptor.UnavailableReason = ""

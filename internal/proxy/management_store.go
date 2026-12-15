@@ -1186,6 +1186,9 @@ func managedUsageRouteIsCurrent(record managedUsageEventRecord, providers *provi
 	if record.ProviderID == constants.EmptyString && record.ModelID == constants.EmptyString {
 		return true
 	}
+	if providers.replacements.preservesUsage(record) {
+		return true
+	}
 	for _, migrations := range providers.modelMigrations {
 		for _, migration := range migrations {
 			if migration.preserveSourceUsage && migration.provider == record.ProviderID && migration.source == record.ModelID && ((migration.operation == ModelOperationText && (record.Endpoint == usageEndpointText || record.Endpoint == usageEndpointV2 || record.Endpoint == usageEndpointMCP)) || (migration.operation == ModelOperationDictation && record.Endpoint == usageEndpointDictation)) {

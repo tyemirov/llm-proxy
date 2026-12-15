@@ -3,7 +3,6 @@ package proxy
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"testing"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -231,14 +230,7 @@ func mustStructuredOutputSchema(testingInstance *testing.T, rawSchema string) *s
 
 func existingStructuredPolicyForTest(t *testing.T, wire textWireContract) *StructuredOutputPolicy {
 	t.Helper()
-	document, err := os.ReadFile("../../configs/providers.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	catalog, err := ParseProviderCatalog(document)
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := internalCanonicalProviderCatalog()
 	for _, offering := range catalog.ModelCatalog().Offerings {
 		if offering.WireContract == string(wire) && offering.StructuredOutput != nil {
 			return offering.StructuredOutput

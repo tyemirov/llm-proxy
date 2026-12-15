@@ -290,7 +290,9 @@ func completeAsyncStructuredRequest(ctx context.Context, upstreamProviders *prov
 		status, outcome = statusCodeForError(executionError), managedRequestFailureOutcome(executionError)
 		publish = func() error { return store.uncertain(requestTenant, request.idempotencyKey, intentSHA256) }
 	default:
-		recordProviderFailure(logger, request.provider.identifier.string(), requestTelemetryFromContext(ctx).requestID, executionError)
+		if requestFailureOutcome(executionError) == requestOutcomeProviderFailure {
+			recordProviderFailure(logger, request.provider.identifier.string(), requestTelemetryFromContext(ctx).requestID, executionError)
+		}
 		status, outcome = statusCodeForError(executionError), managedRequestFailureOutcome(executionError)
 		publish = func() error {
 			return store.fail(requestTenant, request.idempotencyKey, intentSHA256, structuredFailure{status: status})

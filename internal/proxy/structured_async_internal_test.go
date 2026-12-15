@@ -19,6 +19,7 @@ import (
 	"github.com/tyemirov/llm-proxy/internal/openapitest"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func TestStructuredAsyncWorkersStopAcceptedWork(t *testing.T) {
@@ -283,12 +284,14 @@ func TestStructuredAsyncSubmissionAndCompletion(t *testing.T) {
 		failPublication     bool
 		permanentFailure    bool
 		wantStatus          int
+		wantFailureLogs     int
 	}{
 		{name: "success", output: `{"decision":"pass"}`, state: structuredRequestStateSucceeded, wantStatus: http.StatusAccepted},
-		{name: "invalid schema output", output: `{"other":"value"}`, state: structuredRequestStateFailed, wantStatus: http.StatusAccepted},
-		{name: "provider failure", providerError: ErrProviderAPI, state: structuredRequestStateFailed, wantStatus: http.StatusAccepted},
+		{name: "invalid schema output", output: `{"other":"value"}`, state: structuredRequestStateFailed, wantStatus: http.StatusAccepted, wantFailureLogs: 1},
+		{name: "provider failure", providerError: ErrProviderAPI, state: structuredRequestStateFailed, wantStatus: http.StatusAccepted, wantFailureLogs: 1},
+		{name: "queue exhaustion", providerError: textSubmissionError(errors.Join(errUpstreamNotDispatched, errQueueFull)), state: structuredRequestStateFailed, wantStatus: http.StatusAccepted},
 		{name: "lost provider response", providerError: textSubmissionError(io.ErrUnexpectedEOF), state: structuredRequestStateUncertain, wantStatus: http.StatusAccepted},
-		{name: "provider rate limit", providerError: ErrProviderRateLimited, state: structuredRequestStateFailed, wantStatus: http.StatusAccepted},
+		{name: "provider rate limit", providerError: ErrProviderRateLimited, state: structuredRequestStateFailed, wantStatus: http.StatusAccepted, wantFailureLogs: 1},
 		{name: "worker shutdown", cancelDuring: true, state: structuredRequestStateUncertain, wantStatus: http.StatusAccepted},
 		{name: "closed admission", stopBefore: true, state: structuredRequestStateFailed, wantStatus: http.StatusServiceUnavailable},
 		{name: "closed admission publication failure", stopBefore: true, failPublication: true, state: structuredRequestStateDispatched, wantStatus: http.StatusServiceUnavailable},
@@ -350,7 +353,8 @@ func TestStructuredAsyncSubmissionAndCompletion(t *testing.T) {
 			request.structuredAsync = true
 			ctx, response := structuredSubmitContext(t, context.Background())
 			body := []byte(`{"messages":[{"role":"user","content":"review"}]}`)
-			transferred := submitStructuredChatRequest(ctx, providers, request, tenant, body, store, managed, zap.NewNop().Sugar(), time.Now())
+			core, logs := observer.New(zap.DebugLevel)
+			transferred := submitStructuredChatRequest(ctx, providers, request, tenant, body, store, managed, zap.New(core).Sugar(), time.Now())
 			if response.Code != scenario.wantStatus || transferred != !scenario.stopBefore {
 				t.Fatalf("admission status=%d transferred=%t body=%s", response.Code, transferred, response.Body.String())
 			}
@@ -374,6 +378,12 @@ func TestStructuredAsyncSubmissionAndCompletion(t *testing.T) {
 			record, err := store.lookup(tenant, request.idempotencyKey)
 			if err != nil || record.State != scenario.state {
 				t.Fatalf("completion record=%+v error=%v", record, err)
+			}
+			if errors.Is(scenario.providerError, errQueueFull) && (record.StatusCode != http.StatusServiceUnavailable || record.FailureCode != llmproxycontract.ErrorCodeServiceUnavailable) {
+				t.Fatalf("queue exhaustion status=%d cause=%q", record.StatusCode, record.FailureCode)
+			}
+			if got := logs.FilterMessage(logEventProviderFailure).Len(); got != scenario.wantFailureLogs {
+				t.Fatalf("provider failure logs=%d want=%d", got, scenario.wantFailureLogs)
 			}
 			wantCalls := int64(1)
 			if scenario.stopBefore {

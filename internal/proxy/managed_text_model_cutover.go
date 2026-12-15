@@ -66,7 +66,7 @@ func managedTextCutoverTarget(providers *providerRegistry, provider, model strin
 			return target, true
 		}
 	}
-	return model, false
+	return providers.replacements.target(provider, ModelOperationText, model)
 }
 
 // This projection is confined to predecessor-schema validation. Current request
@@ -74,6 +74,11 @@ func managedTextCutoverTarget(providers *providerRegistry, provider, model strin
 func projectTextCutoverPredecessorDefaults(providers *providerRegistry, defaults TenantDefaults) TenantDefaults {
 	if target, changed := managedTextCutoverTarget(providers, defaults.Provider, defaults.Model); changed {
 		defaults.Model = target
+	}
+	for _, route := range prepaidRoutes(&defaults) {
+		if target, changed := providers.replacements.target(*route.provider, route.operation, *route.model); changed {
+			*route.model = target
+		}
 	}
 	return defaults
 }
