@@ -317,10 +317,13 @@ async function startFrontendServer(responses) {
 async function handleFrontendRequest(request, response, managementAPIOrigin, tAuthOrigin, responses, providerRequests) {
   try {
     const requestURL = new URL(request.url || "/", "http://localhost");
-    if (requestURL.pathname === "/assets/llm-proxy/js/brandIconManifest.js") {
-      const manifest = await readFile(path.join(siteRoot, "assets/llm-proxy/js/brandIconManifest.js"), "utf8");
-      response.writeHead(200, {"content-type": "application/javascript"});
-      response.end(`${manifest}\nbrandIconManifest.providers["speech-fixture"] = null;\nbrandIconManifest.providers["media-fixture"] = null;\nbrandIconManifest.providers["resource-fixture"] = null;\n`);
+    if (requestURL.pathname === "/assets/llm-proxy/js/brandIconMappings.json") {
+      const mappings = JSON.parse(await readFile(path.join(siteRoot, requestURL.pathname), "utf8"));
+      response.writeHead(200, { "content-type": mimeTypes[".json"] });
+      response.end(JSON.stringify({
+        ...mappings,
+        providers: { ...mappings.providers, "speech-fixture": null, "media-fixture": null, "resource-fixture": null },
+      }));
       return;
     }
     if (requestURL.pathname === "/config-ui.yaml") {
