@@ -568,7 +568,7 @@ Only `claude-fable-5-1` (USD 8.66), `claude-fable-5-2` (USD 6.93), and `gpt-6.2-
 An output limit of 4,096 tokens lowers each `openai` and `anthropic` reservation to at most USD 0.61. The other offerings keep the model output limit and reserve at most USD 3.45.
 Each request also requires an active hosted access grant and a qualified platform connection for its provider.
 Each scope permits one attempt. A request that needs an empty-response retry or another continuation attempt fails. I358 owns continuation attempts.
-The `gemini` prices for `gemini-3.6-flash` and `gemini-3.8-flash` end on 2027-01-01. M028 owns their refresh.
+The `gemini` prices for `gemini-3.6-flash` and `gemini-3.8-flash` end on 2027-01-01. M031R covers the rate refresh and admission checks at the price boundary.
 
 ### Hosted Text Identity
 
