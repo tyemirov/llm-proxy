@@ -8840,6 +8840,31 @@ issue titles discoverable without making the active tracker noisy.
   - `go mod verify`, `npm audit --json`, and the exported locked Python audit passed with no known vulnerabilities.
   - The required baseline and final CI commands passed all 11 gates with 100 percent Go coverage.
 
+### Superseded records, 2026-12-14
+
+- [x] [M028] (P1) Refresh the Gemini Flash text prices before 2027-01-01.
+  Every `gemini` text rate for `gemini-3.6-flash` and `gemini-3.8-flash` ends on 2027-01-01, and the catalog has no later rate. F131 enables both offerings. After that date, their hosted requests return `financial_admission_unavailable`.
+  Requirements:
+  - Verify the current rates in [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) and add the rates that start on 2027-01-01.
+  Validation:
+  - Rating tests cover both sides of the price boundary.
+  Superseded on 2026-12-14. M031R now owns the pending work. This closes only the separate tracking record.
+
+- [x] [M027] (P2) Migrate deprecated ElevenLabs Turbo v2.5 speech selections.
+  Production still offers `eleven_turbo_v2_5`. ElevenLabs lists it as deprecated and recommends `eleven_flash_v2_5`, which the proxy already offers. The model guide gives no shutdown date for Turbo v2.5. [ElevenLabs model lifecycle](https://elevenlabs.io/docs/overview/models#deprecated-models)
+  Verify replacement coverage for the supported speech controls, formats, and saved voices. Migrate applicable selections and remove the deprecated offering while preserving accepted operation identities and recovery.
+  Superseded on 2026-12-14. M031R now owns the pending work. This closes only the separate tracking record.
+
+- [x] [M026] (P1) {B360} Retire the Moonshot K2 offerings after moving provider verification.
+  Kimi plans to retire `kimi-k2.6`, `kimi-k2.7-code`, and `kimi-k2.7-code-highspeed` in late December 2026. All three remain advertised. The catalog already offers `kimi-k3`. [Kimi model list](https://platform.kimi.ai/docs/models)
+  Complete B360, choose qualified replacements for the affected workloads, and migrate saved selections before the confirmed provider cutoff. Validate each exact retired selector, replacement dispatch, and retained usage and request identity.
+  Superseded on 2026-12-14. M031R now owns the pending work. This closes only the separate tracking record.
+
+- [x] [M025] (P1) {F108} Replace GPT Image 2 before its API shutdown.
+  OpenAI lists February 10, 2027 for retirement of `gpt-image-2`, the sole OpenAI model that the proxy currently offers for image generation and editing. [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations#upcoming-deprecations)
+  Select qualified GPT Image 2.6 replacements for both operations before the cutoff. Migrate affected defaults and saved selections, check known exact-ID clients, and verify that retained jobs can reconcile under their accepted identities and price snapshots.
+  Superseded on 2026-12-14. M031R now owns the pending work. This closes only the separate tracking record.
+
 ## Features
 
 - [x] [F062] (P1) Select OpenAI Responses through the official Go client

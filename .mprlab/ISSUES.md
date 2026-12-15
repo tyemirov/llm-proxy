@@ -44,6 +44,12 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B418] (P2) Classify asynchronous queue exhaustion as proxy overload.
+  The asynchronous worker now checks the request outcome before logging a
+  provider failure. A regression test reproduced the false warning and
+  verified that a full queue preserves HTTP 503 and `service_unavailable`
+  without a provider warning. Provider errors still emit one warning.
+
 - [x] [B417] (P1) Validate Gemini file receipts for large recordings.
   Nine narration reviews stopped at the file upload stage. A local M4A
   fixture reproduced HTTP 502 with a valid Gemini file receipt. The adapter
@@ -424,8 +430,8 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 - [-] [B360] (P1) Move Moonshot connection verification off restricted Kimi K2.6.
   Production advertises `kimi-k2.6` and the catalog selects it for both Moonshot text defaults and connection verification. The account connection handler always uses the catalog verification selector on creation and credential changes. Kimi restricts K2 access to accounts registered before November 1, 2026, so eligible K3 accounts can fail verification on the K2 probe. [Kimi model list](https://platform.kimi.ai/docs/models)
-  Qualify the already enabled `kimi-k3` for verification and the provider text default. Prove that a provider fixture with K3 access and no K2 access can create and update a connection and use the current default. M026 tracks retirement of the K2 selectors.
-  The K3-only provider fixture reproduced HTTP 422 `provider_key_rejected` before the cutover. The source now selects `kimi-k3` for verification and the provider text default. The same fixture passes connection creation, credential rotation, and omitted-model routing. Existing K2 offerings remain explicit selections under M026.
+  Qualify the already enabled `kimi-k3` for verification and the provider text default. Prove that a provider fixture with K3 access and no K2 access can create and update a connection and use the current default. M031R tracks retirement of the K2 selectors.
+  The K3-only provider fixture reproduced HTTP 422 `provider_key_rejected` before the cutover. The source now selects `kimi-k3` for verification and the provider text default. The same fixture passes connection creation, credential rotation, and omitted-model routing. Existing K2 offerings remain explicit selections under M031R.
   The existing Moonshot credential passed account model discovery, connection verification, and exact `kimi-k3` generation through a disposable tenant. The generation returned HTTP 200 and 124 measured tokens (request `FLUZ5TST2INXQLPS4OHBEC6RP3`). The private assignment now uses `MOONSHOT_API_KEY`. Final CI remains pending.
 
 - [-] [B359] (P1) Replace redirected Gemini Developer API model selectors.
@@ -3050,6 +3056,12 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [-] [I375] (P1) Support successive model replacements without model-specific Go edits.
+  The catalog declares replacements, but `managedTextCutovers` registers versions 18 and 19 in Go. Startup rejects an affected selection under an already applied version. Catalog validation permits only text and dictation migrations. The capability test also hardcodes offering counts and model-specific verification dates.
+  Allow successive catalog changes to migrate stored selections for supported operations once, independently of database schema releases. Coordinate with I372. Preserve prior migration history and validate replacement capability and inherited controls before writing. Keep explicit requests for removed models invalid.
+  Verify two successive refreshes on an existing database, a fresh database, repeated startup, incompatible settings, rollback, and unchanged usage and accepted work. Use the ORM. Test discovery and limits against independent contract fixtures without hardcoding the size of the live inventory.
+  Prove an addition and a retirement on an existing adapter with configuration changes alone. Keep new provider behavior outside this scope.
+
 - [x] [I374] (P1) Forward caller media declarations across the five SDKs.
   Preserve uploaded bytes, media type case, and parameters. Keep required
   fields and safe HTTP headers. Let the gateway validate MIME syntax and
@@ -5383,24 +5395,23 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Maintenance
 
-- [ ] [M028] (P1) Refresh the Gemini Flash text prices before 2027-01-01.
-  Every `gemini` text rate for `gemini-3.6-flash` and `gemini-3.8-flash` ends on 2027-01-01, and the catalog has no later rate. F131 enables both offerings. After that date, their hosted requests return `financial_admission_unavailable`.
-  Requirements:
-  - Verify the current rates in [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) and add the rates that start on 2027-01-01.
-  Validation:
-  - Rating tests cover both sides of the price boundary.
-
-- [ ] [M027] (P2) Migrate deprecated ElevenLabs Turbo v2.5 speech selections.
-  Production still offers `eleven_turbo_v2_5`. ElevenLabs lists it as deprecated and recommends `eleven_flash_v2_5`, which the proxy already offers. The model guide gives no shutdown date for Turbo v2.5. [ElevenLabs model lifecycle](https://elevenlabs.io/docs/overview/models#deprecated-models)
-  Verify replacement coverage for the supported speech controls, formats, and saved voices. Migrate applicable selections and remove the deprecated offering while preserving accepted operation identities and recovery.
-
-- [ ] [M026] (P1) {B360} Retire the Moonshot K2 offerings after moving provider verification.
-  Kimi plans to retire `kimi-k2.6`, `kimi-k2.7-code`, and `kimi-k2.7-code-highspeed` in late December 2026. All three remain advertised. The catalog already offers `kimi-k3`. [Kimi model list](https://platform.kimi.ai/docs/models)
-  Complete B360, choose qualified replacements for the affected workloads, and migrate saved selections before the confirmed provider cutoff. Validate each exact retired selector, replacement dispatch, and retained usage and request identity.
-
-- [ ] [M025] (P1) {F108} Replace GPT Image 2 before its API shutdown.
-  OpenAI lists February 10, 2027 for retirement of `gpt-image-2`, the sole OpenAI model that the proxy currently offers for image generation and editing. [OpenAI deprecations](https://developers.openai.com/api/docs/deprecations#upcoming-deprecations)
-  Select qualified GPT Image 2.6 replacements for both operations before the cutoff. Migrate affected defaults and saved selections, check known exact-ID clients, and verify that retained jobs can reconcile under their accepted identities and price snapshots.
+- [ ] [M031R] (P1) Refresh the provider model catalog.
+  On each run, plan and apply the supported changes across all providers. Keep this issue open. Track individual models in the run plan.
+  1. Compare `configs/providers.yml`, public discovery and the applicable tenant inventories with official API releases, prices, lifecycle notices and available account model lists. Distinguish shutdowns, redirects, aliases, regional restrictions and missing grants. A missing list entry alone does not establish retirement.
+  2. Before edits, write `.mprlab/M031R-PLAN.md`. For each affected provider, model and operation, record the evidence and date, action, deadline, replacement, affected defaults, verification model, saved selections, prepaid access and checks.
+  3. Qualify additions and replacements through the existing adapter. Update the catalog, capabilities, limits, prices and defaults. Synchronize `hosted.offerings` in `configs/config.yml` when eligibility changes. Keep a supported predecessor until a retirement or migration decision applies.
+  4. For retirements, check explicit callers, migrate affected settings once and verify replacement dispatch. Preserve historical usage, accepted requests, jobs and price snapshots. Reject removed IDs on new requests.
+  5. Verify discovery, controls, price boundaries and admission with focused tests. Run full CI at the final implementation checkpoint. Record the date, changes, validation and pending items here before removing the plan. Report production activation separately.
+  Complete independent updates when one route is blocked. Carry the missing evidence or input forward here. Open a separate issue only for a reproducible defect or missing functionality, such as an unsupported protocol or migration. I375 covers reusable catalog updates.
+  Pending from the 2026-12-14 audit
+  - Qualify [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) with the existing Responses features. Both 6.3 and 6.2 returned HTTP 200 on model retrieval with no shutdown date. Keep the current default. Evaluate native audio, video and persistent reasoning separately.
+  - Check the [Kimi K2](https://platform.kimi.ai/docs/models) deprecation expected in late December. Verify B360 and move affected K2.6 and K2.7 Code selections, including Highspeed, to qualified K3 routes before shutdown.
+  - Replace Alibaba [qwen-plus](https://www.alibabacloud.com/help/en/model-studio/model-depreciation) for verification and the text default. New purchases end December 30, 2026 and shutdown is March 1, 2027 (UTC+8). Check Singapore key scope for `qwen3.8-flash`.
+  - Refresh [Gemini](https://ai.google.dev/gemini-api/docs/pricing) 3.6 and 3.8 Flash rates before January 1, 2027. Test prepaid admission on both sides of the expiry.
+  - Move [GPT Image 2](https://developers.openai.com/api/docs/deprecations) generation and edits to qualified 2.6 routes (F108) before February 10, 2027. Qualify [ElevenLabs](https://elevenlabs.io/docs/overview/models#deprecated-models) Flash v2.5 for Turbo v2.5 and Voice Changer v2 for both deprecated speech conversion models. Check saved voices and controls.
+  - Verify the Baidu default `ernie-5.0` and `deepseek-v3.2` absent from the account list, and the seven MiniMax M2 routes absent from its API guide (F111). Review the GPT-5.6, Haiku 4.5 and Grok 4.3 Latest aliases.
+  - Evaluate Qwen4 35B, Muse Ember 1.1, MiniMax M4 and Highspeed, GLM 5.4, Gemini Developer API Carbon, Neon and Hydrogen, and GA transcription on projectless Vertex.
+  Last audit (2026-12-14) covered 20 providers and 11 authenticated provider inventories. All 103 enabled pairs matched public discovery. All 32 migration sources and nine disabled offerings were absent. No confirmed shutdown affected a live pair. Tenant discovery and inference remain unverified.
 
 - [-] [M024] (P0) Migrate Claude Sonnet 4.5 before the November 30 shutdown.
   Production advertises both `claude-sonnet-4-5` and `claude-sonnet-4-5-20250929`. Anthropic retires both on November 30, 2026 and recommends Sonnet 5.5, which F106 tracks. `claude-sonnet-5` is already enabled and is a candidate for the immediate cutover. [Anthropic retirement notice](https://platform.claude.com/docs/en/about-claude/model-deprecations)
@@ -5826,7 +5837,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 - [-] [F108] (P1) Add GPT Image 2.6 Sunburst and Flare.
   OpenAI recommends `gpt-image-2.6-sunburst` and `gpt-image-2.6-flare` for image generation and edits. Production currently exposes GPT Image 2 for those operations. [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation)
-  Qualify both exact models through the implemented image operations. Verify supported quality controls, image formats, usage, price evidence, and durable result recovery. M025 owns the GPT Image 2 cutover.
+  Qualify both exact models through the implemented image operations. Verify supported quality controls, image formats, usage, price evidence, and durable result recovery. M031R owns the GPT Image 2 cutover.
   Both exact models passed live Images generation and editing, image download and decoding, and idempotent result recovery. The requests exercised `xhigh` and `max`, PNG, JPEG, and WebP. Exact model request counts and measured token metering are covered by the focused local usage fixtures. The source enables both image offerings. The request execution guide records receipts, pricing, and the failed live usage-summary filter. Final CI remains pending.
 
 - [-] [F107] (P1) Qualify Grok 4.7 through xAI Responses.
