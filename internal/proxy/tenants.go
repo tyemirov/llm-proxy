@@ -22,16 +22,6 @@ type TenantDefaults struct {
 	ReasoningEffort       string
 }
 
-// DefaultTenantDefaults returns the canonical routing defaults assigned to a new managed tenant.
-func DefaultTenantDefaults() TenantDefaults {
-	return TenantDefaults{
-		Provider:              DefaultProvider,
-		Model:                 DefaultModel,
-		TranscriptionProvider: DefaultTranscriptionProvider,
-		TranscriptionModel:    DefaultTranscriptionModel,
-	}
-}
-
 type tenantID string
 
 func (identifier tenantID) string() string {

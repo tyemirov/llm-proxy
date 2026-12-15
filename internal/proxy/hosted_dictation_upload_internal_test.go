@@ -67,7 +67,7 @@ func TestHostedDictationFileUploadAuthorityAndCleanup(t *testing.T) {
 						revoke()
 					}
 					writer.Header().Set("Content-Type", "application/json")
-					if err := json.NewEncoder(writer).Encode(map[string]any{"file": map[string]any{"name": "files/private-audio", "uri": upstream.URL + "/files/private-audio", "mimeType": "audio/wav", "sizeBytes": strconv.Itoa(len(audio)), "sha256Hash": base64.StdEncoding.EncodeToString(digest[:]), "state": "ACTIVE"}}); err != nil {
+					if err := json.NewEncoder(writer).Encode(map[string]any{"file": map[string]any{"name": "files/private-audio", "uri": upstream.URL + "/files/private-audio", "mimeType": "audio/wav", "sizeBytes": strconv.Itoa(len(audio)), "sha256Hash": base64.StdEncoding.EncodeToString(fmt.Appendf(nil, "%x", digest)), "state": "ACTIVE"}}); err != nil {
 						t.Error(err)
 					}
 				case "/interactions":

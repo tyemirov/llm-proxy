@@ -2,15 +2,18 @@
 
 ## Muse Ember and Muse Wonder
 
+On December 14, 2026, `meta/muse-ember-1.1` passed account discovery, text generation with omitted effort and all six explicit efforts. It has a 1,048,576-token context and a 524,288-token output ceiling. Its standard rates apply across the full context. The earlier Ember model remains available.
+
 F113 enables exact `muse-ember-1.0` and `muse-wonder-1.0` on the Meta Standard Chat Completions route. The proxy exposes text and reasoning efforts `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`. Omission uses the provider's `max` default. Both have a shared 1,048,576-token context budget. The Ember model page specifies a 524,288-token output maximum. The current provider lists Wonder as available through the Model API. [Ember](https://dev.meta.ai/docs/muse-ember) [Wonder](https://dev.meta.ai/docs/muse-wonder) [Reasoning](https://dev.meta.ai/docs/reasoning)
 
 | Model and prompt window | Input | Output | Cached input |
 | --- | ---: | ---: | ---: |
-| Ember, up to 200,000 tokens | 0.10 | 0.50 | 0.004 |
-| Ember, above 200,000 tokens | 0.30 | 1.50 | 0.012 |
+| Ember 1.1 | 0.07 | 0.35 | 0.002 |
+| Ember 1.0, up to 200,000 tokens | 0.10 | 0.50 | 0.004 |
+| Ember 1.0, above 200,000 tokens | 0.30 | 1.50 | 0.012 |
 | Wonder | 4.00 | 20.00 | 0.20 |
 
-Prices are standard USD per million tokens, verified November 28, 2026. Cached input counts toward Ember's pricing threshold. [Meta pricing](https://dev.meta.ai/docs/pricing-rate-limits)
+Prices are standard USD per million tokens, verified December 14 for Ember 1.1 and November 28, 2026 for the other rows. Cached input counts toward the Ember 1.0 threshold. [Meta pricing](https://dev.meta.ai/docs/pricing-rate-limits)
 
 Each exact model passed a live disposable-proxy text request with omitted effort and all six explicit efforts. Representative maximum-effort receipts are `MKP54WMEY7ZBXRVQHVC37FS2RS` for Ember and `VWMEHJQ5WJJ6MK6EYZNDNUFPOV` for Wonder. Local tests verify exact dispatch, private reasoning, token usage, and the Ember price boundary.
 

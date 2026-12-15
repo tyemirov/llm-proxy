@@ -41,9 +41,9 @@ Optional environment:
   GO                         Go binary. Default: go.
 
 Options:
-  --gemini-candidates        Run paid direct acceptance for Gemini 3.6 Flash
-                             and Gemini 3.8 Flash. This mode uses the provider
-                             API directly.
+  --gemini-candidates        Run direct paid checks for the configured Gemini
+                             candidates. Select an exact route with
+                             LLM_PROXY_LIVE_GEMINI_MODEL.
 
   --candidate-model <provider/model>
                              Qualify one disabled model or offering in the disposable catalog.
@@ -428,36 +428,31 @@ write_managed_live_config() {
     --output "${CONFIG_PATH}" --port "${PORT}" || return $?
   cp "${ROOT_DIR}/configs/providers.yml" "${PROVIDER_CATALOG_PATH}"
   if [[ -n "${CANDIDATE_ROUTE}" ]]; then
-    python3 -c '
-import pathlib
-import re
-import sys
-
-catalog_path = pathlib.Path(sys.argv[1])
-route = sys.argv[2]
-if re.fullmatch(r"[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*", route) is None:
-    raise SystemExit("error: candidate must be an exact provider/model selector")
-provider, model = route.split("/")
-document = catalog_path.read_text(encoding="utf-8")
-head, model_and_provider_records = document.split("\nmodels:\n", 1)
-models, providers = model_and_provider_records.split("\nproviders:\n", 1)
-provider_record = re.search(r"(?ms)^    - id: " + re.escape(provider) + r"\n(?:(?!^    - id: ).)*", providers)
-if provider_record is None or re.search(r"(?m)^        - model: " + re.escape(model) + "$", provider_record.group()) is None:
-    raise SystemExit("error: candidate offering is absent from the selected provider")
-model_flag = "    - id: " + model + "\n      enabled: false\n"
-offering_flag = "        - model: " + model + "\n          enabled: false\n"
-selected_provider = provider_record.group()
-model_disabled = models.count(model_flag) == 1
-offering_disabled = selected_provider.count(offering_flag) == 1
-if not model_disabled and not offering_disabled:
-    raise SystemExit("error: candidate must name a disabled model or offering")
-if model_disabled:
-    models = models.replace(model_flag, model_flag.replace("enabled: false", "enabled: true"), 1)
-if offering_disabled:
-    enabled_provider = selected_provider.replace(offering_flag, offering_flag.replace("enabled: false", "enabled: true"), 1)
-    providers = providers[:provider_record.start()] + enabled_provider + providers[provider_record.end():]
-catalog_path.write_text(head + "\nmodels:\n" + models + "\nproviders:\n" + providers, encoding="utf-8")
-' "${PROVIDER_CATALOG_PATH}" "${CANDIDATE_ROUTE}"
+    (cd "${ROOT_DIR}" && node --input-type=module -e '
+import { readFileSync, writeFileSync } from "node:fs";
+import { parseDocument } from "yaml";
+const [path, selector] = process.argv.slice(1);
+if (!/^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/.test(selector)) {
+  throw new Error("candidate must be an exact provider/model selector");
+}
+const [providerID, modelID] = selector.split("/");
+let source = readFileSync(path, "utf8");
+const document = parseDocument(source);
+if (document.errors.length) throw document.errors[0];
+const model = document.get("models").items.find(item => item.get("id") === modelID);
+const provider = document.get("providers").items.find(item => item.get("id") === providerID);
+const offering = provider?.get("offerings")?.items.find(item => item.get("model") === modelID);
+if (!model || !offering) throw new Error("candidate offering is absent from the selected provider");
+if (provider.get("enabled") === false) throw new Error("candidate provider is disabled");
+const flags = [model, offering].map(item => item.get("enabled", true)).filter(flag => flag?.value === false);
+if (!flags.length) throw new Error("candidate must name a disabled model or offering");
+// Edit just the scalar ranges, preserving source formatting, comments and anchors.
+for (const flag of flags.sort((a, b) => b.range[0] - a.range[0])) {
+  const [start, end] = flag.range;
+  source = source.slice(0, start) + "true" + source.slice(end);
+}
+writeFileSync(path, source);
+' "${PROVIDER_CATALOG_PATH}" "${CANDIDATE_ROUTE}") || return $?
   fi
   if [[ -n "${PREFLIGHT_PROVIDER_URL:-}" ]]; then
     python3 -c '
@@ -492,6 +487,19 @@ config_path.write_text(configuration[:allocation.start()] + native_capacity + pr
 
 start_managed_preflight_provider() {
   local ready_path="${TMP_DIR}/managed-preflight-provider.ready"
+  local expected_models
+  expected_models="$(cd "${ROOT_DIR}" && node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import { parse } from "yaml";
+const catalog = parse(readFileSync("configs/providers.yml", "utf8"));
+const provider = catalog.providers.find(({ id }) => id === "openai");
+const routes = provider.offerings.filter(route => route.operations.includes("text"));
+const requested = process.argv[1] || routes.find(route => route.default_operations?.includes("text")).model;
+const models = [provider.verification.model, requested].map(id =>
+  routes.find(route => route.model === id).upstream_model
+);
+console.log(JSON.stringify(models));
+' "$(provider_model_override openai)")"
   PREFLIGHT_PROVIDER_LOG_PATH="${TMP_DIR}/managed-preflight-provider.log"
   export PREFLIGHT_PROVIDER_API_KEY
   PREFLIGHT_PROVIDER_API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
@@ -507,13 +515,13 @@ expected_prompts = (
     "Reply with exactly OK and no punctuation.",
 )
 expected_key = os.environ["PREFLIGHT_PROVIDER_API_KEY"]
-observed_model = None
+expected_models = json.loads(sys.argv[3])
 request_count = 0
 request_failed = False
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
-        global observed_model, request_count, request_failed
+        global request_count, request_failed
         response_status = 200
         response_body = {"id": "managed-preflight-verification", "status": "completed"}
         try:
@@ -529,7 +537,7 @@ class Handler(BaseHTTPRequestHandler):
                 and isinstance(model, str)
                 and model != ""
                 and expected_prompts[request_count] in payload_text
-                and (observed_model is None or model == observed_model)
+                and model == expected_models[request_count]
             )
         except (json.JSONDecodeError, TypeError, ValueError):
             request_valid = False
@@ -538,9 +546,7 @@ class Handler(BaseHTTPRequestHandler):
             request_failed = True
             response_status = 400
             response_body = {"error": "invalid managed preflight provider request"}
-        elif request_count == 0:
-            observed_model = model
-        else:
+        elif request_count == 1:
             response_body = {
                 "id": "managed-preflight-route",
                 "status": "completed",
@@ -570,7 +576,7 @@ for _ in expected_prompts:
 server.server_close()
 if request_count != len(expected_prompts):
     raise SystemExit("managed preflight provider received an invalid request count")
-' "${PREFLIGHT_PROVIDER_PORT}" "${ready_path}" >"${PREFLIGHT_PROVIDER_LOG_PATH}" 2>&1 &
+' "${PREFLIGHT_PROVIDER_PORT}" "${ready_path}" "${expected_models}" >"${PREFLIGHT_PROVIDER_LOG_PATH}" 2>&1 &
   PREFLIGHT_PROVIDER_PID="$!"
 
   for _ in {1..50}; do

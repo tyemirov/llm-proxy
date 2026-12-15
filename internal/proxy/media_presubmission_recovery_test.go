@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
 	"go.uber.org/zap"
 	"gopkg.in/yaml.v3"
 
@@ -37,14 +38,7 @@ type pilotRecoveryFixture struct {
 func newPilotRecoveryFixture(t *testing.T) pilotRecoveryFixture {
 	t.Helper()
 	directory := t.TempDir()
-	source, err := os.ReadFile("../../configs/providers.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	catalog, err := ParseProviderCatalog(source)
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := internalCanonicalProviderCatalog()
 	config := Configuration{ProviderCatalog: catalog, ModelCatalog: catalog.ModelCatalog(), AssetStorePath: filepath.Join(directory, "assets"), MaxAssetBytes: 33554432, AssetRetentionSeconds: 86400}
 	config.Management.DatabasePath = filepath.Join(directory, "management.sqlite")
 	db, err := gorm.Open(sqlite.Open(config.Management.DatabasePath), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent), DisableForeignKeyConstraintWhenMigrating: true})
@@ -453,10 +447,7 @@ func TestPilotRecoveryRealCLI(t *testing.T) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build actual tagged CLI: %s %v", out, err)
 	}
-	source, err := os.ReadFile("../../configs/config.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
+	source := catalogdata.YAML(t, catalogdata.ProtocolConfig)
 	var document map[string]any
 	if err := yaml.Unmarshal(source, &document); err != nil {
 		t.Fatal(err)
@@ -473,10 +464,7 @@ func TestPilotRecoveryRealCLI(t *testing.T) {
 	if err := os.WriteFile(configPath, config, 0644); err != nil {
 		t.Fatal(err)
 	}
-	providers, err := os.ReadFile("../../configs/providers.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
+	providers := catalogdata.YAML(t, catalogdata.ProtocolProviders)
 	if err := os.WriteFile(filepath.Join(directory, "providers.yml"), providers, 0644); err != nil {
 		t.Fatal(err)
 	}

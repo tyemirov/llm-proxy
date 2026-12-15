@@ -499,7 +499,7 @@ func TestGeminiAudioMP4DoesNotExpandMediaOperationInputs(t *testing.T) {
 	}
 	videoID := upload("video/mp4")
 	alignment := providerAlignmentAdapter{assets: assets, maximumInputBytes: assets.maxAssetBytes}
-	dictator := accountDictatorAdapter{assets: assets, provider: ProviderNameDictator, model: ModelNameDictatorWhisperMedium}
+	dictator := accountDictatorAdapter{assets: assets, provider: ProviderNameDictator, model: ModelNameDictatorWhisperMedium, upstreamModel: ModelNameDictatorWhisperMedium}
 	heygen := heygenAdapter{route: ProviderCatalogService{Operation: ModelOperationVideoLipSync}, assets: assets, limits: map[string]int64{heygenInputAudioBytes: assets.maxAssetBytes, heygenInputVideoBytes: assets.maxAssetBytes}}
 	for _, mimeType := range []string{"audio/mp4", "audio/m4a", "audio/mpeg", "audio/wav", "audio/ogg", "audio/flac"} {
 		t.Run(mimeType, func(t *testing.T) {

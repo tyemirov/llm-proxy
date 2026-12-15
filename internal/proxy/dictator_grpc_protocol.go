@@ -18,6 +18,7 @@ const dictatorArtifactChunkBytes = 64 * 1024
 type dictatorGRPCProtocol struct {
 	provider      string
 	model         string
+	upstreamModel string
 	connection    grpc.ClientConnInterface
 	token         string
 	binding       string
@@ -148,7 +149,7 @@ func (protocol *dictatorGRPCProtocol) Submit(ctx context.Context, request dictat
 	var err error
 	switch request.Capability {
 	case llmproxycontract.MediaCapabilityAudioTranscribe:
-		modelSize, _ := dictatorWhisperSizeForModel(protocol.model)
+		modelSize, _ := dictatorWhisperSizeForModel(protocol.upstreamModel)
 		response, callErr := dictator.NewTranscriptionServiceClient(protocol.connection).SubmitTranscribeJob(ctx, &dictator.TranscribeRequest{AudioArtifactId: audioID, LanguageCode: controls.Language, AutodetectLanguage: controls.DetectLanguage, IncludeWordSegments: true, ModelSize: modelSize})
 		err = callErr
 		if err == nil {
@@ -169,7 +170,7 @@ func (protocol *dictatorGRPCProtocol) Submit(ctx context.Context, request dictat
 			handle.JobID, state = response.JobId, int32(response.State)
 		}
 	case llmproxycontract.MediaCapabilitySubtitlesCreate:
-		modelSize, _ := dictatorWhisperSizeForModel(protocol.model)
+		modelSize, _ := dictatorWhisperSizeForModel(protocol.upstreamModel)
 		native := &dictator.RenderSubtitlesRequest{AudioArtifactId: audioID, LanguageCode: controls.Language, AutodetectLanguage: controls.DetectLanguage, OutputFormat: dictator.SubtitleFormat_SUBTITLE_FORMAT_SRT, GroupSize: int32(controls.GroupSize), IncludeSrtText: true, ModelSize: modelSize}
 		if controls.Granularity == "word" {
 			native.Granularity = dictator.SubtitleGranularity_SUBTITLE_GRANULARITY_WORDS
@@ -216,9 +217,9 @@ func (protocol *dictatorGRPCProtocol) Submit(ctx context.Context, request dictat
 
 func dictatorSynthesisEngineForModel(model string) (dictator.SynthesisEngine, bool) {
 	switch model {
-	case "qwen3-tts":
+	case ModelNameDictatorQwen3TTS:
 		return dictator.SynthesisEngine_SYNTHESIS_ENGINE_QWEN3, true
-	case "silero-ru":
+	case ModelNameDictatorSileroRU:
 		return dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU, true
 	default:
 		return dictator.SynthesisEngine(0), false
@@ -239,7 +240,7 @@ func (protocol *dictatorGRPCProtocol) synthesisRequest(input dictatorCanonicalIn
 	if reference.Engine != dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU && reference.Engine != dictator.SynthesisEngine_SYNTHESIS_ENGINE_QWEN3 {
 		return nil, errors.New("invalid Dictator synthesis engine")
 	}
-	engine, modelOK := dictatorSynthesisEngineForModel(protocol.model)
+	engine, modelOK := dictatorSynthesisEngineForModel(protocol.upstreamModel)
 	if !modelOK || reference.Engine != engine {
 		return nil, errors.New("dictator voice is incompatible with the selected synthesis model")
 	}

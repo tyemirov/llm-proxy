@@ -29,13 +29,16 @@ func TestCerebrasLiveProviderConfiguration(t *testing.T) {
 	if key == "" {
 		t.Fatal("CEREBRAS_API_KEY is required in the Proxy test environment")
 	}
-	tenant := proxy.StandardManagedTenantTestConfiguration(TestSecret)
-	tenant.Defaults = proxy.TenantDefaults{Provider: "cerebras", Model: cerebrasQualifiedModel}
-	tenant.ProviderKeys = map[string]string{"cerebras": key}
-	tenant.ProviderTextModels = map[string]string{"cerebras": cerebrasQualifiedModel}
+	catalog := testfixtures.ShippedProviderCatalog(t)
+	selected := qualificationDefaultOffering(t, catalog, "cerebras", proxy.ModelOperationText)
+	tenant := proxy.ManagedTenantTestConfiguration{
+		Secret:       TestSecret,
+		Defaults:     proxy.TenantDefaults{Provider: selected.Provider, Model: selected.Model},
+		ProviderKeys: map[string]string{selected.Provider: key},
+	}
 	router, err := buildRouterWithManagedTenant(t, proxy.Configuration{
 		AssetStorePath:  t.TempDir(),
-		ProviderCatalog: testfixtures.ProviderCatalog(t),
+		ProviderCatalog: catalog,
 	}, zap.NewNop().Sugar(), tenant)
 	if err != nil {
 		t.Fatalf("construct Proxy with canonical Cerebras configuration: %v", err)
@@ -59,12 +62,12 @@ func TestCerebrasLiveProviderConfiguration(t *testing.T) {
 	}
 	found := false
 	for _, offering := range capabilities.Offerings {
-		if offering.Provider == "cerebras" && offering.Model == cerebrasQualifiedModel {
+		if offering.Provider == "cerebras" && offering.Model == selected.Model {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatal("canonical catalog does not expose cerebras/qwen3.8-27b")
+		t.Fatalf("shipped catalog does not expose cerebras/%s", selected.Model)
 	}
 	for _, scenario := range []struct {
 		name, effort, prompt string
@@ -77,7 +80,7 @@ func TestCerebrasLiveProviderConfiguration(t *testing.T) {
 		t.Run(scenario.name, func(t *testing.T) {
 			workSeconds := 180
 			input := llmproxyclient.MessagesRequestInput{
-				Model: cerebrasQualifiedModel, MaxTokens: &scenario.maxTokens, ReasoningEffort: &scenario.effort,
+				Model: selected.Model, MaxTokens: &scenario.maxTokens, ReasoningEffort: &scenario.effort,
 				Messages:              []llmproxyclient.MessageInput{{Role: "user", Content: scenario.prompt}},
 				RequestTimeoutSeconds: &workSeconds,
 			}
@@ -117,7 +120,7 @@ func TestCerebrasLiveProviderConfiguration(t *testing.T) {
 			if requestID == "" {
 				t.Fatal("Proxy request ID is missing")
 			}
-			t.Logf("provider=cerebras model=%s case=%s input=%d output=%d total=%d elapsed_ms=%d", cerebrasQualifiedModel, scenario.name, requestTokens, responseTokens, totalTokens, time.Since(started).Milliseconds())
+			t.Logf("provider=cerebras model=%s case=%s input=%d output=%d total=%d elapsed_ms=%d", selected.Model, scenario.name, requestTokens, responseTokens, totalTokens, time.Since(started).Milliseconds())
 			if scenario.schema != nil {
 				replayed, replayError := client.PostMessages(ctx, request)
 				if replayError != nil {

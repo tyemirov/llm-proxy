@@ -283,7 +283,11 @@ func (adapter *imageGenerationAdapter) responsesExecutionBinding(model string) s
 	if model == "" {
 		return ""
 	}
-	provider, _ := adapter.provider.resolvedTransport(adapter.offering.ImageRoutes.Responses)
+	return imageResponsesExecutionBinding(adapter.provider, adapter.offering, adapter.responsesModels[model])
+}
+
+func imageResponsesExecutionBinding(definition providerDefinition, offering ProviderOffering, upstreamTextModel string) string {
+	provider, _ := definition.resolvedTransport(offering.ImageRoutes.Responses)
 	transport := provider.activeTransport
 	encoded, _ := json.Marshal(struct {
 		Endpoint       string
@@ -294,6 +298,6 @@ func (adapter *imageGenerationAdapter) responsesExecutionBinding(model string) s
 		Headers        []ProviderCatalogHeader
 		ImageModel     string
 		ResponsesModel string
-	}{provider.textEndpointURL, transport.identifier, transport.requestCodec, transport.responseCodec, transport.authentication, transport.headers, adapter.offering.ProviderModel, adapter.responsesModels[model]})
+	}{provider.textEndpointURL, transport.identifier, transport.requestCodec, transport.responseCodec, transport.authentication, transport.headers, offering.ProviderModel, upstreamTextModel})
 	return mediaSHA256Hex(encoded)
 }

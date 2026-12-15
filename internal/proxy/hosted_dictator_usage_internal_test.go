@@ -186,8 +186,8 @@ func newHostedDictatorUsageFixture(t *testing.T, database *gormManagedTenantData
 	if err != nil {
 		t.Fatal(err)
 	}
-	service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, model)] = &accountDictatorAdapter{provider: ProviderNameDictator, model: model, transport: provider.transports[offering.Transport], tenants: imageAdapter.tenants, store: service.store, assets: service.assets}
-	engine, _ := dictatorSynthesisEngineForModel(model)
+	service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, model)] = &accountDictatorAdapter{provider: ProviderNameDictator, upstreamModel: offering.ProviderModel, model: model, transport: provider.transports[offering.Transport], tenants: imageAdapter.tenants, store: service.store, assets: service.assets}
+	engine, _ := dictatorSynthesisEngineForModel(offering.ProviderModel)
 	authority := "platform-voices:" + mediaSHA256Hex([]byte(endpoint+"\x00hosted-duration-secret\x00false"))
 	reference, _ := json.Marshal(dictatorVoiceReference{Binding: authority, Engine: engine, Preset: "native-preset"})
 	voice, err := persistMediaVoice(database.database, "managed-first", ProviderNameDictator, MediaVoiceProviderRecord{Authority: authority, Provider: ProviderNameDictator, Mode: MediaVoiceModePreset, DisplayName: "Duration", SampleRates: []int{24000}, DefaultSampleRate: 24000, ProviderVoiceReference: string(reference)}, service.store.now())

@@ -78,13 +78,14 @@ var catalogEnvironmentNamePattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 
 // ProviderCatalogSchema is the strict persisted shape of configs/providers.yml.
 type ProviderCatalogSchema struct {
-	SchemaVersion   int                             `yaml:"schema_version"`
-	ModelMigrations []ProviderCatalogModelMigration `yaml:"model_migrations,omitempty"`
-	Operations      []ModelOperationKind            `yaml:"operations"`
-	Publishers      []ModelPublisher                `yaml:"publishers"`
-	Families        []ModelFamily                   `yaml:"families"`
-	Models          []ProviderCatalogModel          `yaml:"models"`
-	Providers       []ProviderCatalogProvider       `yaml:"providers"`
+	SchemaVersion     int                               `yaml:"schema_version"`
+	ModelMigrations   []ProviderCatalogModelMigration   `yaml:"model_migrations,omitempty"`
+	ModelReplacements []ProviderCatalogModelReplacement `yaml:"model_replacements,omitempty"`
+	Operations        []ModelOperationKind              `yaml:"operations"`
+	Publishers        []ModelPublisher                  `yaml:"publishers"`
+	Families          []ModelFamily                     `yaml:"families"`
+	Models            []ProviderCatalogModel            `yaml:"models"`
+	Providers         []ProviderCatalogProvider         `yaml:"providers"`
 }
 
 // ModelActivation is the explicit activation state of a persisted exact model.
@@ -271,6 +272,7 @@ type ProviderCatalogPrice struct {
 
 // ProviderCatalog is one validated immutable catalog snapshot.
 type ProviderCatalog struct {
+	replacements  catalogReplacements
 	schema        ProviderCatalogSchema
 	runtimeSchema ProviderCatalogSchema
 	modelCatalog  ModelCatalog
@@ -314,10 +316,14 @@ func newProviderCatalog(schema ProviderCatalogSchema, revision string) (*Provide
 	if defaultsError := validateProviderOperationDefaults(modelCatalog.Offerings); defaultsError != nil {
 		return nil, defaultsError
 	}
-	if migrationError := validateProviderCatalogModelMigrations(schema.ModelMigrations, modelCatalog); migrationError != nil {
+	replacements, replacementError := compileCatalogReplacements(runtimeSchema, modelCatalog)
+	if replacementError != nil {
+		return nil, replacementError
+	}
+	if migrationError := validateProviderCatalogModelMigrations(runtimeSchema.ModelMigrations, modelCatalog); migrationError != nil {
 		return nil, migrationError
 	}
-	return &ProviderCatalog{schema: cloneProviderCatalogSchema(schema), runtimeSchema: runtimeSchema, modelCatalog: modelCatalog}, nil
+	return &ProviderCatalog{schema: cloneProviderCatalogSchema(schema), runtimeSchema: runtimeSchema, modelCatalog: modelCatalog, replacements: replacements}, nil
 }
 
 func enabledProviderCatalog(schema ProviderCatalogSchema, catalog ModelCatalog) (ProviderCatalogSchema, ModelCatalog) {
@@ -950,6 +956,7 @@ func compileProviderCatalogSchema(schema ProviderCatalogSchema, revision string)
 func cloneProviderCatalogSchema(schema ProviderCatalogSchema) ProviderCatalogSchema {
 	cloned := schema
 	cloned.ModelMigrations = slices.Clone(schema.ModelMigrations)
+	cloned.ModelReplacements = slices.Clone(schema.ModelReplacements)
 	cloned.Operations = slices.Clone(schema.Operations)
 	for index := range cloned.Operations {
 		cloned.Operations[index].InputArtifacts = slices.Clone(schema.Operations[index].InputArtifacts)

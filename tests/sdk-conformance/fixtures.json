@@ -1047,6 +1047,39 @@
       }
     },
     {
+      "id": "operation-listClientModels-mixed",
+      "operationId": "listClientModels",
+      "request": {},
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": "no-store",
+          "X-LLM-Proxy-Request-ID": "sdk-request",
+          "X-Request-ID": "sdk-request",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "id": "decision-model",
+                "object": "model",
+                "created": 0,
+                "owned_by": "sdk-publisher"
+              },
+              {
+                "id": "sdk-fixture/dictation-model",
+                "object": "model",
+                "created": 0,
+                "owned_by": "sdk-fixture"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
       "id": "operation-listClientModels-text",
       "operationId": "listClientModels",
       "request": {
@@ -1341,7 +1374,7 @@
           "json": {
             "capability": "audio.align",
             "provider": "dictator",
-            "model": "whisper-tiny",
+            "model": "sdk-fixture-transcriber",
             "input": {
               "audio_asset_id": "ast_00000000000000000000000000000001",
               "transcript": "sdk-fixture"
@@ -1373,7 +1406,7 @@
             "accepted_at": "2026-12-03T00:00:00Z",
             "updated_at": "2026-12-03T00:00:00Z",
             "deadline_at": "2026-12-03T00:05:00Z",
-            "model": "whisper-tiny"
+            "model": "sdk-fixture-transcriber"
           }
         }
       }
@@ -1391,7 +1424,7 @@
           "json": {
             "capability": "audio.diarize",
             "provider": "dictator",
-            "model": "whisper-tiny",
+            "model": "sdk-fixture-transcriber",
             "input": {
               "audio_asset_id": "ast_00000000000000000000000000000001"
             },
@@ -1422,7 +1455,7 @@
             "accepted_at": "2026-12-03T00:00:00Z",
             "updated_at": "2026-12-03T00:00:00Z",
             "deadline_at": "2026-12-03T00:05:00Z",
-            "model": "whisper-tiny"
+            "model": "sdk-fixture-transcriber"
           }
         }
       }
@@ -1440,7 +1473,7 @@
           "json": {
             "capability": "audio.speech.generate",
             "provider": "dictator",
-            "model": "qwen3-tts",
+            "model": "sdk-fixture-synthesizer",
             "input": {
               "text": "sdk-fixture",
               "voice_id": "voi_00000000000000000000000000000001"
@@ -1474,7 +1507,7 @@
             "accepted_at": "2026-12-03T00:00:00Z",
             "updated_at": "2026-12-03T00:00:00Z",
             "deadline_at": "2026-12-03T00:05:00Z",
-            "model": "qwen3-tts"
+            "model": "sdk-fixture-synthesizer"
           }
         }
       }
@@ -1492,7 +1525,7 @@
           "json": {
             "capability": "subtitles.create",
             "provider": "dictator",
-            "model": "whisper-tiny",
+            "model": "sdk-fixture-transcriber",
             "input": {
               "audio_asset_id": "ast_00000000000000000000000000000001"
             },
@@ -1525,7 +1558,7 @@
             "accepted_at": "2026-12-03T00:00:00Z",
             "updated_at": "2026-12-03T00:00:00Z",
             "deadline_at": "2026-12-03T00:05:00Z",
-            "model": "whisper-tiny"
+            "model": "sdk-fixture-transcriber"
           }
         }
       }
@@ -1543,7 +1576,7 @@
           "json": {
             "capability": "audio.transcribe",
             "provider": "dictator",
-            "model": "whisper-tiny",
+            "model": "sdk-fixture-transcriber",
             "input": {
               "audio_asset_id": "ast_00000000000000000000000000000001"
             },
@@ -1574,7 +1607,7 @@
             "accepted_at": "2026-12-03T00:00:00Z",
             "updated_at": "2026-12-03T00:00:00Z",
             "deadline_at": "2026-12-03T00:05:00Z",
-            "model": "whisper-tiny"
+            "model": "sdk-fixture-transcriber"
           }
         }
       }
@@ -1592,7 +1625,7 @@
           "json": {
             "capability": "audio.voice.extract",
             "provider": "dictator",
-            "model": "whisper-tiny",
+            "model": "sdk-fixture-transcriber",
             "input": {
               "audio_asset_id": "ast_00000000000000000000000000000001",
               "transcript": "sdk-fixture",
@@ -1624,7 +1657,7 @@
             "accepted_at": "2026-12-03T00:00:00Z",
             "updated_at": "2026-12-03T00:00:00Z",
             "deadline_at": "2026-12-03T00:05:00Z",
-            "model": "whisper-tiny"
+            "model": "sdk-fixture-transcriber"
           }
         }
       }
@@ -3012,7 +3045,7 @@
           "json": {
             "capability": "audio.align",
             "provider": "dictator",
-            "model": "whisper-tiny",
+            "model": "sdk-fixture-transcriber",
             "input": {
               "audio_asset_id": "ast_00000000000000000000000000000001",
               "transcript": "sdk-fixture"
@@ -3050,7 +3083,7 @@
           "json": {
             "capability": "audio.diarize",
             "provider": "dictator",
-            "model": "whisper-tiny",
+            "model": "sdk-fixture-transcriber",
             "input": {
               "audio_asset_id": "ast_00000000000000000000000000000001"
             },
@@ -3087,7 +3120,7 @@
           "json": {
             "capability": "audio.speech.generate",
             "provider": "dictator",
-            "model": "qwen3-tts",
+            "model": "sdk-fixture-synthesizer",
             "input": {
               "text": "sdk-fixture",
               "voice_id": "voi_00000000000000000000000000000001"
@@ -3127,7 +3160,7 @@
           "json": {
             "capability": "subtitles.create",
             "provider": "dictator",
-            "model": "whisper-tiny",
+            "model": "sdk-fixture-transcriber",
             "input": {
               "audio_asset_id": "ast_00000000000000000000000000000001"
             },
@@ -3166,7 +3199,7 @@
           "json": {
             "capability": "audio.transcribe",
             "provider": "dictator",
-            "model": "whisper-tiny",
+            "model": "sdk-fixture-transcriber",
             "input": {
               "audio_asset_id": "ast_00000000000000000000000000000001"
             },
@@ -3203,7 +3236,7 @@
           "json": {
             "capability": "audio.voice.extract",
             "provider": "dictator",
-            "model": "whisper-tiny",
+            "model": "sdk-fixture-transcriber",
             "input": {
               "audio_asset_id": "ast_00000000000000000000000000000001",
               "transcript": "sdk-fixture",

@@ -589,6 +589,11 @@ func TestProviderSpeechGenerationRejectsChangedDependenciesBeforeDispatch(t *tes
 				posts.Add(1)
 				w.Header().Set("Content-Type", "audio/mpeg")
 				_, _ = w.Write([]byte{1, 2})
+			}, func(configuration *proxy.Configuration) {
+				if scenario == "binding" {
+					// Startup rejects a changed binding. Exercise the running worker's check.
+					configuration.MediaOperationClaimRenewalSeconds = 1
+				}
 			})
 			input := speechGenerationInput(t, client)
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
@@ -610,15 +615,18 @@ func TestProviderSpeechGenerationRejectsChangedDependenciesBeforeDispatch(t *tes
 			case "credential":
 				updates["credential_reference"] = "obsolete"
 			case "voice":
-				if err := database.Table("media_voice_records").Where("1 = 1").Update("authority", "obsolete").Error; err != nil {
+				if err := database.Table("media_voice_records").Where(map[string]any{"voice_id": fields["voice_id"]}).Update("authority", "obsolete").Error; err != nil {
 					t.Fatal(err)
 				}
 
 			}
-			if err := database.Table("media_operation_records").Where("operation_id = ?", operation.OperationID).Updates(updates).Error; err != nil {
+			if err := database.Table("media_operation_records").Where(map[string]any{"operation_id": operation.OperationID}).Updates(updates).Error; err != nil {
 				t.Fatal(err)
 			}
-			result, err = restart().WaitMediaOperation(ctx, operation.OperationID, time.Millisecond)
+			if scenario != "binding" {
+				client = restart()
+			}
+			result, err = client.WaitMediaOperation(ctx, operation.OperationID, time.Millisecond)
 			if err != nil || result.State != "failed" || posts.Load() != 1 {
 				t.Fatalf("changed dependency=%+v error=%v submissions=%d", result, err, posts.Load())
 			}
@@ -673,6 +681,8 @@ func TestProviderSpeechGenerationCatalogRejectsInvalidCompositions(t *testing.T)
 		"text behavior":          func(o *proxy.ProviderOffering) { o.WebSearch = true },
 		"unknown control":        func(o *proxy.ProviderOffering) { o.Controls[0].ID = "unknown" },
 		"unknown format":         func(o *proxy.ProviderOffering) { o.Controls[0].Values = []string{"unknown"} },
+		"unbounded style":        func(o *proxy.ProviderOffering) { value := 2.0; o.Controls[3].Maximum = &value },
+		"wrong boost kind":       func(o *proxy.ProviderOffering) { o.Controls[4].Kind = proxy.CatalogControlStringList },
 		"speed outside protocol": func(o *proxy.ProviderOffering) { value := 1.3; o.Controls[5].Maximum = &value },
 		"language format": func(o *proxy.ProviderOffering) {
 			o.Controls = append(o.Controls, proxy.CatalogControl{ID: "language_code", Kind: "enum", Values: []string{"EN"}})
@@ -706,12 +716,12 @@ func TestProviderSpeechGenerationCatalogAllowsRequiredControlsOnly(t *testing.T)
 	if index < 0 {
 		t.Fatal("missing ElevenLabs speech offering")
 	}
-	optional := []string{"language_text_normalization", "similarity_boost", "use_speaker_boost"}
+	optional := []string{"language_text_normalization", "similarity_boost", "style", "use_speaker_boost"}
 	offering := &catalog.Offerings[index]
 	offering.Controls = slices.DeleteFunc(offering.Controls, func(control proxy.CatalogControl) bool {
 		return slices.Contains(optional, control.ID)
 	})
-	if len(offering.Controls) != 7 {
+	if len(offering.Controls) != 6 {
 		t.Fatalf("required-only controls = %v", offering.Controls)
 	}
 	if _, err := proxy.NewCatalogService(catalog); err != nil {

@@ -326,12 +326,12 @@ func newHostedDictatorInputFixture(t *testing.T, database *gormManagedTenantData
 	if err != nil {
 		t.Fatal(err)
 	}
-	service.adapters[mediaOperationAdapterKey(scenario.capability, ProviderNameDictator, model)] = &accountDictatorAdapter{provider: ProviderNameDictator, model: model, transport: definition.transports[offering.Transport], tenants: imageAdapter.tenants, store: service.store, assets: service.assets}
+	service.adapters[mediaOperationAdapterKey(scenario.capability, ProviderNameDictator, model)] = &accountDictatorAdapter{provider: ProviderNameDictator, upstreamModel: offering.ProviderModel, model: model, transport: definition.transports[offering.Transport], tenants: imageAdapter.tenants, store: service.store, assets: service.assets}
 	asset, err := service.assets.upload(tenant{identifier: tenantID("managed-first")}, "audio/wav", strings.NewReader("controlled audio"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	modelSize, _ := dictatorWhisperSizeForModel(model)
+	modelSize, _ := dictatorWhisperSizeForModel(offering.ProviderModel)
 	controls := strings.Replace(scenario.controls, `"model_size":"base"`, `"model_size":"`+modelSize+`"`, 1)
 	intent := fmt.Sprintf(`{"capability":%q,"provider":"dictator","model":%q,"input":{"audio_asset_id":%q%s},"controls":%s}`, scenario.capability, model, asset.AssetID, scenario.input, controls)
 	return server, service, intent

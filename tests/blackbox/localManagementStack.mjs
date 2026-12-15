@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const siteRoot = path.join(repoRoot, "site");
+const protocolRoot = path.join(repoRoot, "tests/testdata/protocol");
 const tAuthModulePath = "github.com/tyemirov/tauth";
 const tAuthModulePackage = `${tAuthModulePath}/cmd/server`;
 const localHost = "localhost";
@@ -77,9 +78,9 @@ export async function startLocalManagementStack(authRouting = "frontend", {admin
     const oauthKey = Buffer.from(generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ type: "pkcs8", format: "pem" })).toString("base64");
     await writeFile(tAuthConfigPath, await tAuthConfig(tAuthPort, frontendOrigin, llmProxyOrigin, oauthKey), { mode: 0o600 });
 
-    const packagedLLMProxyConfig = await readFile(path.join(repoRoot, "configs/config.yml"), "utf8");
-    let llmProxyConfig = packagedLLMProxyConfig.replace("  port: 8080\n", `  port: ${llmProxyPort}\n`);
-    if (llmProxyConfig === packagedLLMProxyConfig) {
+    const protocolConfig = await readFile(path.join(protocolRoot, "config.yml"), "utf8");
+    let llmProxyConfig = protocolConfig.replace("  port: 8080\n", `  port: ${llmProxyPort}\n`);
+    if (llmProxyConfig === protocolConfig) {
       throw new Error("llm_proxy_blackbox_port_contract_missing");
     }
     const capacityConfig = yaml.load(llmProxyConfig);
@@ -89,19 +90,22 @@ export async function startLocalManagementStack(authRouting = "frontend", {admin
     capacityConfig.server.upstream_capacity.origins = capacityConfig.server.upstream_capacity.origins.filter(rule => rule.origin !== "https://api.fal.ai");
     capacityConfig.server.upstream_capacity.origins.push({origin: frontendOrigin, active: 4, queued: 24});
     llmProxyConfig = yaml.dump(capacityConfig);
-    const packagedProviderCatalog = await readFile(path.join(repoRoot, "configs/providers.yml"), "utf8");
-    const providerCatalog = packagedProviderCatalog.replace(
+    const protocolCatalog = await readFile(path.join(protocolRoot, "providers.yml"), "utf8");
+    const providerCatalog = protocolCatalog.replace(
       "            default_base_url: https://api.openai.com/v1\n            path: /responses\n",
       `            default_base_url: ${frontendOrigin}/v1\n            path: /responses\n`,
     );
-    if (providerCatalog === packagedProviderCatalog) {
+    if (providerCatalog === protocolCatalog) {
       throw new Error("llm_proxy_blackbox_openai_transport_contract_missing");
     }
     const speechCatalog = yaml.load(providerCatalog);
     speechCatalog.providers.find(provider => provider.id === "fal").transports.find(transport => transport.id === "account").endpoint.default_base_url = frontendOrigin;
     speechCatalog.providers.find(provider => provider.id === "elevenlabs").transports.find(transport => transport.id === "subscription").endpoint.default_base_url = frontendOrigin;
     const speechProvider = structuredClone(speechCatalog.providers.find(provider => provider.id === "dictator"));
-    const speechModel = structuredClone(speechCatalog.models.find(model => model.id === "whisper-base"));
+    const transcription = speechProvider.offerings.find(offering =>
+      offering.operations.includes("audio_transcription") && !offering.default_operations?.includes("audio_transcription")
+    );
+    const speechModel = structuredClone(speechCatalog.models.find(model => model.id === transcription.model));
     speechProvider.id = "speech-fixture";
     speechProvider.label = "Second speech provider";
     speechProvider.api_service_label = "Second speech service";
@@ -112,8 +116,8 @@ export async function startLocalManagementStack(authRouting = "frontend", {admin
     }
     speechProvider.transports[0].endpoint.setting_field = "speech_endpoint";
     speechProvider.transports[0].components.authentication.field = "speech_bearer";
-    speechProvider.offerings[0].model = speechModel.id;
-    speechProvider.offerings[0].upstream_model = "private-speech-fixture";
+    // A second provider can choose its own public identifier for the same native engine.
+    transcription.model = speechModel.id;
     speechCatalog.models.push(speechModel);
     speechCatalog.providers.push(speechProvider);
     const resourceProvider = structuredClone(speechProvider);
@@ -317,10 +321,13 @@ async function startFrontendServer(responses) {
 async function handleFrontendRequest(request, response, managementAPIOrigin, tAuthOrigin, responses, providerRequests) {
   try {
     const requestURL = new URL(request.url || "/", "http://localhost");
-    if (requestURL.pathname === "/assets/llm-proxy/js/brandIconManifest.js") {
-      const manifest = await readFile(path.join(siteRoot, "assets/llm-proxy/js/brandIconManifest.js"), "utf8");
-      response.writeHead(200, {"content-type": "application/javascript"});
-      response.end(`${manifest}\nbrandIconManifest.providers["speech-fixture"] = null;\nbrandIconManifest.providers["media-fixture"] = null;\nbrandIconManifest.providers["resource-fixture"] = null;\n`);
+    if (requestURL.pathname === "/assets/llm-proxy/js/brandIconMappings.json") {
+      const mappings = JSON.parse(await readFile(path.join(protocolRoot, "brandIconMappings.json"), "utf8"));
+      response.writeHead(200, {"content-type": "application/json"});
+      response.end(JSON.stringify({
+        families: mappings.families,
+        providers: { ...mappings.providers, "speech-fixture": null, "media-fixture": null, "resource-fixture": null },
+      }));
       return;
     }
     if (requestURL.pathname === "/config-ui.yaml") {

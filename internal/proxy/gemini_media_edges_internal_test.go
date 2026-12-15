@@ -123,7 +123,7 @@ func TestGeminiFileUploadValidationAndPollingContracts(t *testing.T) {
 	mediaBytes := []byte("gemini-file")
 	digestBytes := sha256.Sum256(mediaBytes)
 	digest := hex.EncodeToString(digestBytes[:])
-	encodedDigest := base64.StdEncoding.EncodeToString(digestBytes[:])
+	encodedDigest := base64.StdEncoding.EncodeToString([]byte(digest))
 	attachment := &messageMedia{mediaType: messageMediaTypeImage, mimeType: "image/png", contentSHA256: digest, sizeBytes: int64(len(mediaBytes)), data: mediaBytes}
 	fileJSON := func(state string) string {
 		return `{"file":{"name":"files/media_1","mimeType":"image/png","sizeBytes":"11","sha256Hash":"` + encodedDigest + `","uri":"https://provider.test/v1beta/files/media_1","state":"` + state + `"}}`
@@ -319,7 +319,7 @@ func TestGeminiFileResourceAndInteractionInputEdges(t *testing.T) {
 		t.Fatalf("decode error=%v", getError)
 	}
 
-	fileDigest := base64.StdEncoding.EncodeToString(digest[:])
+	fileDigest := base64.StdEncoding.EncodeToString([]byte(attachment.contentSHA256))
 	client.httpClient = geminiEdgeDoer(func(*http.Request) (*http.Response, error) {
 		body := `{"name":"files/media","mimeType":"audio/wav","sizeBytes":"1","sha256Hash":"` + fileDigest + `","uri":"https://provider.test/files/media","state":"ACTIVE"}`
 		return geminiEdgeResponse(http.StatusOK, strings.NewReader(body), nil), nil
@@ -445,7 +445,7 @@ func TestGeminiFinalizedFileIsCleanedAfterProcessingCancellation(t *testing.T) {
 	requestContext, cancelRequest := context.WithCancel(context.Background())
 	calls := 0
 	cleanupCalls := 0
-	encodedDigest := base64.StdEncoding.EncodeToString(digest[:])
+	encodedDigest := base64.StdEncoding.EncodeToString([]byte(attachment.contentSHA256))
 	processingBody := `{"file":{"name":"files/processing","mimeType":"image/png","sizeBytes":"16","sha256Hash":"` + encodedDigest + `","uri":"https://provider.test/files/processing","state":"PROCESSING"}}`
 	if _, validationError := validatedGeminiFile([]byte(processingBody), &attachment, "https://provider.test"); validationError != nil {
 		t.Fatalf("processing file validation: %v", validationError)

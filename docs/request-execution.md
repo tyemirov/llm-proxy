@@ -38,6 +38,8 @@ format, and output count. JPEG and WebP also require explicit compression from
 `0` through `100`. PNG must omit compression. Read exact route limits from
 `GET /model/v1/capabilities`.
 
+OpenAI [retires GPT Image 2](https://developers.openai.com/api/docs/deprecations) on February 10, 2027. Move explicit callers and both catalog defaults before the cutoff. The 2.6 offerings require the `images` surface. Check requests that use Responses or a previous response before switching them.
+
 OpenAI `gpt-image-2.6-sunburst` and `gpt-image-2.6-flare` expose raster generation and editing on the `images` surface. Both add `xhigh` and `max` quality and use the provider's default `high` complexity. Their PNG, JPEG, and WebP routes share the declared 16-pixel dimension multiple, 3,840-pixel edge limit, 655,360–8,294,400-pixel range, and 3:1 maximum aspect ratio. [OpenAI image generation](https://developers.openai.com/api/docs/guides/image-generation)
 
 On November 28, 2026, each exact model passed a paid generation and edit via a disposable proxy tenant. The checks decoded 640 × 1,024 assets and recovered the same completed operation and output on idempotent replay. A controlled managed-usage test verifies two requests per exact model after replay. The hosted Images meter tests verify token subdivisions for generation and editing. The live usage summary probe returned HTTP 400 for the invalid `interval=week` filter.
@@ -475,6 +477,24 @@ returns that normalized value in the standard `Retry-After` header.
 failure responses and logs never include the provider's raw response body or
 error message. For a failed Gemini Interaction, structured logs can include
 validated `provider_error_codes`. Public responses do not include these codes.
+
+For large Gemini inputs, the proxy checks the upload receipt before it sends a file URI for review.
+Gemini [encodes the lowercase hexadecimal SHA-256 digest in base64](https://github.com/googleapis/js-genai/issues/381#issuecomment-3168010728).
+The receipt must match the uploaded bytes, size, provider MIME type and resource URI.
+During processing, each status response must identify that same file.
+The proxy uses only the validated upload identity for cleanup.
+
+Synchronous and asynchronous requests record these private codes under `provider_error_codes`.
+
+| Code | Check that failed |
+| --- | --- |
+| `gemini_file.response` | The upload or status response could not be decoded. |
+| `gemini_file.identity` | The file name or URI was invalid or changed during polling. |
+| `gemini_file.size` | The byte count differed from the input. |
+| `gemini_file.mime_type` | The receipt specified a different media type. |
+| `gemini_file.digest_encoding` | The digest had an invalid representation. |
+| `gemini_file.digest_mismatch` | The digest identified different content. |
+| `gemini_file.state` | The provider finished processing without making the file active. |
 
 Local structured output failures add fixed codes to the existing `provider_error_codes` log field.
 The codes are `structured_output.not_json`, `structured_output.multiple_json_values`, and `structured_output.schema_violation`.

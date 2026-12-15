@@ -7,11 +7,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
 	"go.uber.org/zap"
 )
 
@@ -130,10 +130,7 @@ func TestCerebrasPolicyCatalogAdmissionAndCloning(t *testing.T) {
 	if policy.Keywords[0] == "changed" || len(policy.Formats) != 0 || policy.Limits.EnumValues != 500 {
 		t.Fatal("offering clone mutated policy")
 	}
-	document, err := os.ReadFile("../../configs/providers.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
+	document := catalogdata.YAML(t, catalogdata.ProtocolProviders)
 	text := string(document)
 	old := "structured_output: *openai_schema"
 	if !strings.Contains(text, old) {
@@ -227,10 +224,7 @@ func TestCerebrasSchemaRepeatedReferencesRemainBounded(t *testing.T) {
 }
 
 func TestCerebrasCatalogRejectsPreviousSchemaVersion(t *testing.T) {
-	document, err := os.ReadFile("../../configs/providers.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
+	document := catalogdata.YAML(t, catalogdata.ProtocolProviders)
 	current := fmt.Sprintf("schema_version: %d", ProviderCatalogSchemaVersion)
 	old := fmt.Sprintf("schema_version: %d", ProviderCatalogSchemaVersion-1)
 	if !strings.Contains(string(document), current) {

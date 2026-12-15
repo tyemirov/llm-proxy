@@ -59,10 +59,14 @@ func newQueueImageAdapter(offering ProviderOffering, provider providerDefinition
 		adapter.limits[limit.ID] = *limit.Value
 	}
 	adapter.maximumOutputBytes = min(int64(adapter.limits[imageLimitOutput]), assets.maxAssetBytes)
+	adapter.binding = queueImageExecutionBinding(offering)
+	return adapter
+}
+
+func queueImageExecutionBinding(offering ProviderOffering) string {
 	document, _ := json.Marshal(offering)
 	digest := sha256.Sum256(document)
-	adapter.binding = CatalogProtocolFALQueueImages + ":" + hex.EncodeToString(digest[:])
-	return adapter
+	return CatalogProtocolFALQueueImages + ":" + hex.EncodeToString(digest[:])
 }
 
 func (adapter *queueImageAdapter) Validate(_ context.Context, request MediaOperationAdapterRequest) (MediaOperationValidatedRequest, error) {

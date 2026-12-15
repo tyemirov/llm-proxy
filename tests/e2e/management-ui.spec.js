@@ -5,13 +5,14 @@ import { load as loadYAML } from "js-yaml";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { capabilityBinaryEnvironment } from "./globalSetup.js";
+import { readBrandIconManifest } from "../../scripts/brand_icon_validation.mjs";
 import {
   assertPublicDocumentShell,
   LOOPAWARE_PIXEL_URL,
@@ -26,6 +27,8 @@ import {
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const siteSourceRoot = path.join(repoRoot, "site");
+const protocolRoot = path.join(repoRoot, "tests/testdata/protocol");
+const brandMappingsPath = "assets/llm-proxy/js/brandIconMappings.json";
 const executeFile = promisify(execFile);
 const canonicalOpenAPIFile = path.join(repoRoot, "docs/openapi.yaml");
 const configPath = "/config-ui.yaml";
@@ -272,6 +275,7 @@ const mimeTypes = Object.freeze({
   ".css": "text/css",
   ".html": "text/html",
   ".js": "application/javascript",
+  ".json": "application/json",
   ".svg": "image/svg+xml",
   ".txt": "text/plain",
   ".xml": "application/xml",
@@ -305,7 +309,6 @@ let server;
 let baseURL = "";
 let siteRoot = siteSourceRoot;
 let renderedSiteTempRoot = "";
-let renderedSiteRoot = "";
 let publicCapabilities;
 
 function publicCatalogRouteCounts() {
@@ -322,17 +325,21 @@ function publicCatalogModelsWithCapabilities(capabilities) {
   return publicCapabilities.models.filter(model => capabilities.every(capability => model.capabilities.includes(capability)));
 }
 
-test.beforeAll(async () => {
+/**
+ * @param {string} temporaryRoot
+ * @param {string} sourceRoot
+ * @param {string} configRoot
+ */
+async function renderCatalogSite(temporaryRoot, sourceRoot, configRoot) {
   const capabilityBinaryPath = process.env[capabilityBinaryEnvironment];
   if (!capabilityBinaryPath) {
     throw new Error("browser_capability_binary_missing");
   }
-  renderedSiteTempRoot = await mkdtemp(path.join(os.tmpdir(), "llm-proxy-site-"));
-  renderedSiteRoot = path.join(renderedSiteTempRoot, "rendered");
-  const capabilityConfigPath = path.join(renderedSiteTempRoot, "capabilities.yml");
+  const renderedSiteRoot = path.join(temporaryRoot, "rendered");
+  const capabilityConfigPath = path.join(temporaryRoot, "capabilities.yml");
   const capabilityConfigResult = await executeFile(
     "node",
-    ["scripts/create_public_capability_test_config.mjs", "configs/config.yml", capabilityConfigPath],
+    ["scripts/create_public_capability_test_config.mjs", path.join(configRoot, "config.yml"), capabilityConfigPath],
     { cwd: repoRoot },
   );
   const capabilityPort = Number(capabilityConfigResult.stdout.trim());
@@ -350,13 +357,13 @@ test.beforeAll(async () => {
   const capabilitiesURL = `http://127.0.0.1:${capabilityPort}${publicCapabilitiesPath}`;
   try {
     await waitForPublicCapabilities(capabilitiesURL, capabilityServer, () => capabilityServerOutput);
-    publicCapabilities = await (await fetch(capabilitiesURL)).json();
+    const capabilities = await (await fetch(capabilitiesURL)).json();
     await executeFile(
       "node",
       [
         "scripts/render_public_site.mjs",
         "--source",
-        "site",
+        sourceRoot,
         "--output",
         renderedSiteRoot,
         "--config-url",
@@ -366,16 +373,24 @@ test.beforeAll(async () => {
       ],
       { cwd: repoRoot },
     );
+    return { siteRoot: renderedSiteRoot, publicCapabilities: capabilities };
   } finally {
     await stopChildProcess(capabilityServer);
     await assertPublicCapabilitiesStopped(capabilitiesURL);
   }
+}
+
+test.beforeAll(async () => {
+  renderedSiteTempRoot = await mkdtemp(path.join(os.tmpdir(), "llm-proxy-site-"));
+  const sourceRoot = path.join(renderedSiteTempRoot, "source");
+  await cp(siteSourceRoot, sourceRoot, { recursive: true });
+  await cp(path.join(protocolRoot, "brandIconMappings.json"), path.join(sourceRoot, brandMappingsPath));
+  ({ siteRoot, publicCapabilities } = await renderCatalogSite(renderedSiteTempRoot, sourceRoot, protocolRoot));
   await executeFile(
     "./scripts/stage-openapi-publication.sh",
-    ["docs/openapi.yaml", renderedSiteRoot],
+    ["docs/openapi.yaml", siteRoot],
     { cwd: repoRoot },
   );
-  siteRoot = renderedSiteRoot;
   server = http.createServer(staticSiteHandler);
   await new Promise((resolve) => {
     server.listen(0, "127.0.0.1", resolve);
@@ -489,6 +504,58 @@ for (const surface of ["management", "public"]) {
 // A button never stands alone on its row. Every test ends by checking the state it reached.
 test.afterEach(async ({ page }) => {
   expect(await loneButtons(page)).toEqual([]);
+});
+
+test("shipped catalog renders exactly the enabled models and provider routes with their brand icons", async ({ page }) => {
+  const configRoot = path.join(repoRoot, "configs");
+  const catalog = loadYAML(await readFile(path.join(configRoot, "providers.yml"), "utf8"));
+  const providers = catalog.providers.filter(provider => provider.enabled !== false);
+  const enabled = new Map(catalog.models.filter(model => model.enabled).map(model => [model.id, model.family]));
+  const offerings = providers.flatMap(provider => provider.offerings
+    .filter(offering => offering.enabled !== false && enabled.has(offering.model))
+    .map(offering => ({ provider: provider.id, model: offering.model })));
+  const models = [...new Set(offerings.map(offering => offering.model))].sort();
+  const families = [...new Set(models.map(model => enabled.get(model)))].sort();
+  const pairs = offerings.map(({ provider, model }) => `${provider}:${model}`).sort();
+  const manifest = await readBrandIconManifest(siteSourceRoot);
+
+  const temporaryRoot = await mkdtemp(path.join(renderedSiteTempRoot, "shipped-"));
+  const shipped = await renderCatalogSite(temporaryRoot, siteSourceRoot, configRoot);
+  expect(shipped.publicCapabilities.providers.map(provider => provider.identifier).sort()).toEqual(providers.map(provider => provider.id).sort());
+  await installAssetRoutes(page, { initialAuthStatus: "unauthenticated" });
+  await page.route(`${baseURL}/`, route => route.fulfill({ path: path.join(shipped.siteRoot, "index.html") }));
+  await page.route(`${baseURL}/${brandMappingsPath}`, route => route.fulfill({ path: path.join(shipped.siteRoot, brandMappingsPath) }));
+  await page.route(`${baseURL}${publicCapabilitiesPath}`, route => route.fulfill({ json: shipped.publicCapabilities }));
+  await page.goto(baseURL);
+  await expect(page.locator("routing-tree")).toHaveAttribute("data-enhanced", "true");
+  await expect(page.locator("capability-catalog")).toHaveAttribute("data-enhanced", "true");
+  for (const [attribute, identifiers] of [
+    ["data-route-family", families],
+    ["data-route-model", models],
+    ["data-route-offering", pairs],
+    ["data-model", models],
+  ]) {
+    const elements = page.locator(attribute === "data-model" ? "[data-catalog-row]" : `[${attribute}]`);
+    expect(await elements.evaluateAll((nodes, name) => nodes.map(node => node.getAttribute(name)).sort(), attribute)).toEqual(identifiers);
+  }
+  const catalogPairs = await page.locator("[data-catalog-row]").evaluateAll(rows => rows.flatMap(row =>
+    [...row.querySelectorAll(".catalog-offering__provider code")].map(code => `${code.textContent}:${row.getAttribute("data-model")}`),
+  ).sort());
+  expect(catalogPairs).toEqual(pairs);
+  for (const [selector, identifiers, mappings] of [
+    ["[data-route-family]", families, manifest.families],
+    ["[data-catalog-model-id]", models.map(model => enabled.get(model)), manifest.families],
+    ["[data-route-offering]", offerings.map(offering => offering.provider), manifest.providers],
+    [".catalog-offering__provider", offerings.map(offering => offering.provider), manifest.providers],
+  ]) {
+    const expected = identifiers.filter(id => mappings[id] !== null).map(id => `${id}:${manifest.assets[mappings[id]].file}`).sort();
+    const actual = await page.locator(`${selector} img.brand-icon`).evaluateAll(images => images.map(image =>
+      `${image.getAttribute("data-brand-id")}:${new URL(image.src).pathname.split("/").pop()}`,
+    ).sort());
+    expect(actual, selector).toEqual(expected);
+  }
+  const icons = page.locator("img.brand-icon");
+  await expect.poll(() => icons.evaluateAll(images => images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0))).toBe(true);
 });
 
 test("brand icons preserve public model and provider identities", async ({ page }) => {
@@ -5890,7 +5957,7 @@ test("B395 reports the attachment when the reload after creation fails", async (
 });
 
 test("Vertex connection setup exposes the project-scoped BYOK fields", async ({ page }) => {
-  const catalog = loadYAML(await readFile(path.join(repoRoot, "configs/providers.yml"), "utf8"));
+  const catalog = loadYAML(await readFile(path.join(protocolRoot, "providers.yml"), "utf8"));
   const profile = managementProfile();
   const gemini = profile.providers.find((provider) => provider.id === "gemini");
   for (const id of ["vertex", "vertex-project"]) {
@@ -7615,12 +7682,12 @@ function expectControlRow(layout, name, row) {
 }
 
 /**
- * Build configured management provider profiles for media providers from the canonical provider catalog.
+ * Build configured management provider profiles from the controlled protocol catalog.
  * @param {string} providerID
  * @returns {Promise<object>}
  */
 async function catalogMediaProviderProfile(providerID) {
-  const catalog = loadYAML(await readFile(path.join(repoRoot, "configs/providers.yml"), "utf8"));
+  const catalog = loadYAML(await readFile(path.join(protocolRoot, "providers.yml"), "utf8"));
   const provider = catalog.providers.find((entry) => entry.id === providerID);
   const settings = { grpc_address: "localhost:50051", grpc_tls: "false" };
   const modelsFor = (operation) => provider.offerings.filter((offering) => offering.operations.includes(operation)).map((offering) => offering.model);

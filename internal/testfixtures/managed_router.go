@@ -21,6 +21,7 @@ import (
 	"github.com/glebarez/sqlite"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
@@ -42,11 +43,20 @@ type ManagedTenant struct {
 	ProviderFields map[string]map[string]string
 }
 
+func protocolTenantDefaults() proxy.TenantDefaults {
+	return proxy.TenantDefaults{
+		Provider:              proxy.ProviderNameOpenAI,
+		Model:                 catalogdata.DefaultModel,
+		TranscriptionProvider: proxy.ProviderNameOpenAI,
+		TranscriptionModel:    catalogdata.DefaultTranscriptionModel,
+	}
+}
+
 // StandardManagedTenant returns the common managed tenant used by black-box tests.
 func StandardManagedTenant(secret string) ManagedTenant {
 	return ManagedTenant{
 		Secret:   secret,
-		Defaults: proxy.DefaultTenantDefaults(),
+		Defaults: protocolTenantDefaults(),
 		ProviderKeys: map[string]string{
 			proxy.ProviderNameOpenAI:      "sk-test",
 			proxy.ProviderNameDeepSeek:    "sk-deepseek",
@@ -129,7 +139,7 @@ func ProvisionManagedRouter(testingInstance testing.TB, configuration proxy.Conf
 	}
 	defaults := tenant.Defaults
 	if defaults == (proxy.TenantDefaults{}) {
-		defaults = proxy.DefaultTenantDefaults()
+		defaults = protocolTenantDefaults()
 	}
 	if defaultsError := saveManagedDefaults(bootstrapRouter, sessionCookie, tenantID, defaults); defaultsError != nil {
 		proxy.HTTPClient = originalHTTPClient

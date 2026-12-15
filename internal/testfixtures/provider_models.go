@@ -2,15 +2,13 @@ package testfixtures
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
 )
 
 // ProtocolFixture identifies one disposable provider route for an executable component composition.
@@ -159,22 +157,31 @@ func ProviderCatalogWithProtocolFixtures(testingInstance testing.TB) (*proxy.Pro
 	return catalog, fixtures
 }
 
-var canonicalProviderCatalog = sync.OnceValues(func() (*proxy.ProviderCatalog, error) {
-	_, currentFile, _, _ := runtime.Caller(0)
-	repositoryRoot := filepath.Clean(filepath.Join(filepath.Dir(currentFile), "..", ".."))
-	document, err := os.ReadFile(filepath.Join(repositoryRoot, "configs", "providers.yml"))
+var protocolProviderCatalog = sync.OnceValues(func() (*proxy.ProviderCatalog, error) {
+	document, err := catalogdata.Read(catalogdata.ProtocolProviders)
 	if err != nil {
 		return nil, fmt.Errorf("read provider catalog: %w", err)
 	}
 	return proxy.ParseProviderCatalog(document)
 })
 
-// ProviderCatalog loads the repository provider catalog for tests.
+// ProviderCatalog returns the fixed catalog used by protocol examples.
 func ProviderCatalog(testingInstance testing.TB) *proxy.ProviderCatalog {
 	testingInstance.Helper()
-	catalog, err := canonicalProviderCatalog()
+	catalog, err := protocolProviderCatalog()
 	if err != nil {
 		testingInstance.Fatalf("load provider catalog: %v", err)
+	}
+	return catalog
+}
+
+// ShippedProviderCatalog loads the actual service catalog for configuration
+// acceptance and explicitly selected live qualification.
+func ShippedProviderCatalog(t testing.TB) *proxy.ProviderCatalog {
+	t.Helper()
+	catalog, err := proxy.ParseProviderCatalog(catalogdata.YAML(t, catalogdata.ShippedProviders))
+	if err != nil {
+		t.Fatalf("parse shipped provider catalog: %v", err)
 	}
 	return catalog
 }

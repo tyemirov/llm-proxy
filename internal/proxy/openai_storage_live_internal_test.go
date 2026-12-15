@@ -3,12 +3,30 @@ package proxy
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"go.uber.org/zap"
 )
+
+// OpenAIResponseQualificationOffering requires the operator's exact selection
+// to support the requested Responses probe before any paid request is sent.
+func OpenAIResponseQualificationOffering(t testing.TB, catalog *ProviderCatalog, effort string) ProviderOffering {
+	t.Helper()
+	identifier := os.Getenv("LLM_PROXY_LIVE_OPENAI_MODEL")
+	for _, offering := range catalog.modelCatalog.Offerings {
+		if offering.Provider == ProviderNameOpenAI && offering.Model == identifier &&
+			slices.Contains(offering.Operations, ModelOperationText) && offering.WireContract == CatalogProtocolOpenAIResponses &&
+			offering.ExecutionLifecycle == string(textExecutionLifecyclePollableResource) &&
+			configuredReasoningEffortCapability(offering.ReasoningEffort).supports(effort) {
+			return offering
+		}
+	}
+	t.Fatalf("LLM_PROXY_LIVE_OPENAI_MODEL must name an enabled OpenAI Responses model supporting effort %q", effort)
+	return ProviderOffering{}
+}
 
 func TestOpenAITransientContinuationLive(t *testing.T) {
 	if os.Getenv("LLM_PROXY_LIVE_OPENAI_RESPONSE_STORAGE") != "true" {
@@ -18,8 +36,11 @@ func TestOpenAITransientContinuationLive(t *testing.T) {
 	if key == "" {
 		t.Fatal("OPENAI_API_KEY is required")
 	}
-	provider := internalManagementProviderRegistry().definitions[ProviderNameOpenAI]
-	model := provider.textModels["gpt-6-luna"]
+	const effort = "none"
+	catalog := internalShippedProviderCatalog(t)
+	offering := OpenAIResponseQualificationOffering(t, catalog, effort)
+	provider := newProviderRegistry(Configuration{ProviderCatalog: catalog}).definitions[ProviderNameOpenAI]
+	model := provider.textModels[offering.Model]
 	provider, ok := provider.resolvedTransport(model.transportIdentifier)
 	if !ok || !model.supportsResponseStorage() {
 		t.Fatal("expected the qualified OpenAI Responses route")
@@ -30,7 +51,6 @@ func TestOpenAITransientContinuationLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
 	defer cancel()
 	ctx = requestContextWithTelemetry(ctx, newRequestTelemetry("live-continuation", "/v1/responses"))
-	const effort = "none"
 	limit := 128
 	initialID, err := client.startContinuationResponse(ctx, key, map[string]any{
 		keyModel: model.providerString(), keyBackground: true, keyStore: false, keyMaxOutputTokens: limit,

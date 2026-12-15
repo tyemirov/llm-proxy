@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures"
 	"go.uber.org/zap"
 )
 
@@ -66,20 +67,22 @@ func TestAccountConnectionResponseStorageLive(t *testing.T) {
 		}
 		return response, nil
 	})
-	configuration := managementConfigurationWithDatabasePath(proxy.Configuration{}, filepath.Join(t.TempDir(), "qualification.db"))
+	catalog := testfixtures.ShippedProviderCatalog(t)
+	offering := proxy.OpenAIResponseQualificationOffering(t, catalog, "none")
+	configuration := managementConfigurationWithDatabasePath(proxy.Configuration{ProviderCatalog: catalog}, filepath.Join(t.TempDir(), "qualification.db"))
 	configuration.RequestTimeoutSeconds = 120
 	configuration.MaxRequestTimeoutSeconds = 120
 	router, err := buildRouterWithCatalogs(t, configuration, zap.NewNop().Sugar())
 	if err != nil {
 		t.Fatal("build OpenAI qualification proxy failed")
 	}
-	connection := createStorageTestConnection(t, router, key)
+	connection := createStorageTestConnection(t, router, key, offering.Model)
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 	mutex.Lock()
 	receipts = nil
 	mutex.Unlock()
-	const prompt = `{"messages":[{"role":"user","content":"Reply with exactly ORCHID and no punctuation."}],"model":"gpt-6-luna","reasoning_effort":"none","max_tokens":128}`
+	prompt := `{"messages":[{"role":"user","content":"Reply with exactly ORCHID and no punctuation."}],"model":"` + offering.Model + `","reasoning_effort":"none","max_tokens":128}`
 	for _, scenario := range []struct {
 		name   string
 		query  string
@@ -103,7 +106,7 @@ func TestAccountConnectionResponseStorageLive(t *testing.T) {
 			if len(receipts) != 1 || receipts[0].Store == nil || *receipts[0].Store != scenario.store || receipts[0].Usage.TotalTokens <= 0 || !receipts[0].polled {
 				t.Fatal("expected one paid OpenAI completion with confirmed polling and storage")
 			}
-			t.Logf("OpenAI completed after polling: model=%s store=%t total_tokens=%d", storageTestModel, scenario.store, receipts[0].Usage.TotalTokens)
+			t.Logf("OpenAI completed after polling: model=%s store=%t total_tokens=%d", offering.Model, scenario.store, receipts[0].Usage.TotalTokens)
 			receipts = nil
 		})
 		if t.Failed() {

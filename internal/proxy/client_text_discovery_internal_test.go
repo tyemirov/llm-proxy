@@ -168,7 +168,7 @@ func TestProviderCatalogTypedDecisionOfferingsExcludeText(t *testing.T) {
 	// Typed-decision records use a bare model identifier, so a shared offering
 	// would publish a bare identifier in text discovery.
 	typedDecisionOfferings := 0
-	for _, offering := range internalCanonicalProviderCatalog().ModelCatalog().Offerings {
+	for _, offering := range internalShippedProviderCatalog(t).ModelCatalog().Offerings {
 		if !slices.Contains(offering.Operations, ModelOperationTypedDecision) {
 			continue
 		}

@@ -14,29 +14,19 @@ The catalog defines provider declarations, exact models, offerings, prices, and 
 Read the YAML for the complete inventory. Use public capability discovery for enabled routes.
 Disabled entries remain validated source declarations. They do not establish runtime availability.
 
-The [current OpenAI GPT-6 routes](gpt62-sol.md) cover the seven general-purpose text/image models through GPT-6.2. The guide also defines the GPT-5.6 cutoff, approved stored-selection mapping and bounded version-18 effort-preserving cutover. Their curated source update, production activation and live qualification have separate validation records.
+The [OpenAI GPT-6 guide](gpt62-sol.md) covers text and image requests, including [GPT-6.3 Astra](astra.md), and the version 18 transfer of older selections.
 The two [GLM 5.3 candidates](zai-current-models.md) remain disabled during provider qualification.
-[Qwen 3.8 Flash](qwen-current-models.md) is enabled after live text, reasoning, image, and usage qualification.
-The other four Alibaba Qwen 3.8 offerings remain disabled. The separate
-[Cerebras Qwen offering](cerebras.md) is enabled after native-body qualification.
-The two open models use the `qwen3-8` family with `open_weights` metadata.
-Gemini 3.5 Transcribe is enabled for file dictation. See the [transcription contract](gemini-transcription.md).
-Gemini 3.6 and 3.8 Flash are enabled on the Gemini Developer API. See [qualified Gemini models](gemini-qualified-models.md).
-Gemini 3.8 Flash and 3.5 Flash-Lite are enabled on Vertex after service-account qualification.
-The Developer API Flash-Lite offering is enabled for the authorized TellTale
-qualification.
-See the [Vertex contract and cutover procedure](vertex-gemini.md).
-The [Gemini model guide](gemini-current-models.md) records limits, prices, effort levels, and acceptance requirements.
-The enabled [Muse Spark 1.3 offering](meta-current-model.md) adds Standard-tier text and six reasoning effort levels.
-The disabled [Grok 4.6 candidate](grok-current-model.md) adds xAI reasoning controls and current price tiers.
+[Qwen 3.8 Flash](qwen-current-models.md) is the DashScope text default and verification model. [Cerebras](cerebras.md) offers Qwen 3.8 27B and GPT OSS 120B.
+The [Gemini Developer API](gemini-current-models.md) and [Vertex](vertex-gemini.md) have separate model lists, controls and pricing. See [file transcription](gemini-transcription.md) for dictation.
+See [Meta Muse](meta-current-model.md) and [Grok](grok-current-model.md) for reasoning controls, price tiers and live qualification.
 
 The application calculates a SHA-256 catalog revision from the exact file
 bytes. It compiles one immutable registry from the validated snapshot.
 
 The provider catalog contains definitions only. It never contains a credential
-value, a tenant setting value, a system prompt, or a routing default.
+value, a tenant setting value, a system prompt or a tenant routing preference. The `default_operations` field selects the provider defaults.
 
-The [Baidu Qianfan integration](baidu-qianfan.md) adds four text offerings and a typed protocol variation.
+The [Baidu Qianfan integration](baidu-qianfan.md) uses a typed protocol variation.
 The two DeepSeek V4 offerings share exact model records with the direct provider.
 
 ## Alibaba Cloud connection labels
@@ -110,10 +100,8 @@ The private schema retains all family metadata.
 Management profiles, public capabilities, client model discovery, and standard live tests use this runtime catalog.
 
 A provider default must reference an enabled model.
-Before disabling a model with stored selections, add an explicit managed model migration to an enabled offering.
-Use a new migration version for databases that completed the previous migration.
-Startup rejects a stored disabled selection without its required migration.
-A migration target must reference an enabled offering.
+For an existing adapter, use the [catalog refresh procedure](#refresh-models) to add or retire an offering.
+Startup rejects a stored disabled selection without a valid replacement.
 
 Model activation does not replace live acceptance for each provider offering and operation.
 MiniMax M3 remains disabled until live text and image qualification passes.
@@ -126,11 +114,36 @@ Use `--write-config <path>` to inspect the copy without provider calls.
 Use `--media` to qualify image input through the copied catalog.
 See [MiniMax M3](minimax-m3.md) for the current candidate contract and qualification command.
 
+## Refresh models
+
+Use M031R for each run. Record each affected provider, operation, exact ID, evidence, deadline, default, verification route, saved selections, prepaid scope and acceptance result in the run plan.
+
+1. Check the API lifecycle, regional availability, account grants and prices. Compare the shipped catalog with public and tenant discovery. Verify a missing or redirected ID against the exact endpoint.
+2. Add a new model and its offering in `configs/providers.yml`. For an existing model on another provider, add only the offering. Qualify an unverified route with `enabled: false` and the [disposable harness](development.md#local-provider-credentials). Use the existing transport and its native `upstream_model`. Check reasoning, media, controls and prices for every operation you enable.
+3. Review `verification.model`, `default_operations` and any control that names another model. Update `hosted.offerings` in `configs/config.yml` for each change in prepaid eligibility. A new family or provider also needs a [logo mapping](provider-model-icons.md#implementation). Models in an existing family use that mapping automatically.
+4. Before retiring a route, move explicit callers, enable the qualified replacement, and remove the old operation from discovery. Append one `model_replacements` record per retired provider, operation and source. Keep all previous records intact. A shared model may remain enabled on another provider.
+5. Run `make test-provider-catalog`, `make test-live-candidate-contract`, `make test-live-provider-harness` and the [hosted checks](hosted-billing.md#text-price-admission). The current inventory drives route, price, control, default, verification and saved-selection checks. The [protocol examples](../tests/testdata/protocol/README.md) remain independent. Run final CI after qualification and review.
+6. Before activation, let affected jobs finish on the current version. Check [pending jobs and voice authority](managed-schema-transition.md#current-model-selection-transfers) even when only a default changes. Confirm deployed discovery and replacement dispatch after activation.
+
+For example, when a second replacement follows the first, the history contains both decisions.
+
+```yaml
+model_replacements:
+    - {provider: example, operation: text, source_model: model-a, target_model: model-b}
+    - {provider: example, operation: text, source_model: model-b, target_model: model-c}
+```
+
+Only `model-c` must remain enabled for that provider and operation. Installations that skipped a release move directly to it. The loader rejects duplicate sources, active sources, cycles, missing or disabled targets and conflicting targets for the same transcription preference. A caller that supplies either retired ID receives a model error.
+
+The [startup transaction](managed-schema-transition.md#current-model-selection-transfers) checks inherited effort and records each direct replacement, including on empty databases. A different target for an applied source, a missing declaration, or a reintroduced saved selection stops startup. Correct incompatible saved controls on the previous active version before retrying. A catalog change cannot add a native engine, transport or control the adapter does not implement.
+
 ## Root record mapping
 
 | Provider datum | Schema location | Runtime use |
 |---|---|---|
 | Schema contract version | `schema_version` | Selects the only accepted parser contract. |
+| Replaced route | `model_replacements[].provider`, `operation`, `source_model` | Identifies one retired offering operation. |
+| Successor | `model_replacements[].target_model` | Names its direct replacement on the same provider and operation. |
 | Managed schema version | `model_migrations[].managed_schema_version` | Selects the database migration that consumes the record. |
 | Migrated provider | `model_migrations[].provider` | Selects the persisted provider identity. |
 | Migrated operation | `model_migrations[].operation` | Selects the persisted route operation. |
@@ -155,10 +168,10 @@ See [MiniMax M3](minimax-m3.md) for the current candidate contract and qualifica
 | Exact model operations | `models[].operations` | Declares the operations that the exact model supports. |
 | Exact model media | `models[].media_inputs` | Declares the combined media set of all offerings. |
 
-Each managed model migration belongs to one database schema version. A source
+The earlier `model_migrations` records belong to specific database schema versions. A source
 model can be a retired public identifier or an old upstream identifier. A
-nonempty target must reference a current offering for the same provider and
-operation. The target can be empty only when the provider is absent from the
+nonempty target must resolve to a current offering for the same provider and
+operation through any later replacements. The target can be empty only when the provider is absent from the
 current catalog. The migration changes selectable tenant state and preserves
 historical usage records.
 
@@ -498,14 +511,7 @@ the provider prompt, and masked connection state. The management app builds one
 provider card from each item. It never uses key presence or usage history to
 define provider membership.
 
-The Alibaba Cloud catalog declares image input for `qwen3.7-plus` and
-`qwen3.6-flash`. These models accept image content and return text.
-Each route accepts at most 250 images and 20,000,000 bytes per complete image Data URI.
-The `attachment_data_uri_bytes` scope includes the URI prefix, MIME type, and Base64 content.
-The
-`qwen-plus` and `qwen3.7-max` aliases accept text only. The management UI labels
-image input as `Image analysis`. It does not present image input as an image
-generation capability.
+For Alibaba Cloud, read the [DashScope offering table](dashscope-responses.md) and each offering’s `media_limits`. The `attachment_data_uri_bytes` scope includes the URI prefix, MIME type and Base64 content. The management UI labels these inputs `Image analysis`.
 
 The card editor never requests a saved raw credential. Credential deletion
 removes only encrypted credential fields. It preserves non-secret connection
@@ -687,13 +693,14 @@ adapters before they are available through `/dictate`.
 | `baidu` | none | `openai_chat_completions` | `synchronous_completion` | `ernie-5.0` | Account connection API key | `https://api.baiduqianfan.ai/v1` | No | No |
 | `meta` | none | `openai_chat_completions` | `synchronous_completion` | `muse-spark-1.1` | Account connection API key | `https://api.meta.ai/v1` | No | No |
 | `deepseek` | none | `openai_chat_completions` | `synchronous_completion` | `deepseek-flash` | Account connection API key | `https://api.deepseek.com` | No | No |
-| `dashscope` | `qwen` | `dashscope_responses` | `synchronous_completion` | `qwen-plus` | Account connection API key | Account connection Singapore workspace URL | No | No |
+| `dashscope` | `qwen` | `dashscope_responses` | `synchronous_completion` | `qwen3.8-flash` | Account connection API key | Account connection Singapore workspace URL | No | No |
 | `moonshot` | `kimi` | `openai_chat_completions` | `synchronous_completion` | `kimi-k3` | Account connection API key | `https://api.moonshot.ai/v1` | No | No |
 | `minimax` | none | `openai_chat_completions` | `synchronous_completion` | `minimax-m2.7` | Account connection API key | `https://api.minimax.io/v1` | No | No |
 | `siliconflow` | none | `openai_chat_completions` | `synchronous_completion` | `deepseek-reasoner` | Account connection API key | `https://api.siliconflow.com/v1` | Yes: `sensevoice-small` | No |
 | `zai` | none | `openai_chat_completions` | `synchronous_completion` | `glm-5.1` | Account connection API key | `https://api.z.ai/api/paas/v4` | Yes: `glm-asr-2512` | No |
 | `gemini` | none | `gemini_interactions` | `pollable_resource` | `gemini-3.6-flash` | Account connection API key | `https://generativelanguage.googleapis.com/v1beta` | Yes: `gemini-3.5-transcribe` | No |
 | `anthropic` | `claude` | `anthropic_messages` | `synchronous_completion` | `claude-sonnet-4-6` | Account connection API key | `https://api.anthropic.com` | No | No |
+| `cerebras` | none | `openai_chat_completions` | `synchronous_completion` | `qwen3.8-27b` | Account connection API key | `https://api.cerebras.ai/v1` | No | No |
 | `xai` | none | `xai_responses` | `synchronous_completion` | `grok-4.3` | Account connection API key | `https://api.x.ai/v1` | Yes: `xai-stt` | No |
 
 All upstream provider credentials are server-side only. Client requests must
@@ -713,16 +720,15 @@ Both models have a 1,000,000-token context and a 128,000-token output maximum.
 `claude-sonnet-4-6` remains the Anthropic default.
 See [current Claude models](claude-current-models.md) for prices, provider retention requirements, and live acceptance evidence.
 See [Opus 4.1 retirement](claude-retirement.md) for the bounded Opus 5 selection migration and operator procedure.
-Gemini 3.6 and 3.8 Flash are enabled on the Gemini Developer API after live qualification.
+The [Gemini Developer API](gemini-current-models.md) includes Flash, qualified Gemini 4 models and the restored 3.1 Pro Preview.
 See [qualified Gemini models](gemini-qualified-models.md) for the exact route controls.
-Gemini 3.8 Flash and 3.5 Flash-Lite are enabled through Vertex after service-account qualification.
+The projectless Vertex API uses its own API key, model list and activation checks.
 The Developer API Flash-Lite offering is enabled for authorized TellTale
 qualification. Its exact-tenant live acceptance remains pending.
 See the [Vertex configuration and tenant cutover](vertex-gemini.md).
 See the [Gemini model guide](gemini-current-models.md) for limits, prices, and acceptance checks.
-Grok 4.6 remains disabled until live qualification passes.
 See [the GLM 5.3 candidates](zai-current-models.md) for text and Flash image contracts, current prices, and qualification requirements.
-See [the Grok 4.6 candidate](grok-current-model.md) for its reasoning controls, image limits, and two price tiers.
+See [Grok 4.6](grok-current-model.md) for its reasoning controls, image limits, and two price tiers.
 
 The versioned [provider catalog](provider-catalog.md) has root records for
 operations, publishers, families, exact models, and provider definitions. Each
@@ -814,9 +820,7 @@ Provider-specific details:
   provider-specific non-stop reasons are upstream failures.
 * Moonshot Kimi K3, K3.1 Pro, and K3.1 Pro Highspeed accept exact public `reasoning_effort` values `low`,
   `high`, and `max`. The adapter sends the selected value as the top-level
-  provider field and omits it when no value is selected. Kimi K2.6 and both
-  Kimi K2.7 Code routes keep Moonshot's thinking default because the proxy does
-  not send a `thinking` field. Kimi K3.1 Pro and Highspeed, K3, K2.6, K2.7 Code, and K2.7 Code
+  provider field and omits it when no value is selected. Kimi K3, K3.1 Pro and K3.1 Pro
   Highspeed accept ordered JPEG, PNG, or WebP inputs through canonical
   `POST /v2` messages. The adapter sends exact bytes as ordered Data URL blocks
   before message text. Only visible answer `content` enters the proxy response
@@ -830,7 +834,8 @@ Provider-specific details:
   [reasoning-effort guide](https://platform.kimi.ai/docs/guide/use-reasoning-effort),
   [vision guide](https://platform.kimi.ai/docs/guide/use-kimi-vision-model),
   and [Chat Completions reference](https://platform.kimi.ai/docs/api/chat).
-  On November 28, both `kimi-k3.1-pro` and `kimi-k3.1-pro-highspeed` passed account verification, omitted and all three explicit efforts, and PNG input through the disposable proxy with positive measured usage. The image request IDs were `CA4OKVKOW5ASFR4PHUGT3D6BDX` and `HYGLWE3YSIDZ6NXFXRTUD4CPWU`.
+  On December 14, 2026, both K3.1 routes passed all three efforts, omission and ordered image requests with measured usage. Moonshot plans to [retire K2 by the end of December](https://platform.kimi.ai/docs/pricing/chat). The proxy transfers saved K2.6 and K2.7 Code selections to `kimi-k3.1-pro` and Code Highspeed to `kimi-k3.1-pro-highspeed`. New requests with a removed ID return HTTP 400. Verification and the default use `kimi-k3`.
+  The [Kimi rates](https://platform.kimi.ai/) use [automatic five-minute caching](https://platform.kimi.ai/docs/guide/context-caching). The input rate already covers a default write. The proxy leaves one-hour caching unavailable. K3 has a 1,048,576-token context and no verified separate output ceiling. Only the K3.1 routes have bounded prepaid access.
 * MiniMax uses selector `minimax`, a tenant-managed API key, and
   `https://api.minimax.io/v1`. `minimax-m2.7` remains the default. The catalog
   also includes M2.7 Highspeed, M2.5, M2.5 Highspeed, M2.1, M2.1 Highspeed,
@@ -847,7 +852,7 @@ Provider-specific details:
   and [PAYG prices](https://platform.minimax.io/docs/guides/pricing-paygo).
 * Meta Model API requests use that shared Chat Completions adapter with the
   exact `meta` selector and `https://api.meta.ai/v1` base URL. The provider
-  offerings are `muse-spark-1.1`, `muse-spark-1.2`, and `muse-spark-1.3`. Muse Spark 1.1 remains
+  [Muse models](meta-current-model.md) include Spark, Ember and Wonder. Muse Spark 1.1 remains
   the Meta default. llm-proxy exposes the public `max_tokens` input upstream as Meta's current
   `max_completion_tokens` field rather than Meta's deprecated `max_tokens` field.
   The enabled [Muse Spark 1.3 offering](meta-current-model.md) passed live qualification with the existing Meta key.
@@ -1012,7 +1017,8 @@ were verified on 2026-08-13 against the MiniMax references in [Route execution](
 | `siliconflow` | `sensevoice-small` | Account connection API key | Catalog `dictation` transport | OpenAI-compatible audio transcription. |
 | `zai` | `glm-asr-2512` | Account connection API key | Catalog `dictation` transport | Z.AI GLM-ASR sends `model=glm-asr-2512`. |
 | `xai` | `xai-stt` | Account connection API key | Catalog `dictation` transport | The upstream request omits the multipart `model` field. |
-| `gemini` | `gemini-3.5-transcribe` | Account connection API key | Synchronous Interactions | See [Gemini transcription](gemini-transcription.md). |
+| `gemini` | `gemini-3.5-transcribe`, `gemini-transcribe-1` | Account connection API key | Synchronous Interactions | See [Gemini transcription](gemini-transcription.md). |
+| `vertex` | `gemini-3.5-transcribe`, `gemini-3.5-transcribe-preview` | Account connection API key | GenerateContent | See [Vertex dictation](vertex-gemini.md). |
 
 See [OpenAI transcription retirement](openai-transcription-retirement.md) for the current model, saved-selection migration, and operator activation checks.
 

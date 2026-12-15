@@ -3,6 +3,7 @@ set -euo pipefail
 
 readonly PRODUCTION_API_ORIGIN="https://llm-proxy-api.mprlab.com"
 readonly TENANT_IDENTITY_PATH="/v2/identity"
+readonly TENANT_TEXT_MODELS_PATH="/v1/models?operation=text"
 readonly TEXT_PATH="/v2"
 readonly ECHO_REQUEST_TIMEOUT_SECONDS=90
 readonly ECHO_CURL_TIMEOUT_SECONDS=120
@@ -33,7 +34,7 @@ usage() {
     'The command first validates managed API key retrieval without calling a provider.' \
     'The command sends one echo-marker request to OpenAI, Anthropic, Meta, Gemini, and Moonshot,' \
     'then sends matching large-completion requests through OpenAI, Anthropic, Meta, and Gemini.' \
-    'The Gemini long case selects gemini-3.6-flash so OpenAI and Gemini prove server-owned background polling.' \
+    'The long Gemini case uses the newest tenant-visible pollable Interactions route with enough output capacity.' \
     'It also verifies Jev Choice, Score, Noul, and Box answers through POST /v1/systemone with the TypeScript SDK.' \
     'The Default tenant must have a saved TypeSafe provider connection.'
 }
@@ -130,6 +131,22 @@ write_curl_config() {
     "${LLM_PROXY_API_KEY}"
 }
 
+read_tenant_resource() {
+  local resource="$1"
+  local headers_path="$2"
+  local response_path="$3"
+  curl \
+    --silent \
+    --show-error \
+    --config <(write_curl_config "${resource}" "" "") \
+    --request GET \
+    --connect-timeout "${CURL_CONNECT_TIMEOUT_SECONDS}" \
+    --max-time "${ECHO_CURL_TIMEOUT_SECONDS}" \
+    --dump-header "${headers_path}" \
+    --output "${response_path}" \
+    --write-out '%{http_code}' </dev/null
+}
+
 run_tenant_identity_preflight() {
   local headers_path="${TEMPORARY_DIRECTORY}/tenant-identity.headers"
   local response_path="${TEMPORARY_DIRECTORY}/tenant-identity.response"
@@ -138,18 +155,7 @@ run_tenant_identity_preflight() {
   local response_request_id=""
   local identity_status=0
 
-  if ! http_status="$(
-    curl \
-      --silent \
-      --show-error \
-      --config <(write_curl_config "${TENANT_IDENTITY_PATH}" "" "") \
-      --request GET \
-      --connect-timeout "${CURL_CONNECT_TIMEOUT_SECONDS}" \
-      --max-time "${ECHO_CURL_TIMEOUT_SECONDS}" \
-      --dump-header "${headers_path}" \
-      --output "${response_path}" \
-      --write-out '%{http_code}' </dev/null
-  )"; then
+  if ! http_status="$(read_tenant_resource "${TENANT_IDENTITY_PATH}" "${headers_path}" "${response_path}")"; then
     response_bytes="$(response_size "${response_path}")"
     builtin printf 'live test identity preflight failed: api_key=transport_error response_bytes=%s\n' "${response_bytes}" >&2
     return 1
@@ -206,6 +212,48 @@ if payload["tenant_id"] != sys.argv[2]:
 
   builtin printf 'live test identity preflight passed: tenant=expected status=%s response_bytes=%s request_id=%s\n' \
     "${http_status}" "${response_bytes}" "${response_request_id}"
+}
+
+tenant_gemini_polling_model() {
+  local headers_path="${TEMPORARY_DIRECTORY}/tenant-text.headers"
+  local response_path="${TEMPORARY_DIRECTORY}/tenant-text.response"
+  local http_status
+  http_status="$(read_tenant_resource "${TENANT_TEXT_MODELS_PATH}" "${headers_path}" "${response_path}")" ||
+    fail 'tenant text discovery failed: transport_error'
+  [[ "${http_status}" == "200" ]] || fail "tenant text discovery failed: status=${http_status}"
+  validated_response_request_id "${headers_path}" >/dev/null ||
+    fail 'tenant text discovery failed: invalid_request_id_header'
+  python3 -c '
+import json
+import pathlib
+import sys
+from urllib.parse import quote
+
+try:
+    payload = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+except (OSError, UnicodeError, json.JSONDecodeError):
+    raise SystemExit("error: tenant text discovery failed: invalid response")
+if not isinstance(payload, dict) or payload.get("object") != "list" or not isinstance(payload.get("data"), list):
+    raise SystemExit("error: tenant text discovery failed: invalid model list")
+limit = int(sys.argv[2])
+candidates: list[tuple[int, str]] = []
+for record in payload["data"]:
+    offering = record.get("llm_proxy_text_offering") if isinstance(record, dict) else None
+    if not isinstance(offering, dict) or offering.get("provider") != "gemini":
+        continue
+    model, created = offering.get("model"), record.get("created")
+    capacity, capabilities = offering.get("output_token_limit"), offering.get("capabilities")
+    if (not isinstance(model, str) or not model or record.get("id") != "gemini/" + model
+            or type(created) is not int or created < 0 or type(capacity) is not int
+            or not isinstance(capabilities, list) or "text" not in capabilities):
+        raise SystemExit("error: tenant text discovery failed: invalid Gemini route")
+    if (offering.get("wire_contract") == "gemini_interactions"
+            and offering.get("execution_lifecycle") == "pollable_resource" and capacity >= limit):
+        candidates.append((created, model))
+if not candidates:
+    raise SystemExit("error: tenant text discovery failed: no eligible Gemini polling route")
+print(quote(max(candidates)[1], safe=""))
+' "${response_path}" "${GEMINI_LONG_COMPLETION_MAX_TOKENS}"
 }
 
 response_size() {
@@ -334,6 +382,7 @@ TEMPORARY_DIRECTORY="$(mktemp -d)"
 trap cleanup EXIT HUP INT TERM
 
 run_tenant_identity_preflight || exit 1
+gemini_polling_model="$(tenant_gemini_polling_model)"
 
 echo_request_body="$(build_echo_request)"
 long_completion_request_body="$(build_long_completion_request "${LONG_COMPLETION_MAX_TOKENS}")"
@@ -365,7 +414,7 @@ for provider_identifier in "${LONG_COMPLETION_PROVIDERS[@]}"; do
   fi
   if [[ "${provider_identifier}" == 'gemini' ]]; then
     case_identifier='gemini-background-polling'
-    model_identifier='gemini-3.6-flash'
+    model_identifier="${gemini_polling_model}"
     provider_request_body="${gemini_long_completion_request_body}"
   else
     model_identifier=''

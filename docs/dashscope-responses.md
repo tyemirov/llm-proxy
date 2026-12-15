@@ -14,8 +14,8 @@ incomplete result and never continues partial JSON.
 Its execution remains synchronous. Requests use `store:false` and omit `background`.
 Local protocol tests establish code behavior. The live acceptance requirements below remain separate.
 
-All seven active Qwen offerings in the source catalog use `dashscope_responses` with
-`synchronous_completion`. The default remains `qwen-plus`.
+All enabled Qwen offerings in the source catalog use `dashscope_responses` with
+`synchronous_completion`. The text default and connection verification use `qwen3.8-flash`. [Qwen lifecycle and qualification](qwen-current-models.md)
 
 | Model | Input |
 |---|---|

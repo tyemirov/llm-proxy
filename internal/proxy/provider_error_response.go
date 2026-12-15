@@ -35,6 +35,18 @@ func writeProviderRequestErrorResponse(ginContext *gin.Context, providerIdentifi
 }
 
 func writeProviderErrorResponse(ginContext *gin.Context, providerIdentifier string, requestError error, structuredLogger *zap.SugaredLogger) {
+	detail := recordProviderFailure(structuredLogger, providerIdentifier, requestIDFromContext(ginContext), requestError)
+	if detail.RetryAfter != nil {
+		ginContext.Header(headerRetryAfter, *detail.RetryAfter)
+	}
+	if _, ok := ginContext.Get(contextKeyClientErrorEncoder); ok {
+		writeClientError(ginContext, statusCodeForError(requestError), detail.Code, "The provider request failed.")
+		return
+	}
+	ginContext.JSON(statusCodeForError(requestError), providerErrorEnvelope{Error: detail})
+}
+
+func recordProviderFailure(structuredLogger *zap.SugaredLogger, providerIdentifier, requestID string, requestError error) providerErrorDetail {
 	errorCode := llmproxycontract.ErrorCodeProviderError
 	if errors.Is(requestError, ErrProviderRateLimited) {
 		errorCode = llmproxycontract.ErrorCodeProviderRateLimited
@@ -52,10 +64,8 @@ func writeProviderErrorResponse(ginContext *gin.Context, providerIdentifier stri
 	var retryAfter *string
 	if retryAfterValue != "" {
 		retryAfter = &retryAfterValue
-		ginContext.Header(headerRetryAfter, retryAfterValue)
 	}
 
-	requestID := requestIDFromContext(ginContext)
 	if structuredLogger != nil {
 		logFields := []any{
 			logFieldProvider, providerIdentifier,
@@ -73,23 +83,12 @@ func writeProviderErrorResponse(ginContext *gin.Context, providerIdentifier stri
 		}
 		structuredLogger.Warnw(logEventProviderFailure, logFields...)
 	}
-
-	if _, ok := ginContext.Get(contextKeyClientErrorEncoder); ok {
-		writeClientError(ginContext, statusCodeForError(requestError), errorCode, "The provider request failed.")
-		return
+	return providerErrorDetail{
+		Code:           errorCode,
+		Provider:       providerIdentifier,
+		UpstreamStatus: upstreamStatusValue,
+		Retryable:      retryable,
+		RequestID:      requestID,
+		RetryAfter:     retryAfter,
 	}
-
-	ginContext.JSON(
-		statusCodeForError(requestError),
-		providerErrorEnvelope{
-			Error: providerErrorDetail{
-				Code:           errorCode,
-				Provider:       providerIdentifier,
-				UpstreamStatus: upstreamStatusValue,
-				Retryable:      retryable,
-				RequestID:      requestID,
-				RetryAfter:     retryAfter,
-			},
-		},
-	)
 }

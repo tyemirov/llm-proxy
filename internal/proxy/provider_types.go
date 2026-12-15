@@ -11,8 +11,6 @@ const (
 	ProviderNameOpenAI = "openai"
 	// ProviderNameTypeSafe identifies the TypeSafe System One provider.
 	ProviderNameTypeSafe = "typesafe"
-	// ModelNameJev1140 identifies the exact Jev 1.14 model.
-	ModelNameJev1140 = "jev-1.14.0"
 	// ProviderNameBaidu identifies international Baidu Qianfan routing.
 	ProviderNameBaidu = "baidu"
 	// ProviderNameDeepSeek identifies the DeepSeek provider.
@@ -40,19 +38,9 @@ const (
 )
 
 const (
-	// ModelNameDictatorWhisperTiny identifies the Dictator Whisper tiny transcription model.
-	ModelNameDictatorWhisperTiny = "whisper-tiny"
-	// ModelNameDictatorWhisperBase identifies the Dictator Whisper base transcription model.
-	ModelNameDictatorWhisperBase = "whisper-base"
-	// ModelNameDictatorWhisperSmall identifies the Dictator Whisper small transcription model.
-	ModelNameDictatorWhisperSmall = "whisper-small"
-	// ModelNameDictatorWhisperMedium identifies the Dictator Whisper medium transcription model.
-	ModelNameDictatorWhisperMedium = "whisper-medium"
-	// ModelNameDictatorWhisperLargeV3 identifies the Dictator Whisper large-v3 transcription model.
-	ModelNameDictatorWhisperLargeV3 = "whisper-large-v3"
-	// ModelNameDictatorQwen3TTS identifies the Dictator Qwen3 speech synthesis model.
+	// ModelNameDictatorQwen3TTS selects the Qwen3 native gRPC engine.
 	ModelNameDictatorQwen3TTS = "qwen3-tts"
-	// ModelNameDictatorSileroRU identifies the Dictator Silero Russian speech synthesis model.
+	// ModelNameDictatorSileroRU selects the Silero native gRPC engine.
 	ModelNameDictatorSileroRU = "silero-ru"
 )
 
@@ -60,73 +48,6 @@ const (
 	providerAliasQwen   = "qwen"
 	providerAliasKimi   = "kimi"
 	providerAliasClaude = "claude"
-)
-
-const (
-	// ModelNameDeepSeekFlash identifies the current direct DeepSeek Flash model.
-	ModelNameDeepSeekFlash = "deepseek-flash"
-	// ModelNameDeepSeekV4Pro identifies the higher-capability DeepSeek V4 pro model.
-	ModelNameDeepSeekV4Pro = "deepseek-v4-pro"
-	// ModelNameDashScopeQwenPlus identifies DashScope Qwen Plus.
-	ModelNameDashScopeQwenPlus = "qwen-plus"
-	// ModelNameDashScopeQwen37Max identifies DashScope Qwen 3.7 Max.
-	ModelNameDashScopeQwen37Max = "qwen3.7-max"
-	// ModelNameDashScopeQwen37Plus identifies DashScope Qwen 3.7 Plus.
-	ModelNameDashScopeQwen37Plus = "qwen3.7-plus"
-	// ModelNameDashScopeQwen36Flash identifies DashScope Qwen 3.6 Flash.
-	ModelNameDashScopeQwen36Flash = "qwen3.6-flash"
-	// ModelNameMoonshotKimiK26 identifies Moonshot Kimi K2.6.
-	ModelNameMoonshotKimiK26 = "kimi-k2.6"
-	// ModelNameMoonshotKimiK3 identifies Moonshot Kimi K3.
-	ModelNameMoonshotKimiK3 = "kimi-k3"
-	// ModelNameMoonshotKimiK27Code identifies Moonshot Kimi K2.7 Code.
-	ModelNameMoonshotKimiK27Code = "kimi-k2.7-code"
-	// ModelNameMoonshotKimiK27CodeHighSpeed identifies Moonshot Kimi K2.7 Code Highspeed.
-	ModelNameMoonshotKimiK27CodeHighSpeed = "kimi-k2.7-code-highspeed"
-	// ModelNameMiniMaxM3 identifies MiniMax M3.
-	ModelNameMiniMaxM3 = "minimax-m3"
-	// ModelNameMiniMaxM27 identifies MiniMax M2.7.
-	ModelNameMiniMaxM27 = "minimax-m2.7"
-	// ModelNameMiniMaxM27HighSpeed identifies MiniMax M2.7 Highspeed.
-	ModelNameMiniMaxM27HighSpeed = "minimax-m2.7-highspeed"
-	// ModelNameMiniMaxM25 identifies MiniMax M2.5.
-	ModelNameMiniMaxM25 = "minimax-m2.5"
-	// ModelNameMiniMaxM25HighSpeed identifies MiniMax M2.5 Highspeed.
-	ModelNameMiniMaxM25HighSpeed = "minimax-m2.5-highspeed"
-	// ModelNameMiniMaxM21 identifies MiniMax M2.1.
-	ModelNameMiniMaxM21 = "minimax-m2.1"
-	// ModelNameMiniMaxM21HighSpeed identifies MiniMax M2.1 Highspeed.
-	ModelNameMiniMaxM21HighSpeed = "minimax-m2.1-highspeed"
-	// ModelNameMiniMaxM2 identifies MiniMax M2.
-	ModelNameMiniMaxM2 = "minimax-m2"
-	// ModelNameSiliconFlowDeepSeek identifies SiliconFlow-hosted DeepSeek R1.
-	ModelNameSiliconFlowDeepSeek = "deepseek-reasoner"
-	// ModelNameZAIGLM identifies the GLM 5.1 model.
-	ModelNameZAIGLM = "glm-5.1"
-	// ModelNameGemini36Flash identifies Gemini 3.6 Flash.
-	ModelNameGemini36Flash = "gemini-3.6-flash"
-	// ModelNameGemini38Flash identifies Gemini 3.8 Flash.
-	ModelNameGemini38Flash = "gemini-3.8-flash"
-	// ModelNameGemini35Flash identifies Gemini 3.5 Flash.
-	ModelNameGemini35Flash = "gemini-3.5-flash"
-	// ModelNameClaudeOpus48 identifies Claude Opus 4.8.
-	ModelNameClaudeOpus48 = "claude-opus-4-8"
-	// ModelNameClaudeSonnet46 identifies Claude Sonnet 4.6.
-	ModelNameClaudeSonnet46 = "claude-sonnet-4-6"
-	// ModelNameClaudeHaiku45 identifies Claude Haiku 4.5.
-	ModelNameClaudeHaiku45 = "claude-haiku-4-5-20251001"
-	// ModelNameClaudeHaiku45Alias identifies the Claude Haiku 4.5 convenience alias.
-	ModelNameClaudeHaiku45Alias = "claude-haiku-4-5"
-	// ModelNameMuseSpark11 identifies Meta Muse Spark 1.1.
-	ModelNameMuseSpark11 = "muse-spark-1.1"
-	// ModelNameMuseSpark12 identifies Meta Muse Spark 1.2.
-	ModelNameMuseSpark12 = "muse-spark-1.2"
-	// ModelNameGrok43 identifies the current Grok 4.3 model.
-	ModelNameGrok43 = "grok-4.3"
-	// ModelNameGrok43Latest identifies the Grok 4.3 latest alias.
-	ModelNameGrok43Latest = "grok-4.3-latest"
-	// ModelNameGrok45 identifies the Grok 4.5 model.
-	ModelNameGrok45 = "grok-4.5"
 )
 
 type endpointKind string

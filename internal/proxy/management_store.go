@@ -730,6 +730,16 @@ func initializeManagedConnectionSchema(database *gorm.DB, providerKeyCipher mana
 		if err != nil {
 			return fmt.Errorf("%w: operation=inspect_schema: %w", errManagedTenantSchemaMigration, err)
 		}
+		replacements, err := preflightCatalogHistory(transaction, tables, providers)
+		if err != nil {
+			return err
+		}
+		validateCurrent := func() error {
+			if err := replacements.apply(transaction, providers); err != nil {
+				return err
+			}
+			return validateAccountConnectionSchema(transaction, providerKeyCipher, providers)
+		}
 		currentSchema := transaction.Migrator().HasTable(&managedAccountConnectionRecord{})
 		var cutoverPlans [len(managedTextCutovers)]managedTextCutoverPlan
 		for index, cutover := range managedTextCutovers {
@@ -748,7 +758,7 @@ func initializeManagedConnectionSchema(database *gorm.DB, providerKeyCipher mana
 			); err != nil {
 				return fmt.Errorf("%w: operation=create_current_schema: %w", errManagedTenantSchemaMigration, err)
 			}
-			return nil
+			return replacements.apply(transaction, providers)
 		}
 		if transaction.Migrator().HasTable(managedTenantTable) {
 			if err := migrateManagedCapabilityDefaults(transaction); err != nil {
@@ -766,7 +776,7 @@ func initializeManagedConnectionSchema(database *gorm.DB, providerKeyCipher mana
 					return err
 				}
 			}
-			return validateAccountConnectionSchema(transaction, providerKeyCipher, providers)
+			return validateCurrent()
 		}
 		var version managedSchemaMigrationRecord
 		if transaction.Migrator().HasTable(&managedSchemaMigrationRecord{}) {
@@ -794,7 +804,7 @@ func initializeManagedConnectionSchema(database *gorm.DB, providerKeyCipher mana
 				return err
 			}
 		}
-		if err := validateAccountConnectionSchema(transaction, providerKeyCipher, providers); err != nil {
+		if err := validateCurrent(); err != nil {
 			return err
 		}
 		if recordError := transaction.Clauses(clause.OnConflict{DoNothing: true}).Create(&managedSchemaMigrationRecord{Version: managedTenantSchemaVersion, AppliedAt: time.Now().UTC()}).Error; recordError != nil {
@@ -1184,6 +1194,9 @@ func validateManagedResolvedUsageRoutes(database *gorm.DB, providers *providerRe
 
 func managedUsageRouteIsCurrent(record managedUsageEventRecord, providers *providerRegistry) bool {
 	if record.ProviderID == constants.EmptyString && record.ModelID == constants.EmptyString {
+		return true
+	}
+	if providers.replacements.preservesUsage(record) {
 		return true
 	}
 	for _, migrations := range providers.modelMigrations {

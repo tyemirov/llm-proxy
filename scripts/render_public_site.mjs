@@ -4,7 +4,7 @@ import {MODALITY_LABELS, tasksForOffering, renderTaskIcon, renderTaskDetails} fr
 
 import { cp, lstat, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { renderBrandIcon } from "../site/assets/llm-proxy/js/brandIcons.js";
+import { renderBrandIcon as renderMappedBrandIcon } from "../site/assets/llm-proxy/js/brandIcons.js";
 import { ROUTE_CAPABILITY_ALL, ROUTE_CAPABILITY_FILTERS } from "../site/assets/llm-proxy/js/constants.js";
 import {
   capabilityDefinitions,
@@ -13,7 +13,7 @@ import {
   requireReference,
   weightAccessDefinitions,
 } from "../site/assets/llm-proxy/js/core/publicCapabilityCatalog.js";
-import { validateBrandAssets } from "./brand_icon_validation.mjs";
+import { readBrandIconManifest, validateBrandAssets } from "./brand_icon_validation.mjs";
 
 const publicCapabilitiesPath = "/api/public/capabilities";
 const managementConfigPath = "/config-ui.yaml";
@@ -24,6 +24,8 @@ const legacyRuntimeConfigFile = "llm-proxy-config.json";
 const binaryBytesPerMiB = 1024 * 1024;
 
 const options = parseArguments(process.argv.slice(2));
+const brandIconManifest = await readBrandIconManifest(options.source);
+const renderBrandIcon = renderMappedBrandIcon.bind(null, brandIconManifest);
 await renderPublicSite(options);
 
 /**
@@ -97,7 +99,7 @@ async function renderPublicSite(renderOptions) {
   }
 
   const capabilityCatalog = await fetchCapabilityCatalog(renderOptions.capabilitiesURL);
-  await validateBrandAssets(join(sourceDirectory, "assets/llm-proxy/img/brands"));
+  await validateBrandAssets(join(sourceDirectory, "assets/llm-proxy/img/brands"), brandIconManifest);
   await cp(sourceDirectory, outputDirectory, { recursive: true, errorOnExist: true, force: false });
   await rm(join(outputDirectory, managementConfigPath.slice(1)), { force: true });
   await rm(join(outputDirectory, legacyRuntimeConfigFile), { force: true });

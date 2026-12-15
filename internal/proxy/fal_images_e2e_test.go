@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -21,6 +20,7 @@ import (
 	"github.com/tyemirov/llm-proxy/internal/openapitest"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
 	"gopkg.in/yaml.v3"
 )
@@ -123,10 +123,7 @@ func TestFALImagesCatalogQueueAndOrderedArtifacts(t *testing.T) {
 
 func falImageTestCatalog(t *testing.T, provider, origin string) *proxy.ProviderCatalog {
 	t.Helper()
-	data, err := os.ReadFile("../../configs/providers.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := catalogdata.YAML(t, catalogdata.ProtocolProviders)
 	var document map[string]any
 	if err := yaml.Unmarshal(data, &document); err != nil {
 		t.Fatal(err)
@@ -425,7 +422,11 @@ func TestFALImagesRecoversPersistedQueueWithoutResubmission(t *testing.T) {
 				}
 			}))
 			t.Cleanup(upstream.Close)
-			client, database, restart := falImagesDurableClient(t, upstream)
+			client, database, restart := falImagesDurableClient(t, upstream, func(configuration *proxy.Configuration) {
+				if changed == "wrong-binding" {
+					configuration.MediaOperationClaimRenewalSeconds = 1
+				}
+			})
 			accepted, err := client.CreateMediaOperation(t.Context(), "recovery", falImageTestInput("fal"))
 			if err != nil {
 				t.Fatal(err)
@@ -435,28 +436,41 @@ func TestFALImagesRecoversPersistedQueueWithoutResubmission(t *testing.T) {
 			case <-time.After(3 * time.Second):
 				t.Fatal("no status read after acceptance")
 			}
+			identity := map[string]any{"operation_id": accepted.OperationID}
 			var retained struct{ ProviderHandle string }
-			if err := database.Table("media_operation_records").Where("operation_id = ?", accepted.OperationID).Take(&retained).Error; err != nil || !strings.Contains(retained.ProviderHandle, "recovery-job") {
+			if err := database.Table("media_operation_records").Where(identity).Take(&retained).Error; err != nil || !strings.Contains(retained.ProviderHandle, "recovery-job") {
 				t.Fatalf("durable handle=%+v error=%v", retained, err)
 			}
-			if err := database.Exec("UPDATE media_operation_claim_records SET generation = generation + 1, expires_at = ? WHERE operation_id = ?", time.Now().Add(-time.Second), accepted.OperationID).Error; err != nil {
-				t.Fatal(err)
-			}
+			var recovered llmproxyclient.Client
 			switch changed {
 			case "missing-handle":
-				if err := database.Table("media_operation_records").Where("operation_id = ?", accepted.OperationID).Update("provider_handle", "").Error; err != nil {
+				if err := database.Table("media_operation_records").Where(identity).Update("provider_handle", "").Error; err != nil {
 					t.Fatal(err)
 				}
 			case "wrong-binding":
-				if err := database.Table("media_operation_records").Where("operation_id = ?", accepted.OperationID).Update("execution_binding", "obsolete").Error; err != nil {
+				// Startup rejects an obsolete binding. Change it after startup,
+				// while the original worker still owns the claim.
+				recovered = restart()
+				if err := database.Table("media_operation_records").Where(identity).Update("execution_binding", "obsolete").Error; err != nil {
 					t.Fatal(err)
 				}
 			case "detached":
-				if err := database.Exec("DELETE FROM managed_tenant_connection_records WHERE provider_id = ?", "fal").Error; err != nil {
+				if err := database.Table("managed_tenant_connection_records").Where(map[string]any{"provider_id": "fal"}).Delete(&struct{}{}).Error; err != nil {
 					t.Fatal(err)
 				}
 			}
-			recovered := restart()
+			var claim struct{ Generation uint64 }
+			if err := database.Table("media_operation_claim_records").Where(identity).Take(&claim).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := database.Table("media_operation_claim_records").Where(identity).Updates(map[string]any{
+				"generation": claim.Generation + 1, "expires_at": time.Now().Add(-time.Second),
+			}).Error; err != nil {
+				t.Fatal(err)
+			}
+			if changed != "wrong-binding" {
+				recovered = restart()
+			}
 			result := waitForImageGeneration(t, recovered, accepted)
 			unblock()
 			expected := proxy.MediaOperationStateUncertain
@@ -465,6 +479,9 @@ func TestFALImagesRecoversPersistedQueueWithoutResubmission(t *testing.T) {
 			}
 			if result.State != expected || submissions.Load() != 1 {
 				t.Fatalf("recovery=%+v submissions=%d", result, submissions.Load())
+			}
+			if changed == "wrong-binding" && polls.Load() != 1 {
+				t.Fatalf("obsolete binding triggered another status request: polls=%d", polls.Load())
 			}
 		})
 	}

@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -27,13 +28,9 @@ import (
 )
 
 const (
-	vertexProjectProvider     = "vertex-project"
-	vertexProjectURLField     = "project_base_url"
-	vertexProjectDefaultModel = "gemini-4-hydrogen"
-	vertexProjectCarbonModel  = "gemini-4-carbon"
+	vertexProjectProvider = "vertex-project"
+	vertexProjectURLField = "project_base_url"
 )
-
-var vertexGemini4Models = []string{"gemini-4-neon", vertexProjectDefaultModel, vertexProjectCarbonModel}
 
 func createVertexProjectConnection(t *testing.T, router http.Handler, owner *http.Cookie, apiKey, projectURL string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -76,45 +73,51 @@ func assignVertexProjectConnection(t *testing.T, router http.Handler, owner *htt
 	return generateManagementTenantSecret(t, router, owner, tenantID)
 }
 
-func vertexLiveCatalogWithDictation(t *testing.T, models []string) *proxy.ProviderCatalog {
-	t.Helper()
-	schema := testfixtures.ProviderCatalog(t).Schema()
-	for i := range schema.Providers {
-		if schema.Providers[i].ID == "vertex" {
-			schema.Providers[i].Enabled = proxy.ModelEnabled
-			for j := range schema.Providers[i].Offerings {
-				if schema.Providers[i].Offerings[j].Model == "gemini-3.5-transcribe-preview" {
-					schema.Providers[i].Offerings[j].DefaultOperations = []string{proxy.ModelOperationDictation}
-				}
-			}
+func vertexQualificationOfferings(offerings []proxy.ProviderOffering, provider, selector string) []proxy.ProviderOffering {
+	var selected []proxy.ProviderOffering
+	for _, offering := range offerings {
+		if offering.Provider == provider && slices.Contains(offering.Operations, proxy.ModelOperationText) &&
+			(selector == "" || offering.Model == selector) {
+			selected = append(selected, offering)
 		}
 	}
-	for i := range schema.Models {
-		for _, model := range models {
-			if schema.Models[i].ID == model || schema.Models[i].ID == "gemini-3.5-transcribe-preview" {
-				schema.Models[i].Enabled = proxy.ModelEnabled
-			}
-		}
+	return selected
+}
+
+func vertexQualificationCases(offering proxy.ProviderOffering) []string {
+	cases := []string{"default"}
+	if offering.ReasoningEffort != nil {
+		cases = append(cases, offering.ReasoningEffort.Efforts...)
 	}
-	catalog, err := proxy.NewProviderCatalog(schema)
-	if err != nil {
-		t.Fatal(err)
+	if offering.StructuredOutput != nil {
+		cases = append(cases, "schema")
 	}
-	return catalog
+	return append(cases, offering.MediaInputs...)
 }
 
 // TestGeminiCurrentModelsVertexLive qualifies the public proxy with a real customer API key.
 // The normal suite skips paid requests unless the operator selects this lane.
 func TestGeminiCurrentModelsVertexLive(t *testing.T) {
-	const argonModel = "gemini-4-argon"
-	argon := os.Getenv("LLM_PROXY_LIVE_VERTEX_ARGON") == "true"
-	gemini4 := argon || os.Getenv("LLM_PROXY_LIVE_VERTEX_GEMINI4") == "true"
-	if !gemini4 && os.Getenv("LLM_PROXY_LIVE_VERTEX") != "true" {
+	project := os.Getenv("LLM_PROXY_LIVE_VERTEX_PROJECT") == "true"
+	if !project && os.Getenv("LLM_PROXY_LIVE_VERTEX") != "true" {
 		t.Skip("explicit Vertex acceptance required")
 	}
 	credentialEnvironment := "VERTEX_API_KEY"
-	if gemini4 {
+	provider, secret := "vertex", TestSecret
+	var selector string
+	if project {
+		provider = vertexProjectProvider
 		credentialEnvironment = "VERTEX_PROJECT_API_KEY"
+		var supplied bool
+		selector, supplied = os.LookupEnv("LLM_PROXY_LIVE_VERTEX_PROJECT_MODEL")
+		if supplied && selector == "" {
+			t.Fatal("LLM_PROXY_LIVE_VERTEX_PROJECT_MODEL must be a nonempty configured model ID")
+		}
+	}
+	catalog := testfixtures.ShippedProviderCatalog(t)
+	offerings := vertexQualificationOfferings(catalog.ModelCatalog().Offerings, provider, selector)
+	if len(offerings) == 0 {
+		t.Fatalf("no enabled %s text offering matches the selected qualification", provider)
 	}
 	apiKey := os.Getenv(credentialEnvironment)
 	audioFile := os.Getenv("LLM_PROXY_LIVE_VERTEX_AUDIO")
@@ -125,29 +128,26 @@ func TestGeminiCurrentModelsVertexLive(t *testing.T) {
 	if err != nil {
 		t.Fatal("read Vertex acceptance audio failed")
 	}
-	provider, secret := "vertex", TestSecret
-	models := vertexGemini4Models
+	var dictationModel string
 	var router http.Handler
-	if gemini4 {
+	if project {
 		projectURL := os.Getenv("VERTEX_PROJECT_BASE_URL")
 		if projectURL == "" {
 			t.Fatal("VERTEX_PROJECT_BASE_URL is required")
-		}
-		provider = vertexProjectProvider
-		catalog := testfixtures.ProviderCatalog(t)
-		if argon {
-			models = []string{argonModel}
-			catalog = enableExactPendingOffering(t, provider, argonModel)
 		}
 		config := proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir()}
 		router = newOperationalProviderKeyVerificationRouter(t, config, zap.NewNop().Sugar(), t.TempDir()+"/managed.db", 45)
 		secret = assignVertexProjectConnection(t, router, managementSessionCookie(t, "vertex-project-live"), apiKey, projectURL)
 	} else {
-		models = []string{"gemini-3.5-flash", "gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.5-flash-lite"}
-		tenant := proxy.StandardManagedTenantTestConfiguration(secret)
-		tenant.ProviderKeys[provider] = apiKey
+		text := qualificationDefaultOffering(t, catalog, provider, proxy.ModelOperationText)
+		dictationModel = qualificationDefaultOffering(t, catalog, provider, proxy.ModelOperationDictation).Model
+		tenant := proxy.ManagedTenantTestConfiguration{
+			Secret:       secret,
+			Defaults:     proxy.TenantDefaults{Provider: provider, Model: text.Model, TranscriptionProvider: provider, TranscriptionModel: dictationModel},
+			ProviderKeys: map[string]string{provider: apiKey},
+		}
 		router, err = proxy.BuildRouterWithManagedTenantForTest(t, proxy.Configuration{
-			ProviderCatalog: vertexLiveCatalogWithDictation(t, models), AssetStorePath: t.TempDir(), RequestTimeoutSeconds: 45,
+			ProviderCatalog: catalog, AssetStorePath: t.TempDir(), RequestTimeoutSeconds: 45,
 		}, zap.NewNop().Sugar(), tenant)
 		if err != nil {
 			t.Fatal("build Vertex acceptance proxy failed")
@@ -166,25 +166,18 @@ func TestGeminiCurrentModelsVertexLive(t *testing.T) {
 	if err := png.Encode(&imageBytes, picture); err != nil {
 		t.Fatal(err)
 	}
-	for _, model := range models {
-		cases := []string{"default", "low", "medium", "high", "schema", "image", "audio"}
-		if model == "gemini-3.5-flash" {
-			cases = []string{"default", "schema", "image", "audio"}
+	for _, offering := range offerings {
+		model := offering.Model
+		maxTokens := 4096
+		if offering.OutputTokenLimit > 0 {
+			maxTokens = min(maxTokens, offering.OutputTokenLimit)
 		}
-		if model == "gemini-3.5-flash-lite" {
-			cases = append(cases, "minimal")
-		}
-		if gemini4 && model != vertexProjectCarbonModel && model != argonModel {
-			cases = append(cases, "xhigh")
-		}
-		for _, scenario := range cases {
+		for _, scenario := range vertexQualificationCases(offering) {
 			t.Run(model+"/"+scenario, func(t *testing.T) {
 				message := map[string]any{"role": "user", "content": "Return only the word OK."}
-				payload := map[string]any{"model": model, "max_tokens": 4096, "messages": []any{message}}
+				payload := map[string]any{"model": model, "max_tokens": maxTokens, "messages": []any{message}}
 				expected := "ok"
 				switch scenario {
-				case "low", "medium", "high", "xhigh", "minimal":
-					payload["reasoning_effort"] = scenario
 				case "schema":
 					payload["structured_output"] = map[string]any{"schema": map[string]any{"type": "object", "properties": map[string]any{"answer": map[string]any{"type": "string", "enum": []string{"OK"}}}, "required": []string{"answer"}, "additionalProperties": false}}
 				case "image":
@@ -196,7 +189,7 @@ func TestGeminiCurrentModelsVertexLive(t *testing.T) {
 					message["attachments"] = []any{map[string]string{"type": "audio", "mime_type": "audio/wav", "data": base64.StdEncoding.EncodeToString(audio)}}
 					expected = "quick brown fox"
 				}
-				if scenario == "image" || scenario == "audio" {
+				if offering.StructuredOutput != nil && (scenario == "image" || scenario == "audio") {
 					payload["structured_output"] = map[string]any{"schema": map[string]any{"type": "object", "properties": map[string]any{"answer": map[string]string{"type": "string"}}, "required": []string{"answer"}, "additionalProperties": false}}
 				}
 				body, _ := json.Marshal(payload)
@@ -205,7 +198,7 @@ func TestGeminiCurrentModelsVertexLive(t *testing.T) {
 					t.Fatal(err)
 				}
 				if scenario != "schema" && scenario != "image" && scenario != "audio" {
-					query := url.Values{"provider": {provider}, "model": {model}, "prompt": {"Return only the word OK."}, "max_tokens": {"4096"}}
+					query := url.Values{"provider": {provider}, "model": {model}, "prompt": {"Return only the word OK."}, "max_tokens": {strconv.Itoa(maxTokens)}}
 					if scenario != "default" {
 						query.Set("reasoning_effort", scenario)
 					}
@@ -224,7 +217,7 @@ func TestGeminiCurrentModelsVertexLive(t *testing.T) {
 				result, readErr := io.ReadAll(response.Body)
 				response.Body.Close()
 				accepted := readErr == nil && response.StatusCode == http.StatusOK && strings.Contains(strings.ToLower(string(result)), expected)
-				if scenario == "schema" || (gemini4 && (scenario == "image" || scenario == "audio")) {
+				if scenario == "schema" || (project && offering.StructuredOutput != nil && (scenario == "image" || scenario == "audio")) {
 					var answer struct{ Answer string }
 					accepted = accepted && json.Unmarshal(result, &answer) == nil
 					if scenario == "schema" {
@@ -234,7 +227,7 @@ func TestGeminiCurrentModelsVertexLive(t *testing.T) {
 					}
 				}
 				evidenceValues := map[string]any{"provider": provider, "model": model, "case": scenario, "http_status": response.StatusCode, "total_tokens": response.Header.Get("X-LLM-Proxy-Total-Tokens"), "elapsed_ms": time.Since(started).Milliseconds()}
-				if gemini4 {
+				if project {
 					input, _ := strconv.Atoi(response.Header.Get("X-LLM-Proxy-Request-Tokens"))
 					output, _ := strconv.Atoi(response.Header.Get("X-LLM-Proxy-Response-Tokens"))
 					total, _ := strconv.Atoi(response.Header.Get("X-LLM-Proxy-Total-Tokens"))
@@ -253,17 +246,19 @@ func TestGeminiCurrentModelsVertexLive(t *testing.T) {
 			})
 		}
 	}
-	if gemini4 {
+	if project {
 		return
 	}
-	for _, path := range []string{"/dictate?" + "provider=vertex&model=gemini-3.5-transcribe-preview", "/v1/audio/transcriptions"} {
+	for _, path := range []string{"/dictate?provider=vertex&model=" + url.QueryEscape(dictationModel), "/v1/audio/transcriptions"} {
 		t.Run(path[:strings.Index(path+"?", "?")], func(t *testing.T) {
 			var body bytes.Buffer
 			writer := multipart.NewWriter(&body)
 			field := "audio"
 			if strings.HasPrefix(path, "/v1/") {
 				field = "file"
-				writer.WriteField("model", "vertex/gemini-3.5-transcribe-preview")
+				if err := writer.WriteField("model", "vertex/"+dictationModel); err != nil {
+					t.Fatal(err)
+				}
 			}
 			part, err := writer.CreateFormFile(field, "speech.wav")
 			if err != nil {
@@ -289,7 +284,7 @@ func TestGeminiCurrentModelsVertexLive(t *testing.T) {
 			result, readErr := io.ReadAll(response.Body)
 			response.Body.Close()
 			accepted := response.StatusCode == 200 && readErr == nil && strings.Contains(strings.ToLower(string(result)), "quick brown fox")
-			evidence, _ := json.Marshal(map[string]any{"model": "gemini-3.5-transcribe-preview", "case": strings.Split(path, "?")[0], "http_status": response.StatusCode, "accepted": accepted, "elapsed_ms": time.Since(started).Milliseconds()})
+			evidence, _ := json.Marshal(map[string]any{"model": dictationModel, "case": strings.Split(path, "?")[0], "http_status": response.StatusCode, "accepted": accepted, "elapsed_ms": time.Since(started).Milliseconds()})
 			t.Logf("VERTEX_EVIDENCE %s", evidence)
 			if !accepted {
 				t.Errorf("public dictation response=%s", result)

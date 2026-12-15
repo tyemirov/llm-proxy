@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/glebarez/sqlite"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -55,10 +56,10 @@ func TestHostedRuntimeMultimodalCatalogFinancialAcceptance(t *testing.T) {
 
 func hostedTextCatalogFinancialAcceptance(t *testing.T, attachments []hostedTextCatalogAttachment) {
 	t.Helper()
-	catalog := internalCanonicalProviderCatalog()
+	catalog := internalShippedProviderCatalog(t)
 	offerings := []ProviderOffering{}
 	grants := map[string][]prepaidOffering{}
-	selectedOfferings := map[string]bool{}
+	selectedCodecs := map[string]string{}
 	for _, offering := range catalog.modelCatalog.Offerings {
 		if !slices.Contains(offering.Operations, ModelOperationText) {
 			continue
@@ -68,7 +69,7 @@ func hostedTextCatalogFinancialAcceptance(t *testing.T, attachments []hostedText
 		}) {
 			continue
 		}
-		selectedOfferings[offering.Provider+"/"+offering.Model] = true
+		selectedCodecs[providerOfferingIdentifier(offering.Provider, offering.Model)] = offering.WireContract
 		offerings = append(offerings, offering)
 		grants[offering.Provider] = append(grants[offering.Provider], prepaidOffering{Model: offering.Model, Operations: []string{ModelOperationText}})
 	}
@@ -174,37 +175,32 @@ func hostedTextCatalogFinancialAcceptance(t *testing.T, attachments []hostedText
 	}
 	for index := range catalog.modelCatalog.Prices {
 		price := &catalog.modelCatalog.Prices[index]
-		if price.Operation != ModelOperationText || !selectedOfferings[price.Provider+"/"+price.Model] {
+		codec, selected := selectedCodecs[providerOfferingIdentifier(price.Provider, price.Model)]
+		if price.Operation != ModelOperationText || !selected {
 			continue
-		}
-		var codec string
-		for _, offering := range offerings {
-			if offering.Provider == price.Provider && offering.Model == price.Model {
-				codec = offering.WireContract
-				break
-			}
 		}
 		fixture, exists := fixtures[codec]
 		if !exists {
 			t.Fatalf("missing financial protocol fixture %s/%s codec=%s", price.Provider, price.Model, codec)
 		}
-		*price = CatalogPriceDescriptor{Provider: price.Provider, Model: price.Model, Operation: price.Operation, Available: true, Source: "https://example.com/controlled-text-prices", LastVerified: "2026-09-23", Rates: fixture.rates()}
+		*price = CatalogPriceDescriptor{Provider: price.Provider, Model: price.Model, Operation: price.Operation, Available: true, Source: "https://example.com/controlled-text-prices", LastVerified: ratingTestAcceptanceTime().Format(time.DateOnly), Rates: fixture.rates()}
 	}
 	database, _, managementHTTP, _ := newHostedRatingFixture(t)
 	root := t.TempDir()
-	_, management, _ := newHostedIdentityHTTPHandler(t, database, upstream.URL, root)
-	var source struct{ File string }
-	if err := database.database.Raw("SELECT file FROM pragma_database_list WHERE name = 'main'").Scan(&source).Error; err != nil {
+	management := newInternalManagementService(t, newFakeManagedTenantDatabase(), newProviderRegistry(Configuration{ProviderCatalog: catalog}))
+	management.store.database = database
+	management.configuration.DatabasePath, _, _ = strings.Cut(database.database.Dialector.(*sqlite.Dialector).DSN, "?")
+	if err := database.database.Model(&managedTenantRecord{TenantID: "managed-first"}).Update("secret_digest", sha256Hex(hostedIdentityFixtureKey)).Error; err != nil {
 		t.Fatal(err)
 	}
-	management.configuration.DatabasePath = source.File
+	// Replace the journal fixture's selections with the active shipped routes.
+	for _, record := range []any{&managedHostedTenantAssignmentRecord{}, &managedProviderProfileRecord{}} {
+		if err := database.database.Where(map[string]any{"tenant_id": "managed-first"}).Delete(record).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	now := time.Now().UTC()
 	for provider, scope := range grants {
-		for _, record := range []any{&managedHostedTenantAssignmentRecord{}, &managedProviderProfileRecord{}} {
-			if err := database.database.Where("tenant_id = ? AND provider_id = ?", "managed-first", provider).Delete(record).Error; err != nil {
-				t.Fatal(err)
-			}
-		}
 		grant := "matrix-grant-" + provider
 		connection := hostedTestPlatformConnection(t, database, management.store.providerKeyCipher, management.store.routingDefaults.definitions[providerID(provider)], provider, "matrix-platform-"+provider, "catalog-platform-secret")
 		for _, record := range []any{
@@ -305,11 +301,13 @@ func hostedTextCatalogFinancialAcceptance(t *testing.T, attachments []hostedText
 	}
 	// Fixture funding uses the same write-before-read transaction boundary as
 	// payment application, while request telemetry continues asynchronously.
+	// Every controlled attempt reserves at most three cents.
+	funding := max(int64(500), 3*int64(len(offerings)*len(surfaces)))
 	if err := database.database.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&managedBillingAccountRecord{}).Where("id = ?", "billing-journal").UpdateColumn("id", gorm.Expr("id")).Error; err != nil {
+		if err := tx.Model(&managedBillingAccountRecord{ID: "billing-journal"}).UpdateColumn("id", "billing-journal").Error; err != nil {
 			return err
 		}
-		seedHostedFunds(t, &gormManagedTenantDatabase{database: tx}, 500)
+		seedHostedFunds(t, &gormManagedTenantDatabase{database: tx}, funding)
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -418,7 +416,7 @@ func hostedTextCatalogFinancialAcceptance(t *testing.T, attachments []hostedText
 	}
 	cents := new(big.Rat).Mul(expectedTotal, big.NewRat(100, 1))
 	posted := new(big.Int).Quo(cents.Num(), cents.Denom()).Int64()
-	assertHostedFundsBalance(t, database, 500-posted, 500-posted)
+	assertHostedFundsBalance(t, database, funding-posted, funding-posted)
 	remainder := new(big.Rat).Sub(expectedTotal, big.NewRat(posted, 100))
 	assertFundsCreditRemainder(t, database, remainder.Num().String(), remainder.Denom().String())
 	t.Logf("verified %d text offerings across %d providers and %d public HTTP surfaces", len(offerings), len(grants), len(surfaces))
@@ -430,7 +428,7 @@ type hostedTextCatalogProtocolFixture struct {
 }
 
 func (fixture hostedTextCatalogProtocolFixture) rates() []CatalogPriceRate {
-	conditions := CatalogPriceConditions{EffectiveFrom: "2026-09-01T00:00:00Z"}
+	conditions := CatalogPriceConditions{EffectiveFrom: ratingTestAcceptanceTime().Format(time.RFC3339)}
 	cache := conditions
 	cache.CacheClass = "read"
 	rates := []CatalogPriceRate{{Component: "input_tokens", Currency: "USD", Rate: "2", Unit: "USD/1M_tokens", Conditions: conditions}, {Component: "output_tokens", Currency: "USD", Rate: "8", Unit: "USD/1M_tokens", Conditions: conditions}, {Component: "cache_read", Currency: "USD", Rate: "0.5", Unit: "USD/1M_tokens", Conditions: cache}}

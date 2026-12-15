@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
 	"go.uber.org/zap"
 )
 
@@ -130,7 +131,7 @@ func TestProxyGPT5SavedReasoningEffortFollowsTheResolvedRoute(testingInstance *t
 				Provider:              proxy.ProviderNameOpenAI,
 				Model:                 "gpt-6.2-sol",
 				TranscriptionProvider: proxy.ProviderNameOpenAI,
-				TranscriptionModel:    proxy.DefaultTranscriptionModel,
+				TranscriptionModel:    catalogdata.DefaultTranscriptionModel,
 				ReasoningEffort:       reasoningEffortHighValue,
 			})
 			requestURL, _ := url.Parse(applicationServer.URL)
@@ -192,7 +193,7 @@ func TestProxyGPT5MiniSavedReasoningEffortFollowsTheResolvedRoute(testingInstanc
 		Provider:              proxy.ProviderNameOpenAI,
 		Model:                 "gpt-6-luna",
 		TranscriptionProvider: proxy.ProviderNameOpenAI,
-		TranscriptionModel:    proxy.DefaultTranscriptionModel,
+		TranscriptionModel:    catalogdata.DefaultTranscriptionModel,
 		ReasoningEffort:       reasoningEffortHighValue,
 	})
 
@@ -231,9 +232,9 @@ func TestProxyGPT56SavedReasoningEffortFollowsTheResolvedRoute(testingInstance *
 	testingInstance.Cleanup(openAIServer.Close)
 	applicationServer := newIntegrationServerWithDefaults(testingInstance, openAIServer, proxy.TenantDefaults{
 		Provider:              proxy.ProviderNameOpenAI,
-		Model:                 proxy.ModelNameGPT56,
+		Model:                 catalogdata.ModelNameGPT56,
 		TranscriptionProvider: proxy.ProviderNameOpenAI,
-		TranscriptionModel:    proxy.DefaultTranscriptionModel,
+		TranscriptionModel:    catalogdata.DefaultTranscriptionModel,
 		ReasoningEffort:       "max",
 	})
 
@@ -248,8 +249,8 @@ func TestProxyGPT56SavedReasoningEffortFollowsTheResolvedRoute(testingInstance *
 	}
 	_, _ = io.ReadAll(httpResponse.Body)
 	payloadMap, _ := capturedPayload.(map[string]any)
-	if payloadMap["model"] != proxy.ModelNameGPT56 {
-		testingInstance.Fatalf("model=%v want=%s", payloadMap["model"], proxy.ModelNameGPT56)
+	if payloadMap["model"] != catalogdata.ModelNameGPT56 {
+		testingInstance.Fatalf("model=%v want=%s", payloadMap["model"], catalogdata.ModelNameGPT56)
 	}
 	reasoningValue, ok := payloadMap[reasoningField].(map[string]any)
 	if !ok || reasoningValue[effortField] != "max" {
@@ -286,7 +287,7 @@ func TestProxyTenantReasoningEffortDoesNotLeakToUnsupportedResolvedRoute(testing
 		Provider:              proxy.ProviderNameOpenAI,
 		Model:                 "gpt-6-sol",
 		TranscriptionProvider: proxy.ProviderNameOpenAI,
-		TranscriptionModel:    proxy.DefaultTranscriptionModel,
+		TranscriptionModel:    catalogdata.DefaultTranscriptionModel,
 		ReasoningEffort:       reasoningEffortHighValue,
 	}, catalog)
 

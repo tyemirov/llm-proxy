@@ -445,7 +445,7 @@ func newMediaOperationService(configuration Configuration, managedTenants *manag
 		service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechConvert, offering.Provider, offering.Model)] = newProviderConversionAdapter(offering, providers.definitions[providerID(offering.Provider)], managedTenants, store, assets, catalog.Revision())
 	}
 	for _, offering := range dictatorOfferings {
-		adapter := &accountDictatorAdapter{tenants: managedTenants, store: store, assets: assets, provider: offering.Provider, model: offering.Model, transport: providers.definitions[providerID(offering.Provider)].transports[offering.Transport]}
+		adapter := &accountDictatorAdapter{tenants: managedTenants, store: store, assets: assets, provider: offering.Provider, model: offering.Model, upstreamModel: offering.ProviderModel, transport: providers.definitions[providerID(offering.Provider)].transports[offering.Transport]}
 		for _, operation := range offering.Operations {
 			key := mediaOperationAdapterKey(mediaCapabilityForCatalogOperation(operation), offering.Provider, offering.Model)
 			service.adapters[key] = adapter

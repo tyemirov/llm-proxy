@@ -5,20 +5,17 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
 	"gopkg.in/yaml.v3"
 )
 
 func TestProviderCatalogExactAmountsSurvivePublicHTTP(t *testing.T) {
-	document, err := os.ReadFile("../../configs/providers.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
+	document := catalogdata.YAML(t, catalogdata.ProtocolProviders)
 	rate := regexp.MustCompile(`(?m)^([ \t]+rate: )[^\n]+`)
 	location := rate.FindSubmatchIndex(document)
 	if location == nil {
@@ -71,10 +68,7 @@ func TestProviderCatalogExactAmountsSurvivePublicHTTP(t *testing.T) {
 }
 
 func TestProviderCatalogRejectsInvalidMonetaryAmounts(t *testing.T) {
-	document, err := os.ReadFile("../../configs/providers.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
+	document := catalogdata.YAML(t, catalogdata.ProtocolProviders)
 	rate := regexp.MustCompile(`(?m)^([ \t]+rate: )[^\n]+`)
 	location := rate.FindSubmatchIndex(document)
 	for _, input := range []string{"1.25", "null", "true", "[]", "'-1'", "'01'", "'1.0'", "'1e3'", "'.1'", "'NaN'", "''", "'" + strings.Repeat("9", 129) + "'"} {

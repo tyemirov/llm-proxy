@@ -714,7 +714,7 @@ func v2ObsoleteAttachmentPayload(asset mediaAssetResponse) []byte {
 
 func mediaSHA256Base64(data []byte) string {
 	digest := sha256.Sum256(data)
-	return base64.StdEncoding.EncodeToString(digest[:])
+	return base64.StdEncoding.EncodeToString(fmt.Appendf(nil, "%x", digest))
 }
 
 func setGeminiMediaLimit(t *testing.T, catalog *proxy.ModelCatalog, model string, limitID string, value int64) {

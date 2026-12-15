@@ -2,21 +2,13 @@ package proxy
 
 import (
 	"errors"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 )
 
 func TestAnthropicTextControlsUseCatalogDeclarations(t *testing.T) {
-	document, err := os.ReadFile("../../configs/providers.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	catalog, err := ParseProviderCatalog(document)
-	if err != nil {
-		t.Fatal(err)
-	}
+	catalog := internalCanonicalProviderCatalog()
 	registry := newProviderRegistry(Configuration{ProviderCatalog: catalog})
 	_, sampled, err := registry.resolveTextModel("anthropic", "claude-sonnet-4-6", "", "", false)
 	if err != nil {

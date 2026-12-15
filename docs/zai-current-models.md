@@ -1,4 +1,12 @@
-# Current Z.AI Candidates
+# Z.AI models
+
+## Current text offerings
+
+The catalog uses [GLM 5.1](https://docs.z.ai/guides/llm/glm-5.1) for verification and default text. It also offers [GLM 5.2](https://docs.z.ai/guides/llm/glm-5.2). On December 14, 2026, [list prices](https://docs.z.ai/guides/overview/pricing) for both models were USD 1.40 for input, 4.40 for output and 0.26 for cached input per million tokens.
+
+The gateway uses context limits of 200,000 and 1,000,000 tokens respectively. GLM 5.2 retains its 131,072-token output ceiling and qualifies for a prepaid scope. GLM 5.1 retains provider-controlled output sizing until the omitted-request behavior is qualified. No Z.AI account key was available for this run. [GLM 5.4](https://docs.z.ai/guides/overview/migrate-to-glm-new) also needs account qualification.
+
+## Candidates
 
 F051 adds disabled text offerings for `glm-5.3` and `glm-5.3-flash`.
 F052 adds image input for the disabled Flash candidate.

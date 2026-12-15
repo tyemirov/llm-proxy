@@ -17,7 +17,7 @@ The disposable proxy passed connection verification and the following requests w
 | Ordered images | `RGHD356VKI5SIOSYTL6SKBNFBR` | 212 | 20 |
 | Strict schema | `6BLYH3CQBMS464QKQ7IKAOQNDF` | 126 | 61 |
 
-F094 tracks the remaining production operations. After release and deployment, verify that production discovery lists the exact offering and that the selected tenant's assigned Singapore connection can execute it. The proxy uses `qwen-plus` for DashScope connection verification and as its default model.
+F094 tracks the remaining production operations. After release and deployment, verify that production discovery lists the exact offering and that the selected tenant's assigned Singapore connection can execute it. The Singapore key returned HTTP 403 for `qwen4-35b-a3b` on December 14. That model needs a grant before it can be qualified.
 
 ## Qwen 3.8
 
@@ -30,7 +30,7 @@ The other three DashScope offerings remain disabled pending their model grants a
 The shared `qwen3.8-27b` model is also enabled for [Cerebras](cerebras.md).
 Discovery and acceptance checks use the exact provider/model pair.
 Release, deployment, and tenant acceptance are tracked in the [production runbook](qwen-flash-production.md).
-The current `qwen-plus` default remains unchanged.
+On December 14, 2026, `qwen3.8-flash` passed connection verification, omission, all four efforts and ordered image input in Singapore. The catalog now uses it for verification and the text default. Existing explicit `qwen-plus` selections remain valid. [Alibaba ends new sales](https://www.alibabacloud.com/help/en/model-studio/model-depreciation) on December 30, 2026 and service on March 1, 2027 (UTC+8). Transfer remaining saved selections and update callers before then.
 The catalog creation date for these records is September 5, 2026.
 That date identifies registration in this repository.
 
@@ -131,7 +131,7 @@ The text matrix covered omitted effort, `none`, `low`, `medium`, and `xhigh`.
 The image request contained a red PNG followed by a blue JPEG and returned exactly `RED BLUE`.
 All six generation requests returned HTTP 200, valid request IDs, positive measured usage, and consistent input/output/total counts.
 Observed request times ranged from 809 to 2,593 milliseconds. This sample establishes the qualification cases, not sustained load capacity.
-Public HTTP tests cover Flash discovery, explicit dispatch, retained `qwen-plus` defaults, 250/251-image admission, and complete Data URI bounds.
+Public HTTP tests cover Flash discovery, explicit dispatch, catalog defaults, 250/251-image admission, and complete Data URI bounds.
 An automated Chromium test verifies explicit Flash selection and persistence after page reload.
 Qwen 3.8 27B source activation is separate from its pending live qualification.
 The other three candidates require model grants and their complete live qualification.

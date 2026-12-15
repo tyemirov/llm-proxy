@@ -29,11 +29,15 @@ func speechFormatDefinitions() map[string]llmproxycontract.MediaAudioDescription
 }
 
 func validateSpeechConversionOffering(offering ProviderOffering, field string) error {
-	if offering.WireContract != CatalogProtocolElevenLabsConversion || offering.ExecutionLifecycle != string(textExecutionLifecycleSynchronousCompletion) || !slices.Equal(offering.Operations, []string{ModelOperationSpeechConversion}) || len(offering.Controls) != 8 || len(offering.Limits) != 0 {
+	if offering.WireContract != CatalogProtocolElevenLabsConversion || offering.ExecutionLifecycle != string(textExecutionLifecycleSynchronousCompletion) || !slices.Equal(offering.Operations, []string{ModelOperationSpeechConversion}) || len(offering.Limits) != 0 {
 		return fmt.Errorf("%w: field=%s reason=invalid_conversion_route", ErrInvalidModelCatalog, field)
 	}
 	if offering.RequestProfile != "" || offering.WebSearch || offering.CallerTools || offering.OutputTokenLimit != 0 || offering.ReasoningEffort != nil || len(offering.MediaInputs) != 0 || len(offering.ImageMIMETypes) != 0 || len(offering.MediaLimits) != 0 {
 		return fmt.Errorf("%w: field=%s reason=text_capabilities_on_conversion_route", ErrInvalidModelCatalog, field)
+	}
+	required := map[string]struct{}{
+		speechControlInputFormat: {}, speechControlOutputFormat: {}, speechControlStability: {},
+		speechControlSimilarity: {}, speechControlSeed: {}, speechControlNoise: {},
 	}
 	for _, control := range offering.Controls {
 		valid := !control.AccountDependent
@@ -58,6 +62,10 @@ func validateSpeechConversionOffering(offering ProviderOffering, field string) e
 		if !valid {
 			return fmt.Errorf("%w: field=%s.controls control=%s reason=invalid_conversion_control", ErrInvalidModelCatalog, field, control.ID)
 		}
+		delete(required, control.ID)
+	}
+	if len(required) != 0 {
+		return fmt.Errorf("%w: field=%s.controls reason=missing_conversion_control", ErrInvalidModelCatalog, field)
 	}
 	return nil
 }
@@ -68,6 +76,10 @@ func validateSpeechGenerationOffering(offering ProviderOffering, field string) e
 	}
 	if offering.RequestProfile != "" || offering.WebSearch || offering.CallerTools || offering.OutputTokenLimit != 0 || offering.ReasoningEffort != nil || len(offering.MediaInputs) != 0 || len(offering.ImageMIMETypes) != 0 || len(offering.MediaLimits) != 0 {
 		return fmt.Errorf("%w: field=%s reason=text_capabilities_on_speech_route", ErrInvalidModelCatalog, field)
+	}
+	required := map[string]struct{}{
+		speechControlOutputFormat: {}, speechControlStability: {}, speechControlSpeed: {},
+		speechControlSeed: {}, speechControlTimestamps: {}, speechControlNormalization: {},
 	}
 	for _, control := range offering.Controls {
 		valid := !control.AccountDependent
@@ -102,9 +114,6 @@ func validateSpeechGenerationOffering(offering ProviderOffering, field string) e
 		if !valid {
 			return fmt.Errorf("%w: field=%s.controls control=%s reason=invalid_speech_control", ErrInvalidModelCatalog, field, control.ID)
 		}
-	}
-	required := map[string]bool{speechControlOutputFormat: false, speechControlStability: false, speechControlStyle: false, speechControlSpeed: false, speechControlSeed: false, speechControlTimestamps: false, speechControlNormalization: false}
-	for _, control := range offering.Controls {
 		delete(required, control.ID)
 	}
 	if len(required) != 0 {

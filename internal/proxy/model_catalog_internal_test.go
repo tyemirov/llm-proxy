@@ -2,16 +2,24 @@ package proxy
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"sync"
+	"testing"
+
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
 )
 
-var internalCanonicalProviderCatalogSnapshot = sync.OnceValue(func() *ProviderCatalog {
-	_, sourceFile, _, _ := runtime.Caller(0)
-	document, readError := os.ReadFile(filepath.Join(filepath.Dir(sourceFile), "..", "..", "configs", "providers.yml"))
+func internalShippedProviderCatalog(t testing.TB) *ProviderCatalog {
+	t.Helper()
+	catalog, err := ParseProviderCatalog(catalogdata.YAML(t, catalogdata.ShippedProviders))
+	if err != nil {
+		t.Fatalf("parse shipped provider catalog: %v", err)
+	}
+	return catalog
+}
+
+var internalProtocolProviderCatalogSnapshot = sync.OnceValue(func() *ProviderCatalog {
+	document, readError := catalogdata.Read(catalogdata.ProtocolProviders)
 	if readError != nil {
 		panic(readError)
 	}
@@ -22,8 +30,10 @@ var internalCanonicalProviderCatalogSnapshot = sync.OnceValue(func() *ProviderCa
 	return catalog
 })
 
+// internalCanonicalProviderCatalog provides a detached copy of the fixed
+// protocol examples. Use internalShippedProviderCatalog for service acceptance.
 func internalCanonicalProviderCatalog() *ProviderCatalog {
-	catalog := internalCanonicalProviderCatalogSnapshot()
+	catalog := internalProtocolProviderCatalogSnapshot()
 	return &ProviderCatalog{
 		schema:        cloneProviderCatalogSchema(catalog.schema),
 		runtimeSchema: cloneProviderCatalogSchema(catalog.runtimeSchema),

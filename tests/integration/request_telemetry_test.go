@@ -15,6 +15,7 @@ import (
 
 	"github.com/tyemirov/llm-proxy/internal/constants"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -241,7 +242,7 @@ func TestIntegrationRequestTelemetryTracksProviderNeutralContinuation(testingIns
 		testingInstance.Fatalf("second continuation progress=%v", secondFields)
 	}
 	summary := telemetrySummaryForRequest(testingInstance, observedLogs, requestID)
-	assertTelemetrySummaryIdentity(testingInstance, summary, "/", proxy.ProviderNameMeta, proxy.ModelNameMuseSpark11, 2, http.StatusOK, "success")
+	assertTelemetrySummaryIdentity(testingInstance, summary, "/", proxy.ProviderNameMeta, catalogdata.ModelNameMuseSpark11, 2, http.StatusOK, "success")
 	assertTelemetrySummaryPhases(testingInstance, summary)
 	if telemetryNumericField(summary, "continuation_wait_ms") < telemetryPollTolerance.Milliseconds() || telemetryNumericField(summary, "provider_poll_wait_ms") != 0 {
 		testingInstance.Fatalf("continuation phase summary=%v", summary)

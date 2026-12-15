@@ -12,6 +12,7 @@ import { promisify } from "node:util";
 const executeFile = promisify(execFile);
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const publicCapabilitiesPath = "/api/public/capabilities";
+const mappingPath = "assets/llm-proxy/js/brandIconMappings.json";
 
 test("public site renders catalog speech conversion routes", async ({ page }) => {
   const capabilities = normalizedCapabilityFixture();
@@ -122,6 +123,38 @@ for (const scope of ["models", "offerings"]) {
     });
   }
 }
+
+test("brand icons public renderer reads family changes from the site configuration", async () => {
+  const capabilities = normalizedCapabilityFixture();
+  capabilities.families[0].identifier = "replacement-family";
+  capabilities.models[0].family = "replacement-family";
+  await withCapabilityServer(200, capabilities, async (capabilitiesURL) => {
+    const fixture = await siteFixture();
+    try {
+      const mappings = { providers: { deepseek: "deepseek-color" }, families: { "replacement-family": null } };
+      await writeFile(path.join(fixture.source, mappingPath), JSON.stringify(mappings));
+      await renderFixture(fixture, capabilitiesURL);
+      const html = await readFile(path.join(fixture.output, "index.html"), "utf8");
+      expect(html).toContain('data-route-family="replacement-family"');
+      expect(html).not.toContain('data-brand-id="replacement-family"');
+      expect(html).toContain('data-brand-id="deepseek"');
+    } finally {
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  });
+});
+
+test("brand icons public renderer rejects malformed mapping configuration", async () => {
+  await withCapabilityServer(200, normalizedCapabilityFixture(), async (capabilitiesURL) => {
+    const fixture = await siteFixture();
+    try {
+      await writeFile(path.join(fixture.source, mappingPath), JSON.stringify({ providers: {}, families: [] }));
+      await expect(renderFixture(fixture, capabilitiesURL)).rejects.toThrow(/brand_icon_mappings_invalid/u);
+    } finally {
+      await rm(fixture.root, { recursive: true, force: true });
+    }
+  });
+});
 
 test("brand icons public renderer rejects an unmapped runtime family", async () => {
   const capabilities = normalizedCapabilityFixture();
@@ -409,6 +442,7 @@ async function siteFixture() {
     "utf8",
   );
   await cp(path.join(repositoryRoot, "site/assets/llm-proxy/img/brands"), path.join(source, "assets/llm-proxy/img/brands"), { recursive: true });
+  await cp(path.join(repositoryRoot, "tests/testdata/protocol/brandIconMappings.json"), path.join(source, mappingPath));
   return { root, source, output: path.join(root, "output") };
 }
 

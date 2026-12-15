@@ -27,15 +27,12 @@ An incomplete result returns a provider error after resource cleanup.
 
 ## Prices
 
-As verified on November 28, 2026, both models have these standard USD rates per million tokens.
+Both models use the following [standard rates](https://aistudio.google.com/docs/pricing) in USD per million tokens. The catalog contains both schedules. The prepaid admission tests exercise the instant before the change and the first instant of the new schedule.
 
-| Input | Output | Cache read | Cache storage per hour |
-| --- | --- | --- | --- |
-| 0.75 | 3.75 | 0.075 | 0.50 |
-
-These prices apply through December 31, 2026.
-Google lists rates of 1.50, 7.50, 0.15, and 1.00 from January 1, 2027.
-The catalog records the current rates and verification date.
+| Effective period (UTC) | Input | Output | Cache read | Cache storage per hour |
+| --- | ---: | ---: | ---: | ---: |
+| Through December 31, 2026 | 0.75 | 3.75 | 0.075 | 0.50 |
+| From January 1, 2027 | 1.50 | 7.50 | 0.15 | 1.00 |
 
 ## Acceptance
 

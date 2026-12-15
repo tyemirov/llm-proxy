@@ -1,5 +1,13 @@
 # GPT-6 Astra
 
+## GPT-6.3 Astra
+
+Select `openai/gpt-6.3-astra` for text and image requests with Responses. The proxy supports the same reasoning efforts and token limits as `gpt-6.2-astra`. Both remain selectable. The default and verification model remain `gpt-6.2-sol`. See the [GPT-6 route table](gpt62-sol.md) for limits, price tiers and the stored selection policy.
+
+On December 14, 2026, OpenAI returned both Astra identifiers. A disposable tenant discovered both models. Exact GPT-6.3 requests passed with omitted effort, all five explicit efforts, ordered PNG and JPEG inputs, strict schema output, caller functions and web search. Native audio, video and persistent reasoning are outside this proxy offering. [GPT-6.3 Astra specification](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+
+## Original GPT-6 Astra
+
 F061 adds the enabled `openai/gpt-6-astra` offering.
 Select this exact model in a tenant profile or a public request.
 The existing OpenAI key and Responses transport apply to this model.
@@ -55,13 +63,14 @@ Use these commands for focused checks:
 
 ```sh
 make test-astra
-LLM_PROXY_LIVE_REASONING_MATRIX=true make test-live-provider-candidate \
-  LIVE_CANDIDATE_MODEL=openai/gpt-6-astra
-make test-live-provider-candidate-media LIVE_CANDIDATE_MODEL=openai/gpt-6-astra
+export LLM_PROXY_LIVE_OPENAI_MODEL=gpt-6.3-astra
+LLM_PROXY_LIVE_PROVIDERS=openai LLM_PROXY_LIVE_REASONING_MATRIX=true make test-live-providers
+LLM_PROXY_LIVE_PROVIDERS=openai make test-live-provider-media
 make test-live-astra-capabilities
 ```
 
 The live commands use the existing `OPENAI_API_KEY` and incur provider charges.
+Set the exact enabled model ID for each run. For an unqualified disabled model, use the [candidate harness](provider-catalog.md#model-activation) first.
 
 ## Sources
 

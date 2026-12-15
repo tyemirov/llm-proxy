@@ -15,12 +15,6 @@ import (
 const (
 	// DefaultPort is the TCP port used by the HTTP server when no explicit port is provided.
 	DefaultPort = 8080
-	// DefaultModel is the model identifier used when the client does not supply one.
-	DefaultModel = "gpt-6.2-sol"
-	// DefaultProvider is the provider identifier used when the client does not supply one.
-	DefaultProvider = ProviderNameOpenAI
-	// DefaultTranscriptionProvider is the provider used when /dictate does not supply one.
-	DefaultTranscriptionProvider = ProviderNameOpenAI
 
 	// DefaultRequestTimeoutSeconds is the request work budget used when the client omits one.
 	DefaultRequestTimeoutSeconds = 360
@@ -45,7 +39,6 @@ const (
 	DefaultMediaOperationClaimRenewalSeconds = 20
 	// DefaultDictatorMediaOperationWorkers is the isolated Dictator worker count.
 	DefaultDictatorMediaOperationWorkers = 1
-	DefaultTranscriptionModel            = "gpt-transcribe"
 	DefaultMaxInputAudioBytes            = 25 * 1024 * 1024
 	DefaultManagementJWTIssuer           = "tauth"
 	// DefaultManagementUsageQueueSize is the number of managed usage events retained for asynchronous persistence.

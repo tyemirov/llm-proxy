@@ -63,6 +63,7 @@ type dictatorProtocolObservation struct {
 type dictatorMediaOperationAdapter struct {
 	provider       string
 	model          string
+	upstreamModel  string
 	voiceAuthority string
 	protocol       dictatorProtocol
 	assets         *tenantAssetStore
@@ -96,23 +97,21 @@ type dictatorCanonicalControls struct {
 	IncludeTimeline     bool     `json:"include_timeline,omitempty"`
 }
 
-func newDictatorMediaOperationAdapter(provider, model string, protocol dictatorProtocol, assets *tenantAssetStore, store *mediaOperationStore, pollInterval time.Duration) (*dictatorMediaOperationAdapter, error) {
-	if protocol == nil || assets == nil || store == nil || pollInterval <= 0 {
-		return nil, errors.New("invalid Dictator adapter configuration")
-	}
-	return &dictatorMediaOperationAdapter{provider: provider, model: model, protocol: protocol, assets: assets, store: store, pollInterval: pollInterval}, nil
-}
-
 func (adapter *dictatorMediaOperationAdapter) DiscoverMediaVoices(requestContext context.Context, _ string, _ MediaVoiceQuery) (MediaVoiceDiscovery, error) {
 	voices, err := adapter.protocol.DiscoverVoices(requestContext)
 	return MediaVoiceDiscovery{Authority: adapter.voiceAuthority, Voices: voices}, err
+}
+
+// A public selector can be remapped independently of the native engine.
+func dictatorExecutionBinding(upstreamModel string) string {
+	return CatalogProtocolDictatorSpeechV1 + ":" + upstreamModel
 }
 
 func (adapter *dictatorMediaOperationAdapter) Validate(_ context.Context, request MediaOperationAdapterRequest) (MediaOperationValidatedRequest, error) {
 	if request.Provider != adapter.provider || request.Model != adapter.model {
 		return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 	}
-	input, controls, validationError := validateDictatorOperation(adapter.model, request.Capability, request.Input, request.Controls)
+	input, controls, validationError := validateDictatorOperation(adapter.upstreamModel, request.Capability, request.Input, request.Controls)
 	if validationError != nil {
 		return MediaOperationValidatedRequest{}, validationError
 	}
@@ -125,7 +124,10 @@ func (adapter *dictatorMediaOperationAdapter) Validate(_ context.Context, reques
 		}
 		inputAssets = append(inputAssets, input.AudioAssetID)
 	}
-	return MediaOperationValidatedRequest{InputAssetIDs: inputAssets, Input: canonicalInput, Controls: canonicalControls}, nil
+	return MediaOperationValidatedRequest{
+		InputAssetIDs: inputAssets, Input: canonicalInput, Controls: canonicalControls,
+		ExecutionBinding: dictatorExecutionBinding(adapter.upstreamModel),
+	}, nil
 }
 
 func (adapter *dictatorMediaOperationAdapter) Execute(requestContext context.Context, request MediaOperationExecutionRequest) MediaOperationExecutionResult {
@@ -268,13 +270,36 @@ func dictatorWhisperSizeForModel(model string) (string, bool) {
 	}
 }
 
-func dictatorIsSpeechSynthesisModel(model string) bool {
-	return model == "qwen3-tts" || model == "silero-ru"
+// Dictator uses a native Whisper size or a synthesis engine enum. Only the
+// upstream binding identifies the engine. Public selectors remain opaque.
+func dictatorSupportsOperation(upstreamModel, operation string) bool {
+	switch operation {
+	case ModelOperationAudioTranscription, ModelOperationAudioDiarization, ModelOperationAudioAlignment, ModelOperationSubtitleCreation, ModelOperationVoiceExtraction:
+		_, supported := dictatorWhisperSizeForModel(upstreamModel)
+		return supported
+	case ModelOperationSpeechGeneration:
+		_, supported := dictatorSynthesisEngineForModel(upstreamModel)
+		return supported
+	default:
+		return false
+	}
 }
 
-func validateDictatorOperation(model string, capability string, rawInput json.RawMessage, rawControls json.RawMessage) (dictatorCanonicalInput, dictatorCanonicalControls, error) {
+func validateDictatorOffering(offering ProviderOffering, field string) error {
+	for _, operation := range offering.Operations {
+		if !dictatorSupportsOperation(offering.ProviderModel, operation) {
+			return fmt.Errorf("%w: field=%s.provider_model model=%s operation=%s reason=unsupported_dictator_engine", ErrInvalidModelCatalog, field, offering.Model, operation)
+		}
+	}
+	return nil
+}
+
+func validateDictatorOperation(upstreamModel string, capability string, rawInput json.RawMessage, rawControls json.RawMessage) (dictatorCanonicalInput, dictatorCanonicalControls, error) {
 	var input dictatorCanonicalInput
 	var controls dictatorCanonicalControls
+	if !dictatorSupportsOperation(upstreamModel, catalogOperationForMediaCapability(capability)) {
+		return input, controls, errMediaOperationInvalid
+	}
 	if capability == llmproxycontract.MediaCapabilityAudioVoiceExtract {
 		duration := float64(dictatorExtractionDurationSeconds)
 		controls.DurationSeconds = &duration
@@ -299,63 +324,38 @@ func validateDictatorOperation(model string, capability string, rawInput json.Ra
 	if capability != llmproxycontract.MediaCapabilityAudioVoiceExtract && controls.DurationSeconds != nil {
 		return input, controls, errMediaOperationInvalid
 	}
-	switch capability {
-	case llmproxycontract.MediaCapabilityAudioTranscribe:
-		if dictatorIsSpeechSynthesisModel(model) {
+	if capability == llmproxycontract.MediaCapabilityAudioDiarize || capability == llmproxycontract.MediaCapabilityAudioVoiceExtract {
+		size, _ := dictatorWhisperSizeForModel(upstreamModel)
+		if controls.ModelSize != "" && controls.ModelSize != size {
 			return input, controls, errMediaOperationInvalid
 		}
+		controls.ModelSize = size
+	}
+	switch capability {
+	case llmproxycontract.MediaCapabilityAudioTranscribe:
 		if !validAudio || !dictatorInputOnlyAudio(input) || !validDictatorLanguageSelection(controls) || !dictatorControlsOnlyLanguage(controls) {
 			return input, controls, errMediaOperationInvalid
 		}
 	case llmproxycontract.MediaCapabilityAudioDiarize:
-		if _, sizeOK := dictatorWhisperSizeForModel(model); sizeOK {
-			if controls.ModelSize == "" {
-				controls.ModelSize, _ = dictatorWhisperSizeForModel(model)
-			} else if derived, _ := dictatorWhisperSizeForModel(model); controls.ModelSize != derived {
-				return input, controls, errMediaOperationInvalid
-			}
-		} else if dictatorIsSpeechSynthesisModel(model) || controls.ModelSize == "" {
-			return input, controls, errMediaOperationInvalid
-		}
 		if !validAudio || !dictatorInputOnlyAudio(input) || !validDictatorLanguageSelection(controls) || (controls.UtteranceGapSeconds != nil && *controls.UtteranceGapSeconds < 0) || controls.RemovePunctuation || controls.Granularity != "" || controls.GroupSize != 0 || controls.TextFormat != "" || controls.SampleRateHz != 0 || controls.MaxDurationSeconds != 0 || controls.IncludeTimeline {
 			return input, controls, errMediaOperationInvalid
 		}
 	case llmproxycontract.MediaCapabilityAudioAlign:
-		if dictatorIsSpeechSynthesisModel(model) {
-			return input, controls, errMediaOperationInvalid
-		}
 		if !validAudio || input.Transcript == "" || input.Text != "" || input.VoiceID != "" || input.DisplayName != "" || input.Language != "" || controls.DetectLanguage || controls.Language == "" || controls.Granularity != "" || controls.GroupSize != 0 || controls.ModelSize != "" || controls.UtteranceGapSeconds != nil || controls.TextFormat != "" || controls.SampleRateHz != 0 || controls.MaxDurationSeconds != 0 || controls.IncludeTimeline {
 			return input, controls, errMediaOperationInvalid
 		}
 	case llmproxycontract.MediaCapabilitySubtitlesCreate:
-		if dictatorIsSpeechSynthesisModel(model) {
-			return input, controls, errMediaOperationInvalid
-		}
 		if !validAudio || input.Text != "" || input.VoiceID != "" || input.DisplayName != "" || input.Language != "" || !validDictatorLanguageSelection(controls) || (controls.Granularity != "word" && controls.Granularity != "sentence") || controls.GroupSize <= 0 || controls.RemovePunctuation || controls.ModelSize != "" || controls.UtteranceGapSeconds != nil || controls.TextFormat != "" || controls.SampleRateHz != 0 || controls.MaxDurationSeconds != 0 || controls.IncludeTimeline {
 			return input, controls, errMediaOperationInvalid
 		}
 	case llmproxycontract.MediaCapabilityAudioSpeechGenerate:
-		if _, sizeOK := dictatorWhisperSizeForModel(model); sizeOK {
-			return input, controls, errMediaOperationInvalid
-		}
 		if input.AudioAssetID != "" || input.Transcript != "" || input.Text == "" || !mediaVoiceIdentifierPattern.MatchString(input.VoiceID) || input.DisplayName != "" || input.Language != "" || (controls.TextFormat != "plain" && controls.TextFormat != "ssml") || (controls.SampleRateHz != 24000 && controls.SampleRateHz != 48000) || controls.MaxDurationSeconds < 0 || controls.Language == "" || controls.DetectLanguage || controls.RemovePunctuation || controls.Granularity != "" || controls.GroupSize != 0 || controls.ModelSize != "" || controls.UtteranceGapSeconds != nil {
 			return input, controls, errMediaOperationInvalid
 		}
 	case llmproxycontract.MediaCapabilityAudioVoiceExtract:
-		if _, sizeOK := dictatorWhisperSizeForModel(model); sizeOK {
-			if controls.ModelSize == "" {
-				controls.ModelSize, _ = dictatorWhisperSizeForModel(model)
-			} else if derived, _ := dictatorWhisperSizeForModel(model); controls.ModelSize != derived {
-				return input, controls, errMediaOperationInvalid
-			}
-		} else if dictatorIsSpeechSynthesisModel(model) || controls.ModelSize == "" {
-			return input, controls, errMediaOperationInvalid
-		}
 		if controls.DurationSeconds == nil || *controls.DurationSeconds <= 0 || !validAudio || input.Transcript == "" || input.Text != "" || input.VoiceID != "" || input.DisplayName == "" || input.Language == "" || controls.Language != "" || controls.DetectLanguage || controls.RemovePunctuation || controls.Granularity != "" || controls.GroupSize != 0 || controls.UtteranceGapSeconds != nil || controls.TextFormat != "" || controls.SampleRateHz != 0 || controls.MaxDurationSeconds != 0 || controls.IncludeTimeline {
 			return input, controls, errMediaOperationInvalid
 		}
-	default:
-		return input, controls, errMediaOperationInvalid
 	}
 	return input, controls, nil
 }

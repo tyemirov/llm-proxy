@@ -24,7 +24,7 @@ Its declared limit follows the current native equivalence with Flash v2.5.
 
 Use the common media operation API with an owned voice reference and nonempty text.
 Set `output_format` and `timestamps` explicitly.
-Optional controls preserve stability, similarity, style, speaker boost, speed, seed, language, and normalization.
+Use the controls returned for the exact model by `GET /model/v1/capabilities`. Flash v2.5 and Turbo v2.5 omit `style` and `use_speaker_boost`. An explicit zero or false value still requests the control. Unsupported controls return HTTP 400 before dispatch.
 The catalog declares the supported languages and account-dependent controls for each model.
 
 The current native API does not support `language_code` for Multilingual v2.
@@ -69,10 +69,15 @@ Native dialogue probes passed on v4 HTTP, including two voice segments in the ti
 
 ## Speech Conversion
 
-The `audio.speech.convert` capability supports these exact source models:
+The `audio.speech.convert` capability supports the following models.
 
+- `eleven_voice_changer_v2` (catalog default)
 - `eleven_english_sts_v2`
 - `eleven_multilingual_sts_v2`
+
+Voice Changer v2 exposes output and input format, stability, similarity boost, seed and background noise removal. The older conversion models also support style and speaker boost. Use an explicit older selector for requests that require those controls. [ElevenLabs deprecations](https://elevenlabs.io/docs/overview/models#deprecated-models) cover those selectors and Turbo v2.5. M031R retains them while callers migrate.
+
+On December 14, 2026, a disposable tenant used a premade voice for Flash v2.5 generation and Voice Changer v2 conversion. Both operations produced decodable MP3 audio. Repeating each idempotency key returned the original operation and output asset.
 
 Create a media operation through `POST /model/v1/operations`.
 Set the provider and exact model from authenticated capability discovery.
@@ -159,12 +164,12 @@ Repeated requests with the same idempotency key return the same operation.
 
 ## Validation Scope
 
-Public HTTP tests cover both conversion models and all 28 formats under two catalog provider identities.
+The shipped catalog tests dispatch every enabled generation and conversion model and verify usage, replay and settlement with controlled prices. Protocol tests exercise the conversion formats and control combinations under two provider identities.
 They check multipart fields, exact bytes, artifact interpretation, private identifiers, account changes, cancellation, and restart behavior.
 The tests use a local native protocol server.
 They establish gateway behavior under controlled responses, not live account availability or audio quality.
 
-Speech tests cover all six source models, owned dictionary and continuity references, timestamps, formats, and every source pacing interval.
+Speech protocol tests cover owned dictionary and continuity references, timestamps, formats, and every source pacing interval.
 History, voice-library operations, music methods, imports, and consumer acceptance remain open under F026.
 The complete source inventory is in [media provider completeness](media-provider-completeness.md).
 

@@ -23,9 +23,9 @@ On November 28, 2026, the disposable proxy passed key verification, omitted and 
 
 The fixed phrase text probe returned an HTTP 200 answer that did not follow the fixture wording. The replacement probe asked a short factual question and checked the semantic answer and measured usage for each effort. The existing Grok 4.3 default continues to select exact `grok-4.3`.
 
-## Grok 4.6 candidate
+## Grok 4.6
 
-F048 adds `grok-4.6` as a disabled xAI offering in the existing Grok family.
+The exact `xai/grok-4.6` offering uses the existing Grok family and Responses transport.
 The provider default remains `grok-4.3`.
 The model was released on August 12, 2026.
 
@@ -51,7 +51,7 @@ The proxy retains its own request and asset admission limits.
 
 ## Standard prices
 
-Prices are USD per million tokens, verified on September 5, 2026.
+Prices are USD per million tokens, checked on December 14, 2026.
 
 | Input-token count | Input | Output | Cache read |
 |---|---:|---:|---:|
@@ -64,27 +64,9 @@ The catalog records both price tiers with explicit input-token conditions.
 ## Qualification
 
 Local HTTP tests verify exact model dispatch, effort, images, structured output, usage, private reasoning, and function-call continuation.
-Public discovery excludes this candidate.
-These tests use a local provider protocol implementation.
+On December 14, 2026, the account listed the exact model and the disposable proxy verified the key. A fixed wording check failed on an HTTP 200 response. A short factual question then passed with omitted effort and each explicit effort. All five requests reported positive, consistent usage. The highest effort request was `R4ZOFOHNBSTHAA7MOVW3E3CDDA`.
 
-`XAI_API_KEY` is absent from the process and all six private repository environment files.
-The disposable candidate command stops with `required catalog environment is not set: XAI_API_KEY`.
-No live Grok 4.6 request ran.
-
-After the operator configures the key, run these checks:
-
-```sh
-LLM_PROXY_LIVE_REASONING_MATRIX=true make test-live-provider-candidate \
-  LIVE_CANDIDATE_MODEL=xai/grok-4.6 LIVE_ENV_FILE=configs/.env
-make test-live-provider-candidate-media \
-  LIVE_CANDIDATE_MODEL=xai/grok-4.6 LIVE_ENV_FILE=configs/.env
-```
-
-The first command verifies the key and all catalog efforts in a disposable proxy.
-The second command verifies image input.
-Live structured output and a complete function-call round trip also require acceptance evidence before activation.
-Keep the model disabled until all provider checks pass.
-Production deployment belongs to the operator.
+Ordered PNG and JPEG inputs, strict schema output and a two-turn caller function request also passed. The second turn returned the code supplied by the caller. Public and tenant discovery both listed the enabled route. The absence of a separate output ceiling prevents prepaid admission.
 
 ## Sources
 

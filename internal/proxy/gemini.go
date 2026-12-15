@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -118,6 +117,24 @@ type geminiFile struct {
 	URI        string `json:"uri"`
 	State      string `json:"state"`
 }
+
+// These fixed codes describe rejected provider metadata in private logs only.
+type geminiFileFailure string
+
+const (
+	geminiFileResponseInvalid geminiFileFailure = "gemini_file.response"
+	geminiFileIdentityInvalid geminiFileFailure = "gemini_file.identity"
+	geminiFileSizeInvalid     geminiFileFailure = "gemini_file.size"
+	geminiFileMIMEInvalid     geminiFileFailure = "gemini_file.mime_type"
+	geminiFileDigestEncoding  geminiFileFailure = "gemini_file.digest_encoding"
+	geminiFileDigestMismatch  geminiFileFailure = "gemini_file.digest_mismatch"
+	geminiFileStateInvalid    geminiFileFailure = "gemini_file.state"
+)
+
+func (failure geminiFileFailure) Error() string                  { return ErrProviderAPI.Error() }
+func (failure geminiFileFailure) Unwrap() error                  { return ErrProviderAPI }
+func (failure geminiFileFailure) providerFailureRetryable() bool { return false }
+func (failure geminiFileFailure) providerFailureCodes() []string { return []string{string(failure)} }
 
 type geminiUploadedFile struct {
 	name string
@@ -599,14 +616,16 @@ func (client *geminiInteractionsClient) uploadGeminiFile(parentContext context.C
 			return uploadedFile, parentContext.Err()
 		case <-waitTimer.C:
 		}
-		file, parseError = client.getGeminiFile(parentContext, apiKey, baseURL, file.Name, attachment)
+		file, parseError = client.getGeminiFile(parentContext, apiKey, baseURL, uploadedFile.name, attachment)
 		if parseError != nil {
 			return uploadedFile, parseError
 		}
-		uploadedFile = geminiUploadedFile{name: file.Name, uri: file.URI}
+		if file.Name != uploadedFile.name || file.URI != uploadedFile.uri {
+			return uploadedFile, geminiFileIdentityInvalid
+		}
 	}
 	if file.State != geminiFileStateActive {
-		return uploadedFile, ErrProviderAPI
+		return uploadedFile, geminiFileStateInvalid
 	}
 	return uploadedFile, nil
 }
@@ -627,7 +646,7 @@ func (client *geminiInteractionsClient) getGeminiFile(parentContext context.Cont
 	}
 	var file geminiFile
 	if decodeError := json.Unmarshal(responseBytes, &file); decodeError != nil {
-		return geminiFile{}, ErrProviderAPI
+		return geminiFile{}, geminiFileResponseInvalid
 	}
 	return validatedGeminiFileObject(file, attachment, baseURL)
 }
@@ -635,17 +654,28 @@ func (client *geminiInteractionsClient) getGeminiFile(parentContext context.Cont
 func validatedGeminiFile(responseBytes []byte, attachment *messageMedia, baseURL string) (geminiFile, error) {
 	var response geminiFileResponse
 	if decodeError := json.Unmarshal(responseBytes, &response); decodeError != nil {
-		return geminiFile{}, ErrProviderAPI
+		return geminiFile{}, geminiFileResponseInvalid
 	}
 	return validatedGeminiFileObject(response.File, attachment, baseURL)
 }
 
 func validatedGeminiFileObject(file geminiFile, attachment *messageMedia, baseURL string) (geminiFile, error) {
-	sizeBytes, sizeError := strconv.ParseInt(file.SizeBytes, 10, 64)
-	digestBytes, digestError := base64.StdEncoding.DecodeString(file.SHA256Hash)
-	expectedDigest, expectedDigestError := hex.DecodeString(attachment.contentSHA256)
-	if sizeError != nil || sizeBytes != attachment.sizeBytes || digestError != nil || expectedDigestError != nil || !bytes.Equal(digestBytes, expectedDigest) || file.MIMEType != geminiMediaMIME(attachment.mimeType) || !geminiFileNamePattern.MatchString(file.Name) || !providerOwnedFileURI(file.URI, baseURL, file.Name) {
-		return geminiFile{}, ErrProviderAPI
+	if !geminiFileNamePattern.MatchString(file.Name) || !providerOwnedFileURI(file.URI, baseURL, file.Name) {
+		return geminiFile{}, geminiFileIdentityInvalid
+	}
+	if file.SizeBytes != strconv.FormatInt(attachment.sizeBytes, 10) {
+		return geminiFile{}, geminiFileSizeInvalid
+	}
+	if file.MIMEType != geminiMediaMIME(attachment.mimeType) {
+		return geminiFile{}, geminiFileMIMEInvalid
+	}
+	// The Files API base64-encodes the lowercase hexadecimal digest text.
+	digest, err := base64.StdEncoding.DecodeString(file.SHA256Hash)
+	if err != nil || !canonicalSHA256(string(digest)) || file.SHA256Hash != base64.StdEncoding.EncodeToString(digest) {
+		return geminiFile{}, geminiFileDigestEncoding
+	}
+	if string(digest) != attachment.contentSHA256 {
+		return geminiFile{}, geminiFileDigestMismatch
 	}
 	return file, nil
 }
@@ -734,8 +764,8 @@ func providerOwnedFileURI(candidate string, baseURL string, fileName string) boo
 	if !providerOwnedURL(candidate, baseURL) {
 		return false
 	}
-	candidateURL, parseError := url.Parse(candidate)
-	return parseError == nil && strings.HasSuffix(strings.TrimRight(candidateURL.Path, "/"), "/"+fileName)
+	expected, err := geminiFileResourceURL(baseURL, fileName)
+	return err == nil && candidate == expected
 }
 
 func (messages chatMessages) geminiInteractionInput(mediaURIs []string) ([]geminiInteractionStep, string, error) {

@@ -482,41 +482,152 @@ func TestOpenAPIContractEnforcesExactDictatorMediaOperations(t *testing.T) {
 	if loadError != nil {
 		t.Fatalf("load canonical OpenAPI contract: %v", loadError)
 	}
-	assetID := "ast_0123456789abcdef0123456789abcdef"
-	voiceID := "voi_0123456789abcdef0123456789abcdef"
-	testCases := []struct {
-		name      string
-		body      string
-		wantValid bool
+	const assetID = "ast_0123456789abcdef0123456789abcdef"
+	const voiceID = "voi_0123456789abcdef0123456789abcdef"
+	for _, operation := range []struct {
+		capability                       string
+		input, controls, invalidControls map[string]any
 	}{
-		{name: "transcription", body: `{"capability":"audio.transcribe","provider":"dictator","model":"whisper-base","input":{"audio_asset_id":"` + assetID + `"},"controls":{"detect_language":true}}`, wantValid: true},
-		{name: "diarization", body: `{"capability":"audio.diarize","provider":"dictator","model":"whisper-large-v3","input":{"audio_asset_id":"` + assetID + `"},"controls":{"language":"en-US","model_size":"large-v3","utterance_gap_seconds":0.4}}`, wantValid: true},
-		{name: "alignment", body: `{"capability":"audio.align","provider":"dictator","model":"whisper-base","input":{"audio_asset_id":"` + assetID + `","transcript":"Aligned words."},"controls":{"language":"en-US","remove_punctuation":true}}`, wantValid: true},
-		{name: "subtitles", body: `{"capability":"subtitles.create","provider":"dictator","model":"whisper-base","input":{"audio_asset_id":"` + assetID + `","transcript":"Subtitle words."},"controls":{"language":"en-US","granularity":"sentence","group_size":2}}`, wantValid: true},
-		{name: "speech", body: `{"capability":"audio.speech.generate","provider":"dictator","model":"qwen3-tts","input":{"text":"Speak this.","voice_id":"` + voiceID + `"},"controls":{"language":"en-US","text_format":"plain","sample_rate_hz":48000,"include_timeline":true,"max_duration_seconds":30}}`, wantValid: true},
-		{name: "voice extraction", body: `{"capability":"audio.voice.extract","provider":"dictator","model":"whisper-large-v3","input":{"audio_asset_id":"` + assetID + `","transcript":"Reference words.","display_name":"Narrator","language":"en-US"},"controls":{"model_size":"large-v3"}}`, wantValid: true},
-		{name: "missing language selector", body: `{"capability":"audio.transcribe","provider":"dictator","model":"whisper-base","input":{"audio_asset_id":"` + assetID + `"},"controls":{}}`},
-		{name: "irrelevant speech control", body: `{"capability":"audio.speech.generate","provider":"dictator","model":"qwen3-tts","input":{"text":"Speak this.","voice_id":"` + voiceID + `"},"controls":{"language":"en-US","text_format":"plain","sample_rate_hz":48000,"model_size":"large"}}`},
-		{name: "non Dictator provider", body: `{"capability":"audio.align","provider":"xai","model":"whisper-base","input":{"audio_asset_id":"` + assetID + `","transcript":"Aligned words."},"controls":{"language":"en-US"}}`},
-	}
-	for _, testCase := range testCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			body := []byte(testCase.body)
-			request := httptest.NewRequest(http.MethodPost, llmproxycontract.MediaOperationsPath, bytes.NewReader(body))
-			request.Header.Set("Content-Type", "application/json")
-			request.Header.Set("Idempotency-Key", "openapi-dictator-"+strings.ReplaceAll(testCase.name, " ", "-"))
-			validationError := contract.ValidateRequest(llmproxycontract.MediaOperationsPath, request.Method, request, body)
-			if testCase.wantValid && validationError != nil {
-				t.Fatalf("valid request rejected: %v", validationError)
+		{
+			capability:      "audio.transcribe",
+			input:           map[string]any{"audio_asset_id": assetID},
+			controls:        map[string]any{"detect_language": true},
+			invalidControls: map[string]any{},
+		},
+		{
+			capability:      "audio.diarize",
+			input:           map[string]any{"audio_asset_id": assetID},
+			controls:        map[string]any{"language": "en-US", "model_size": "large-v3", "utterance_gap_seconds": 0.4},
+			invalidControls: map[string]any{"language": "en-US", "detect_language": true},
+		},
+		{
+			capability:      "audio.align",
+			input:           map[string]any{"audio_asset_id": assetID, "transcript": "Aligned words."},
+			controls:        map[string]any{"language": "en-US", "remove_punctuation": true},
+			invalidControls: map[string]any{"detect_language": true},
+		},
+		{
+			capability:      "subtitles.create",
+			input:           map[string]any{"audio_asset_id": assetID, "transcript": "Subtitle words."},
+			controls:        map[string]any{"language": "en-US", "granularity": "sentence", "group_size": 2},
+			invalidControls: map[string]any{"language": "en-US", "granularity": "sentence", "group_size": 0},
+		},
+		{
+			capability:      "audio.speech.generate",
+			input:           map[string]any{"text": "Speak this.", "voice_id": voiceID},
+			controls:        map[string]any{"language": "en-US", "text_format": "plain", "sample_rate_hz": 48000, "include_timeline": true, "max_duration_seconds": 30},
+			invalidControls: map[string]any{"language": "en-US", "text_format": "plain", "sample_rate_hz": 48000, "model_size": "large"},
+		},
+		{
+			capability:      "audio.voice.extract",
+			input:           map[string]any{"audio_asset_id": assetID, "transcript": "Reference words.", "display_name": "Narrator", "language": "en-US"},
+			controls:        map[string]any{"model_size": "large-v3"},
+			invalidControls: map[string]any{"duration_seconds": 0},
+		},
+	} {
+		t.Run(operation.capability, func(t *testing.T) {
+			payload := map[string]any{
+				"capability": operation.capability,
+				"provider":   "dictator",
+				"model":      "catalog-" + operation.capability,
+				"input":      operation.input,
+				"controls":   operation.controls,
 			}
-			if !testCase.wantValid && validationError == nil {
-				t.Fatal("invalid request accepted")
+			check := func(name string, wantValid bool) {
+				t.Helper()
+				body, err := json.Marshal(payload)
+				if err != nil {
+					t.Fatal(err)
+				}
+				request := httptest.NewRequest(http.MethodPost, llmproxycontract.MediaOperationsPath, bytes.NewReader(body))
+				request.Header.Set("Content-Type", "application/json")
+				request.Header.Set("Idempotency-Key", "openapi-dictator-"+operation.capability)
+				err = contract.ValidateRequest(llmproxycontract.MediaOperationsPath, request.Method, request, body)
+				if (err == nil) != wantValid {
+					t.Errorf("%s: want valid=%v, got %v", name, wantValid, err)
+				}
+			}
+			check("catalog selector", true)
+			payload["controls"] = operation.invalidControls
+			check("invalid native controls", false)
+			payload["controls"] = operation.controls
+			payload["provider"] = "xai"
+			check("non Dictator provider", false)
+			payload["provider"] = "dictator"
+			payload["model"] = ""
+			check("empty selector", false)
+			delete(payload, "model")
+			check("omitted selector", false)
+		})
+	}
+}
+
+func TestOpenAPIContractModelDiscoveryIDs(t *testing.T) {
+	contract, err := openapitest.Load(filepath.Join("..", "..", openapitest.CanonicalDocumentPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers := make(http.Header)
+	headers.Set("Content-Type", "application/json")
+	headers.Set("Cache-Control", "no-store")
+	headers.Set("X-LLM-Proxy-Request-ID", "model-discovery")
+	headers.Set("X-Request-ID", "model-discovery")
+	for _, scenario := range []struct {
+		name        string
+		id          any
+		text, valid bool
+	}{
+		{"text", "provider/model", true, true},
+		{"dictation", "provider/transcriber", false, true},
+		{"typed decision", "decision-v2", false, true},
+		{"bare text", "model", true, false},
+		{"empty", "", false, false},
+		{"missing provider", "/model", false, false},
+		{"missing model", "provider/", false, false},
+		{"non-string", 4, false, false},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			record := map[string]any{"id": scenario.id, "object": "model", "owned_by": "publisher", "created": 1}
+			if scenario.text {
+				record["llm_proxy_text_offering"] = openAPIProviderOffering([]any{"text"}, "")
+			}
+			body, err := json.Marshal(map[string]any{"object": "list", "data": []any{record}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = contract.ValidateResponse("/v1/models", http.MethodGet, http.StatusOK, headers, body)
+			if (err == nil) != scenario.valid {
+				t.Fatalf("want valid=%v, got %v", scenario.valid, err)
 			}
 		})
 	}
 }
 
-func TestOpenAPIContractEnforcesProviderOfferingMediaLifecycleRelationship(t *testing.T) {
+func TestOpenAPIContractRequiresQualifiedOpenAIRequestModels(t *testing.T) {
+	for _, scenario := range []struct {
+		schema  string
+		payload map[string]any
+	}{
+		{"OpenAIChatRequest", map[string]any{"messages": []any{map[string]any{"role": "user", "content": "Hello"}}}},
+		{"OpenAIResponsesRequest", map[string]any{"input": "Hello"}},
+		{"OpenAITranscriptionRequest", map[string]any{"file": "audio"}},
+	} {
+		t.Run(scenario.schema, func(t *testing.T) {
+			schema := openAPIComponentSchema(t, scenario.schema)
+			scenario.payload["model"] = "provider/model"
+			if err := schema.Validate(scenario.payload); err != nil {
+				t.Fatalf("qualified model rejected: %v", err)
+			}
+			scenario.payload["model"] = "model"
+			if err := schema.Validate(scenario.payload); err == nil {
+				t.Fatal("bare model accepted")
+			}
+		})
+	}
+}
+
+func openAPIComponentSchema(t *testing.T, name string) *jsonschema.Schema {
+	t.Helper()
 	contractPath := filepath.Join("..", "..", openapitest.CanonicalDocumentPath)
 	contractBytes, readError := os.ReadFile(contractPath)
 	if readError != nil {
@@ -527,16 +638,21 @@ func TestOpenAPIContractEnforcesProviderOfferingMediaLifecycleRelationship(t *te
 		t.Fatalf("decode canonical OpenAPI contract: %v", decodeError)
 	}
 	document["$schema"] = "https://json-schema.org/draft/2020-12/schema"
-	document["$ref"] = "#/components/schemas/PublicProviderOffering"
+	document["$ref"] = "#/components/schemas/" + name
+	resource := "urn:llm-proxy:" + name
 	compiler := jsonschema.NewCompiler()
-	if resourceError := compiler.AddResource("urn:llm-proxy:public-provider-offering", document); resourceError != nil {
-		t.Fatalf("load public provider offering schema: %v", resourceError)
+	if resourceError := compiler.AddResource(resource, document); resourceError != nil {
+		t.Fatalf("load %s schema: %v", name, resourceError)
 	}
-	schema, compileError := compiler.Compile("urn:llm-proxy:public-provider-offering")
+	schema, compileError := compiler.Compile(resource)
 	if compileError != nil {
-		t.Fatalf("compile public provider offering schema: %v", compileError)
+		t.Fatalf("compile %s schema: %v", name, compileError)
 	}
+	return schema
+}
 
+func TestOpenAPIContractEnforcesProviderOfferingMediaLifecycleRelationship(t *testing.T) {
+	schema := openAPIComponentSchema(t, "PublicProviderOffering")
 	testCases := []struct {
 		name      string
 		offering  map[string]any

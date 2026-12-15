@@ -125,7 +125,7 @@ func testHostedSpeechAuthority(t *testing.T, transition string) {
 		t.Fatal(err)
 	}
 	imageAdapter.tenants.prepaid[ProviderNameDictator] = []prepaidOffering{{Model: ModelNameDictatorQwen3TTS, Operations: []string{ModelOperationSpeechGeneration}}}
-	service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorQwen3TTS)] = &accountDictatorAdapter{provider: ProviderNameDictator, model: ModelNameDictatorQwen3TTS, transport: provider.transports[offering.Transport], tenants: imageAdapter.tenants, store: service.store, assets: service.assets}
+	service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorQwen3TTS)] = &accountDictatorAdapter{provider: ProviderNameDictator, upstreamModel: offering.ProviderModel, model: ModelNameDictatorQwen3TTS, transport: provider.transports[offering.Transport], tenants: imageAdapter.tenants, store: service.store, assets: service.assets}
 	fields := map[string]string{dictatorAddressField: listener.Addr().String(), dictatorTokenField: "hosted-speech-secret", dictatorTLSField: "false"}
 	encrypted, err := imageAdapter.tenants.providerKeyCipher.encryptConnection(rand.Reader, platformCredentialReference("platform-speech", 1), ProviderNameDictator, dictatorTokenField, fields[dictatorTokenField])
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
 	"github.com/tyemirov/llm-proxy/internal/testhttp"
 )
 
@@ -135,7 +136,7 @@ func TestIntegrationModelCatalogRejectsUnsupportedWebSearch(testingInstance *tes
 
 // TestIntegrationGPT56TemperatureSuppression verifies that temperature is omitted and tools retained for GPT-5.6.
 func TestIntegrationGPT56TemperatureSuppression(testingInstance *testing.T) {
-	const currentOpenAIModel = proxy.ModelNameGPT56
+	const currentOpenAIModel = catalogdata.ModelNameGPT56
 
 	gin.SetMode(gin.TestMode)
 	endpoints := proxy.NewEndpoints()

@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -17,6 +16,7 @@ import (
 	"github.com/glebarez/sqlite"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures/catalogdata"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"gopkg.in/yaml.v3"
@@ -435,10 +435,7 @@ func TestHeyGenAvatarFinalCommitFailureKeepsAcceptedIntent(t *testing.T) {
 func TestHeyGenAvatarCatalogRejectsIncompleteServiceComposition(t *testing.T) {
 	for _, operation := range []string{proxy.ModelOperationAvatarCreation, proxy.ModelOperationAvatarVideoGeneration} {
 		t.Run(operation, func(t *testing.T) {
-			data, err := os.ReadFile("../../configs/providers.yml")
-			if err != nil {
-				t.Fatal(err)
-			}
+			data := catalogdata.YAML(t, catalogdata.ProtocolProviders)
 			var document map[string]any
 			if err := yaml.Unmarshal(data, &document); err != nil {
 				t.Fatal(err)

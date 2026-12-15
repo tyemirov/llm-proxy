@@ -1,10 +1,9 @@
 package proxy
 
 import (
-	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,68 +13,17 @@ import (
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
+	"gorm.io/gorm"
 )
 
-func TestHostedSpeechUsageCoversCatalogOfferings(t *testing.T) {
-	registry := internalManagementProviderRegistry()
-	count := 0
-	for _, offering := range internalCanonicalProviderCatalog().ModelCatalog().Offerings {
-		provider := registry.definitions[providerID(offering.Provider)]
-		codec := provider.transports[offering.Transport].responseCodec
-		if codec != CatalogProtocolElevenLabsSpeech && codec != CatalogProtocolElevenLabsConversion {
-			continue
-		}
-		count++
+func TestHostedInventorySpeechUsage(t *testing.T) {
+	for _, route := range hostedInventorySpeechRoutes(t) {
+		offering := route.offering
 		t.Run(offering.Provider+"/"+offering.Model, func(t *testing.T) {
 			database, _, read := newJournalTransactionFixture(t)
-			var calls atomic.Int64
-			upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-				calls.Add(1)
-				var payload struct {
-					Model string `json:"model_id"`
-				}
-				if codec == CatalogProtocolElevenLabsConversion {
-					if err := request.ParseMultipartForm(1 << 20); err != nil {
-						t.Error(err)
-						writer.WriteHeader(http.StatusBadRequest)
-						return
-					}
-					defer request.MultipartForm.RemoveAll()
-					payload.Model = request.FormValue("model_id")
-					file, _, err := request.FormFile("audio")
-					if err != nil {
-						t.Error(err)
-						writer.WriteHeader(http.StatusBadRequest)
-						return
-					}
-					data, err := io.ReadAll(file)
-					file.Close()
-					if err != nil || string(data) != "1234" || request.FormValue("file_format") != "pcm_s16le_16" {
-						t.Errorf("conversion input=%q error=%v", data, err)
-					}
-				} else if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
-					t.Error(err)
-				}
-				if payload.Model != offering.ProviderModel {
-					t.Errorf("speech model=%q", payload.Model)
-				}
-				writer.Header().Set("request-id", "catalog-speech")
-				writer.Header().Set("character-cost", "12.5")
-				if strings.HasSuffix(request.URL.Path, "/with-timestamps") {
-					writer.Header().Set("Content-Type", "application/json")
-					fmt.Fprintf(writer, `{"audio_base64":%q}`, base64.StdEncoding.EncodeToString([]byte("controlled audio")))
-				} else {
-					writer.Header().Set("Content-Type", "audio/mpeg")
-					fmt.Fprint(writer, "controlled audio")
-				}
-			}))
-			t.Cleanup(upstream.Close)
-			server, service, intent := newHostedSpeechUsageFixture(t, database, offering.Provider, offering.Model, upstream.URL)
-			modes := []string{"plain", "timed"}
-			if codec == CatalogProtocolElevenLabsConversion {
-				modes = modes[:1]
-			}
-			for _, mode := range modes {
+			upstream, calls := route.upstream(t)
+			server, service, intent := route.serve(t, database, upstream.URL)
+			for _, mode := range route.modes {
 				body := intent
 				if mode == "timed" {
 					body = strings.Replace(body, `"timestamps":false`, `"timestamps":true`, 1)
@@ -86,27 +34,35 @@ func TestHostedSpeechUsageCoversCatalogOfferings(t *testing.T) {
 				if state := hostedMediaWorkerStatus(t, server, id); state["state"] != MediaOperationStateSucceeded {
 					t.Fatalf("speech output=%v", state)
 				}
-				hostedSpeechHTTP(t, server, mode, body, http.StatusOK)
+				if replay := hostedSpeechHTTP(t, server, mode, body, http.StatusOK); replay["operation_id"] != id {
+					t.Fatal("speech replay changed operation identity")
+				}
 			}
 			pending, err := database.pendingJournalDeliveries(t.Context(), 100)
-			if err != nil || len(pending) != len(modes) || calls.Load() != int64(len(modes)) {
+			if err != nil || len(pending) != len(route.modes) || calls.Load() != int64(len(route.modes)) {
 				t.Fatalf("speech evidence=%v calls=%d error=%v", pending, calls.Load(), err)
 			}
 			for _, observation := range pending {
-				if !strings.Contains(string(observation.Quantities), `"value":"12.5"`) || observation.Completeness != journalUsageComplete {
+				var quantities []journalQuantity
+				if err := json.Unmarshal(observation.Quantities, &quantities); err != nil {
+					t.Fatal(err)
+				}
+				want := journalQuantity{Dimension: "character_cost", Unit: "provider_unit", Value: "12.5"}
+				if len(quantities) != 1 || quantities[0] != want || observation.Completeness != journalUsageComplete || observation.AdapterRevision != offering.WireContract+":1" {
 					t.Fatalf("speech evidence=%+v", observation)
 				}
 			}
-			for _, value := range read("")["requests"].([]any) {
+			requests := read("")["requests"].([]any)
+			if len(requests) != len(route.modes) {
+				t.Fatalf("speech requests=%d want=%d", len(requests), len(route.modes))
+			}
+			for _, value := range requests {
 				entry := value.(map[string]any)
-				if entry["usage_state"] != string(journalUsageComplete) {
+				if entry["provider"] != offering.Provider || entry["model"] != offering.Model || entry["operation"] != route.operation || entry["catalog_revision"] != route.catalog.modelCatalog.Revision || entry["usage_state"] != string(journalUsageComplete) {
 					t.Fatalf("speech journal=%v", entry)
 				}
 			}
 		})
-	}
-	if count == 0 {
-		t.Fatal("catalog has no speech protocol offerings")
 	}
 }
 
@@ -164,11 +120,11 @@ func TestHostedSpeechUsagePreservesReportedCost(t *testing.T) {
 					t.Fatalf("speech completeness=%v", entry)
 				}
 				var attempt managedJournalAttemptRecord
-				if err := database.database.Where("request_id = ?", entry["id"]).First(&attempt).Error; err != nil {
+				if err := database.database.Where(map[string]any{"request_id": entry["id"]}).First(&attempt).Error; err != nil {
 					t.Fatal(err)
 				}
 				var observation managedJournalObservationRecord
-				if err := database.database.Where("attempt_id = ?", attempt.ID).First(&observation).Error; err != nil {
+				if err := database.database.Where(&managedJournalObservationRecord{AttemptID: attempt.ID}).First(&observation).Error; err != nil {
 					t.Fatal(err)
 				}
 				var quantities []journalQuantity
@@ -228,7 +184,13 @@ func TestHostedSpeechUsageWriteFailurePreventsPublication(t *testing.T) {
 				service.logger = zap.New(core).Sugar()
 				accepted := hostedSpeechHTTP(t, server, "speech-write-failure", intent, http.StatusAccepted)
 				id := accepted["operation_id"].(string)
-				if err := database.database.Exec("CREATE TRIGGER reject_speech_usage BEFORE INSERT ON " + table + " BEGIN SELECT RAISE(ABORT, 'controlled speech evidence failure'); END").Error; err != nil {
+				callback := database.database.Callback().Create()
+				const rejection = "test:reject_speech_usage"
+				if err := callback.Before("gorm:create").Register(rejection, func(tx *gorm.DB) {
+					if tx.Statement.Table == table {
+						tx.AddError(errors.New("controlled speech evidence failure"))
+					}
+				}); err != nil {
 					t.Fatal(err)
 				}
 				service.runOperation("speech-worker", id)
@@ -244,7 +206,7 @@ func TestHostedSpeechUsageWriteFailurePreventsPublication(t *testing.T) {
 				if err := database.database.Model(&managedJournalObservationRecord{}).Count(&count).Error; err != nil || count != 0 {
 					t.Fatalf("partial speech evidence=%d error=%v", count, err)
 				}
-				if err := database.database.Exec("DROP TRIGGER reject_speech_usage").Error; err != nil {
+				if err := callback.Remove(rejection); err != nil {
 					t.Fatal(err)
 				}
 				service.runOperation("replacement-worker", id)
@@ -258,41 +220,17 @@ func TestHostedSpeechUsageWriteFailurePreventsPublication(t *testing.T) {
 	}
 }
 
+// Fixed protocol cases exercise header failures and journal rollback independently
+// of the currently shipped routes and their declared formats.
 func newHostedSpeechUsageFixture(t *testing.T, database *gormManagedTenantDatabase, provider, model, endpoint string, configure ...func(*mediaOperationService)) (*httptest.Server, *mediaOperationService, string) {
 	t.Helper()
-	server, service := newHostedVoiceHTTPFixture(t, database, provider, model, map[string]string{CatalogCredentialAPIKey: "hosted-voice-secret"})
-	for _, apply := range configure {
-		apply(service)
-	}
-	if err := database.database.Create(&managedHostedGrantRevisionRecord{GrantID: "grant-voices", Revision: 1, State: hostedGrantActive, ActorUserID: "operator", Reason: "Speech acceptance", CreatedAt: service.store.now()}).Error; err != nil {
-		t.Fatal(err)
-	}
-	imageAdapter := service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, "openai", "gpt-image-2")].(*imageGenerationAdapter)
-	definition := service.providers.definitions[providerID(provider)]
-	offering, err := service.catalog.ResolveOffering(provider, model)
-	if err != nil {
-		t.Fatal(err)
-	}
-	transport := definition.transports[offering.Transport]
-	transport.endpointURLOverride = endpoint
-	definition.transports[offering.Transport] = transport
-	authority := "platform-voices:v1:" + service.catalog.Revision()
-	reference, _ := json.Marshal(elevenLabsVoiceReference{Authority: authority, VoiceID: "native-voice"})
-	voice, err := persistMediaVoice(database.database, "managed-first", provider, MediaVoiceProviderRecord{Authority: authority, Provider: provider, Mode: MediaVoiceModePreset, DisplayName: "Speech", ProviderVoiceReference: string(reference)}, service.store.now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if offeringSupportsOperation(offering, ModelOperationSpeechConversion) {
-		imageAdapter.tenants.prepaid[providerID(provider)] = []prepaidOffering{{Model: model, Operations: []string{ModelOperationSpeechConversion}}}
-		service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechConvert, provider, model)] = newProviderConversionAdapter(offering, definition, imageAdapter.tenants, service.store, service.assets, service.catalog.Revision())
-		asset, err := service.assets.upload(tenant{identifier: tenantID("managed-first")}, "application/octet-stream", strings.NewReader("1234"))
-		if err != nil {
-			t.Fatal(err)
+	catalog := internalCanonicalProviderCatalog()
+	for _, offering := range catalog.modelCatalog.Offerings {
+		if offering.Provider == provider && offering.Model == model {
+			route := hostedSpeechRoute{catalog: catalog, offering: offering, operation: offering.Operations[0], inputFormat: speechRawInputFormat, outputFormat: "mp3_44100_128"}
+			return route.serve(t, database, endpoint, configure...)
 		}
-		intent := fmt.Sprintf(`{"capability":"audio.speech.convert","provider":%q,"model":%q,"input":{"audio_asset_id":%q,"voice_id":%q},"controls":{"output_format":"mp3_44100_128","input_format":"pcm_s16le_16"}}`, provider, model, asset.AssetID, voice.VoiceID)
-		return server, service, intent
 	}
-	service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, provider, model)] = newProviderGenerationAdapter(offering, definition, imageAdapter.tenants, service.store, service.assets, service.catalog.Revision())
-	intent := fmt.Sprintf(`{"capability":"audio.speech.generate","provider":%q,"model":%q,"input":{"text":"Private speech text.","voice_id":%q},"controls":{"output_format":"mp3_44100_128","timestamps":false}}`, provider, model, voice.VoiceID)
-	return server, service, intent
+	t.Fatalf("missing speech protocol fixture for %s/%s", provider, model)
+	return nil, nil, ""
 }
