@@ -43,6 +43,8 @@ Each metric card fits the label beside its value when space allows. Token covera
 Tenant and provider system prompts use native disclosures. Each editor starts collapsed.
 A tenant, connection, or model change removes the `open` attribute from both disclosures.
 Keyboard and pointer actions show each editor. A failed save keeps expanded editors and their drafts available for retry.
+Other actions also keep unsaved prompt and reasoning effort edits while the tenant, connection, and model stay the same.
+A default or provider prompt save reads the newest tenant settings first and replaces only the settings that the user changed.
 
 1. Create a tenant with a descriptive name.
 2. Select an existing connection, create a connection, or complete configuration later.
@@ -59,6 +61,7 @@ The model list starts with the tenant defaults. A thicker teal border identifies
 Provider default labels identify the selected connection's text, transcription, and speech defaults where available.
 The text label reflects the selected tenant's provider profile, which can override the catalog default.
 Automatic refresh updates the tenant and provider default labels, the teal paths, and the model order. It also shows newer saved prompts and reasoning effort in an open editor, except in fields with unsaved edits.
+A click during an automatic refresh takes effect when the refresh finishes. If there are several clicks, only the last one applies.
 The same model can be both a provider default and a tenant default.
 A dashed amber path identifies a model preview.
 A branch appears when both of its rows are visible. The rails follow the cards as the columns scroll or filter.
