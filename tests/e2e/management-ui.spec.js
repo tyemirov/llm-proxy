@@ -3500,6 +3500,235 @@ test("B422 saving a default keeps prompt and effort changes that a refresh recei
   await expect(effort).toHaveValue("low");
 });
 
+/**
+ * Hold the tenant profile that an automatic refresh reads, so a test can act while the refresh is in flight.
+ *
+ * @param {import("@playwright/test").Page} page
+ */
+async function holdAutomaticRefresh(page) {
+  const released = Promise.withResolvers();
+  await page.route(`${baseURL}${managementDefaultTenantPath}`, async route => {
+    await released.promise;
+    await route.fallback();
+  });
+  const read = page.waitForRequest(`${baseURL}${managementDefaultTenantPath}`);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await read;
+  return () => released.resolve();
+}
+
+test("a refresh keeps the focused model card in view when the card moves", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  await page.setViewportSize({width: 1440, height: 1000});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const list = dashboard.locator(".cw-list").nth(2);
+  const card = dashboard.locator('[data-model="gpt-6.1-sol"]');
+  await card.focus();
+  await expect(card).toBeInViewport({ratio: 1});
+  expect(await list.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+
+  profile.tenant.defaults.model = "gpt-6.1-sol";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(card).toContainText("★ Text default");
+  await expect(card).toBeFocused();
+  await expect(card).toBeInViewport({ratio: 1});
+});
+
+test("a refresh redraws the map when another session detaches or attaches the connection", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  const id = fixtureConnectionID(profile, "openai");
+  let tenantIDs = [profile.tenant.id];
+  /** @type {any} */ let openAI;
+  const connection = () => ({...openAI, tenant_ids: tenantIDs, response_storage: {default: true, override: null}});
+  await installConnectionInventoryRoute(page, () => [profile], body => {
+    openAI = body.connections.find(candidate => candidate.id === id);
+    Object.assign(openAI, connection());
+    return body;
+  });
+  await page.route(`${baseURL}/api/management/connections/${id}`, route => route.fulfill({json: connection()}));
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const card = dashboard.locator(`[data-connection-node="${id}"]`);
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await dashboard.locator('[data-model="gpt-6-sol"]').click();
+  await expect(card).toContainText("✓ Connected");
+
+  tenantIDs = [];
+  await refresh();
+  await expect(dashboard.locator("[data-route]")).toHaveText("Default · Viewing Default OpenAI · Not connected");
+  await expect(card).not.toContainText("✓ Connected");
+  await expect(dashboard.locator("[data-model]")).toHaveCount(0);
+  await expect(dashboard.locator("[data-default-form]")).toHaveCount(0);
+
+  // A refresh that lands while the user types waits for the next refresh to redraw the map.
+  tenantIDs = [profile.tenant.id];
+  const search = dashboard.getByRole("searchbox", {name: "Search dashboard"});
+  const release = await holdAutomaticRefresh(page);
+  await search.focus();
+  release();
+  await expect(dashboard).toHaveJSProperty("busy", false);
+  await expect(card).not.toContainText("✓ Connected");
+  await search.blur();
+  await refresh();
+  await expect(card).toContainText("✓ Connected");
+  await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).toContainText("★ Text default");
+});
+
+test("B422 a save after a long prompt edit keeps the values that another session saved", async ({ page }) => {
+  const bodies = [];
+  page.on("request", request => { if (request.method() === "PUT") bodies.push(request.postDataJSON()); });
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  const transcription = "whisper-1";
+  const openai = profile.providers.find(provider => provider.id === "openai");
+  openai.transcription_models.push(transcription);
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  await page.route(`${baseURL}${managementDefaultTenantPath}/provider-profiles/openai`, route => route.fulfill({json: profile}));
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  expect(profile.tenant.defaults.transcription_model).not.toBe(transcription);
+
+  await dashboard.locator('[data-model="gpt-6-sol"]').click();
+  await dashboard.locator("summary").filter({hasText: "Provider system prompt for Default"}).click();
+  await dashboard.getByRole("textbox", {name: "Provider system prompt for Default", exact: true}).fill("My provider draft.");
+  openai.text_model = "gpt-6-sol";
+  await dashboard.getByRole("button", {name: "Save provider prompt", exact: true}).click();
+  await expect(dashboard.getByRole("status")).toHaveText("Provider prompt saved for this tenant.");
+  expect(bodies.at(-1)).toEqual({text_model: "gpt-6-sol", system_prompt: "My provider draft."});
+
+  await dashboard.locator("summary").filter({hasText: "Tenant system prompt"}).click();
+  await dashboard.getByRole("textbox", {name: "Tenant system prompt", exact: true}).fill("My draft.");
+  Object.assign(profile.tenant.defaults, {transcription_model: transcription, reasoning_effort: "high", system_prompt: "Saved elsewhere."});
+  await dashboard.getByRole("button", {name: "Use as default", exact: true}).click();
+  await expect(dashboard.getByRole("status")).toHaveText("Default saved.");
+  expect(bodies.at(-1)).toMatchObject({
+    model: "gpt-6-sol", system_prompt: "My draft.", reasoning_effort: "high", transcription_model: transcription,
+  });
+});
+
+test("B423 a click during an automatic refresh takes effect when the refresh finishes", async ({ page }) => {
+  await installAssetRoutes(page);
+  await installManagementRoutes(page, {savedProviderIDs: ["openai"]});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const model = dashboard.locator('[data-model="gpt-6-sol"]');
+  await expect(model).toBeEnabled();
+  const release = await holdAutomaticRefresh(page);
+  try {
+    await model.click();
+    await expect(model).toHaveAttribute("aria-pressed", "false");
+  } finally {
+    release();
+  }
+  await expect(model).toHaveAttribute("aria-pressed", "true");
+
+  // Only the last click applies, so a save uses the model that the page still shows.
+  await page.unroute(`${baseURL}${managementDefaultTenantPath}`);
+  await installManagementRoutes(page, {savedProviderIDs: ["openai"]});
+  const releaseAgain = await holdAutomaticRefresh(page);
+  try {
+    await dashboard.locator('[data-model="gpt-6.1-sol"]').click();
+    await dashboard.getByRole("button", {name: "Use as default", exact: true}).click();
+    await dashboard.locator("[data-route]").click();
+  } finally {
+    releaseAgain();
+  }
+  await expect(model).toContainText("★ Text default");
+  await expect(dashboard.locator('[data-model="gpt-6.1-sol"]')).not.toContainText("★");
+});
+
+test("B424 unrelated actions keep unsaved prompt and effort edits", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  await page.route(`${baseURL}${managementDefaultTenantPath}/provider-profiles/openai`, async route => {
+    profile.providers.find(provider => provider.id === "openai").system_prompt = route.request().postDataJSON().system_prompt;
+    await route.fulfill({json: profile});
+  });
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const tenantPrompt = dashboard.getByRole("textbox", {name: "Tenant system prompt", exact: true});
+  const providerPrompt = dashboard.getByRole("textbox", {name: "Provider system prompt for Default", exact: true});
+  const effort = dashboard.getByRole("combobox", {name: "Reasoning effort"});
+  const expectDrafts = async () => {
+    await expect(tenantPrompt).toHaveValue("Unsaved tenant draft");
+    await expect(providerPrompt).toHaveValue("Unsaved provider draft");
+    await expect(effort).toHaveValue("low");
+  };
+  await dashboard.locator('[data-model="gpt-6-sol"]').click();
+  for (const summary of ["Tenant system prompt", "Provider system prompt for Default"]) {
+    await dashboard.locator("summary").filter({hasText: summary}).click();
+  }
+  await tenantPrompt.fill("Unsaved tenant draft");
+  await providerPrompt.fill("Unsaved provider draft");
+  await effort.selectOption("low");
+
+  await dashboard.getByRole("button", {name: "Copy MCP URL", exact: true}).click();
+  await expect(dashboard.getByRole("status")).toHaveText("MCP URL copied.");
+  await expectDrafts();
+  await dashboard.getByRole("button", {name: "Edit connection", exact: true}).click();
+  await page.getByRole("dialog").getByRole("button", {name: "Close dialog", exact: true}).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expectDrafts();
+  await dashboard.getByRole("button", {name: "Save provider prompt", exact: true}).click();
+  await expect(dashboard.getByRole("status")).toHaveText("Provider prompt saved for this tenant.");
+  await expectDrafts();
+
+  // The saved provider prompt is no longer an edit, so a later refresh can replace it.
+  profile.providers.find(provider => provider.id === "openai").system_prompt = "Newer provider prompt.";
+  await dashboard.getByRole("button", {name: "Copy MCP URL", exact: true}).focus();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(providerPrompt).toHaveValue("Newer provider prompt.");
+  await expect(tenantPrompt).toHaveValue("Unsaved tenant draft");
+});
+
+test("B426 an automatic refresh leaves focus where the user moved it", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const cards = dashboard.locator("[data-model]");
+  const next = await cards.nth(1).getAttribute("data-model");
+  await cards.nth(0).focus();
+  const release = await holdAutomaticRefresh(page);
+  try {
+    await page.keyboard.press("Tab");
+    await expect(dashboard.locator(`[data-model="${next}"]`)).toBeFocused();
+    profile.providers.find(provider => provider.id === "openai").text_model = "gpt-6-sol";
+  } finally {
+    release();
+  }
+  await expect(dashboard.locator('[data-model="gpt-6-sol"]')).toContainText("Provider text default");
+  await expect(dashboard.locator(`[data-model="${next}"]`)).toBeFocused();
+});
+
+test("B426 choosing a tenant or a connection with the keyboard keeps focus and announces the selection", async ({ page }) => {
+  await installAssetRoutes(page);
+  await installMultiTenantRoutes(page);
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const connection = dashboard.getByRole("button", {name: "Default DeepSeek", exact: true});
+  await expect(dashboard.getByRole("button", {name: "Default OpenAI", exact: true})).toHaveAttribute("aria-pressed", "true");
+  await expect(connection).toHaveAttribute("aria-pressed", "false");
+  await connection.focus();
+  await page.keyboard.press("Enter");
+  await expect(connection).toHaveAttribute("aria-pressed", "true");
+  await expect(connection).toBeFocused();
+
+  const tenant = dashboard.locator('[data-tenant="tenant_2"]');
+  await tenant.focus();
+  await page.keyboard.press("Enter");
+  await expect(tenant).toHaveAttribute("aria-pressed", "true");
+  await expect(tenant).toBeFocused();
+});
+
 test("one model that serves two tenant defaults shows both labels on one wire", async ({ page }) => {
   await installAssetRoutes(page);
   const profile = managementProfile();
@@ -4985,6 +5214,8 @@ test("F132 lets an account select prepaid access and a prepaid default for each 
   const prepaidModel = openai.text_models[0].id;
   expect(openai.text_models.length).toBeGreaterThan(1);
   openai.prepaid_offerings = [{ model: prepaidModel, operations: ["text"] }];
+  expect(openai.text_models[0].reasoning_effort.efforts).toContain("high");
+  profile.tenant.defaults.reasoning_effort = "high";
   let prepaidAssigned = false;
   await page.route(`${baseURL}/api/management/billing-accounts`, route => route.fulfill({ json: { billing_accounts: [{ id: accountID, currency: "USD", created_at: "2026-12-01T10:00:00Z" }] } }));
   await page.route(`${baseURL}/api/management/billing-accounts/${accountID}/funding-orders?*`, route => route.fulfill({ json: { orders: [], next_cursor: "" } }));
@@ -5005,7 +5236,7 @@ test("F132 lets an account select prepaid access and a prepaid default for each 
     }
     prepaidAssigned = false;
     openai.configured = false;
-    if (profile.tenant.defaults.provider === "openai") Object.assign(profile.tenant.defaults, { provider: "", model: "" });
+    if (profile.tenant.defaults.provider === "openai") Object.assign(profile.tenant.defaults, { provider: "", model: "", reasoning_effort: "" });
     await route.fulfill({ status: 204, body: "" });
   });
   await page.goto(baseURL + applicationPath);
@@ -5027,7 +5258,7 @@ test("F132 lets an account select prepaid access and a prepaid default for each 
   await selector.selectOption(prepaidModel);
   await card.getByRole("button", { name: "Use as prepaid text default", exact: true }).click();
   await expect(card).toContainText(`Current text default: ${prepaidModel}`);
-  expect(profile.tenant.defaults).toMatchObject({ provider: "openai", model: prepaidModel });
+  expect(profile.tenant.defaults).toMatchObject({ provider: "openai", model: prepaidModel, reasoning_effort: "high" });
   await card.getByRole("button", { name: "Stop using prepaid balance", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(card.getByRole("button", { name: "Use prepaid balance", exact: true })).toBeVisible();
