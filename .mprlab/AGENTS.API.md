@@ -92,7 +92,7 @@ This guide applies when the repository declares or implements an API contract. A
 ## Testing And Validation
 
 - Apply the test pyramid in `.mprlab/POLICY.md`.
-- Select a one-off integration test when the task needs transport evidence. Exercise REST through a real HTTP listener and gRPC through the public service entry point.
+- Write the required integration tests for changed transport behavior. Exercise REST through a real HTTP listener and gRPC through the public service entry point.
 - Assert methods or RPCs, resource identifiers, status codes, headers or metadata, response bodies, typed errors, and externally visible state changes.
 - Cover method safety, idempotent retries, validation failures, authorization boundaries, pagination, conflicts, and cancellation where those behaviors apply.
 - Validate or lint the canonical API contract and regenerate derived artifacts with the repository-owned command.

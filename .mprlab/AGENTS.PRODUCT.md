@@ -47,4 +47,4 @@ This is a binding product principle for every user interface.
 - Serialize writes and retain newer edits when an earlier write completes.
 - Keep explicit controls for user intent, such as creation, deletion, activation, and confirmation of consequential actions.
 - Do not use an explicit action as a substitute for automatic data persistence.
-- Cover automatic updates, persistence, error recovery, and account isolation in unit tests. Select a public interface check when the task needs evidence from the real boundary.
+- Cover automatic updates, persistence, error recovery, and account isolation in unit tests. Write the required integration tests through the public interface.

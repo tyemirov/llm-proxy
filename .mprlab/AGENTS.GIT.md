@@ -24,7 +24,7 @@ Git and GitHub workflow guidance for this repository. Use this guide whenever br
 - If the repository has no open pull requests, start the new branch from the remote default branch and target it.
 - Create each pull request as ready for review. Never create a draft pull request.
 
-- Open pull requests after the applicable focused local checks pass. When a push or pull request starts full CI automatically, schedule that action at the selected final checkpoint. Honor a user instruction to skip CI before triggering a workflow.
+- Open pull requests after the applicable focused local checks pass. If a push or pull request starts full CI automatically, continue and report that workflow as a governance defect. Honor a user instruction to skip CI before you take an action that starts it.
 - Use passing relevant tests as validation, whether they ran locally or in the pull request.
 - Reuse passing results while the tested state remains unchanged.
 - A pull request description must summarize changed behavior and completed validation.
@@ -42,7 +42,7 @@ Git and GitHub workflow guidance for this repository. Use this guide whenever br
 
 Before you finalize Git work, complete the applicable validation after the last change.
 Use the policy's [Validation](POLICY.md#validation) rule to select the relevant tests.
-Complete applicable independent reviews and selected CI gates before merge or completion.
+Complete applicable independent reviews before merge or completion.
 
 Use that result while the applicable files stay the same.
 

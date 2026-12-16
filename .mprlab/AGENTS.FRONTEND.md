@@ -44,7 +44,7 @@ Obey the binding [automatic data updates and persistence](AGENTS.PRODUCT.md#auto
 ## Testing
 
 - Apply the test pyramid in `.mprlab/POLICY.md`.
-- Select a one-off browser check when the task needs evidence from rendering, browser interactions, or browser APIs.
+- Add or update a browser test when a change alters rendering, browser interactions, or browser API use that unit tests cannot observe.
 - Prefer Playwright or the repo-standard browser harness.
 - Assert rendered state, accessibility-relevant behavior, emitted events, requests, and downloaded artifacts.
 
@@ -54,7 +54,7 @@ Use `.mprlab/POLICY.md` for validation.
 
 During the change, run the smallest frontend target that validates the changed contract.
 
-Run the applicable build check when source changes affect generated or shipped assets. Select a browser check when the task needs browser evidence.
+Run the applicable build check when source changes affect generated or shipped assets.
 
 ## Language Contract
 

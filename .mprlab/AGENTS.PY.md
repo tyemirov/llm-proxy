@@ -27,7 +27,7 @@ This file gives backend rules for Python code. Obey root `AGENTS.md` and `.mprla
 - Apply the test pyramid in `.mprlab/POLICY.md`.
 - Use pytest for unit tests, integration tests, and end-to-end tests.
 - Use fixtures for reusable test doubles and `tmp_path` for tests that need filesystem access.
-- Select a one-off check through the CLI, HTTP, or public package entry point when the task needs evidence from real component interactions.
+- Write the required integration tests through the CLI, HTTP, or public package entry point.
 
 ## Validation
 

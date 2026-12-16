@@ -17,6 +17,27 @@ Use semantic versioning (SemVer) exclusively for independently released shared l
 A release that includes an application uses CalVer even when it contains library code.
 Repository-specific release policies must preserve these requirements.
 
+**Mandatory full CI authority**
+
+Full CI is a repository's complete gate, such as `make ci`, and any command or wrapper that runs it.
+Repository policy sections must preserve these requirements.
+
+- Full CI runs only inside a `make deploy` that the user authorizes. Where `make release` runs the gate, full CI also runs inside an authorized `make release`. Never start delivery to obtain a CI result.
+- Otherwise, run full CI only when the user names full CI or `make ci` in the current request. A repository policy, issue, plan, skill, or runbook cannot select it.
+- Complete development, review, and issue closure with focused checks. Full CI is never a condition for a push, pull request, merge, or issue closure.
+- If a push or pull request starts full CI automatically, continue and report that workflow as a governance defect.
+- Apply these rules to direct commands, scripts, and delegated work.
+
+**Mandatory test coverage**
+
+Every feature, fix, and behavior change includes its tests in the same change.
+Repository policy sections must preserve these requirements.
+
+- Cover all new and changed code with unit tests of expected behavior.
+- Add or update an integration test when a code change adds or alters a component boundary, or changes behavior observed through one. Boundaries include transport, persistence, and calls between services. If no boundary applies, say so in the completion report.
+- Run the affected unit and integration tests through focused targets before you report completion.
+- For prose and static configuration, including Compose files and manifests, use the checks in Test-Driven Development.
+
 ## Repository Policy Sections
 
 Governor generates this core policy and the product and deployment guides from shared templates and optional `.mprlab/POLICY.REPOSITORY.md` sections.
@@ -58,7 +79,7 @@ See the mandatory database requirements above. Add repository-specific database 
 
 ## Test-Driven Development
 
-- Start with a focused unit test of the requested behavior. If the behavior depends on a real boundary, select a separate check for that boundary. Run the applicable check before implementation or configuration changes.
+- Start with a focused unit test of the requested behavior. Add each integration test that the mandatory test coverage rules require. Run the applicable check before implementation or configuration changes.
 - For new business behavior, write a unit test that fails because the behavior is absent. For a defect, write a regression test at the smallest layer that reproduces the failure and confirm its cause before the fix.
 - For a behavior change, add or update tests of the changed contract through the relevant entry point.
 - For a refactor, run relevant existing coverage first. Add characterization tests for behavior that lacks coverage.
@@ -68,9 +89,9 @@ See the mandatory database requirements above. Add repository-specific database 
 
 - Make fast, deterministic, in-process unit tests the base of the test pyramid. Run unit tests as the routine behavior suite during development and CI. Control time, randomness, and external effects.
 - Derive unit test cases from expected business behavior. Name the scenario and assert its observable outcome through the unit's callable interface. Cover expected successes, rejections, edge cases, invariants, and meaningful failures.
-- Aim for 100% code coverage from the unit suite through tests of expected behavior. Use uncovered lines and branches to identify missing scenarios. Add tests for uncovered scenarios with a defined, observable outcome.
-- Select a one-off integration check when the task needs evidence from real component interactions, such as transport, persistence, or dependency wiring. Use deterministic local infrastructure for owned dependencies and a provider sandbox or local protocol implementation when applicable.
-- Select a one-off end-to-end check when the task needs evidence for a critical user journey through real entry points. Keep integration and end-to-end checks in separately selected validation runs.
+- Reach 100% unit coverage of new and changed code, and aim for 100% across the unit suite, through tests of expected behavior. Use uncovered lines and branches to identify missing scenarios. Add tests for uncovered scenarios with a defined, observable outcome.
+- Write the integration tests that the mandatory test coverage rules require. Use deterministic local infrastructure for owned dependencies and a provider sandbox or local protocol implementation when applicable.
+- Select a one-off end-to-end check when the task needs evidence for a critical user journey through real entry points. Keep integration and end-to-end suites runnable through their own targets.
 
 ### Dependency Injection And Test Doubles
 
@@ -136,13 +157,13 @@ Apply the Validation section and complete applicable independent review and auth
 - Select an isolated boundary check when a deployment tooling or infrastructure change needs evidence from real interactions.
 
 Failed or missing required code validation prevents closure.
-Code validation includes tests for the issue's required behavior and any selected final CI gate.
+Code validation includes the unit and integration tests for the issue's required behavior. Full CI is not a closure condition.
 Reproduce suspected defects and cover untested expected behavior before closure.
 
 ## Validation
 
-Tests provide implementation evidence. Task completion also requires applicable independent reviews, authorization, and selected CI gates.
-The repository policy owns CI selection. Global instructions own final-CI timing.
+Tests provide implementation evidence. Task completion also requires applicable independent reviews and authorization.
+The mandatory full CI authority controls when full CI runs.
 
 - Use repository-native test targets and the smallest meaningful scope for the changed contract.
 - Preserve the failing test and its passing result after the change.
@@ -151,15 +172,15 @@ The repository policy owns CI selection. Global instructions own final-CI timing
 - Use production observations and diagnostics to inform test design.
 - Keep release, publication, deployment, and benchmark execution separate from implementation validation and issue closure.
 - Reuse passing results while the tested state remains unchanged, regardless of whether they ran locally or in CI.
-- Run full CI when the user explicitly selects it or the repository policy requires it. A repository requirement counts as explicit selection.
-- Read any Repository CI Requirements section in this policy when selecting CI. Maintain that local section in `.mprlab/POLICY.REPOSITORY.md` so shared validation rules continue to receive updates.
-- Run selected full CI at the final checkpoint after all other authorized work, review findings, acceptance checks, and documentation are complete.
-- Use equivalent successful pull-request CI when it supplies all selected checks. Wait for the selected gate before merge or completion.
+- Run full CI only as the mandatory full CI authority allows. A repository requirement does not select it.
+- Read any Repository CI Requirements section in this policy for the contents of the gate and the focused targets. Maintain that local section in `.mprlab/POLICY.REPOSITORY.md` so shared validation rules continue to receive updates.
+- Only the primary agent starts full CI that the user requests. Run it once, after all other authorized work, review findings, acceptance checks, and documentation are complete.
+- Use a passing pull-request unit-test result as unit-suite evidence before merge.
 - When the user prohibits full CI, finish the authorized work with focused checks and report the omitted run. Apply the prohibition to commands, wrappers, delegated work, and actions that trigger CI automatically. If a separate delivery control requires a passing result and none applies, keep its gated delivery pending.
-- Use focused checks to correct failures. Repeat selected full CI only at the next final checkpoint after corrections and all other work are complete.
+- When full CI fails, correct the failure with focused checks. Rerun delivery only when the user's authorization covers the corrected source. Rerun full CI that the user requested only after all corrections are complete.
 - Run `make verify` only when the user explicitly selects the complete qualification lane.
 - For documentation and governance, use the applicable document, schema, and normalizer contract checks and review changed prose.
-- When a change needs real browser, service, or CLI evidence, select a focused boundary check for the task. Record the contract and result separately from routine unit validation.
+- When a change needs browser or end-to-end evidence beyond its required integration tests, select a focused check for the task. Record the contract and result separately from routine unit validation.
 - For read-only work, report source facts and existing test evidence and run only checks necessary for the requested analysis.
 
 ## Documentation Language
