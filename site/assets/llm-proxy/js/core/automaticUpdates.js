@@ -24,6 +24,24 @@ export function startAutomaticUpdates(host, signal, update) {
 }
 
 /**
+ * Describe a focused button by its data attributes, so that focus can return to the rebuilt button.
+ * @param {HTMLElement} owner
+ * @returns {string} A selector, or an empty string when no button of the owner has focus.
+ */
+export function focusedButtonSelector(owner) {
+  const focused=document.activeElement;
+  if (!(focused instanceof HTMLButtonElement) || !owner.contains(focused)) return '';
+  const identity=[...focused.attributes].filter(attribute=>attribute.name.startsWith('data-')).map(attribute=>`[${attribute.name}="${CSS.escape(attribute.value)}"]`).join('');
+  return identity ? `button${identity}` : '';
+}
+
+/** @param {HTMLElement} owner @param {string} selector The focusedButtonSelector result from before the rebuild. */
+export function restoreButtonFocus(owner, selector) {
+  const button=selector ? owner.querySelector(selector) : null;
+  if (button instanceof HTMLButtonElement && !button.disabled) button.focus({preventScroll:true});
+}
+
+/**
  * @param {HTMLElement & {busy:boolean,controller:AbortController}} owner
  * @param {()=>Promise<void>} read
  * @param {()=>void} render
@@ -33,18 +51,17 @@ export async function updateManagementData(owner, read, render, failed) {
   if (owner.busy) return;
   const signal=owner.controller.signal;
   owner.busy=true;
-  const focused=document.activeElement;
-  const identity=focused instanceof HTMLButtonElement && owner.contains(focused) ?
-    [...focused.attributes].filter(attribute=>attribute.name.startsWith('data-')).map(attribute=>`[${attribute.name}="${CSS.escape(attribute.value)}"]`).join('') : '';
+  const initial=focusedButtonSelector(owner);
   try { await read(); }
   catch(error) { if (!signal.aborted) failed(error); }
   finally {
     if (signal!==owner.controller.signal) return;
     owner.busy=false;
     if (!signal.aborted && !isEditing(owner)) {
+      // A panel that disables its buttons loses focus during the read. Otherwise the user decides where focus is.
+      const focused=document.activeElement===document.body ? initial : focusedButtonSelector(owner);
       render();
-      const replacement=identity ? owner.querySelector(`button${identity}`) : null;
-      if (replacement instanceof HTMLButtonElement && !replacement.disabled) replacement.focus({preventScroll:true});
+      restoreButtonFocus(owner, focused);
     }
   }
 }

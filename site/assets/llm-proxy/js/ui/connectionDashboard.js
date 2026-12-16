@@ -8,7 +8,7 @@ import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_D
 
 import {MODEL_TASKS, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261216i378';
 
-import {startAutomaticUpdates, updateManagementData} from '../core/automaticUpdates.js?v=20261216i378';
+import {startAutomaticUpdates, updateManagementData, focusedButtonSelector, restoreButtonFocus} from '../core/automaticUpdates.js?v=20261216i378';
 import {assignedDefaultsNotice, tenantDefaultDomains} from '../core/assignmentDefaults.js?v=20261216i378';
 import {PREPAID_ACCESS_VIEWS, prepaidAccessView} from '../core/billingVisibility.js?v=20261216i378';
 
@@ -16,6 +16,8 @@ const MCP_PATH = '/mcp';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const SELECTED_TENANT_ROW = '[data-tenant][aria-pressed="true"]';
 const SELECTED_ASSIGNED_CONNECTION_ROW = '[data-connection-node][data-assigned].selected';
+
+const EDITOR_FORMS = ['[data-default-form]', '[data-provider-profile]'];
 
 export const CONNECTION_CONTEXT_EVENT = 'llm-proxy:connection-context';
 /** @param {unknown} value */
@@ -28,17 +30,30 @@ function connectionReady(connection) {
   return connection.fields.every(field => !field.required || field.configured || (!field.secret && Boolean(field.value?.trim())));
 }
 
+/** @typedef {HTMLTextAreaElement|HTMLSelectElement} EditorControl */
+
+/** Read the saved value that a control was rendered with. @param {EditorControl} control */
+function savedValue(control) {
+  return control instanceof HTMLSelectElement
+    ? Array.from(control.options).find(option => option.defaultSelected)?.value || ''
+    : control.defaultValue.replace(/\r\n?/g, '\n');
+}
+
 /**
- * Show a newer saved prompt unless the user edited the field.
- * @param {RadioNodeList|Element|null} field
+ * Show a newer saved value unless the user edited the control.
+ * @param {RadioNodeList|Element|null} control
  * @param {string} saved
  */
-function refreshPromptField(field, saved) {
-  if (!(field instanceof HTMLTextAreaElement)) return;
-  const draft = field.value;
-  const edited = draft !== field.defaultValue.replace(/\r\n?/g, '\n');
-  field.defaultValue = saved;
-  field.value = edited ? draft : saved;
+function refreshControl(control, saved) {
+  if (!(control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement)) return;
+  const draft = control.value;
+  const edited = draft !== savedValue(control);
+  if (control instanceof HTMLSelectElement) {
+    for (const option of control.options) option.defaultSelected = option.value === saved;
+  } else {
+    control.defaultValue = saved;
+  }
+  control.value = edited ? draft : savedValue(control);
 }
 
 /** @param {Element} row */
@@ -144,6 +159,8 @@ export class ConnectionDashboard extends HTMLElement {
   }
   search = '';
   busy = false;
+  refreshing = false;
+  /** @type {MouseEvent|null} The latest click during an automatic refresh. */ heldClick = null;
   message = '';
   failure = '';
   secret = '';
@@ -168,7 +185,7 @@ export class ConnectionDashboard extends HTMLElement {
       }
     }, {signal:this.controller.signal});
     this.observer.observe(this);
-    startAutomaticUpdates(this, this.controller.signal, () => this.updateDashboardData());
+    startAutomaticUpdates(this, this.controller.signal, () => this.refreshDashboard());
     void this.run(async () => { const catalog = await backend.fetchDashboardModels(this.controller.signal); this.modelFamilies = catalog.families; this.offerings = catalog.offerings; await this.reload(); await this.selectTenant(this.defaultTenantID()); });
   }
   disconnectedCallback() { this.controller.abort(); this.observer.disconnect(); if (this.drawFrame) { cancelAnimationFrame(this.drawFrame); this.drawFrame = 0; } this.secret = ''; this.requestExample = ''; this.storageDrafts.clear(); this.storageRefreshFailure = null; this.revision += 1; }
@@ -277,18 +294,7 @@ export class ConnectionDashboard extends HTMLElement {
           renderChange();
           this.updateNotice();
         } else {
-          const drafts = this.failure ? ['[data-default-form]', '[data-provider-profile]'].map(selector => {
-            const form = this.querySelector(selector);
-            return {selector, values: form instanceof HTMLFormElement ? new FormData(form) : null};
-          }) : [];
           this.render();
-          for (const {selector, values} of drafts) {
-            const renderedForm = this.querySelector(selector);
-            if (values && renderedForm instanceof HTMLFormElement) for (const [name, value] of values) {
-              const input = renderedForm.elements.namedItem(name);
-              if (typeof value === 'string' && (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement || input instanceof HTMLSelectElement)) input.value = value;
-            }
-          }
         }
         if(!this.querySelector('dialog'))this.restoreDialogFocus();
       }
@@ -308,6 +314,8 @@ export class ConnectionDashboard extends HTMLElement {
     const dialog = this.querySelector('dialog[open]');
     if (dialog) { this.updateNotice(); return; }
     const promptDisclosures = this.promptDisclosures();
+    const edits = this.unsavedEdits();
+    const focused = focusedButtonSelector(this);
     const tenantChanged = this.querySelector(SELECTED_TENANT_ROW)?.getAttribute('data-tenant') !== this.tenantID;
     const assignmentAdded = this.attached && this.querySelector(
       `[data-connection-node="${CSS.escape(this.connectionID)}"]:not([data-assigned])`);
@@ -336,7 +344,8 @@ export class ConnectionDashboard extends HTMLElement {
         revealListRow(connectionRow);
       }
     }
-    this.renderDetails(promptDisclosures); this.renderHostedAccess(); this.updateNotice();
+    this.renderDetails(promptDisclosures); this.restoreEdits(edits); this.renderHostedAccess(); this.updateNotice();
+    restoreButtonFocus(this, focused);
   }
   updateNotice() {
     this.querySelectorAll('[data-notice]').forEach(notice => { notice.textContent = this.failure || (this.busy ? 'Saving…' : this.message); notice.setAttribute('role',this.failure ? 'alert':'status'); });
@@ -357,7 +366,7 @@ export class ConnectionDashboard extends HTMLElement {
       <section class="cw-column"><header><h3>Connections <span>${this.connections.length}</span></h3><button data-action="create-connection" ${disabled}>Create connection</button></header><div class="cw-list" data-scroll-context="connections:${escapeHTML(this.tenantID)}">
       ${[...assignedConnections, ...otherConnections].map(c=>{
         const assigned=c.tenant_ids.includes(this.tenantID); const occupied=this.assignments.some(assignment=>assignment.provider===c.provider);
-        return `<article class="cw-node ${c.id===this.connectionID?(assigned?'selected':'browsing'):''}" data-connection-node="${escapeHTML(c.id)}" ${assigned ? 'data-assigned' : ''}><div class="cw-row"><button class="cw-name" data-connection="${escapeHTML(c.id)}" ${disabled}>${providerIcon(c.provider)}<strong>${escapeHTML(c.name)}</strong></button>${this.tenantID ? assigned ? '<span class="cw-connected">✓ Connected</span>' : occupied ? '<span class="cw-muted">Provider already connected</span>' : `<button class="cw-connect" data-connect="${escapeHTML(c.id)}" ${disabled}>Connect</button>` : ''}</div>
+        return `<article class="cw-node ${c.id===this.connectionID?(assigned?'selected':'browsing'):''}" data-connection-node="${escapeHTML(c.id)}" ${assigned ? 'data-assigned' : ''}><div class="cw-row"><button class="cw-name" data-connection="${escapeHTML(c.id)}" aria-pressed="${c.id===this.connectionID}" ${disabled}>${providerIcon(c.provider)}<strong>${escapeHTML(c.name)}</strong></button>${this.tenantID ? assigned ? '<span class="cw-connected">✓ Connected</span>' : occupied ? '<span class="cw-muted">Provider already connected</span>' : `<button class="cw-connect" data-connect="${escapeHTML(c.id)}" ${disabled}>Connect</button>` : ''}</div>
           <div class="cw-facts"><small>${escapeHTML(this.providers.find(p=>p.id===c.provider)?.api_service_label || c.provider)}</small><small>${c.tenant_ids.length ? `Used by ${c.tenant_ids.length} tenant${c.tenant_ids.length===1?'':'s'}`:'Unassigned'}</small>${connectionReady(c)?'':'<small>Credentials needed</small>'}</div></article>`;
       }).join('') || '<p class="cw-empty">Create a connection to add provider credentials.</p>'}</div></section>
       <section class="cw-column"><header class="cw-model-header"><h3>Models</h3>${renderTaskPicker(this.availableTasks,this.taskIDs,this.busy)}</header><div class="cw-list" data-model-list>
@@ -385,10 +394,11 @@ export class ConnectionDashboard extends HTMLElement {
     const position=(/** @type {Element} */ row)=>listed.indexOf(row.getAttribute('data-model') || '');
     const ordered=[...rows].sort((first,second)=>position(first)-position(second));
     if (ordered.some((row,index)=>row!==rows[index])) {
-      const open=rows.find(row=>row.getAttribute('aria-pressed')==='true');
-      const openVisible=Boolean(open && visibleRailPort(open, 'left', list.getBoundingClientRect()));
+      // Moving the rows drops focus, and the refresh returns it without scrolling.
+      const current=rows.find(row=>row===document.activeElement) || rows.find(row=>row.getAttribute('aria-pressed')==='true');
+      const currentVisible=Boolean(current && visibleRailPort(current, 'left', list.getBoundingClientRect()));
       list.append(...ordered);
-      if (open && openVisible) revealListRow(open);
+      if (current && currentVisible) revealListRow(current);
     }
 
     const openDefaults=this.defaultDomains(this.modelID).map(domain=>TENANT_DEFAULT_LABELS[domain]);
@@ -430,19 +440,28 @@ export class ConnectionDashboard extends HTMLElement {
     const defaults=this.profile?.tenant.defaults;
     if (!defaults) return;
     const provider=this.profile?.providers.find(candidate=>candidate.id===this.connection?.provider);
-    const providerForm=this.querySelector('[data-provider-profile]');
-    if (providerForm instanceof HTMLFormElement) refreshPromptField(providerForm.elements.namedItem('provider_prompt'), provider?.system_prompt || '');
-    const form=this.querySelector('[data-default-form]');
-    if (!(form instanceof HTMLFormElement)) return;
-    refreshPromptField(form.elements.namedItem('system_prompt'), defaults.system_prompt);
-    const effort=form.elements.namedItem('reasoning_effort');
-    if (!(effort instanceof HTMLSelectElement)) return;
-    const options=Array.from(effort.options);
-    const renderedValue=()=>options.find(option=>option.defaultSelected)?.value || '';
-    const draft=effort.value;
-    const edited=draft!==renderedValue();
-    for (const option of options) option.defaultSelected=option.value===defaults.reasoning_effort;
-    effort.value=edited ? draft : renderedValue();
+    refreshControl(this.querySelector('[data-provider-profile] [name="provider_prompt"]'), provider?.system_prompt || '');
+    refreshControl(this.querySelector('[data-default-form] [name="system_prompt"]'), defaults.system_prompt);
+    refreshControl(this.querySelector('[data-default-form] [name="reasoning_effort"]'), defaults.reasoning_effort);
+  }
+  /** @returns {EditorControl[]} The prompt and reasoning effort controls. */
+  get editorControls() {
+    return EDITOR_FORMS.flatMap(form => /** @type {EditorControl[]} */ (Array.from(this.querySelectorAll(`${form} :is(textarea, select)`))));
+  }
+  /** Collect the edits that a rebuild must keep while the tenant, connection, and model stay the same. */
+  unsavedEdits() {
+    return {
+      context: this.querySelector('[data-details]')?.getAttribute('data-editor-context'),
+      values: new Map(this.editorControls.filter(control => control.value !== savedValue(control)).map(control => [control.name, control.value])),
+    };
+  }
+  /** @param {ReturnType<ConnectionDashboard['unsavedEdits']>} edits */
+  restoreEdits({context, values}) {
+    if (context !== this.promptContext) return;
+    for (const control of this.editorControls) {
+      const edit = values.get(control.name);
+      if (edit !== undefined) control.value = edit;
+    }
   }
   drawRoutes() {
     const map = this.querySelector('[data-map]');
@@ -474,6 +493,8 @@ export class ConnectionDashboard extends HTMLElement {
   /** @param {ReturnType<ConnectionDashboard['promptDisclosures']>} [disclosures] */
   renderDetails(disclosures = this.promptDisclosures()) {
     const details=this.querySelector('[data-details]');if(!details)return;
+    details.setAttribute('data-editor-context',this.promptContext);
+    details.setAttribute('data-attached',String(this.attached));
     const disabled=this.busy?'disabled':'';
     const c=this.connection;
     if(c) {
@@ -500,6 +521,16 @@ export class ConnectionDashboard extends HTMLElement {
   }
   billingWidgets() {
     return this.billingAccount?`<prepaid-balance billing-account-id="${escapeHTML(this.billingAccount.id)}" tenant-id="${escapeHTML(this.tenantID)}" tenant-name="${escapeHTML(this.tenantName)}"></prepaid-balance>`:'';
+  }
+  /** Update the dashboard automatically. A click during the update waits for it, because the buttons stay enabled. */
+  async refreshDashboard() {
+    const signal = this.controller.signal;
+    this.refreshing = true;
+    try { await this.updateDashboardData(); }
+    finally { this.refreshing = false; }
+    const click = this.heldClick;
+    this.heldClick = null;
+    if (click && !signal.aborted) this.handleClick(click);
   }
   async updateDashboardData() {
     const tenantID=this.tenantID,revision=this.revision,accountID=this.billingAccount?.id;
@@ -534,13 +565,18 @@ export class ConnectionDashboard extends HTMLElement {
       const [billing,assignments,profile] = access.value;
       this.billingAccount=billing;this.assignments=assignments;this.profile=profile;this.accessFailure='';
     },()=>{
-      this.updateModelDefaults();
-      this.updateSavedFormValues();
       const drafts=[...this.querySelectorAll('form[data-prepaid-default]')].map(element=>{
         const form=/** @type {HTMLFormElement} */(element);
         return {provider:form.dataset.prepaidDefault||'',domain:form.querySelector('[data-save-prepaid-default]')?.getAttribute('data-save-prepaid-default')||'',values:new FormData(form)};
       });
-      this.renderHostedAccess();
+      if (this.querySelector('[data-details]')?.getAttribute('data-attached') === String(this.attached)) {
+        this.updateModelDefaults();
+        this.updateSavedFormValues();
+        this.renderHostedAccess();
+      } else {
+        this.modelID = '';
+        this.render();
+      }
       for(const draft of drafts) {
         const form=this.querySelector(`form[data-prepaid-default="${CSS.escape(draft.provider)}"]:has([data-save-prepaid-default="${CSS.escape(draft.domain)}"])`);
         if(form instanceof HTMLFormElement)for(const [name,value] of draft.values) {
@@ -627,7 +663,11 @@ export class ConnectionDashboard extends HTMLElement {
   }
   /** @param {MouseEvent} event */
   handleClick(event) {
-    if (!(event.target instanceof Element) || this.busy) return;
+    if (!(event.target instanceof Element)) return;
+    if (this.busy) {
+      if (this.refreshing && event.target.closest('button, [data-connection-node]')) this.heldClick = event;
+      return;
+    }
     const connectButton = event.target.closest('button[data-connect]');
     if (connectButton instanceof HTMLElement && connectButton.dataset.connect) {
       const id = connectButton.dataset.connect;
@@ -657,8 +697,8 @@ export class ConnectionDashboard extends HTMLElement {
       const form=button.closest('form[data-prepaid-default]');
       if(form instanceof HTMLFormElement) {
         const provider=this.prepaidProviders.find(provider=>provider.id===form.dataset.prepaidDefault);
-        const values=new FormData(form),model=String(values.get('model')||'');
-        if(provider&&model)void this.run(()=>this.saveRoutingDefault(provider.id,model,/** @type {import('../types.d.js').CapabilityDomain} */(button.dataset.savePrepaidDefault),values));
+        const model=String(new FormData(form).get('model')||'');
+        if(provider&&model)void this.run(()=>this.saveRoutingDefault(provider.id,model,/** @type {import('../types.d.js').CapabilityDomain} */(button.dataset.savePrepaidDefault),form));
       }
       return;
     }
@@ -674,8 +714,6 @@ export class ConnectionDashboard extends HTMLElement {
     if (button.dataset.model) {
       this.modelID = button.dataset.model;
       this.render();
-      const model = this.querySelector('[data-model][aria-pressed="true"]');
-      if (model instanceof HTMLElement) model.focus();
       return;
     }
     const taskID = button.dataset.task;
@@ -771,12 +809,19 @@ export class ConnectionDashboard extends HTMLElement {
       checkbox.focus();
     }
   }
+  /** Read the newest tenant profile, so that a save replaces only the values that the user changed. */
+  async refreshProfile() {
+    this.profile=await backend.fetchTenant(this.tenantID,this.controller.signal);
+    this.updateSavedFormValues();
+  }
   async saveProviderPrompt() {
-    const c=this.connection;const form=this.querySelector('[data-provider-profile]');
-    if(!c || !this.attached || !(form instanceof HTMLFormElement))return;
+    const c=this.connection;const prompt=this.querySelector('[data-provider-profile] [name="provider_prompt"]');
+    if(!c || !this.attached || !(prompt instanceof HTMLTextAreaElement))return;
+    await this.refreshProfile();
     const provider=this.profile?.providers.find(p=>p.id===c.provider);if(!provider)return;
-    await backend.saveTenantProviderProfile(this.tenantID,c.provider,{text_model:provider.text_model,system_prompt:String(new FormData(form).get('provider_prompt')||'')},this.controller.signal);
-    await this.reload();this.message='Provider prompt saved for this tenant.';
+    const saved=prompt.value;
+    await backend.saveTenantProviderProfile(this.tenantID,c.provider,{text_model:provider.text_model,system_prompt:saved},this.controller.signal);
+    await this.reload();prompt.defaultValue=saved;this.message='Provider prompt saved for this tenant.';
   }
   /**
    * Assign a provider to the selected tenant and describe the tenant defaults the assignment set.
@@ -791,15 +836,20 @@ export class ConnectionDashboard extends HTMLElement {
   async saveDefault() {
     if(!this.profile || !this.connection || !this.attached || !this.canSaveDefault)return;
     const form=this.querySelector('[data-default-form]');if(!(form instanceof HTMLFormElement))return;
-    await this.saveRoutingDefault(this.connection.provider,this.modelID,/** @type {import('../types.d.js').CapabilityDomain} */(this.capability),new FormData(form));
+    await this.saveRoutingDefault(this.connection.provider,this.modelID,/** @type {import('../types.d.js').CapabilityDomain} */(this.capability),form);
     this.modelID='';
   }
-  /** @param {string} provider @param {string} model @param {import('../types.d.js').CapabilityDomain} domain @param {FormData} values */
-  async saveRoutingDefault(provider,model,domain,values) {
+  /** @param {string} provider @param {string} model @param {import('../types.d.js').CapabilityDomain} domain @param {HTMLFormElement} form */
+  async saveRoutingDefault(provider,model,domain,form) {
+    await this.refreshProfile();
     if(!this.profile)return;
+    const values=new FormData(form);
     const defaults={...this.profile.tenant.defaults};
     if(domain===CAPABILITY_DOMAINS.TEXT) {
-      defaults.provider=provider;defaults.model=model;defaults.reasoning_effort=String(values.get('reasoning_effort')||'');
+      const efforts=this.profile.providers.find(candidate=>candidate.id===provider)?.text_models.find(candidate=>candidate.id===model)?.reasoning_effort?.efforts||[];
+      defaults.provider=provider;defaults.model=model;
+      if(values.has('reasoning_effort'))defaults.reasoning_effort=String(values.get('reasoning_effort'));
+      else if(!efforts.includes(defaults.reasoning_effort))defaults.reasoning_effort='';
       if(values.has('system_prompt'))defaults.system_prompt=String(values.get('system_prompt'));
     } else if(domain===CAPABILITY_DOMAINS.TRANSCRIPTION) {defaults.transcription_provider=provider;defaults.transcription_model=model;}
     else if(domain===CAPABILITY_DOMAINS.SPEECH) {defaults.speech_provider=provider;defaults.speech_model=model;}
