@@ -1,10 +1,10 @@
 // @ts-check
-import * as backend from '../core/backendClient.js?v=20261208f132';
-import {readPaymentContinuation,clearPaymentContinuation} from '../core/paymentContinuation.js?v=20261208f132';
-import {openPaddleCheckout,PaymentLinkAddressError} from '../core/paddleCheckout.js?v=20261208f132';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261208f132';
-import {takeFundingResume} from '../core/fundingResume.js?v=20261208f132';
-import {FUNDING_CHANGED_EVENT,APP_INTEGRITY_ERROR} from '../constants.js?v=20261208f132';
+import * as backend from '../core/backendClient.js?v=20261216i378';
+import {readPaymentContinuation,clearPaymentContinuation} from '../core/paymentContinuation.js?v=20261216i378';
+import {openPaddleCheckout,PaymentLinkAddressError} from '../core/paddleCheckout.js?v=20261216i378';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261216i378';
+import {takeFundingResume} from '../core/fundingResume.js?v=20261216i378';
+import {FUNDING_CHANGED_EVENT,APP_INTEGRITY_ERROR} from '../constants.js?v=20261216i378';
 
 const INTENT_PREFIX='llm-proxy:funding-intent:';
 const POLL_MILLISECONDS=1000,POLL_LIMIT=30;

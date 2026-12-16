@@ -1,5 +1,5 @@
 // @ts-check
-import {FUNDING_RESUME_EVENT} from '../constants.js?v=20261208f132';
+import {FUNDING_RESUME_EVENT} from '../constants.js?v=20261216i378';
 
 /** The order that billing history asked the dashboard checkout to continue. @type {{accountID:string,orderID:string}|null} */
 let requested=null;

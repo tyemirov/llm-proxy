@@ -1,5 +1,5 @@
 // @ts-check
-import {MANAGEMENT_AUTO_REFRESH_INTERVAL_MILLISECONDS} from '../constants.js?v=20261208f132';
+import {MANAGEMENT_AUTO_REFRESH_INTERVAL_MILLISECONDS} from '../constants.js?v=20261216i378';
 
 /** @param {HTMLElement} host */
 function isEditing(host) {
@@ -44,7 +44,7 @@ export async function updateManagementData(owner, read, render, failed) {
     if (!signal.aborted && !isEditing(owner)) {
       render();
       const replacement=identity ? owner.querySelector(`button${identity}`) : null;
-      if (replacement instanceof HTMLButtonElement && !replacement.disabled) replacement.focus();
+      if (replacement instanceof HTMLButtonElement && !replacement.disabled) replacement.focus({preventScroll:true});
     }
   }
 }

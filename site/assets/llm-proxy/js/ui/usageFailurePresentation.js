@@ -6,7 +6,7 @@ import {
   USAGE_ENDPOINT_LABELS,
   USAGE_OUTCOME_LABELS,
   USAGE_STATUS_LABELS,
-} from "../constants.js?v=20261208f132";
+} from "../constants.js?v=20261216i378";
 
 const EMPTY_STRING = "";
 const FAILURE_OUTCOMES = new Set(["rate_limited", "service_unavailable", "request_timeout", "upstream_error", "proxy_error"]);
