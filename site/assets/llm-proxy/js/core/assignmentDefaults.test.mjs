@@ -1,7 +1,7 @@
 // @ts-check
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { assignedDefaultsNotice } from "./assignmentDefaults.js";
+import { assignedDefaultsNotice, tenantDefaultDomains } from "./assignmentDefaults.js";
 
 /** @param {Partial<import("../types.d.js").TenantDefaults>} values @returns {import("../types.d.js").TenantDefaults} */
 function defaults(values) {
@@ -31,5 +31,26 @@ describe("assignedDefaultsNotice", () => {
   it("returns an empty notice when no default changed", () => {
     const before = defaults({ provider: "anthropic", model: "claude-sonnet-4-6" });
     assert.equal(assignedDefaultsNotice(before, before), "");
+  });
+});
+
+describe("tenantDefaultDomains", () => {
+  const saved = defaults({
+    provider: "vertex", model: "gemini-3.8-flash",
+    transcription_provider: "vertex", transcription_model: "gemini-3.5-transcribe",
+    speech_provider: "elevenlabs", speech_model: "eleven_v3",
+  });
+  it("names the capability each saved default serves", () => {
+    assert.deepEqual(tenantDefaultDomains(saved, "vertex", "gemini-3.8-flash"), ["text"]);
+    assert.deepEqual(tenantDefaultDomains(saved, "vertex", "gemini-3.5-transcribe"), ["transcription"]);
+    assert.deepEqual(tenantDefaultDomains(saved, "elevenlabs", "eleven_v3"), ["speech"]);
+  });
+  it("names every capability that shares one model", () => {
+    const shared = defaults({ provider: "vertex", model: "gemini-3.8-flash", transcription_provider: "vertex", transcription_model: "gemini-3.8-flash" });
+    assert.deepEqual(tenantDefaultDomains(shared, "vertex", "gemini-3.8-flash"), ["text", "transcription"]);
+  });
+  it("ignores the same model on another provider and models that are not defaults", () => {
+    assert.deepEqual(tenantDefaultDomains(saved, "gemini", "gemini-3.8-flash"), []);
+    assert.deepEqual(tenantDefaultDomains(saved, "vertex", "gemini-3.5-flash"), []);
   });
 });

@@ -4,7 +4,7 @@ import {
   NOTICE_AUTO_DISMISS_MILLISECONDS,
   NOTICE_KINDS,
   NOTICE_SURFACES,
-} from "../constants.js?v=20261208f132";
+} from "../constants.js?v=20261216i378";
 
 const EMPTY_STRING = "";
 

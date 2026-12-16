@@ -1,6 +1,6 @@
 // @ts-check
 
-import { brandAssets } from "./brandIconManifest.js?v=20261208f132";
+import { brandAssets } from "./brandIconManifest.js?v=20261216i378";
 
 /** @typedef {import("./brandIconManifest.js").BrandIconMappings} BrandIconMappings */
 

@@ -1,21 +1,23 @@
 // @ts-check
 
-import * as backend from '../core/backendClient.js?v=20261208f132';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261208f132';
-import './prepaidBalance.js?v=20261208f132';
+import * as backend from '../core/backendClient.js?v=20261216i378';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261216i378';
+import './prepaidBalance.js?v=20261216i378';
 
-import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS, DEVELOPERS_PATH, API_REFERENCE_PATH, API_KEY_ENVIRONMENT_VARIABLE} from '../constants.js?v=20261208f132';
+import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS, TENANT_DEFAULT_LABELS, DEVELOPERS_PATH, API_REFERENCE_PATH, API_KEY_ENVIRONMENT_VARIABLE} from '../constants.js?v=20261216i378';
 
-import {MODEL_TASKS, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261208f132';
+import {MODEL_TASKS, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261216i378';
 
-import {startAutomaticUpdates, updateManagementData} from '../core/automaticUpdates.js?v=20261208f132';
-import {assignedDefaultsNotice} from '../core/assignmentDefaults.js?v=20261208f132';
-import {PREPAID_ACCESS_VIEWS, prepaidAccessView} from '../core/billingVisibility.js?v=20261208f132';
+import {startAutomaticUpdates, updateManagementData, focusedButtonSelector, restoreButtonFocus} from '../core/automaticUpdates.js?v=20261216i378';
+import {assignedDefaultsNotice, tenantDefaultDomains} from '../core/assignmentDefaults.js?v=20261216i378';
+import {PREPAID_ACCESS_VIEWS, prepaidAccessView} from '../core/billingVisibility.js?v=20261216i378';
 
 const MCP_PATH = '/mcp';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const SELECTED_TENANT_ROW = '[data-tenant][aria-pressed="true"]';
 const SELECTED_ASSIGNED_CONNECTION_ROW = '[data-connection-node][data-assigned].selected';
+
+const EDITOR_FORMS = ['[data-default-form]', '[data-provider-profile]'];
 
 export const CONNECTION_CONTEXT_EVENT = 'llm-proxy:connection-context';
 /** @param {unknown} value */
@@ -26,6 +28,32 @@ function providerIcon(provider) { return `<brand-icon kind="provider" identifier
 /** @param {import('../types.d.js').AccountConnection} connection */
 function connectionReady(connection) {
   return connection.fields.every(field => !field.required || field.configured || (!field.secret && Boolean(field.value?.trim())));
+}
+
+/** @typedef {HTMLTextAreaElement|HTMLSelectElement} EditorControl */
+
+/** Read the saved value that a control was rendered with. @param {EditorControl} control */
+function savedValue(control) {
+  return control instanceof HTMLSelectElement
+    ? Array.from(control.options).find(option => option.defaultSelected)?.value || ''
+    : control.defaultValue.replace(/\r\n?/g, '\n');
+}
+
+/**
+ * Show a newer saved value unless the user edited the control.
+ * @param {RadioNodeList|Element|null} control
+ * @param {string} saved
+ */
+function refreshControl(control, saved) {
+  if (!(control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement)) return;
+  const draft = control.value;
+  const edited = draft !== savedValue(control);
+  if (control instanceof HTMLSelectElement) {
+    for (const option of control.options) option.defaultSelected = option.value === saved;
+  } else {
+    control.defaultValue = saved;
+  }
+  control.value = edited ? draft : savedValue(control);
 }
 
 /** @param {Element} row */
@@ -74,10 +102,10 @@ function railPath(coordinates, appearance) {
  * @param {DOMRect} origin
  * @param {Element|null} source
  * @param {NodeListOf<Element>} rows
- * @param {{row: Element|null, appearance: 'active'|'preview'}} selection
+ * @param {{row: Element|null, appearance: 'active'|'preview'}[]} highlights Later entries cover earlier entries on the shared spine.
  * @param {'between'|'left'|'right'} placement
  */
-function drawRail(rail, origin, source, rows, selection, placement) {
+function drawRail(rail, origin, source, rows, highlights, placement) {
   rail.replaceChildren();
   const start = visibleRailPort(source, placement === 'left' ? 'left' : 'right', origin);
   if (!start) return;
@@ -96,9 +124,9 @@ function drawRail(rail, origin, source, rows, selection, placement) {
   for (const {port} of branches) {
     rail.append(railPath(`M ${spineX} ${port.y} H ${port.x}`, 'cw-branch'));
   }
-  const activePort = branches.find(({row}) => row === selection.row)?.port;
-  if (activePort) {
-    rail.append(railPath(`${stem} V ${activePort.y} H ${activePort.x}`, selection.appearance));
+  for (const highlight of highlights) {
+    const port = branches.find(({row}) => row === highlight.row)?.port;
+    if (port) rail.append(railPath(`${stem} V ${port.y} H ${port.x}`, highlight.appearance));
   }
 }
 
@@ -131,6 +159,8 @@ export class ConnectionDashboard extends HTMLElement {
   }
   search = '';
   busy = false;
+  refreshing = false;
+  /** @type {MouseEvent|null} The latest click during an automatic refresh. */ heldClick = null;
   message = '';
   failure = '';
   secret = '';
@@ -155,7 +185,7 @@ export class ConnectionDashboard extends HTMLElement {
       }
     }, {signal:this.controller.signal});
     this.observer.observe(this);
-    startAutomaticUpdates(this, this.controller.signal, () => this.updateDashboardData());
+    startAutomaticUpdates(this, this.controller.signal, () => this.refreshDashboard());
     void this.run(async () => { const catalog = await backend.fetchDashboardModels(this.controller.signal); this.modelFamilies = catalog.families; this.offerings = catalog.offerings; await this.reload(); await this.selectTenant(this.defaultTenantID()); });
   }
   disconnectedCallback() { this.controller.abort(); this.observer.disconnect(); if (this.drawFrame) { cancelAnimationFrame(this.drawFrame); this.drawFrame = 0; } this.secret = ''; this.requestExample = ''; this.storageDrafts.clear(); this.storageRefreshFailure = null; this.revision += 1; }
@@ -172,12 +202,25 @@ export class ConnectionDashboard extends HTMLElement {
     return this.tenants.find(t => t.name === 'Default')?.id || this.tenants[0]?.id || '';
   }
 
-  /** @param {string} id @param {import('../types.d.js').CapabilityDomain|null} [domain] */
-  isTenantDefaultModel(id, domain = null) {
-    const defaults=this.profile?.tenant.defaults;
-    return ((domain===null || domain===CAPABILITY_DOMAINS.TEXT) && this.connection?.provider===defaults?.provider && id===defaults?.model) ||
-      ((domain===null || domain===CAPABILITY_DOMAINS.TRANSCRIPTION) && this.connection?.provider===defaults?.transcription_provider && id===defaults?.transcription_model) ||
-      ((domain===null || domain===CAPABILITY_DOMAINS.SPEECH) && this.connection?.provider===defaults?.speech_provider && id===defaults?.speech_model);
+  /** List the tenant defaults that route to a model of the selected connection. @param {string} id */
+  defaultDomains(id) {
+    return this.profile && this.connection ? tenantDefaultDomains(this.profile.tenant.defaults, this.connection.provider, id) : [];
+  }
+  get defaultStatus() {
+    return this.defaultDomains(this.modelID).some(domain=>domain===this.capability)
+      ? `Current ${this.capability} default for ${this.tenantName}.`
+      : `Preview. Use as default to route ${this.tenantName}’s ${this.capability} requests here.`;
+  }
+  /** List the models of the selected connection for the selected tasks, with the tenant defaults first. */
+  get listedModelIDs() {
+    const modelIDs = this.attached && this.ready ? this.modelsForSelectedTasks(this.taskIDs) : [];
+    const defaults = modelIDs.filter(id => this.defaultDomains(id).length);
+    return [...defaults, ...modelIDs.filter(id => !defaults.includes(id))];
+  }
+  /** Identify the model order. A saved scroll position applies only to the same order. */
+  get modelScrollContext() {
+    const defaults = this.listedModelIDs.filter(id => this.defaultDomains(id).length);
+    return `models:${[this.tenantID, this.connectionID, ...this.taskIDs, ...defaults].join(':')}`;
   }
   /** @param {string[]} selectedIDs */
   modelsForSelectedTasks(selectedIDs) {
@@ -251,18 +294,7 @@ export class ConnectionDashboard extends HTMLElement {
           renderChange();
           this.updateNotice();
         } else {
-          const drafts = this.failure ? ['[data-default-form]', '[data-provider-profile]'].map(selector => {
-            const form = this.querySelector(selector);
-            return {selector, values: form instanceof HTMLFormElement ? new FormData(form) : null};
-          }) : [];
           this.render();
-          for (const {selector, values} of drafts) {
-            const renderedForm = this.querySelector(selector);
-            if (values && renderedForm instanceof HTMLFormElement) for (const [name, value] of values) {
-              const input = renderedForm.elements.namedItem(name);
-              if (typeof value === 'string' && (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement || input instanceof HTMLSelectElement)) input.value = value;
-            }
-          }
         }
         if(!this.querySelector('dialog'))this.restoreDialogFocus();
       }
@@ -282,6 +314,8 @@ export class ConnectionDashboard extends HTMLElement {
     const dialog = this.querySelector('dialog[open]');
     if (dialog) { this.updateNotice(); return; }
     const promptDisclosures = this.promptDisclosures();
+    const edits = this.unsavedEdits();
+    const focused = focusedButtonSelector(this);
     const tenantChanged = this.querySelector(SELECTED_TENANT_ROW)?.getAttribute('data-tenant') !== this.tenantID;
     const assignmentAdded = this.attached && this.querySelector(
       `[data-connection-node="${CSS.escape(this.connectionID)}"]:not([data-assigned])`);
@@ -310,7 +344,8 @@ export class ConnectionDashboard extends HTMLElement {
         revealListRow(connectionRow);
       }
     }
-    this.renderDetails(promptDisclosures); this.renderHostedAccess(); this.updateNotice();
+    this.renderDetails(promptDisclosures); this.restoreEdits(edits); this.renderHostedAccess(); this.updateNotice();
+    restoreButtonFocus(this, focused);
   }
   updateNotice() {
     this.querySelectorAll('[data-notice]').forEach(notice => { notice.textContent = this.failure || (this.busy ? 'Saving…' : this.message); notice.setAttribute('role',this.failure ? 'alert':'status'); });
@@ -321,7 +356,6 @@ export class ConnectionDashboard extends HTMLElement {
     const map = this.querySelector('[data-map]'); if (!map) return;
     const matches = (/** @type {string} */ text) => text.toLowerCase().includes(this.search.toLowerCase());
     const disabled = this.busy ? 'disabled':'';
-    const modelIDs = this.attached && this.ready ? this.modelsForSelectedTasks(this.taskIDs) : [];
     const connections = this.connections.filter(connection => matches(`${connection.name} ${connection.provider}`));
     const assignedConnections = connections.filter(connection => connection.tenant_ids.includes(this.tenantID));
     const otherConnections = connections.filter(connection => !connection.tenant_ids.includes(this.tenantID));
@@ -332,73 +366,122 @@ export class ConnectionDashboard extends HTMLElement {
       <section class="cw-column"><header><h3>Connections <span>${this.connections.length}</span></h3><button data-action="create-connection" ${disabled}>Create connection</button></header><div class="cw-list" data-scroll-context="connections:${escapeHTML(this.tenantID)}">
       ${[...assignedConnections, ...otherConnections].map(c=>{
         const assigned=c.tenant_ids.includes(this.tenantID); const occupied=this.assignments.some(assignment=>assignment.provider===c.provider);
-        return `<article class="cw-node ${c.id===this.connectionID?(assigned?'selected':'browsing'):''}" data-connection-node="${escapeHTML(c.id)}" ${assigned ? 'data-assigned' : ''}><div class="cw-row"><button class="cw-name" data-connection="${escapeHTML(c.id)}" ${disabled}>${providerIcon(c.provider)}<strong>${escapeHTML(c.name)}</strong></button>${this.tenantID ? assigned ? '<span class="cw-connected">✓ Connected</span>' : occupied ? '<span class="cw-muted">Provider already connected</span>' : `<button class="cw-connect" data-connect="${escapeHTML(c.id)}" ${disabled}>Connect</button>` : ''}</div>
+        return `<article class="cw-node ${c.id===this.connectionID?(assigned?'selected':'browsing'):''}" data-connection-node="${escapeHTML(c.id)}" ${assigned ? 'data-assigned' : ''}><div class="cw-row"><button class="cw-name" data-connection="${escapeHTML(c.id)}" aria-pressed="${c.id===this.connectionID}" ${disabled}>${providerIcon(c.provider)}<strong>${escapeHTML(c.name)}</strong></button>${this.tenantID ? assigned ? '<span class="cw-connected">✓ Connected</span>' : occupied ? '<span class="cw-muted">Provider already connected</span>' : `<button class="cw-connect" data-connect="${escapeHTML(c.id)}" ${disabled}>Connect</button>` : ''}</div>
           <div class="cw-facts"><small>${escapeHTML(this.providers.find(p=>p.id===c.provider)?.api_service_label || c.provider)}</small><small>${c.tenant_ids.length ? `Used by ${c.tenant_ids.length} tenant${c.tenant_ids.length===1?'':'s'}`:'Unassigned'}</small>${connectionReady(c)?'':'<small>Credentials needed</small>'}</div></article>`;
       }).join('') || '<p class="cw-empty">Create a connection to add provider credentials.</p>'}</div></section>
-      <section class="cw-column"><header class="cw-model-header"><h3>Models</h3>${renderTaskPicker(this.availableTasks,this.taskIDs,this.busy)}</header><div class="cw-list" data-scroll-context="models:${escapeHTML([this.tenantID,this.connectionID,...this.taskIDs].join(':'))}">
-      ${modelIDs.filter(matches).map(id => {
-        const tenantDefault = this.isTenantDefaultModel(id);
+      <section class="cw-column"><header class="cw-model-header"><h3>Models</h3>${renderTaskPicker(this.availableTasks,this.taskIDs,this.busy)}</header><div class="cw-list" data-model-list>
+      ${this.listedModelIDs.filter(matches).map(id => {
         const offering = this.offerings.find(o => o.provider === this.connection?.provider && o.model === id);
         const offeringTasks = offering ? tasksForOffering(offering) : [];
-        return `<button class="cw-node ${tenantDefault?'selected':this.modelID===id?'preview':''}" data-model="${escapeHTML(id)}" ${disabled}>
+        return `<button class="cw-node" data-model="${escapeHTML(id)}" aria-pressed="${this.modelID===id}" ${disabled}>
           <span class="cw-row"><brand-icon kind="family" identifier="${escapeHTML(this.modelFamilies[id])}"></brand-icon><code>${escapeHTML(id)}</code></span>
-          <span class="model-task-icons">${offeringTasks.map(renderTaskIcon).join('')}</span>
-          ${tenantDefault ? '<small class="cw-model-default cw-connected">★ Tenant default</small>' : ''}</button>`;
+          <span class="model-task-icons">${offeringTasks.map(renderTaskIcon).join('')}</span></button>`;
       }).join('') || `<p class="cw-empty">${this.attached ? this.ready ? (this.provider?.capabilities.length===0 && this.provider.resources.length ? 'This connection provides account resources.' : 'No models for the selected tasks.') : 'Add credentials to choose models. Edit this connection to complete its setup.' : 'Connect to choose models. Use Connect in the Connections list.'}</p>`}</div></section>`;
-    this.updateProviderDefaultBadges();
-    const footer=this.querySelector('[data-route]');
-    if (footer) footer.textContent=this.connection ? `${this.tenantName} ${this.attached?'→':'· Viewing'} ${this.connection.name}${this.attached?'':' · Not connected'}${this.modelID?(this.isTenantDefaultModel(this.modelID)?' · Default: ':' · Preview: ')+this.modelID:''}` : `${this.tenantName} · Select a connection`;
+    this.updateModelDefaults();
     for (const list of map.querySelectorAll('.cw-list')) {
       list.scrollTop = scrollPositions.get(list.getAttribute('data-scroll-context')) ?? 0;
       list.addEventListener('scroll', () => this.scheduleDraw(), {passive:true});
     }
     this.scheduleDraw();
   }
-  updateProviderDefaultBadges() {
+  /** Show which models the tenant and the provider use by default. The existing rows move but keep their state. */
+  updateModelDefaults() {
+    const list=this.querySelector('[data-model-list]');
+    if (!(list instanceof HTMLElement)) return;
+    list.dataset.scrollContext=this.modelScrollContext;
+    const rows=Array.from(list.querySelectorAll('button[data-model]'));
+    const listed=this.listedModelIDs;
+    const position=(/** @type {Element} */ row)=>listed.indexOf(row.getAttribute('data-model') || '');
+    const ordered=[...rows].sort((first,second)=>position(first)-position(second));
+    if (ordered.some((row,index)=>row!==rows[index])) {
+      // Moving the rows drops focus, and the refresh returns it without scrolling.
+      const current=rows.find(row=>row===document.activeElement) || rows.find(row=>row.getAttribute('aria-pressed')==='true');
+      const currentVisible=Boolean(current && visibleRailPort(current, 'left', list.getBoundingClientRect()));
+      list.append(...ordered);
+      if (current && currentVisible) revealListRow(current);
+    }
+
+    const openDefaults=this.defaultDomains(this.modelID).map(domain=>TENANT_DEFAULT_LABELS[domain]);
+    const footer=this.querySelector('[data-route]');
+    if (footer) footer.textContent=this.connection ? `${this.tenantName} ${this.attached?'→':'· Viewing'} ${this.connection.name}${this.attached?'':' · Not connected'}${this.modelID?` · ${openDefaults.join(', ') || 'Preview'}: ${this.modelID}`:''}` : `${this.tenantName} · Select a connection`;
+    const status=this.querySelector('[data-default-status]');
+    if (status) status.textContent=this.defaultStatus;
     const providerID = this.connection?.provider;
     const provider = this.profile?.providers.find(candidate => candidate.id === providerID);
-    const defaults = [
+    const providerDefaults = [
       {model: provider?.text_model, label: 'Provider text default'},
       {model: provider?.transcription_default_model, label: 'Provider transcription default'},
       {model: provider?.speech_default_model, label: 'Provider speech default'},
     ];
-    let changed = false;
-    for (const row of this.querySelectorAll('button[data-model]')) {
-      const model = row.getAttribute('data-model');
-      const labels = defaults.filter(entry => entry.model === model).map(entry => entry.label);
-      const badges = row.querySelectorAll('[data-provider-default]');
-      if (labels.length === badges.length && labels.every((label, index) => label === badges[index].textContent)) continue;
+    for (const row of rows) {
+      const model = row.getAttribute('data-model') || '';
+      const domains = this.defaultDomains(model);
+      row.classList.toggle('selected', domains.length > 0);
+      row.classList.toggle('preview', domains.length === 0 && this.modelID === model);
+      const labels = [
+        ...domains.map(domain => ({label: `★ ${TENANT_DEFAULT_LABELS[domain]}`, className: 'cw-model-default cw-connected'})),
+        ...providerDefaults.filter(entry => entry.model === model).map(entry => ({label: entry.label, className: 'cw-model-default'})),
+      ];
+      const badges = row.querySelectorAll('.cw-model-default');
+      if (labels.length === badges.length && labels.every(({label}, index) => label === badges[index].textContent)) continue;
 
       for (const badge of badges) badge.remove();
-      for (const label of labels) {
+      for (const {label, className} of labels) {
         const badge = document.createElement('small');
-        badge.className = 'cw-model-default';
-        badge.dataset.providerDefault = '';
+        badge.className = className;
         badge.textContent = label;
         row.append(badge);
       }
-      changed = true;
     }
-    if (changed) this.scheduleDraw();
+    this.scheduleDraw();
+  }
+  /** Show newer saved values in the open forms. Controls that the user edited keep their drafts. */
+  updateSavedFormValues() {
+    const defaults=this.profile?.tenant.defaults;
+    if (!defaults) return;
+    const provider=this.profile?.providers.find(candidate=>candidate.id===this.connection?.provider);
+    refreshControl(this.querySelector('[data-provider-profile] [name="provider_prompt"]'), provider?.system_prompt || '');
+    refreshControl(this.querySelector('[data-default-form] [name="system_prompt"]'), defaults.system_prompt);
+    refreshControl(this.querySelector('[data-default-form] [name="reasoning_effort"]'), defaults.reasoning_effort);
+  }
+  /** @returns {EditorControl[]} The prompt and reasoning effort controls. */
+  get editorControls() {
+    return EDITOR_FORMS.flatMap(form => /** @type {EditorControl[]} */ (Array.from(this.querySelectorAll(`${form} :is(textarea, select)`))));
+  }
+  /** Collect the edits that a rebuild must keep while the tenant, connection, and model stay the same. */
+  unsavedEdits() {
+    return {
+      context: this.querySelector('[data-details]')?.getAttribute('data-editor-context'),
+      values: new Map(this.editorControls.filter(control => control.value !== savedValue(control)).map(control => [control.name, control.value])),
+    };
+  }
+  /** @param {ReturnType<ConnectionDashboard['unsavedEdits']>} edits */
+  restoreEdits({context, values}) {
+    if (context !== this.promptContext) return;
+    for (const control of this.editorControls) {
+      const edit = values.get(control.name);
+      if (edit !== undefined) control.value = edit;
+    }
   }
   drawRoutes() {
     const map = this.querySelector('[data-map]');
     const svg = map?.querySelector('.cw-wires');
     if (!map || !svg) return;
-    const [connections, models] = svg.querySelectorAll('g');
+    const [connectionRail, modelRail] = svg.querySelectorAll('g');
     const [tenantStage, connectionStage] = map.querySelectorAll('.cw-column');
     const stacked = tenantStage.getBoundingClientRect().top < connectionStage.getBoundingClientRect().top;
     const origin = svg.getBoundingClientRect();
     const tenant = map.querySelector(SELECTED_TENANT_ROW);
     const connection = map.querySelector(SELECTED_ASSIGNED_CONNECTION_ROW);
-    const model = map.querySelector(`[data-model="${CSS.escape(this.modelID)}"]`);
+    const models = map.querySelectorAll('[data-model]');
 
-    drawRail(connections, origin, tenant, map.querySelectorAll('[data-connection-node][data-assigned]'), {
-      row: connection, appearance: 'active',
-    }, stacked ? 'left' : 'between');
-    drawRail(models, origin, connection, map.querySelectorAll('[data-model]'), {
-      row: model, appearance: this.isTenantDefaultModel(this.modelID) ? 'active' : 'preview',
-    }, stacked ? 'right' : 'between');
+    drawRail(connectionRail, origin, tenant, map.querySelectorAll('[data-connection-node][data-assigned]'), [
+      {row: connection, appearance: 'active'},
+    ], stacked ? 'left' : 'between');
+    drawRail(modelRail, origin, connection, models, [
+      ...Array.from(map.querySelectorAll('[data-model].selected'), row => ({row, appearance: /** @type {const} */ ('active')})),
+      {row: map.querySelector('[data-model].preview'), appearance: 'preview'},
+    ], stacked ? 'right' : 'between');
   }
   promptDisclosures() {
     return Array.from(this.querySelectorAll('details[data-prompt-scope]'), element => {
@@ -410,6 +493,8 @@ export class ConnectionDashboard extends HTMLElement {
   /** @param {ReturnType<ConnectionDashboard['promptDisclosures']>} [disclosures] */
   renderDetails(disclosures = this.promptDisclosures()) {
     const details=this.querySelector('[data-details]');if(!details)return;
+    details.setAttribute('data-editor-context',this.promptContext);
+    details.setAttribute('data-attached',String(this.attached));
     const disabled=this.busy?'disabled':'';
     const c=this.connection;
     if(c) {
@@ -436,6 +521,16 @@ export class ConnectionDashboard extends HTMLElement {
   }
   billingWidgets() {
     return this.billingAccount?`<prepaid-balance billing-account-id="${escapeHTML(this.billingAccount.id)}" tenant-id="${escapeHTML(this.tenantID)}" tenant-name="${escapeHTML(this.tenantName)}"></prepaid-balance>`:'';
+  }
+  /** Update the dashboard automatically. A click during the update waits for it, because the buttons stay enabled. */
+  async refreshDashboard() {
+    const signal = this.controller.signal;
+    this.refreshing = true;
+    try { await this.updateDashboardData(); }
+    finally { this.refreshing = false; }
+    const click = this.heldClick;
+    this.heldClick = null;
+    if (click && !signal.aborted) this.handleClick(click);
   }
   async updateDashboardData() {
     const tenantID=this.tenantID,revision=this.revision,accountID=this.billingAccount?.id;
@@ -470,12 +565,18 @@ export class ConnectionDashboard extends HTMLElement {
       const [billing,assignments,profile] = access.value;
       this.billingAccount=billing;this.assignments=assignments;this.profile=profile;this.accessFailure='';
     },()=>{
-      this.updateProviderDefaultBadges();
       const drafts=[...this.querySelectorAll('form[data-prepaid-default]')].map(element=>{
         const form=/** @type {HTMLFormElement} */(element);
         return {provider:form.dataset.prepaidDefault||'',domain:form.querySelector('[data-save-prepaid-default]')?.getAttribute('data-save-prepaid-default')||'',values:new FormData(form)};
       });
-      this.renderHostedAccess();
+      if (this.querySelector('[data-details]')?.getAttribute('data-attached') === String(this.attached)) {
+        this.updateModelDefaults();
+        this.updateSavedFormValues();
+        this.renderHostedAccess();
+      } else {
+        this.modelID = '';
+        this.render();
+      }
       for(const draft of drafts) {
         const form=this.querySelector(`form[data-prepaid-default="${CSS.escape(draft.provider)}"]:has([data-save-prepaid-default="${CSS.escape(draft.domain)}"])`);
         if(form instanceof HTMLFormElement)for(const [name,value] of draft.values) {
@@ -555,14 +656,18 @@ export class ConnectionDashboard extends HTMLElement {
     const model=this.provider?.text_models.find(m=>m.id===this.modelID);
     const efforts=this.capability==='text'?(model?.reasoning_effort?.efforts||[]):[];
     const defaults=this.profile?.tenant.defaults;
-    return `${offeringDetails}<form data-default-form><header class="action-row"><div><h4>${escapeHTML(this.modelID)}</h4><p class="cw-muted">${this.isTenantDefaultModel(this.modelID,this.capability)?`Current ${this.capability} default for ${escapeHTML(this.tenantName)}.`:`Preview. Use as default to route ${escapeHTML(this.tenantName)}’s ${this.capability} requests here.`}</p></div><button class="cw-primary" data-action="save-default" type="button" ${this.busy?'disabled':''}>Use as default</button></header>
+    return `${offeringDetails}<form data-default-form><header class="action-row"><div><h4>${escapeHTML(this.modelID)}</h4><p class="cw-muted" data-default-status>${escapeHTML(this.defaultStatus)}</p></div><button class="cw-primary" data-action="save-default" type="button" ${this.busy?'disabled':''}>Use as default</button></header>
     ${efforts.length?`<label class="cw-inline-field">Reasoning effort<select aria-label="Reasoning effort" name="reasoning_effort"><option value="">Provider default</option>${efforts.map(e=>`<option ${e===defaults?.reasoning_effort?'selected':''}>${escapeHTML(e)}</option>`).join('')}</select></label>`:''}
     ${this.capability==='text'?`<details class="cw-prompt" data-prompt-scope="tenant" data-prompt-context="${escapeHTML(this.promptContext)}"><summary>Tenant system prompt</summary><label><span class="visually-hidden">Tenant system prompt</span><textarea name="system_prompt">${escapeHTML(defaults?.system_prompt||'')}</textarea></label></details>`:''}
 </form>`;
   }
   /** @param {MouseEvent} event */
   handleClick(event) {
-    if (!(event.target instanceof Element) || this.busy) return;
+    if (!(event.target instanceof Element)) return;
+    if (this.busy) {
+      if (this.refreshing && event.target.closest('button, [data-connection-node]')) this.heldClick = event;
+      return;
+    }
     const connectButton = event.target.closest('button[data-connect]');
     if (connectButton instanceof HTMLElement && connectButton.dataset.connect) {
       const id = connectButton.dataset.connect;
@@ -592,8 +697,8 @@ export class ConnectionDashboard extends HTMLElement {
       const form=button.closest('form[data-prepaid-default]');
       if(form instanceof HTMLFormElement) {
         const provider=this.prepaidProviders.find(provider=>provider.id===form.dataset.prepaidDefault);
-        const values=new FormData(form),model=String(values.get('model')||'');
-        if(provider&&model)void this.run(()=>this.saveRoutingDefault(provider.id,model,/** @type {import('../types.d.js').CapabilityDomain} */(button.dataset.savePrepaidDefault),values));
+        const model=String(new FormData(form).get('model')||'');
+        if(provider&&model)void this.run(()=>this.saveRoutingDefault(provider.id,model,/** @type {import('../types.d.js').CapabilityDomain} */(button.dataset.savePrepaidDefault),form));
       }
       return;
     }
@@ -606,7 +711,11 @@ export class ConnectionDashboard extends HTMLElement {
       return;
     }
     if (button.dataset.tenant) { void this.run(() => this.selectTenant(button.dataset.tenant || '')); return; }
-    if (button.dataset.model) { this.modelID = button.dataset.model; this.render(); return; }
+    if (button.dataset.model) {
+      this.modelID = button.dataset.model;
+      this.render();
+      return;
+    }
     const taskID = button.dataset.task;
     if (taskID && this.availableTasks.some(value=>value.id===taskID)) {
       const selectedTasks = toggleSelectedTask(this.taskIDs, taskID, this.availableTasks);
@@ -700,12 +809,19 @@ export class ConnectionDashboard extends HTMLElement {
       checkbox.focus();
     }
   }
+  /** Read the newest tenant profile, so that a save replaces only the values that the user changed. */
+  async refreshProfile() {
+    this.profile=await backend.fetchTenant(this.tenantID,this.controller.signal);
+    this.updateSavedFormValues();
+  }
   async saveProviderPrompt() {
-    const c=this.connection;const form=this.querySelector('[data-provider-profile]');
-    if(!c || !this.attached || !(form instanceof HTMLFormElement))return;
+    const c=this.connection;const prompt=this.querySelector('[data-provider-profile] [name="provider_prompt"]');
+    if(!c || !this.attached || !(prompt instanceof HTMLTextAreaElement))return;
+    await this.refreshProfile();
     const provider=this.profile?.providers.find(p=>p.id===c.provider);if(!provider)return;
-    await backend.saveTenantProviderProfile(this.tenantID,c.provider,{text_model:provider.text_model,system_prompt:String(new FormData(form).get('provider_prompt')||'')},this.controller.signal);
-    await this.reload();this.message='Provider prompt saved for this tenant.';
+    const saved=prompt.value;
+    await backend.saveTenantProviderProfile(this.tenantID,c.provider,{text_model:provider.text_model,system_prompt:saved},this.controller.signal);
+    await this.reload();prompt.defaultValue=saved;this.message='Provider prompt saved for this tenant.';
   }
   /**
    * Assign a provider to the selected tenant and describe the tenant defaults the assignment set.
@@ -720,15 +836,20 @@ export class ConnectionDashboard extends HTMLElement {
   async saveDefault() {
     if(!this.profile || !this.connection || !this.attached || !this.canSaveDefault)return;
     const form=this.querySelector('[data-default-form]');if(!(form instanceof HTMLFormElement))return;
-    await this.saveRoutingDefault(this.connection.provider,this.modelID,/** @type {import('../types.d.js').CapabilityDomain} */(this.capability),new FormData(form));
+    await this.saveRoutingDefault(this.connection.provider,this.modelID,/** @type {import('../types.d.js').CapabilityDomain} */(this.capability),form);
     this.modelID='';
   }
-  /** @param {string} provider @param {string} model @param {import('../types.d.js').CapabilityDomain} domain @param {FormData} values */
-  async saveRoutingDefault(provider,model,domain,values) {
+  /** @param {string} provider @param {string} model @param {import('../types.d.js').CapabilityDomain} domain @param {HTMLFormElement} form */
+  async saveRoutingDefault(provider,model,domain,form) {
+    await this.refreshProfile();
     if(!this.profile)return;
+    const values=new FormData(form);
     const defaults={...this.profile.tenant.defaults};
     if(domain===CAPABILITY_DOMAINS.TEXT) {
-      defaults.provider=provider;defaults.model=model;defaults.reasoning_effort=String(values.get('reasoning_effort')||'');
+      const efforts=this.profile.providers.find(candidate=>candidate.id===provider)?.text_models.find(candidate=>candidate.id===model)?.reasoning_effort?.efforts||[];
+      defaults.provider=provider;defaults.model=model;
+      if(values.has('reasoning_effort'))defaults.reasoning_effort=String(values.get('reasoning_effort'));
+      else if(!efforts.includes(defaults.reasoning_effort))defaults.reasoning_effort='';
       if(values.has('system_prompt'))defaults.system_prompt=String(values.get('system_prompt'));
     } else if(domain===CAPABILITY_DOMAINS.TRANSCRIPTION) {defaults.transcription_provider=provider;defaults.transcription_model=model;}
     else if(domain===CAPABILITY_DOMAINS.SPEECH) {defaults.speech_provider=provider;defaults.speech_model=model;}

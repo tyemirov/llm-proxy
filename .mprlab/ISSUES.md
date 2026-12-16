@@ -47,6 +47,35 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B426] (P2) Keep keyboard focus and announce the selected connection on the dashboard.
+  An automatic refresh returned focus to the button that had it when the refresh started, even after the user moved on. Tenant and connection selection dropped focus, and the connection button did not expose its selection.
+  The refresh now leaves focus where the user moved it, in every management panel. A dashboard redraw returns focus to the rebuilt button, and the selected connection has `aria-pressed`.
+  Browser tests reproduced the focus return and the missing state, and now cover both selections.
+
+- [x] [B425] (P1) Keep the reasoning effort when a prepaid text default is saved.
+  The prepaid form has no effort control, so its save sent an empty reasoning effort and cleared the saved value.
+  The save now keeps the effort when the selected model supports it. The F132 browser test reproduced the loss with `high`.
+
+- [x] [B424] (P1) Keep unsaved prompt and effort edits after unrelated dashboard actions.
+  A copied MCP URL, a cancelled dialog, or a saved provider prompt rebuilt the details and discarded the other edits. Only a failed action kept them.
+  A redraw now keeps the edited fields while the tenant, connection, and model stay the same. The browser test covers all three actions and a later refresh.
+
+- [x] [B423] (P1) Apply a click that arrives during an automatic dashboard refresh.
+  Window focus starts a refresh, and the dashboard ignored each click until the refresh finished. The first click after a return to the window often had no effect.
+  The dashboard now holds the last click and applies it when the refresh finishes. The browser test holds the profile read, and also checks that a later save uses the model that the page shows.
+
+- [x] [B422] (P1) Keep newer prompts and reasoning effort when a default is saved.
+  An automatic refresh updated the tenant profile but left old values in the open model form. Saving a default then sent those values and replaced a system prompt or reasoning effort saved in another session.
+  The refresh now shows newer saved values in the tenant prompt, provider prompt, and reasoning effort controls. Controls that the user edited keep their drafts.
+  Chromium first showed an empty effort after the saved value changed to `high`. The regression test covers the saved request, line endings, and edited drafts.
+  Refreshes pause while an editor has focus, so a save after a long edit could still replace newer values. Default and provider prompt saves now read the tenant profile first. A second regression test covers a newer transcription default, reasoning effort, and provider text model.
+
+- [x] [B421] (P2) Update tenant default labels on automatic refresh.
+  An automatic profile refresh updated the provider default labels but left the tenant default star and teal card on the previous model.
+  Chromium reproduced the stale label after the text default changed to `gpt-6-sol`. The refresh now updates the tenant labels, card styles, wires, footer, model order, and the open model's status. The model row keeps focus and stays in view, the list and page keep their scroll positions, and the reasoning effort draft stays in place.
+  When another session detaches or attaches the connection, the refresh redraws the map and details with the footer.
+  The regression test passes. I378 changed the same labels and wires.
+
 - [x] [B420] (P1) Restore deployment planning for the LLM Proxy image and GitHub Pages site.
   FWD v9.3.42 rejected the `publications` catalog and both target references.
   Compose now selects the image and existing GHCR repository directly.
@@ -3071,6 +3100,14 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Blocked: The operator must publish the qualified shared UI assets and complete cache convergence under mpr-ui I009.
 
 ## Improvements
+
+- [x] [I378] (P1) Highlight each saved default from its connection and name its capability.
+  The dashboard drew a teal model wire only after a click, so a connection's saved defaults had gray wires on load. Text, transcription, and speech defaults shared the label `★ Tenant default`, which made separate routes look like duplicates.
+  Solid teal wires now link the selected connection to each visible saved default. This replaces the single saved route in I332. Labels read `★ Text default`, `★ Transcription default`, and `★ Speech default`.
+  The model list starts with the tenant defaults because a long list hid them and their wires below its visible rows. A clicked default has a thicker teal border. A preview keeps its dashed amber card, and its wire is painted over the default wires. The route footer names the capability of an open default. Opening a model keeps keyboard focus on its card.
+  The new Chromium tests failed before the change. They cover 1440, 468, and 320 px, a shared model, a preview, and a save from a scrolled list.
+  All 243 management UI browser tests, 64 frontend unit tests, 14 authenticated browser tests, frontend lint, and the Go static-page test passed. Full CI was not run.
+  Changes cover `connectionDashboard.js`, `assignmentDefaults.js`, `automaticUpdates.js`, `constants.js`, `styles.css`, the browser and unit tests, the tenant connections guide, and the dashboard asset revision `20261216i378`. Dashboard events keep their existing contracts.
 
 - [x] [I377] (P1) Select development tests by the affected behavior.
   Development now uses only the checks relevant to the change. Full CI

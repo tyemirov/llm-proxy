@@ -2119,6 +2119,7 @@ billing-history button:focus-visible,connection-dashboard button:focus-visible,c
 .cw-node .model-task-icon svg { width: 0.75rem; height: 0.75rem; }
 .cw-node .model-task-caption { font-size: var(--llm-dashboard-meta-size); }
 .cw-node.selected{border-color:var(--cw-accent);background:#18302d}.cw-node.browsing{border-color:#7daaff}.cw-node.preview{border-color:var(--cw-preview);border-style:dashed}
+.cw-node[data-model].selected[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--cw-accent)}
 .cw-node strong { font-weight: 500; }
 .cw-node small { color: var(--cw-muted); font-size: var(--llm-dashboard-meta-size); }
 .cw-node .cw-name{padding:0;display:flex;align-items:center;gap:3px;border:0;background:transparent;min-width:0;text-align:left;flex:1 1 auto;cursor:pointer}

@@ -170,6 +170,12 @@ export const CAPABILITY_DOMAINS = Object.freeze({
   VIDEO: "video",
 });
 
+export const TENANT_DEFAULT_LABELS = Object.freeze({
+  text: "Text default",
+  transcription: "Transcription default",
+  speech: "Speech default",
+});
+
 export const OPERATION_CAPABILITY_DOMAINS = Object.freeze({
   typed_decision: "decision",
   video_lipsync: "video",
@@ -224,7 +230,7 @@ export const MPR_UI = Object.freeze({
 });
 
 export const RUNTIME_UI = Object.freeze({
-  ALPINE_RUNTIME_MODULE_URL: "/assets/llm-proxy/js/alpineRuntime.js?v=20261208f132",
+  ALPINE_RUNTIME_MODULE_URL: "/assets/llm-proxy/js/alpineRuntime.js?v=20261216i378",
   APPLICATION_MODULE_ID: "llm-proxy-application-module",
   APPLICATION_MODULE_MISSING: "llm_proxy_application_module_missing",
   APPLICATION_READY_ATTRIBUTE: "data-llm-proxy-application",

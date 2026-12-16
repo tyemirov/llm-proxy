@@ -65,7 +65,7 @@ test('account connection dashboard verifies provider connections, links Social T
  await production.getByRole('button',{name:'Connect',exact:true}).click();
  await expect(production).toContainText('Used by 2 tenants');
  const textModel=dashboard.locator('[data-model="gpt-6.2-sol"]');
- await expect(textModel.getByText('★ Tenant default',{exact:true})).toBeVisible();
+ await expect(textModel.getByText('★ Text default',{exact:true})).toBeVisible();
 
  await textModel.click();
  const tenantPrompt=dashboard.getByRole('textbox',{name:'Tenant system prompt',exact:true});
@@ -87,7 +87,7 @@ test('account connection dashboard verifies provider connections, links Social T
  await dashboard.locator('[data-tenant]').filter({hasText:'Social Threader'}).click();
  await expect(dashboard.locator('[data-tenant][aria-pressed=true]')).toContainText('Social Threader');
  await expect(dashboard.locator('[data-connection-node].selected')).toContainText('Production');
- await expect(textModel.getByText('★ Tenant default',{exact:true})).toBeVisible();
+ await expect(textModel.getByText('★ Text default',{exact:true})).toBeVisible();
  await textModel.click();
  await dashboard.locator('summary').filter({hasText:'Tenant system prompt'}).click();
  await expect(tenantPrompt).toHaveValue('Keep answers concise.');

@@ -1,12 +1,12 @@
 // @ts-check
-import * as backend from '../core/backendClient.js?v=20261208f132';
-import {startAutomaticUpdates} from '../core/automaticUpdates.js?v=20261208f132';
-import {cancelFundingResume} from '../core/fundingResume.js?v=20261208f132';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261208f132';
-import {APP_INTEGRITY_ERROR} from '../constants.js?v=20261208f132';
-import {UsageJournal} from './usageJournal.js?v=20261208f132';
-import './paymentHistory.js?v=20261208f132';
-import './fundsHistory.js?v=20261208f132';
+import * as backend from '../core/backendClient.js?v=20261216i378';
+import {startAutomaticUpdates} from '../core/automaticUpdates.js?v=20261216i378';
+import {cancelFundingResume} from '../core/fundingResume.js?v=20261216i378';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20261216i378';
+import {APP_INTEGRITY_ERROR} from '../constants.js?v=20261216i378';
+import {UsageJournal} from './usageJournal.js?v=20261216i378';
+import './paymentHistory.js?v=20261216i378';
+import './fundsHistory.js?v=20261216i378';
 
 /** @param {unknown} value */
 function escapeHTML(value) { return String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character] || character)); }

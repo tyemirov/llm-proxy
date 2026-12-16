@@ -66,7 +66,7 @@ const apiDocumentationPath = "/docs/";
 const openAPIPath = "/openapi.yaml";
 const openAPISchemaViewerPath = `${apiDocumentationPath}#openapi-schema`;
 const openAPIDownloadFilename = "llm-proxy-openapi.yaml";
-const applicationModuleRevision = "20261208f132";
+const applicationModuleRevision = "20261216i378";
 const applicationModuleFiles = Object.freeze([
   "alpineRuntime.js",
   "app.js",
@@ -3057,17 +3057,18 @@ test("tenant selection clears unsaved model and prompt previews", async ({ page 
 /**
  * @param {import("@playwright/test").Locator} dashboard
  * @param {string} [nodeSelector]
+ * @param {"cw-branch" | "active"} [pathClass]
  * @returns {Promise<number>}
  */
-async function pathEndpointError(dashboard, nodeSelector = '[data-connection-node]') {
-  return dashboard.evaluate((element, selector) => {
-    const rail = selector === '[data-model]' ? 'models' : 'connections';
+async function pathEndpointError(dashboard, nodeSelector = '[data-connection-node]', pathClass = 'cw-branch') {
+  return dashboard.evaluate((element, {selector, className}) => {
+    const rail = selector.startsWith('[data-model]') ? 'models' : 'connections';
     const wires = element.querySelector(".cw-wires");
     const origin = wires.getBoundingClientRect();
     const [tenants, connections] = element.querySelectorAll(".cw-column");
     const stacked = tenants.getBoundingClientRect().top < connections.getBoundingClientRect().top;
     const side = rail === "models" && stacked ? "right" : "left";
-    const paths = [...wires.querySelectorAll('g[data-rail="' + rail + '"] path.cw-branch')];
+    const paths = [...wires.querySelectorAll('g[data-rail="' + rail + '"] path.' + className)];
     const endpoints = paths.map((path) => path.getPointAtLength(path.getTotalLength()));
     const visibleRows = [...element.querySelectorAll(selector)].flatMap((node) => {
       const bounds = node.getBoundingClientRect();
@@ -3080,7 +3081,7 @@ async function pathEndpointError(dashboard, nodeSelector = '[data-connection-nod
     if (!visibleRows.length || endpoints.length !== visibleRows.length) return Infinity;
     return Math.max(...visibleRows.map(target =>
       Math.min(...endpoints.map(endpoint => Math.hypot(endpoint.x - target.x, endpoint.y - target.y)))));
-  }, nodeSelector);
+  }, {selector: nodeSelector, className: pathClass});
 }
 
 test("connection status wraps below a readable name at narrow widths", async ({ page }) => {
@@ -3246,7 +3247,7 @@ test("F122 connecting a provider reports the tenant defaults the assignment set"
   const dashboard = page.locator("connection-dashboard");
   await dashboard.locator(`[data-connection-node="${availableID}"]`).getByRole("button", {name: "Connect", exact: true}).click();
   await expect(dashboard.getByRole("status")).toContainText("Connected Social Threader to Available xAI. Defaults set: transcription xai-stt.");
-  await expect(dashboard.locator('[data-model="xai-stt"]')).toContainText("Tenant default");
+  await expect(dashboard.locator('[data-model="xai-stt"]')).toContainText("★ Transcription default");
 });
 
 test("busy dashboard shares right-angle rails for assignments and models", async ({ page }) => {
@@ -3272,6 +3273,7 @@ test("busy dashboard shares right-angle rails for assignments and models", async
   const modelList = dashboard.locator(".cw-list").nth(2);
   const connectionList = dashboard.locator(".cw-list").nth(1);
   const assignedRows = '[data-connection-node]:has(.cw-connected)';
+  const defaultModels = "[data-model].selected";
   const savedModel = dashboard.locator('[data-model="gpt-6.2-sol"]');
   const preview = dashboard.locator('[data-model="gpt-image-2.6-sunburst"]');
 
@@ -3279,7 +3281,9 @@ test("busy dashboard shares right-angle rails for assignments and models", async
   await expect(dashboard.locator(assignedRows)).toHaveCount(11);
   await expect(connections.locator("path.active")).toHaveCount(1);
   await expect(models.locator("path.cw-branch").first()).toHaveCSS("stroke", "rgb(104, 118, 128)");
-  await expect(models.locator("path.active, path.preview")).toHaveCount(0);
+  await expect(models.locator("path.preview")).toHaveCount(0);
+  await expect(models.locator("path.active").first()).toHaveCSS("stroke", "rgb(54, 206, 180)");
+  await expect.poll(() => pathEndpointError(dashboard, defaultModels, "active")).toBeLessThanOrEqual(1);
   for (const rail of [connections, models]) {
     await expect(rail.locator("path.cw-spine")).toHaveCount(1);
     const geometry = await rail.locator("path").evaluateAll(paths =>
@@ -3290,16 +3294,27 @@ test("busy dashboard shares right-angle rails for assignments and models", async
   await expect.poll(() => pathEndpointError(dashboard, assignedRows)).toBeLessThanOrEqual(1);
   await expect.poll(() => pathEndpointError(dashboard, '[data-model]')).toBeLessThanOrEqual(1);
 
+  await expect(savedModel).toHaveAttribute("aria-pressed", "false");
+  await expect(savedModel).toHaveCSS("box-shadow", "none");
   await savedModel.click();
-  await expect(models.locator("path.active")).toHaveCSS("stroke", "rgb(54, 206, 180)");
-  await expect(models.locator("path.active")).toHaveCSS("stroke-dasharray", "none");
+  await expect(savedModel).toHaveAttribute("aria-pressed", "true");
+  await expect(savedModel).not.toHaveCSS("box-shadow", "none");
+  await expect(dashboard.locator('[data-tenant][aria-pressed="true"]')).toHaveCSS("box-shadow", "none");
+  await expect(savedModel).toBeFocused();
+  await expect(savedModel.locator(".model-task-caption").first()).toBeHidden();
+  await expect(dashboard.locator("[data-route]")).toContainText("Text default: gpt-6.2-sol");
+  await expect(models.locator("path.active").first()).toHaveCSS("stroke-dasharray", "none");
+  await expect(models.locator("path.preview")).toHaveCount(0);
   await preview.scrollIntoViewIfNeeded();
   expect(await modelList.evaluate(list => list.scrollTop)).toBeGreaterThan(0);
   await preview.click();
-  await expect(models.locator("path.active")).toHaveCount(0);
+  await expect(preview).toHaveAttribute("aria-pressed", "true");
+  await expect(savedModel).toHaveAttribute("aria-pressed", "false");
   await expect(models.locator("path.preview")).toHaveCSS("stroke", "rgb(232, 183, 94)");
   await expect(models.locator("path.preview")).not.toHaveCSS("stroke-dasharray", "none");
-  await expect(savedModel).toContainText("Tenant default");
+  // Default wires share the spine with the preview, so the preview is painted last.
+  await expect(models.locator("path").last()).toHaveClass("preview");
+  await expect(savedModel).toContainText("★ Text default");
   expect(await modelList.evaluate(list => list.scrollTop)).toBeGreaterThan(0);
   await expect.poll(() => pathEndpointError(dashboard, '[data-model]')).toBeLessThanOrEqual(1);
 
@@ -3312,11 +3327,458 @@ test("busy dashboard shares right-angle rails for assignments and models", async
 
   await page.setViewportSize({width: 320, height: 900});
   await selectModelTask(dashboard, "image_generation");
-  await expect(models.locator("path.preview")).toHaveCount(0);
+  await expect(models.locator("path.active, path.preview")).toHaveCount(0);
   await expect.poll(() => pathEndpointError(dashboard, '[data-model]')).toBeLessThanOrEqual(1);
   await dashboard.getByRole("searchbox", {name: "Search dashboard"}).fill("gpt-image");
   await expect(dashboard.locator('[data-model]').first()).toBeVisible();
   await expect(wires.locator("path")).toHaveCount(0);
+});
+
+test("each saved tenant default has its own label and wire without a model click", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["gemini"]});
+  const text = "gemini-3.8-flash";
+  const transcription = "gemini-3.5-transcribe";
+  Object.assign(profile.tenant.defaults, {
+    provider: "gemini", model: text, transcription_provider: "gemini", transcription_model: transcription,
+  });
+  await page.setViewportSize({width: 1440, height: 1000});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const wires = dashboard.locator('.cw-wires g[data-rail="models"]');
+  const tenantLabels = dashboard.locator("[data-model]").getByText(/^★/u);
+  const otherModel = dashboard.locator('[data-model="gemini-3.6-flash"]');
+
+  await expect(dashboard.locator(`[data-model="${text}"]`).getByText("★ Text default", {exact: true})).toBeVisible();
+  await expect(dashboard.locator(`[data-model="${transcription}"]`).getByText("★ Transcription default", {exact: true})).toBeVisible();
+  await expect(tenantLabels).toHaveCount(2);
+  await expect(dashboard.locator('[data-model][aria-pressed="true"]')).toHaveCount(0);
+  for (const width of [1440, 468, 320]) {
+    await page.setViewportSize({width, height: 1000});
+    await expect(wires.locator("path.active")).toHaveCount(2);
+    await expect.poll(() => pathEndpointError(dashboard, "[data-model].selected", "active")).toBeLessThanOrEqual(1);
+    expect(await dashboard.locator("[data-model].selected").evaluateAll(cards =>
+      cards.every(card => card.scrollWidth === card.clientWidth))).toBe(true);
+  }
+
+  await otherModel.click();
+  await expect(wires.locator("path.preview")).toHaveCount(1);
+  await expect(wires.locator("path.active")).toHaveCount(2);
+  await dashboard.getByRole("button", {name: "Use as default", exact: true}).click();
+  await expect(otherModel.getByText("★ Text default", {exact: true})).toBeVisible();
+  await expect(dashboard.locator(`[data-model="${transcription}"]`).getByText("★ Transcription default", {exact: true})).toBeVisible();
+  await expect(tenantLabels).toHaveCount(2);
+  await expect(dashboard.locator(`[data-model="${text}"]`)).not.toHaveClass(/selected/u);
+  await expect(wires.locator("path.active")).toHaveCount(2);
+  await expect(wires.locator("path.preview")).toHaveCount(0);
+});
+
+test("a long model list starts with the tenant defaults and shows a newly saved default", async ({ page }) => {
+  await installAssetRoutes(page);
+  await installManagementRoutes(page, {savedProviderIDs: ["openai"]});
+  await page.setViewportSize({width: 1440, height: 1000});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const cards = dashboard.locator("[data-model]");
+  const list = dashboard.locator(".cw-list").nth(2);
+  const firstCards = () => cards.evaluateAll(rows => rows.slice(0, 2).map(row => row.getAttribute("data-model")).sort());
+  await expect.poll(firstCards).toEqual(["gpt-6.2-sol", "gpt-transcribe"]);
+  await expect(dashboard.locator('.cw-wires g[data-rail="models"] path.active')).toHaveCount(2);
+
+  const next = dashboard.locator('[data-model="gpt-6.1-sol"]');
+  await list.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await next.scrollIntoViewIfNeeded();
+  const scrolled = await list.evaluate(element => element.scrollTop);
+  expect(scrolled).toBeGreaterThan(0);
+  await next.click();
+  expect(await list.evaluate(element => element.scrollTop)).toBe(scrolled);
+  await dashboard.getByRole("button", {name: "Use as default", exact: true}).click();
+  await expect.poll(firstCards).toEqual(["gpt-6.1-sol", "gpt-transcribe"]);
+  expect(await list.evaluate(element => element.scrollTop)).toBe(0);
+  await expect.poll(() => pathEndpointError(dashboard, "[data-model].selected", "active")).toBeLessThanOrEqual(1);
+});
+
+test("a default changed elsewhere moves to the top on refresh and later model clicks keep the list position", async ({ page }) => {
+  await page.clock.install();
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  await page.setViewportSize({width: 1440, height: 1000});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const cards = dashboard.locator("[data-model]");
+  const list = dashboard.locator(".cw-list").nth(2);
+  const order = () => cards.evaluateAll(rows => rows.map(row => row.getAttribute("data-model")));
+  const initial = await order();
+  expect(initial.slice(0, 2).toSorted()).toEqual(["gpt-6.2-sol", "gpt-transcribe"]);
+  await list.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  const scrolled = await list.evaluate(element => element.scrollTop);
+  expect(scrolled).toBeGreaterThan(0);
+
+  profile.tenant.defaults.model = "gpt-6-sol";
+  await page.clock.fastForward(30_001);
+  await expect(dashboard.locator('[data-model="gpt-6-sol"]')).toContainText("★ Text default");
+  const refreshed = await order();
+  expect(refreshed.slice(0, 2).toSorted()).toEqual(["gpt-6-sol", "gpt-transcribe"]);
+  expect(refreshed.toSorted()).toEqual(initial.toSorted());
+  expect(await list.evaluate(element => element.scrollTop)).toBe(scrolled);
+
+  const last = cards.last();
+  await last.click();
+  await expect(last).toHaveAttribute("aria-pressed", "true");
+  expect(await list.evaluate(element => element.scrollTop)).toBe(scrolled);
+  await expect(last).toBeInViewport({ratio: 1});
+  await page.reload();
+  await expect.poll(order).toEqual(refreshed);
+});
+
+test("opening a model with the keyboard keeps focus and a refresh keeps the page position", async ({ page }) => {
+  await page.clock.install();
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  await page.setViewportSize({width: 468, height: 700});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const model = dashboard.locator('[data-model="gpt-6-sol"]');
+  await model.focus();
+  await page.keyboard.press("Enter");
+  await expect(model).toHaveAttribute("aria-pressed", "true");
+  await expect(model).toBeFocused();
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const scrolled = await page.evaluate(() => window.scrollY);
+  expect(scrolled).toBeGreaterThan(700);
+  profile.tenant.defaults.model = "gpt-6-sol";
+  await page.clock.fastForward(30_001);
+  await expect(model).toContainText("★ Text default");
+  await expect(model).toBeFocused();
+  // The label change can shorten the page, so compare with a margin below one card list.
+  expect(Math.abs(await page.evaluate(() => window.scrollY) - scrolled)).toBeLessThan(60);
+});
+
+test("B422 saving a default keeps prompt and effort changes that a refresh received", async ({ page }) => {
+  await page.clock.install();
+  const mutations = [];
+  page.on("request", request => { if (request.url().endsWith("/defaults")) mutations.push(request.postDataJSON()); });
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const model = dashboard.locator('[data-model="gpt-6-sol"]');
+  const save = dashboard.getByRole("button", {name: "Use as default", exact: true});
+  const effort = dashboard.getByRole("combobox", {name: "Reasoning effort"});
+  const prompt = dashboard.locator('textarea[name="system_prompt"]');
+  const providerPrompt = dashboard.locator('textarea[name="provider_prompt"]');
+
+  await model.click();
+  Object.assign(profile.tenant.defaults, {system_prompt: "Newer tenant prompt.\r\nSecond line.", reasoning_effort: "high"});
+  profile.providers.find(provider => provider.id === "openai").system_prompt = "Newer provider prompt.";
+  await page.clock.fastForward(30_001);
+  await expect(effort).toHaveValue("high");
+  await expect(prompt).toHaveValue("Newer tenant prompt.\nSecond line.");
+  await expect(providerPrompt).toHaveValue("Newer provider prompt.");
+  profile.tenant.defaults.system_prompt = "Newest tenant prompt.";
+  await page.clock.fastForward(30_001);
+  await expect(prompt).toHaveValue("Newest tenant prompt.");
+  await save.click();
+  await expect(model).toContainText("★ Text default");
+  expect(mutations.at(-1)).toMatchObject({model: "gpt-6-sol", system_prompt: "Newest tenant prompt.", reasoning_effort: "high"});
+
+  await model.click();
+  await dashboard.locator("summary").filter({hasText: "Tenant system prompt"}).click();
+  await prompt.fill("My draft.");
+  await effort.selectOption("low");
+  await prompt.blur();
+  Object.assign(profile.tenant.defaults, {system_prompt: "Saved elsewhere.", reasoning_effort: "medium"});
+  profile.providers.find(provider => provider.id === "openai").text_model = "gpt-6-sol";
+  await page.clock.fastForward(30_001);
+  await expect(model).toContainText("Provider text default");
+  await expect(prompt).toHaveValue("My draft.");
+  await expect(effort).toHaveValue("low");
+});
+
+/**
+ * Hold the tenant profile that an automatic refresh reads, so a test can act while the refresh is in flight.
+ *
+ * @param {import("@playwright/test").Page} page
+ */
+async function holdAutomaticRefresh(page) {
+  const released = Promise.withResolvers();
+  await page.route(`${baseURL}${managementDefaultTenantPath}`, async route => {
+    await released.promise;
+    await route.fallback();
+  });
+  const read = page.waitForRequest(`${baseURL}${managementDefaultTenantPath}`);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await read;
+  return () => released.resolve();
+}
+
+test("a refresh keeps the focused model card in view when the card moves", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  await page.setViewportSize({width: 1440, height: 1000});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const list = dashboard.locator(".cw-list").nth(2);
+  const card = dashboard.locator('[data-model="gpt-6.1-sol"]');
+  await card.focus();
+  await expect(card).toBeInViewport({ratio: 1});
+  expect(await list.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+
+  profile.tenant.defaults.model = "gpt-6.1-sol";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(card).toContainText("★ Text default");
+  await expect(card).toBeFocused();
+  await expect(card).toBeInViewport({ratio: 1});
+});
+
+test("a refresh redraws the map when another session detaches or attaches the connection", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  const id = fixtureConnectionID(profile, "openai");
+  let tenantIDs = [profile.tenant.id];
+  /** @type {any} */ let openAI;
+  const connection = () => ({...openAI, tenant_ids: tenantIDs, response_storage: {default: true, override: null}});
+  await installConnectionInventoryRoute(page, () => [profile], body => {
+    openAI = body.connections.find(candidate => candidate.id === id);
+    Object.assign(openAI, connection());
+    return body;
+  });
+  await page.route(`${baseURL}/api/management/connections/${id}`, route => route.fulfill({json: connection()}));
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const card = dashboard.locator(`[data-connection-node="${id}"]`);
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await dashboard.locator('[data-model="gpt-6-sol"]').click();
+  await expect(card).toContainText("✓ Connected");
+
+  tenantIDs = [];
+  await refresh();
+  await expect(dashboard.locator("[data-route]")).toHaveText("Default · Viewing Default OpenAI · Not connected");
+  await expect(card).not.toContainText("✓ Connected");
+  await expect(dashboard.locator("[data-model]")).toHaveCount(0);
+  await expect(dashboard.locator("[data-default-form]")).toHaveCount(0);
+
+  // A refresh that lands while the user types waits for the next refresh to redraw the map.
+  tenantIDs = [profile.tenant.id];
+  const search = dashboard.getByRole("searchbox", {name: "Search dashboard"});
+  const release = await holdAutomaticRefresh(page);
+  await search.focus();
+  release();
+  await expect(dashboard).toHaveJSProperty("busy", false);
+  await expect(card).not.toContainText("✓ Connected");
+  await search.blur();
+  await refresh();
+  await expect(card).toContainText("✓ Connected");
+  await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).toContainText("★ Text default");
+});
+
+test("B422 a save after a long prompt edit keeps the values that another session saved", async ({ page }) => {
+  const bodies = [];
+  page.on("request", request => { if (request.method() === "PUT") bodies.push(request.postDataJSON()); });
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  const transcription = "whisper-1";
+  const openai = profile.providers.find(provider => provider.id === "openai");
+  openai.transcription_models.push(transcription);
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  await page.route(`${baseURL}${managementDefaultTenantPath}/provider-profiles/openai`, route => route.fulfill({json: profile}));
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  expect(profile.tenant.defaults.transcription_model).not.toBe(transcription);
+
+  await dashboard.locator('[data-model="gpt-6-sol"]').click();
+  await dashboard.locator("summary").filter({hasText: "Provider system prompt for Default"}).click();
+  await dashboard.getByRole("textbox", {name: "Provider system prompt for Default", exact: true}).fill("My provider draft.");
+  openai.text_model = "gpt-6-sol";
+  await dashboard.getByRole("button", {name: "Save provider prompt", exact: true}).click();
+  await expect(dashboard.getByRole("status")).toHaveText("Provider prompt saved for this tenant.");
+  expect(bodies.at(-1)).toEqual({text_model: "gpt-6-sol", system_prompt: "My provider draft."});
+
+  await dashboard.locator("summary").filter({hasText: "Tenant system prompt"}).click();
+  await dashboard.getByRole("textbox", {name: "Tenant system prompt", exact: true}).fill("My draft.");
+  Object.assign(profile.tenant.defaults, {transcription_model: transcription, reasoning_effort: "high", system_prompt: "Saved elsewhere."});
+  await dashboard.getByRole("button", {name: "Use as default", exact: true}).click();
+  await expect(dashboard.getByRole("status")).toHaveText("Default saved.");
+  expect(bodies.at(-1)).toMatchObject({
+    model: "gpt-6-sol", system_prompt: "My draft.", reasoning_effort: "high", transcription_model: transcription,
+  });
+});
+
+test("B423 a click during an automatic refresh takes effect when the refresh finishes", async ({ page }) => {
+  await installAssetRoutes(page);
+  await installManagementRoutes(page, {savedProviderIDs: ["openai"]});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const model = dashboard.locator('[data-model="gpt-6-sol"]');
+  await expect(model).toBeEnabled();
+  const release = await holdAutomaticRefresh(page);
+  try {
+    await model.click();
+    await expect(model).toHaveAttribute("aria-pressed", "false");
+  } finally {
+    release();
+  }
+  await expect(model).toHaveAttribute("aria-pressed", "true");
+
+  // Only the last click applies, so a save uses the model that the page still shows.
+  await page.unroute(`${baseURL}${managementDefaultTenantPath}`);
+  await installManagementRoutes(page, {savedProviderIDs: ["openai"]});
+  const releaseAgain = await holdAutomaticRefresh(page);
+  try {
+    await dashboard.locator('[data-model="gpt-6.1-sol"]').click();
+    await dashboard.getByRole("button", {name: "Use as default", exact: true}).click();
+    await dashboard.locator("[data-route]").click();
+  } finally {
+    releaseAgain();
+  }
+  await expect(model).toContainText("★ Text default");
+  await expect(dashboard.locator('[data-model="gpt-6.1-sol"]')).not.toContainText("★");
+});
+
+test("B424 unrelated actions keep unsaved prompt and effort edits", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  await page.route(`${baseURL}${managementDefaultTenantPath}/provider-profiles/openai`, async route => {
+    profile.providers.find(provider => provider.id === "openai").system_prompt = route.request().postDataJSON().system_prompt;
+    await route.fulfill({json: profile});
+  });
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const tenantPrompt = dashboard.getByRole("textbox", {name: "Tenant system prompt", exact: true});
+  const providerPrompt = dashboard.getByRole("textbox", {name: "Provider system prompt for Default", exact: true});
+  const effort = dashboard.getByRole("combobox", {name: "Reasoning effort"});
+  const expectDrafts = async () => {
+    await expect(tenantPrompt).toHaveValue("Unsaved tenant draft");
+    await expect(providerPrompt).toHaveValue("Unsaved provider draft");
+    await expect(effort).toHaveValue("low");
+  };
+  await dashboard.locator('[data-model="gpt-6-sol"]').click();
+  for (const summary of ["Tenant system prompt", "Provider system prompt for Default"]) {
+    await dashboard.locator("summary").filter({hasText: summary}).click();
+  }
+  await tenantPrompt.fill("Unsaved tenant draft");
+  await providerPrompt.fill("Unsaved provider draft");
+  await effort.selectOption("low");
+
+  await dashboard.getByRole("button", {name: "Copy MCP URL", exact: true}).click();
+  await expect(dashboard.getByRole("status")).toHaveText("MCP URL copied.");
+  await expectDrafts();
+  await dashboard.getByRole("button", {name: "Edit connection", exact: true}).click();
+  await page.getByRole("dialog").getByRole("button", {name: "Close dialog", exact: true}).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expectDrafts();
+  await dashboard.getByRole("button", {name: "Save provider prompt", exact: true}).click();
+  await expect(dashboard.getByRole("status")).toHaveText("Provider prompt saved for this tenant.");
+  await expectDrafts();
+
+  // The saved provider prompt is no longer an edit, so a later refresh can replace it.
+  profile.providers.find(provider => provider.id === "openai").system_prompt = "Newer provider prompt.";
+  await dashboard.getByRole("button", {name: "Copy MCP URL", exact: true}).focus();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(providerPrompt).toHaveValue("Newer provider prompt.");
+  await expect(tenantPrompt).toHaveValue("Unsaved tenant draft");
+});
+
+test("B426 an automatic refresh leaves focus where the user moved it", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const cards = dashboard.locator("[data-model]");
+  const next = await cards.nth(1).getAttribute("data-model");
+  await cards.nth(0).focus();
+  const release = await holdAutomaticRefresh(page);
+  try {
+    await page.keyboard.press("Tab");
+    await expect(dashboard.locator(`[data-model="${next}"]`)).toBeFocused();
+    profile.providers.find(provider => provider.id === "openai").text_model = "gpt-6-sol";
+  } finally {
+    release();
+  }
+  await expect(dashboard.locator('[data-model="gpt-6-sol"]')).toContainText("Provider text default");
+  await expect(dashboard.locator(`[data-model="${next}"]`)).toBeFocused();
+});
+
+test("B426 choosing a tenant or a connection with the keyboard keeps focus and announces the selection", async ({ page }) => {
+  await installAssetRoutes(page);
+  await installMultiTenantRoutes(page);
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const connection = dashboard.getByRole("button", {name: "Default DeepSeek", exact: true});
+  await expect(dashboard.getByRole("button", {name: "Default OpenAI", exact: true})).toHaveAttribute("aria-pressed", "true");
+  await expect(connection).toHaveAttribute("aria-pressed", "false");
+  await connection.focus();
+  await page.keyboard.press("Enter");
+  await expect(connection).toHaveAttribute("aria-pressed", "true");
+  await expect(connection).toBeFocused();
+
+  const tenant = dashboard.locator('[data-tenant="tenant_2"]');
+  await tenant.focus();
+  await page.keyboard.press("Enter");
+  await expect(tenant).toHaveAttribute("aria-pressed", "true");
+  await expect(tenant).toBeFocused();
+});
+
+test("one model that serves two tenant defaults shows both labels on one wire", async ({ page }) => {
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  profile.providers.find(provider => provider.id === "gemini").transcription_models.push("gemini-3.8-flash");
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["gemini"]});
+  Object.assign(profile.tenant.defaults, {
+    provider: "gemini", model: "gemini-3.8-flash", transcription_provider: "gemini", transcription_model: "gemini-3.8-flash",
+  });
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  await expect(dashboard.locator('[data-model="gemini-3.8-flash"]').getByText(/^★/u))
+    .toHaveText(["★ Text default", "★ Transcription default"]);
+  await expect(dashboard.locator('.cw-wires g[data-rail="models"] path.active')).toHaveCount(1);
+});
+
+test("B421 tenant default labels and wires follow automatic profile refresh", async ({ page }) => {
+  await page.clock.install();
+  await installAssetRoutes(page);
+  const profile = managementProfile();
+  await installManagementRoutes(page, {profile, savedProviderIDs: ["openai"]});
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const previous = dashboard.locator('[data-model="gpt-6.2-sol"]');
+  const current = dashboard.locator('[data-model="gpt-6-sol"]');
+  await expect(previous).toContainText("★ Text default");
+  await current.click();
+  await expect(current).toHaveClass(/preview/u);
+  await expect(dashboard.locator("[data-default-form]")).toContainText("Preview. Use as default to route");
+  await expect(dashboard.locator("[data-route]")).toContainText("Preview: gpt-6-sol");
+  await dashboard.getByRole("combobox", {name: "Reasoning effort"}).selectOption("high");
+  await current.focus();
+
+  profile.tenant.defaults.model = "gpt-6-sol";
+  await page.clock.fastForward(30_001);
+
+  await expect(current).toContainText("★ Text default");
+  await expect(current).toHaveClass(/selected/u);
+  await expect(current).not.toHaveClass(/preview/u);
+  await expect(current).toBeFocused();
+  await expect(dashboard.locator("[data-default-form]")).toContainText("Current text default for Default.");
+  await expect(dashboard.locator("[data-route]")).toContainText("Text default: gpt-6-sol");
+  await expect(dashboard.getByRole("combobox", {name: "Reasoning effort"})).toHaveValue("high");
+  await expect(previous).not.toContainText("★ Text default");
+  await expect(previous).not.toHaveClass(/selected/u);
+  await expect(current).toBeInViewport({ratio: 1});
+  await expect.poll(async () => {
+    await page.clock.runFor(100);
+    return pathEndpointError(dashboard, "[data-model].selected", "active");
+  }).toBeLessThanOrEqual(1);
+  await expect(dashboard.locator(".cw-wires path.preview")).toHaveCount(0);
 });
 
 test("compact dashboard redraws connectors when keyboard task captions expand", async ({ page }) => {
@@ -3396,7 +3858,7 @@ test("compact dashboard reflows while preserving connected routes and editing", 
   }
   await selectedModel.click();
   await dashboard.getByRole('button',{name:'Use as default',exact:true}).click();
-  await expect(selectedModel).toContainText('Tenant default');
+  await expect(selectedModel).toContainText('★ Text default');
   await expect(dashboard.locator('.cw-wires path.preview')).toHaveCount(0);
   await page.setViewportSize({width:320,height:900});
   await page.locator('usage-breakdown').first().getByRole('button',{name:'Show donut chart',exact:true}).click();
@@ -3855,7 +4317,7 @@ for (const scenario of [
       if (selection.saves) {
         await dashboard.getByRole("button", { name: "Use as default", exact: true }).click();
         await expect(model).toHaveClass(/selected/);
-        await expect(model).toContainText("Tenant default");
+        await expect(model).toContainText(selection.task === "transcription" ? "★ Transcription default" : "★ Speech default");
       } else {
         await expect(dashboard.locator("[data-default-form]"), selection.model).toHaveCount(0);
       }
@@ -4627,7 +5089,7 @@ test("application startup waits for shared UI orchestration before DOMContentLoa
     await page.goto(baseURL + applicationPath, { waitUntil: "commit" });
     await expect(page.locator("html")).toHaveAttribute("data-llm-proxy-application", "ready");
     await page.evaluate(async () => {
-      const client = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261208f132");
+      const client = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261216i378");
       await client.loadFrontendRuntimeConfig();
       await new Promise(requestAnimationFrame);
     });
@@ -4752,6 +5214,8 @@ test("F132 lets an account select prepaid access and a prepaid default for each 
   const prepaidModel = openai.text_models[0].id;
   expect(openai.text_models.length).toBeGreaterThan(1);
   openai.prepaid_offerings = [{ model: prepaidModel, operations: ["text"] }];
+  expect(openai.text_models[0].reasoning_effort.efforts).toContain("high");
+  profile.tenant.defaults.reasoning_effort = "high";
   let prepaidAssigned = false;
   await page.route(`${baseURL}/api/management/billing-accounts`, route => route.fulfill({ json: { billing_accounts: [{ id: accountID, currency: "USD", created_at: "2026-12-01T10:00:00Z" }] } }));
   await page.route(`${baseURL}/api/management/billing-accounts/${accountID}/funding-orders?*`, route => route.fulfill({ json: { orders: [], next_cursor: "" } }));
@@ -4772,7 +5236,7 @@ test("F132 lets an account select prepaid access and a prepaid default for each 
     }
     prepaidAssigned = false;
     openai.configured = false;
-    if (profile.tenant.defaults.provider === "openai") Object.assign(profile.tenant.defaults, { provider: "", model: "" });
+    if (profile.tenant.defaults.provider === "openai") Object.assign(profile.tenant.defaults, { provider: "", model: "", reasoning_effort: "" });
     await route.fulfill({ status: 204, body: "" });
   });
   await page.goto(baseURL + applicationPath);
@@ -4794,7 +5258,7 @@ test("F132 lets an account select prepaid access and a prepaid default for each 
   await selector.selectOption(prepaidModel);
   await card.getByRole("button", { name: "Use as prepaid text default", exact: true }).click();
   await expect(card).toContainText(`Current text default: ${prepaidModel}`);
-  expect(profile.tenant.defaults).toMatchObject({ provider: "openai", model: prepaidModel });
+  expect(profile.tenant.defaults).toMatchObject({ provider: "openai", model: prepaidModel, reasoning_effort: "high" });
   await card.getByRole("button", { name: "Stop using prepaid balance", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(card.getByRole("button", { name: "Use prepaid balance", exact: true })).toBeVisible();
@@ -6066,13 +6530,13 @@ test("connection models show the effective provider defaults and the tenant defa
   await expect(catalogDefault).toBeVisible();
   await expect(catalogDefault).not.toContainText("Provider text default");
   await expect(transcriptionDefault).toContainText("Provider transcription default");
-  await expect(dashboard.getByText("★ Tenant default", {exact: true})).toHaveCount(0);
+  await expect(dashboard.locator("[data-model]").getByText(/^★/u)).toHaveCount(0);
 
   await page.setViewportSize({width: 320, height: 700});
   await dashboard.getByRole("button", {name: "Default OpenAI", exact: true}).click();
   const sharedDefault = dashboard.locator('[data-model="gpt-6.2-sol"]');
   await expect(sharedDefault.getByText("Provider text default", {exact: true})).toBeVisible();
-  await expect(sharedDefault.getByText("★ Tenant default", {exact: true})).toBeVisible();
+  await expect(sharedDefault.getByText("★ Text default", {exact: true})).toBeVisible();
   await expect(sharedDefault).toHaveClass(/selected/);
   const {scrollWidth, clientWidth} = await sharedDefault.evaluate(row => ({
     scrollWidth: row.scrollWidth, clientWidth: row.clientWidth,
@@ -6129,15 +6593,15 @@ test("model previews require an explicit save and preserve the other capability 
   await dashboard.getByRole("textbox",{name:"Tenant system prompt",exact:true}).fill("Use tenant guidance.");
   await page.keyboard.press("Tab");
   expect(mutations).toHaveLength(0);
-  await expect(dashboard.locator('[data-model="deepseek-flash"]')).not.toContainText("Tenant default");
+  await expect(dashboard.locator('[data-model="deepseek-flash"]')).not.toContainText("★ Text default");
   await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
-  await expect(dashboard.locator('[data-model="deepseek-flash"]')).toContainText("Tenant default");
+  await expect(dashboard.locator('[data-model="deepseek-flash"]')).toContainText("★ Text default");
   expect(mutations[0]).toMatchObject({provider:"deepseek",model:"deepseek-flash",transcription_provider:"openai",transcription_model:"gpt-transcribe",system_prompt:"Use tenant guidance."});
   await dashboard.getByRole("button",{name:"Default xAI",exact:true}).click();
   await dashboard.locator('[data-model="xai-stt"]').click();
   expect(mutations).toHaveLength(1);
   await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
-  await expect(dashboard.locator('[data-model="xai-stt"]')).toContainText("Tenant default");
+  await expect(dashboard.locator('[data-model="xai-stt"]')).toContainText("★ Transcription default");
   expect(mutations[1]).toMatchObject({provider:"deepseek",model:"deepseek-flash",transcription_provider:"xai",transcription_model:"xai-stt",system_prompt:"Use tenant guidance."});
   for (const mutation of mutations) {
     expect(mutation).toMatchObject({speech_provider:"dictator",speech_model:"silero-ru"});
@@ -6151,7 +6615,7 @@ test("model previews require an explicit save and preserve the other capability 
   await expect(dashboard.locator('[data-default-form]')).toContainText('speech default');
   await page.reload();
   await dashboard.getByRole("button",{name:"Default DeepSeek",exact:true}).click();
-  await expect(dashboard.locator('[data-model="deepseek-flash"]')).toContainText("Tenant default");
+  await expect(dashboard.locator('[data-model="deepseek-flash"]')).toContainText("★ Text default");
 });
 
 
@@ -6169,16 +6633,16 @@ test("Qwen 3.8 Flash selection persists after reload and preserves defaults unti
   await dashboard.locator('[data-model="qwen3.8-flash"]').click();
   expect(profile.tenant.defaults).toEqual(originalDefaults);
   await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
-  await expect(dashboard.locator('[data-model="qwen3.8-flash"]')).toContainText("Tenant default");
+  await expect(dashboard.locator('[data-model="qwen3.8-flash"]')).toContainText("★ Text default");
   expect(profile.tenant.defaults).toMatchObject({
     ...originalDefaults, provider:"dashscope", model:"qwen3.8-flash",
   });
   await page.reload();
   await dashboard.getByRole("button", {name:"Default Alibaba Cloud", exact:true}).click();
-  await expect(dashboard.locator('[data-model="qwen3.8-flash"]')).toContainText("Tenant default");
+  await expect(dashboard.locator('[data-model="qwen3.8-flash"]')).toContainText("★ Text default");
   const active27B = dashboard.locator('[data-model="qwen3.8-27b"]');
   await expect(active27B).toHaveCount(1);
-  await expect(active27B).not.toContainText("Tenant default");
+  await expect(active27B).not.toContainText("★ Text default");
   for (const model of ["qwen3.8-max", "qwen3.8-max-0902", "qwen3.8-2.4t-a95b"]) {
     await expect(dashboard.locator(`[data-model="${model}"]`)).toHaveCount(0);
   }
@@ -6195,12 +6659,12 @@ test("Gemini dictation default preserves the text default after reload", async (
   const model=profile.providers.find(provider=>provider.id==="gemini").transcription_models[0];
   await dashboard.locator(`[data-model="${model}"]`).click();
   await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
-  await expect(dashboard.locator(`[data-model="${model}"]`)).toContainText("Tenant default");
+  await expect(dashboard.locator(`[data-model="${model}"]`)).toContainText("★ Transcription default");
   expect(profile.tenant.defaults).toMatchObject({provider:"openai",model:"gpt-6.2-sol",transcription_provider:"gemini",transcription_model:model});
   await page.reload();
   await dashboard.getByRole("button",{name:"Default Gemini",exact:true}).click();
   await selectModelTask(dashboard, 'transcription');
-  await expect(dashboard.locator(`[data-model="${model}"]`)).toContainText("Tenant default");
+  await expect(dashboard.locator(`[data-model="${model}"]`)).toContainText("★ Transcription default");
 });
 
 
@@ -6248,7 +6712,7 @@ test("pending default saves retain tenant context and reject duplicate submissio
   await expect(dashboard.locator('[data-tenant="tenant_1"]')).toHaveAttribute("aria-pressed","true");
   expect(attempts).toBe(1);
   releaseSave();
-  await expect(dashboard.locator('[data-model="gpt-6-sol"]')).toContainText("Tenant default");
+  await expect(dashboard.locator('[data-model="gpt-6-sol"]')).toContainText("★ Text default");
   await expect(dashboard).toHaveAttribute("aria-busy","false");
 });
 
@@ -6272,9 +6736,9 @@ test("failed model default saves preserve the draft and saved route for retry", 
   await expect(dashboard.getByRole("alert")).toBeVisible();
   await expect(dashboard.getByRole("textbox",{name:"Tenant system prompt",exact:true})).toHaveValue("Keep my draft after a failed save.");
   await expect(dashboard.getByRole("combobox",{name:"Reasoning effort"})).toHaveValue("high");
-  await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).toContainText("Tenant default");
+  await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).toContainText("★ Text default");
   await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
-  await expect(dashboard.locator('[data-model="gpt-6-sol"]')).toContainText("Tenant default");
+  await expect(dashboard.locator('[data-model="gpt-6-sol"]')).toContainText("★ Text default");
   expect(attempts).toBe(2);
 });
 
@@ -6336,7 +6800,7 @@ test("reasoning effort follows exact models and persists only after an explicit 
     } else await expect(effort).toHaveCount(0);
     expect(mutations).toHaveLength(before);
     await dashboard.getByRole("button",{name:"Use as default",exact:true}).click();
-    await expect(dashboard.locator(`[data-model="${model}"]`)).toContainText("Tenant default");
+    await expect(dashboard.locator(`[data-model="${model}"]`)).toContainText("★ Text default");
     expect(mutations.at(-1)).toMatchObject({model,reasoning_effort:efforts.at(-1)||""});
   }
   await page.setViewportSize({width:390,height:780});
@@ -6570,7 +7034,7 @@ test("dashboard recovers its rate-limited bootstrap after shared authentication 
     window.dispatchEvent(new Event("online"));
   });
   expect(await page.evaluate(async () => {
-    const backend = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261208f132");
+    const backend = await import("/assets/llm-proxy/js/core/backendClient.js?v=20261216i378");
     try { await backend.loadFrontendRuntimeConfig(); return 200; }
     catch (error) { return error.status; }
   })).toBe(429);
@@ -9858,8 +10322,8 @@ test("F085 shows all connection models until task filters are selected", async (
   await expect(selected).toHaveCount(0);
   const openaiModels = publicCapabilities.offerings.filter(offering => offering.provider === 'openai').map(offering => offering.model).sort();
   expect(await models.evaluateAll(cards => cards.map(card => card.getAttribute('data-model')).sort())).toEqual(openaiModels);
-  await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).toContainText('Tenant default');
-  await expect(dashboard.locator('[data-model="gpt-transcribe"]')).toContainText('Tenant default');
+  await expect(dashboard.locator('[data-model="gpt-6.2-sol"]')).toContainText('★ Text default');
+  await expect(dashboard.locator('[data-model="gpt-transcribe"]')).toContainText('★ Transcription default');
   await dashboard.locator('[data-model="gpt-transcribe"]').click();
   await expect(dashboard.getByRole('button', {name:'Use as default', exact:true})).toBeVisible();
   await expect(dashboard.locator('[data-default-form]')).toContainText('transcription default');
