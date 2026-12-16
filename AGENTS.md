@@ -72,10 +72,10 @@ All rules for validation, error handling, invariants, and “confident programmi
 
 ### Build & Test Commands
 
-- Use the repository `Makefile` for local automation. Invoke `make test`, `make lint`, `make ci`, or other documented targets instead of running ad-hoc tool commands.
+- Use the repository `Makefile` for local automation. Invoke `make test`, `make lint`, or other documented focused targets instead of running ad-hoc tool commands.
 - `make test` runs the canonical test suite for the active stack.
 - `make lint` enforces linting rules before code review.
-- `make ci` mirrors the GitHub Actions workflow. Use the final validation gate in `.mprlab/POLICY.md`, including equivalent pull-request CI.
+- `make ci` is the full CI gate. Run `make ci` only as the mandatory full CI authority in `.mprlab/POLICY.md` allows.
 - For application changes, use the validation sequence in `.mprlab/POLICY.md`.
 - Report each initial or last validation error with concrete output.
 
@@ -119,7 +119,7 @@ For agent executions launched by ISSUES Managing Director, completion is control
 
 ### Testing & Tooling
 
-- Use focused `Makefile` targets such as `make test` and `make lint` for local diagnostics. Apply `.mprlab/POLICY.md` to select and schedule full CI.
+- Use focused `Makefile` targets such as `make test` and `make lint` for local diagnostics. Run `make ci` only as the mandatory full CI authority in `.mprlab/POLICY.md` allows.
 - During the change, use the smallest target that validates the changed contract.
 - Complete the applicable validation after the last change.
 - Run stack-specific formatters only when the issue requires local validation output or explicit formatting changes.
@@ -162,7 +162,7 @@ If any checklist item is incomplete, do not claim completion. Complete the missi
 
 - Apply the [test pyramid](.mprlab/POLICY.md#test-pyramid).
 - Cover business behavior and measure coverage with fast, deterministic unit tests in the routine development and CI lane.
-- Select separate, one-off integration or end-to-end checks when the task needs evidence from real boundaries.
+- Write the integration tests that the [core policy](.mprlab/POLICY.md) requires. Select a separate end-to-end check when a critical user journey needs evidence.
 
 ## Tech Stack Guides
 
