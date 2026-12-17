@@ -428,7 +428,9 @@ See the [operational token evidence contract](token-measurement-evidence.md) for
 An active request retains its permit until the caller closes the response body.
 The scheduler releases active capacity between remote-job polls.
 When the queue refuses a poll of an accepted provider response, the proxy polls again after 500 milliseconds until the request context ends.
-A refused Gemini cleanup request repeats in the same way within its five-second limit.
+A refused status read of an uploaded Gemini file repeats in the same way.
+Refused Gemini cleanup requests also repeat. One five-second limit covers the cancellation and deletion of an interaction, and another covers the deletion of its files.
+If the queue still refuses the cleanup of a completed answer at that limit, the request returns `503`.
 Network admission does not store provider jobs or supply durable recovery.
 
 ## Canonical endpoint reference
