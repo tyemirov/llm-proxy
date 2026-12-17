@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -35,6 +36,22 @@ func pollableResourceVisibilityPolicyFromCatalog(configuration ProviderCatalogRe
 	}
 }
 
+// performFollowUp sends a status or cleanup request for a resource that the
+// provider already accepted. It sends the request again while a full upstream
+// queue refuses it. The refusal precedes dispatch, so it shows nothing about
+// the resource. The context bounds the wait.
+func performFollowUp[result any](requestContext context.Context, send func(context.Context) (result, error)) (result, error) {
+	for {
+		value, requestError := send(requestContext)
+		if !errors.Is(requestError, errQueueFull) {
+			return value, requestError
+		}
+		if waitError := waitForRequestTelemetryPhase(requestContext, pollableResourcePollInterval, requestTelemetryPhaseUpstreamAdmission); waitError != nil {
+			return value, waitError
+		}
+	}
+}
+
 func (lifecycle pollableResourceLifecycle[snapshot]) observeCreated(parentContext context.Context) (snapshot, error) {
 	if contextError := parentContext.Err(); contextError != nil {
 		var emptySnapshot snapshot
@@ -42,7 +59,7 @@ func (lifecycle pollableResourceLifecycle[snapshot]) observeCreated(parentContex
 	}
 	visibilityRetryCount := 0
 	for {
-		observedSnapshot, observationError := lifecycle.observe(parentContext)
+		observedSnapshot, observationError := performFollowUp(parentContext, lifecycle.observe)
 		retryDecision := lifecycle.visibilityPolicy.retryDecision(observationError, visibilityRetryCount)
 		lifecycle.recordObservation(observedSnapshot, observationError, retryDecision)
 		if retryDecision == pollableResourceDoNotRetry {
@@ -61,7 +78,7 @@ func (lifecycle pollableResourceLifecycle[snapshot]) observeUntilTerminal(parent
 		if waitError := waitForRequestTelemetryPhase(parentContext, pollableResourcePollInterval, requestTelemetryPhaseProviderPollWait); waitError != nil {
 			return observedSnapshot, waitError
 		}
-		observedSnapshot, observationError = lifecycle.observe(parentContext)
+		observedSnapshot, observationError = performFollowUp(parentContext, lifecycle.observe)
 		lifecycle.recordObservation(observedSnapshot, observationError, pollableResourceDoNotRetry)
 	}
 	return observedSnapshot, observationError

@@ -364,7 +364,9 @@ func (client *geminiInteractionsClient) performInteractionCleanupRequest(parentC
 	parentContext = contextWithHostedProviderRole(parentContext, hostedProviderAuxiliary)
 	cleanupContext, cancelCleanup := context.WithTimeout(parentContext, geminiInteractionCleanupTimeout)
 	defer cancelCleanup()
-	_, requestError := client.performInteractionRequest(cleanupContext, method, requestURL, apiKey, nil, structuredLogger)
+	_, requestError := performFollowUp(cleanupContext, func(requestContext context.Context) ([]byte, error) {
+		return client.performInteractionRequest(requestContext, method, requestURL, apiKey, nil, structuredLogger)
+	})
 	return requestError
 }
 
@@ -725,7 +727,10 @@ func (client *geminiInteractionsClient) releaseGeminiFiles(parentContext context
 		request, buildError := http.NewRequestWithContext(cleanupContext, http.MethodDelete, requestURL, nil)
 		if buildError == nil {
 			request.Header.Set(geminiAPIKeyHeader, strings.TrimSpace(apiKey))
-			_, _, buildError = client.performGeminiFileRequest(request)
+			_, buildError = performFollowUp(cleanupContext, func(context.Context) ([]byte, error) {
+				responseBytes, _, requestError := client.performGeminiFileRequest(request)
+				return responseBytes, requestError
+			})
 		}
 		cancelCleanup()
 		if buildError != nil {
