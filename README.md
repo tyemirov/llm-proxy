@@ -144,7 +144,7 @@ OpenCode has recorded local acceptance. The [MCP client map](docs/mcp-clients.md
 
 Local browser execution uses `make up` and `make down`.
 During development, run only the [checks relevant to the change](docs/development.md#local-automation).
-GitHub Actions runs `make test` for every pull request and every push to `master`.
+For every pull request and every push to `master`, GitHub Actions runs only the Go unit suite and requires 100% coverage.
 Live-provider checks remain separate and can incur charges.
 For an authorized deployment, `make deploy` lets `fwd` run `make ci` during release preparation, publish the release, and deploy it.
 Run `make ci` separately only on explicit user request.
