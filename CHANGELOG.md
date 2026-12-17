@@ -11,7 +11,8 @@ All notable changes to this project will be documented in this file.
   The tenant and account admitted limits are now 48, and the global limits are 48 active and 755 admitted requests.
   The tenant limit also covers accepted media operations, so one tenant can have 48 of them queued or running.
   The shared media limit rises from 24 to 40 active requests, so OpenAI media work leaves the same 17 slots for other origins.
-- GitHub Actions runs the full unit suite (`make test`) for every pull request and every push to `master` through `.github/workflows/unit-tests.yml`.
+- GitHub Actions runs only the Go unit suite, with its 100% coverage requirement, for every pull request and every push to `master` through `.github/workflows/unit-tests.yml`.
+  The nine test passes run in parallel jobs, and one final job checks the combined coverage. Browser, Python, and the other `make test` checks run in `make ci` during `make deploy`.
   The workflow replaces the path-filtered `Test` workflow and its `ci-backend`, `ci-backend-checks`, and `ci-frontend` partitions, which are removed.
   The iOS and Android SDK conformance jobs no longer run in GitHub Actions. Development checks cover the affected behavior. Full CI runs through `make deploy` or on explicit user request.
 - Raised the buffered request body limit from 8 MiB to 32 MiB, so a client can send a whole document's page images in one request.
