@@ -26,6 +26,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+const (
+	canonicalOpenAIActive = 24
+	canonicalOpenAIQueued = 24
+	canonicalOpenAICohort = canonicalOpenAIActive + canonicalOpenAIQueued
+)
+
 // This uses the checked-in origin allocation unchanged. Only the upstream
 // protocol transport and managed test account are injected.
 func TestIntegrationCanonicalOpenAIUpstreamCapacityStructuredBackground(t *testing.T) {
@@ -48,7 +54,7 @@ func TestIntegrationCanonicalOpenAIUpstreamCapacityStructuredBackground(t *testi
 	if err := yaml.Unmarshal(document, &canonical); err != nil {
 		t.Fatal(err)
 	}
-	transport := &canonicalCapacityTransport{createRelease: make(chan struct{}), pollRelease: make(chan struct{}), creates: make(chan struct{}, 32), polls: make(chan struct{}, 32)}
+	transport := &canonicalCapacityTransport{createRelease: make(chan struct{}), pollRelease: make(chan struct{}), creates: make(chan struct{}, canonicalOpenAICohort), polls: make(chan struct{}, canonicalOpenAICohort)}
 	var createOnce, pollOnce sync.Once
 	releaseCreate := func() { createOnce.Do(func() { close(transport.createRelease) }) }
 	releasePoll := func() { pollOnce.Do(func() { close(transport.pollRelease) }) }
@@ -84,7 +90,7 @@ func TestIntegrationCanonicalOpenAIUpstreamCapacityStructuredBackground(t *testi
 		body   string
 		err    error
 	}
-	results := make(chan result, 32)
+	results := make(chan result, canonicalOpenAICohort)
 	submit := func(index int) result {
 		payload := `{"model":"` + model + `","messages":[{"role":"user","content":"capacity"}],"structured_output":{"schema":{"type":"object","additionalProperties":false,"required":["decision"],"properties":{"decision":{"type":"string","enum":["pass"]}}}}}`
 		request, err := testhttp.NewBearerRequest(http.MethodPost, application.URL+"/v2?provider=openai", bytes.NewBufferString(payload), serviceSecretValue)
@@ -101,7 +107,7 @@ func TestIntegrationCanonicalOpenAIUpstreamCapacityStructuredBackground(t *testi
 		body, err := io.ReadAll(response.Body)
 		return result{response.StatusCode, string(body), err}
 	}
-	for index := 0; index < 32; index++ {
+	for index := 0; index < canonicalOpenAICohort; index++ {
 		go func(index int) { results <- submit(index) }(index)
 	}
 	deadline := time.NewTimer(5 * time.Second)
@@ -117,9 +123,9 @@ func TestIntegrationCanonicalOpenAIUpstreamCapacityStructuredBackground(t *testi
 			}
 		}
 		if rejected > 0 {
-			t.Fatalf("canonical OpenAI allocation rejected a 32-request cohort: admitted=%d rejected=%d", admitted, rejected)
+			t.Fatalf("canonical OpenAI allocation rejected a %d-request cohort: admitted=%d rejected=%d", canonicalOpenAICohort, admitted, rejected)
 		}
-		if admitted == 32 {
+		if admitted == canonicalOpenAICohort {
 			break
 		}
 		select {
@@ -131,31 +137,31 @@ func TestIntegrationCanonicalOpenAIUpstreamCapacityStructuredBackground(t *testi
 		}
 	}
 	waitBodies := func(entered <-chan struct{}, phase string) {
-		for index := 0; index < 8; index++ {
+		for index := 0; index < canonicalOpenAIActive; index++ {
 			select {
 			case <-entered:
 			case <-time.After(5 * time.Second):
-				t.Fatalf("%s did not retain eight active response bodies", phase)
+				t.Fatalf("%s did not retain %d active response bodies", phase, canonicalOpenAIActive)
 			}
 		}
 	}
 	waitBodies(transport.creates, "background create")
-	// All eight bodies remain unread, so the remaining admitted operations are
+	// All active bodies remain unread, so the remaining admitted operations are
 	// queued rather than dispatching through an early permit release.
-	if got := transport.active.Load(); got != 8 {
-		t.Fatalf("held create bodies=%d want=8", got)
+	if got := transport.active.Load(); got != canonicalOpenAIActive {
+		t.Fatalf("held create bodies=%d want=%d", got, canonicalOpenAIActive)
 	}
-	excess := submit(32)
+	excess := submit(canonicalOpenAICohort)
 	if excess.err != nil || excess.status != http.StatusServiceUnavailable {
 		t.Fatalf("excess request: %+v", excess)
 	}
 	releaseCreate()
 	waitBodies(transport.polls, "background poll")
-	if got := transport.active.Load(); got != 8 {
-		t.Fatalf("held poll bodies=%d want=8", got)
+	if got := transport.active.Load(); got != canonicalOpenAIActive {
+		t.Fatalf("held poll bodies=%d want=%d", got, canonicalOpenAIActive)
 	}
 	releasePoll()
-	for index := 0; index < 32; index++ {
+	for index := 0; index < canonicalOpenAICohort; index++ {
 		select {
 		case result := <-results:
 			if result.err != nil || result.status != http.StatusOK || result.body != `{"decision":"pass"}` {
@@ -165,7 +171,7 @@ func TestIntegrationCanonicalOpenAIUpstreamCapacityStructuredBackground(t *testi
 			t.Fatal("accepted cohort did not drain")
 		}
 	}
-	if transport.createCount.Load() != 32 || transport.pollCount.Load() != 32 || transport.maximum.Load() != 8 || transport.active.Load() != 0 {
+	if transport.createCount.Load() != canonicalOpenAICohort || transport.pollCount.Load() != canonicalOpenAICohort || transport.maximum.Load() != canonicalOpenAIActive || transport.active.Load() != 0 {
 		t.Fatalf("upstream create=%d poll=%d peak=%d active=%d", transport.createCount.Load(), transport.pollCount.Load(), transport.maximum.Load(), transport.active.Load())
 	}
 	admitted, rejected := 0, 0
@@ -178,14 +184,14 @@ func TestIntegrationCanonicalOpenAIUpstreamCapacityStructuredBackground(t *testi
 		case "rejected":
 			rejected++
 		}
-		if fields["origin_active"] == int64(8) && fields["origin_queued"] == int64(24) {
+		if fields["origin_active"] == int64(canonicalOpenAIActive) && fields["origin_queued"] == int64(canonicalOpenAIQueued) {
 			sawSaturatedQueue = true
 		}
-		if fields["origin_active"].(int64) > 8 || fields["origin_queued"].(int64) > 24 {
+		if fields["origin_active"].(int64) > canonicalOpenAIActive || fields["origin_queued"].(int64) > canonicalOpenAIQueued {
 			t.Fatalf("active/queued capacity exceeded: %v", fields)
 		}
 	}
-	if admitted != 64 || rejected != 1 || !sawSaturatedQueue {
+	if admitted != 2*canonicalOpenAICohort || rejected != 1 || !sawSaturatedQueue {
 		t.Fatalf("admission creates+polls=%d rejects=%d saturated_queue=%v", admitted, rejected, sawSaturatedQueue)
 	}
 }

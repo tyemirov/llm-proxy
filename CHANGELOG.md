@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Raised the canonical OpenAI allocation from 8 to 24 active requests for the origin, each tenant, and each account.
+  The tenant and account admitted limits are now 48, and the global limits are 48 active and 755 admitted requests.
+  The tenant limit also covers accepted media operations, so one tenant can have 48 of them queued or running.
 - GitHub Actions runs the full unit suite (`make test`) for every pull request and every push to `master` through `.github/workflows/unit-tests.yml`.
   The workflow replaces the path-filtered `Test` workflow and its `ci-backend`, `ci-backend-checks`, and `ci-frontend` partitions, which are removed.
   The iOS and Android SDK conformance jobs no longer run in GitHub Actions. Development checks cover the affected behavior. Full CI runs through `make deploy` or on explicit user request.
