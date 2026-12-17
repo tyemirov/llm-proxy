@@ -1,5 +1,5 @@
-# Runs the full unit suite for every pull request and every push to master.
-# The final full CI gate stays `make ci`. `make deploy` owns release, publication, and deployment.
+# Runs only the Go unit suite and its 100% coverage check, for every pull request and every push to master.
+# `make deploy` runs the full gate, `make ci`. This workflow never runs it.
 name: Unit tests
 
 on:
@@ -16,10 +16,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # `scripts/check_coverage.sh list` prints these pass names. `make go-test` runs the same passes in sequence.
   unit-tests:
-    name: make test
+    name: unit tests (${{ matrix.pass }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        pass:
+          - funds
+          - payments
+          - media
+          - runtime
+          - hosted-first
+          - hosted-remaining
+          - remaining-first
+          - remaining-middle
+          - remaining-final
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
@@ -48,5 +62,40 @@ jobs:
       - name: Prepare Python SDK bindings
         run: make prepare-sdk-python
 
-      - name: Run the unit suite
-        run: make test
+      - name: Run the unit test pass
+        run: make go-test-pass GO_TEST_PASS=${{ matrix.pass }}
+
+      - name: Save the coverage profile
+        uses: actions/upload-artifact@v7
+        with:
+          name: go-coverage-${{ matrix.pass }}
+          path: coverage-profiles
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  # This job also runs after a failed pass, so each run has one final result. A missing profile fails it.
+  unit-coverage:
+    name: 100% unit coverage
+    needs: unit-tests
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Read the coverage profiles
+        uses: actions/download-artifact@v8
+        with:
+          pattern: go-coverage-*
+          path: coverage-profiles
+          merge-multiple: true
+
+      - name: Require 100% coverage
+        run: make go-test-coverage
