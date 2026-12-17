@@ -1454,7 +1454,16 @@ func preserveParentCoverageReport(testingInstance *testing.T) {
 	})
 }
 
-func TestOperationalCoverageIncludesAllTestGroupsAndExplicitClientPrompt(testingInstance *testing.T) {
+// coverageScriptFixture runs the canonical coverage script against a fake Go command.
+type coverageScriptFixture struct {
+	root        string
+	scriptPath  string
+	reportPath  string
+	environment []string
+}
+
+func newCoverageScriptFixture(testingInstance *testing.T) coverageScriptFixture {
+	testingInstance.Helper()
 	preserveParentCoverageReport(testingInstance)
 	repositoryRoot := operationalRepositoryRoot(testingInstance)
 	fixtureRoot := testingInstance.TempDir()
@@ -1577,8 +1586,81 @@ case "${command_name}" in
 esac
 `, 0o755)
 
-	environment := append(os.Environ(), "GO="+fakeGoPath, "COVERAGE_FILE="+filepath.Join(fixtureRoot, "coverage.out"))
-	runOperationalCommand(testingInstance, fixtureRoot, environment, coverageScriptPath)
+	reportPath := filepath.Join(fixtureRoot, "coverage.out")
+	return coverageScriptFixture{
+		root:        fixtureRoot,
+		scriptPath:  coverageScriptPath,
+		reportPath:  reportPath,
+		environment: append(os.Environ(), "GO="+fakeGoPath, "COVERAGE_FILE="+reportPath),
+	}
+}
+
+func (fixture coverageScriptFixture) run(testingInstance *testing.T, arguments ...string) string {
+	testingInstance.Helper()
+	return runOperationalCommand(testingInstance, fixture.root, fixture.environment, fixture.scriptPath, arguments...)
+}
+
+func (fixture coverageScriptFixture) runFailure(testingInstance *testing.T, arguments ...string) string {
+	testingInstance.Helper()
+	command := exec.Command(fixture.scriptPath, arguments...)
+	command.Dir = fixture.root
+	command.Env = fixture.environment
+	output, commandError := command.CombinedOutput()
+	if commandError == nil {
+		testingInstance.Fatalf("coverage script accepted %v:\n%s", arguments, output)
+	}
+	return string(output)
+}
+
+func (fixture coverageScriptFixture) mergedBlocks(testingInstance *testing.T) []string {
+	testingInstance.Helper()
+	report, readError := os.ReadFile(fixture.reportPath)
+	if readError != nil {
+		testingInstance.Fatalf("read merged coverage report: %v", readError)
+	}
+	blocks := strings.Split(strings.TrimSpace(string(report)), "\n")
+	slices.Sort(blocks)
+	return blocks
+}
+
+func TestOperationalCoverageIncludesAllTestGroupsAndExplicitClientPrompt(testingInstance *testing.T) {
+	newCoverageScriptFixture(testingInstance).run(testingInstance)
+}
+
+// TestOperationalCoverageSeparatePassesMatchTheCompleteRun keeps the hosted parallel passes equal to make go-test.
+func TestOperationalCoverageSeparatePassesMatchTheCompleteRun(testingInstance *testing.T) {
+	complete := newCoverageScriptFixture(testingInstance)
+	complete.run(testingInstance)
+
+	separate := newCoverageScriptFixture(testingInstance)
+	profileDirectory := filepath.Join(separate.root, "coverage-profiles")
+	for _, passName := range strings.Fields(separate.run(testingInstance, "list")) {
+		separate.run(testingInstance, "pass", passName, profileDirectory)
+	}
+	separate.run(testingInstance, "verify", profileDirectory)
+
+	if expected, actual := complete.mergedBlocks(testingInstance), separate.mergedBlocks(testingInstance); !slices.Equal(actual, expected) {
+		testingInstance.Fatalf("separate passes merged %v, want %v", actual, expected)
+	}
+}
+
+func TestOperationalCoverageRejectsIncompletePasses(testingInstance *testing.T) {
+	fixture := newCoverageScriptFixture(testingInstance)
+	profileDirectory := filepath.Join(fixture.root, "coverage-profiles")
+	passNames := strings.Fields(fixture.run(testingInstance, "list"))
+	missingPass := passNames[len(passNames)-1]
+	for _, passName := range passNames[:len(passNames)-1] {
+		fixture.run(testingInstance, "pass", passName, profileDirectory)
+	}
+	if output := fixture.runFailure(testingInstance, "verify", profileDirectory); !strings.Contains(output, "coverage profile is missing: "+missingPass) {
+		testingInstance.Fatalf("coverage verification does not name the missing pass %s:\n%s", missingPass, output)
+	}
+	if output := fixture.runFailure(testingInstance, "pass", "unknown", profileDirectory); !strings.Contains(output, "unknown Go test pass: unknown") {
+		testingInstance.Fatalf("coverage script does not name the unknown pass:\n%s", output)
+	}
+	if output := fixture.runFailure(testingInstance, "unknown"); !strings.Contains(output, "unknown coverage command: unknown") {
+		testingInstance.Fatalf("coverage script does not name the unknown command:\n%s", output)
+	}
 }
 
 func TestOperationalProductionLiveTestUsesDefaultTenantSecretOnly(testingInstance *testing.T) {

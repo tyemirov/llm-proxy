@@ -37,4 +37,4 @@ Apply this section to deployment or publication work for a browser frontend.
 - Run `make ci` only as part of `make deploy` when the user authorizes deployment, or separately when the user explicitly requests full CI for the current task. Leave deployment CI to `fwd`. Apply the same rule to scripts, wrappers, and delegated work.
 - A reference to full CI in an issue, plan, or runbook does not authorize a standalone run. Complete development with the relevant focused checks. Keep deployment a separate operator action.
 - For documentation, check the changed prose and links. For governance changes, run the Governor check and `git diff --check`. For deployment manifest changes, check the manifest with Governor and `make test-installed-fwd`.
-- Keep the GitHub Actions unit workflow in `.github/workflows/unit-tests.yml`. It runs `make test` on every pull request and every push to `master`.
+- Keep the GitHub Actions unit workflow in `.github/workflows/unit-tests.yml`. On every pull request and every push to `master`, it runs only the Go unit suite and requires 100% coverage. All other checks run in `make ci`, which `make deploy` runs.

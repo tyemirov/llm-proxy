@@ -13,10 +13,17 @@ import (
 const (
 	unitTestWorkflowRelativePath = ".github/workflows/unit-tests.yml"
 	unitTestWorkflowDefaultRef   = "master"
-	unitTestWorkflowCommand      = "make test"
+	unitTestWorkflowPassJob      = "unit-tests"
+	unitTestWorkflowCoverageJob  = "unit-coverage"
+	unitTestWorkflowPassCommand  = "make go-test-pass GO_TEST_PASS=${{ matrix.pass }}"
+	unitTestWorkflowGateCommand  = "make go-test-coverage"
+	unitTestWorkflowGateIf       = "${{ !cancelled() }}"
 	unitTestWorkflowSDKCommand   = "make prepare-sdk-python"
 	unitTestWorkflowCheckout     = "actions/checkout@"
 	unitTestWorkflowSetupGo      = "actions/setup-go@"
+	unitTestWorkflowUpload       = "actions/upload-artifact@"
+	unitTestWorkflowDownload     = "actions/download-artifact@"
+	unitTestWorkflowProfiles     = "coverage-profiles"
 )
 
 type unitTestWorkflowStep struct {
@@ -29,9 +36,16 @@ type unitTestWorkflowStep struct {
 
 type unitTestWorkflowJob struct {
 	If              string                 `yaml:"if"`
+	Needs           string                 `yaml:"needs"`
+	Strategy        unitTestWorkflowMatrix `yaml:"strategy"`
 	ContinueOnError bool                   `yaml:"continue-on-error"`
 	Permissions     any                    `yaml:"permissions"`
 	Steps           []unitTestWorkflowStep `yaml:"steps"`
+}
+
+type unitTestWorkflowMatrix struct {
+	FailFast *bool               `yaml:"fail-fast"`
+	Matrix   map[string][]string `yaml:"matrix"`
 }
 
 type unitTestWorkflowDocument struct {
@@ -49,8 +63,8 @@ func readUnitTestWorkflow(testingInstance *testing.T, repositoryRoot string) []b
 	return workflowBytes
 }
 
-// TestOperationalUnitTestWorkflowRunsUnitSuiteForPullRequests keeps GitHub Actions on the full unit suite.
-// The final make ci gate stays local, and make deploy owns release, publication, and deployment.
+// TestOperationalUnitTestWorkflowRunsUnitSuiteForPullRequests keeps GitHub Actions on the Go unit suite and its 100% coverage gate.
+// All other checks belong to make ci, which make deploy runs.
 func TestOperationalUnitTestWorkflowRunsUnitSuiteForPullRequests(testingInstance *testing.T) {
 	repositoryRoot := operationalRepositoryRoot(testingInstance)
 	var workflowFiles []string
@@ -84,43 +98,68 @@ func TestOperationalUnitTestWorkflowRunsUnitSuiteForPullRequests(testingInstance
 		testingInstance.Fatalf("unit test workflow must grant only contents: read, got %v", workflow.Permissions)
 	}
 
-	if len(workflow.Jobs) != 1 {
-		testingInstance.Fatalf("unit test workflow must declare one job, got %d", len(workflow.Jobs))
+	if len(workflow.Jobs) != 2 {
+		testingInstance.Fatalf("unit test workflow must declare only the %s and %s jobs, got %d jobs", unitTestWorkflowPassJob, unitTestWorkflowCoverageJob, len(workflow.Jobs))
 	}
-	for jobName, job := range workflow.Jobs {
-		if job.If != "" || job.ContinueOnError || job.Permissions != nil {
-			testingInstance.Fatalf("unit test job %s must not skip, ignore failures, or widen permissions", jobName)
-		}
-		var commands []string
-		fetchesTags := false
-		setsUpGoFromModule := false
-		for _, step := range job.Steps {
-			if step.If != "" || step.ContinueOnError {
-				testingInstance.Fatalf("unit test job %s must not skip or ignore a failed step", jobName)
-			}
-			if step.Run != "" {
-				commands = append(commands, step.Run)
-			}
-			if strings.HasPrefix(step.Uses, unitTestWorkflowCheckout) && step.With["fetch-depth"] == "0" {
-				fetchesTags = true
-			}
-			if strings.HasPrefix(step.Uses, unitTestWorkflowSetupGo) {
-				if _, declaresVersion := step.With["go-version"]; declaresVersion {
-					testingInstance.Fatalf("unit test job %s declares a second Go version", jobName)
-				}
-				setsUpGoFromModule = step.With["go-version-file"] == "go.mod"
-			}
-		}
-		if expected := []string{unitTestWorkflowSDKCommand, unitTestWorkflowCommand}; !slices.Equal(commands, expected) {
-			testingInstance.Fatalf("unit test job %s must run only %v, got %v", jobName, expected, commands)
-		}
-		if !fetchesTags {
-			testingInstance.Fatalf("unit test job %s must fetch release tags for Python package metadata", jobName)
-		}
-		if !setsUpGoFromModule {
-			testingInstance.Fatalf("unit test job %s must select the canonical go.mod toolchain", jobName)
-		}
+
+	passJob := workflow.Jobs[unitTestWorkflowPassJob]
+	passSteps := requireUnitTestWorkflowJob(testingInstance, unitTestWorkflowPassJob, passJob, []string{unitTestWorkflowSDKCommand, unitTestWorkflowPassCommand})
+	if passJob.If != "" || passJob.Needs != "" {
+		testingInstance.Fatalf("unit test passes must always run and start at once, got if %q and needs %q", passJob.If, passJob.Needs)
 	}
+	if passJob.Strategy.FailFast == nil || *passJob.Strategy.FailFast {
+		testingInstance.Fatal("one failed unit test pass must not cancel the other passes")
+	}
+	listedPasses := strings.Fields(runOperationalCommand(testingInstance, repositoryRoot, nil, filepath.Join(repositoryRoot, operationalScriptsDirectory, "check_coverage.sh"), "list"))
+	if len(passJob.Strategy.Matrix) != 1 || !slices.Equal(passJob.Strategy.Matrix["pass"], listedPasses) {
+		testingInstance.Fatalf("unit test workflow passes %v differ from make go-test passes %v", passJob.Strategy.Matrix, listedPasses)
+	}
+	if passSteps[unitTestWorkflowCheckout].With["fetch-depth"] != "0" {
+		testingInstance.Fatal("unit test passes must fetch release tags for Python package metadata")
+	}
+	upload := passSteps[unitTestWorkflowUpload].With
+	if upload["name"] != "go-coverage-${{ matrix.pass }}" || upload["path"] != unitTestWorkflowProfiles || upload["if-no-files-found"] != "error" {
+		testingInstance.Fatalf("each unit test pass must upload its own coverage profile, got %v", upload)
+	}
+
+	coverageJob := workflow.Jobs[unitTestWorkflowCoverageJob]
+	coverageSteps := requireUnitTestWorkflowJob(testingInstance, unitTestWorkflowCoverageJob, coverageJob, []string{unitTestWorkflowGateCommand})
+	if coverageJob.Needs != unitTestWorkflowPassJob || coverageJob.If != unitTestWorkflowGateIf {
+		testingInstance.Fatalf("the coverage gate must report a result after every pass, also when a pass fails, got needs %q and if %q", coverageJob.Needs, coverageJob.If)
+	}
+	download := coverageSteps[unitTestWorkflowDownload].With
+	if download["pattern"] != "go-coverage-*" || download["path"] != unitTestWorkflowProfiles || download["merge-multiple"] != "true" {
+		testingInstance.Fatalf("the coverage gate must read the profile of every pass, got %v", download)
+	}
+}
+
+// requireUnitTestWorkflowJob checks the rules that all jobs share and returns the action steps by action prefix.
+func requireUnitTestWorkflowJob(testingInstance *testing.T, jobName string, job unitTestWorkflowJob, expectedCommands []string) map[string]unitTestWorkflowStep {
+	testingInstance.Helper()
+	if job.ContinueOnError || job.Permissions != nil {
+		testingInstance.Fatalf("job %s must not ignore failures or widen permissions", jobName)
+	}
+	var commands []string
+	actionSteps := map[string]unitTestWorkflowStep{}
+	for _, step := range job.Steps {
+		if step.If != "" || step.ContinueOnError {
+			testingInstance.Fatalf("job %s must not skip or ignore a failed step", jobName)
+		}
+		if step.Run != "" {
+			commands = append(commands, step.Run)
+			continue
+		}
+		action, _, _ := strings.Cut(step.Uses, "@")
+		actionSteps[action+"@"] = step
+	}
+	if !slices.Equal(commands, expectedCommands) {
+		testingInstance.Fatalf("job %s must run only %v, got %v", jobName, expectedCommands, commands)
+	}
+	setupGo := actionSteps[unitTestWorkflowSetupGo].With
+	if _, declaresVersion := setupGo["go-version"]; declaresVersion || setupGo["go-version-file"] != "go.mod" {
+		testingInstance.Fatalf("job %s must select the canonical go.mod toolchain, got %v", jobName, setupGo)
+	}
+	return actionSteps
 }
 
 func stringList(testingInstance *testing.T, value any) []string {

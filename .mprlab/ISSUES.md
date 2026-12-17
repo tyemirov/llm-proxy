@@ -3114,6 +3114,14 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [x] [I380] (P1) Run only the Go unit suite in GitHub Actions, in parallel jobs.
+  The workflow ran all of `make test` in one job: Go coverage, client protocol, Python, browser, and management authentication checks in sequence. Recent runs took 24 to 31 minutes.
+  GitHub Actions now runs only the Go unit suite and requires 100% coverage. Each of the nine passes has its own job. The `100% unit coverage` job combines their profiles and fails if a profile is missing, so each run has one final result.
+  The other checks stay in `make test` and in `make ci`, which `make deploy` runs. A pull request therefore does not show a browser or Python failure.
+  `scripts/check_coverage.sh` owns the pass definitions for `make go-test` and the workflow. The Go suite uses Node.js but no browser, so it no longer installs Chromium.
+  The contract tests failed before the change. They compare the workflow passes with the script, compare separate passes with a complete run, and reject a missing profile. One real pass and the real coverage gate ran locally. The complete suite and full CI did not run, and the hosted duration is not yet confirmed.
+  Changes cover the workflow, `scripts/check_coverage.sh`, the `Makefile`, their contract tests, the repository CI policy, the README, and the development guide.
+
 - [x] [I379] (P1) Let one tenant run 24 OpenAI requests at the same time.
   Foreground structured requests hold an active slot until the model answers. Eight slots made a large group of accepted requests wait, together with the status polls of background requests.
   The OpenAI origin, the tenant limit, and the account limit now have 24 active slots. The origin keeps 24 queued slots, so the tenant and account admitted limits are 48. The global limits rise by the same 16 slots to 48 active and 755 admitted. Other origins keep their allocations.

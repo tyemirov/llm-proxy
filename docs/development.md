@@ -11,8 +11,9 @@ Use the [repository CI requirements](../.mprlab/POLICY.md#repository-ci-requirem
 For an authorized deployment, `make deploy` lets `fwd` run `make ci` when it prepares a release.
 Run `make ci` separately only when the user explicitly requests full CI.
 
-GitHub Actions runs the full unit suite with `make test` for every pull request and every push to `master`.
-The [unit test workflow](../.github/workflows/unit-tests.yml) prepares the Python SDK bindings and then runs `make test` in one job with a 60-minute limit.
+For every pull request and every push to `master`, GitHub Actions runs only the Go unit suite and requires 100% coverage.
+The [unit test workflow](../.github/workflows/unit-tests.yml) runs each pass of `make go-test` in its own job. The `100% unit coverage` job then combines the profiles and gives the result.
+The browser, Python, client protocol, Pages artifact, management authentication, and provider harness checks run in `make ci`.
 The unit suite runs without an installed `fwd` runtime or operator credentials.
 Go coverage uses nine passes across every package: funds, payments, media, runtime, two other hosted groups, and three remaining groups.
 Each pass retains the existing ten-minute Go test limit. The coverage gate combines all profiles and the executable probes.
@@ -47,7 +48,10 @@ Playwright clears each output directory before the next run of that suite.
 | `make test-structured-poll-wire` | Verify that the Go client retains `Retry-After` when a local HTTP server sends a truncated status response. |
 | `make up` | Require the ignored private `configs/.env.local`, then build and run the complete local browser orchestration: ghttp static UI and same-origin TAuth routes on `localhost:4179`, plus the API on `localhost:8080`. It waits for Compose startup before verifying the static/config/auth/API boundaries and reporting ready. |
 | `make down` | Stop the exact local Compose project started by `make up`, including orphaned services and its project network, while retaining the named local TAuth and management data volumes. |
-| `make test` | Run Go coverage, client protocol, Python, frontend, Pages artifact, management authentication, and provider harness checks. GitHub Actions runs this target. |
+| `make test` | Run Go coverage, client protocol, Python, frontend, Pages artifact, management authentication, and provider harness checks. |
+| `make go-test` | Run every Go unit pass and require 100% statement coverage. GitHub Actions runs the same passes in parallel. |
+| `make go-test-pass` | Run one Go unit pass and save its coverage profile in `coverage-profiles/`. Set `GO_TEST_PASS`. Run `./scripts/check_coverage.sh list` for the names. |
+| `make go-test-coverage` | Combine the saved profiles of all passes with the executable probes and require 100% coverage. |
 | `make ci` | Run full CI during deployment or on explicit user request. Check the installed `fwd` runtime, run all portable gates, and require 100% Go statement coverage. Report each gate and the final `CI PASSED` receipt. |
 | `make test-dictator` | Run speech protocol acceptance with local providers and the official client. |
 | `make test-dictator-live` | Run all six speech capabilities against the selected live service. See [Dictator live acceptance](dictator-live-acceptance.md). |
