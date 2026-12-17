@@ -151,8 +151,8 @@ The sum of origin allocations must not exceed `global.admitted`.
 Each allocation contains the origin's active and queued limits.
 Thus, one origin cannot consume another origin's admission allocation.
 
-The canonical OpenAI allocation has eight active slots and 24 queued slots.
-It supports the 32-request tenant and account admission limits. Global admitted capacity is 739.
+The canonical OpenAI allocation has 24 active slots and 24 queued slots.
+It supports the 48-request tenant and account admission limits. Global admitted capacity is 755.
 The configured Singapore DashScope workspace has four active slots and 24 queued slots.
 The Cerebras origin also has four active slots and 24 queued slots.
 

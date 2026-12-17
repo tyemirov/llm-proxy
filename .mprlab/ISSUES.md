@@ -3101,6 +3101,13 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [x] [I379] (P1) Let one tenant run 24 OpenAI requests at the same time.
+  Foreground structured requests hold an active slot until the model answers. Eight slots made a large group of accepted requests wait, together with the status polls of background requests.
+  The OpenAI origin, the tenant limit, and the account limit now have 24 active slots. The origin keeps 24 queued slots, so the tenant and account admitted limits are 48. The global limits rise by the same 16 slots to 48 active and 755 admitted. Other origins keep their allocations.
+  `upstream_capacity.tenant.admitted` also limits the accepted media operations of one tenant, so that limit is now 48.
+  The canonical capacity integration test holds 24 active and 24 queued requests and rejects the 49th. The origin allocation test checks the new totals. Both failed with the previous expectations.
+  Changes cover `configs/config.yml`, its tests, and the local setup guide.
+
 - [x] [I378] (P1) Highlight each saved default from its connection and name its capability.
   The dashboard drew a teal model wire only after a click, so a connection's saved defaults had gray wires on load. Text, transcription, and speech defaults shared the label `★ Tenant default`, which made separate routes look like duplicates.
   Solid teal wires now link the selected connection to each visible saved default. This replaces the single saved route in I332. Labels read `★ Text default`, `★ Transcription default`, and `★ Speech default`.

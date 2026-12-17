@@ -4,9 +4,9 @@ server:
   port: 8080
   log_level: info
   upstream_capacity:
-    global: {active: 32, admitted: 739}
-    tenant: {active: 8, admitted: 32}
-    account: {active: 8, admitted: 32}
+    global: {active: 48, admitted: 755}
+    tenant: {active: 24, admitted: 48}
+    account: {active: 24, admitted: 48}
     media: {active: 24, admitted: 256}
     status: {active: 8, admitted: 128}
     transfer: {active: 8, admitted: 128}
@@ -26,7 +26,7 @@ server:
       - {origin: https://fal.media, active: 4, queued: 24}
       - {origin: https://v3.fal.media, active: 4, queued: 24}
       - {origin: https://v3b.fal.media, active: 4, queued: 24}
-      - {origin: https://api.openai.com, active: 8, queued: 24}
+      - {origin: https://api.openai.com, active: 24, queued: 24}
       - {origin: https://api.cerebras.ai, active: 4, queued: 24}
       - {origin: https://api.deepseek.com, active: 4, queued: 24}
       - {origin: https://api.moonshot.ai, active: 4, queued: 24}
