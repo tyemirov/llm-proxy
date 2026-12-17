@@ -47,6 +47,10 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B428] (P1) Make two dashboard refresh tests independent of load time and font size.
+  `make test` fails on the Linux runner since the capability defaults change. One test read the model cards before the dashboard loaded them. The other allowed a fixed 60 pixels for a shorter page after a refresh, and the runner needs 109.
+  The first test now waits for the cards. The second test now expects the previous position, or the end of the page if the page became shorter.
+
 - [x] [B427] (P1) Keep a running provider response when the upstream queue refuses a status poll.
   A background structured request failed with `502` and `provider_error` when another request held the active slot and the queue was full. The provider response continued without a reader, and the client had to send the request again.
   The refusal precedes dispatch and shows nothing about the accepted response. The polling lifecycle now polls again after 500 milliseconds until the context ends. This covers OpenAI and Gemini responses, OpenAI images, and alignment usage reads.
