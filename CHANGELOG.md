@@ -5,10 +5,12 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 - Fixed lost answers when the upstream queue is full. A refused status poll ended the running OpenAI or Gemini response with `502` and `provider_error`, so clients sent and paid for the request again.
-  The proxy now polls again until it reads the result or the request context ends. A refused Gemini cleanup request also repeats within its time limit and no longer discards a completed answer at once.
+  The proxy now polls again until it reads the result or the request context ends. Refused Gemini cleanup requests also repeat and no longer discard a completed answer at once. They share one five-second limit, and a queue that stays full returns `503`.
+  A refused status read no longer discards an uploaded Gemini file or suspends a qualification budget.
 - Raised the canonical OpenAI allocation from 8 to 24 active requests for the origin, each tenant, and each account.
   The tenant and account admitted limits are now 48, and the global limits are 48 active and 755 admitted requests.
   The tenant limit also covers accepted media operations, so one tenant can have 48 of them queued or running.
+  The shared media limit rises from 24 to 40 active requests, so OpenAI media work leaves the same 17 slots for other origins.
 - GitHub Actions runs the full unit suite (`make test`) for every pull request and every push to `master` through `.github/workflows/unit-tests.yml`.
   The workflow replaces the path-filtered `Test` workflow and its `ci-backend`, `ci-backend-checks`, and `ci-frontend` partitions, which are removed.
   The iOS and Android SDK conformance jobs no longer run in GitHub Actions. Development checks cover the affected behavior. Full CI runs through `make deploy` or on explicit user request.

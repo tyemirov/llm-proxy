@@ -3410,8 +3410,8 @@ test("a default changed elsewhere moves to the top on refresh and later model cl
   const cards = dashboard.locator("[data-model]");
   const list = dashboard.locator(".cw-list").nth(2);
   const order = () => cards.evaluateAll(rows => rows.map(row => row.getAttribute("data-model")));
+  await expect.poll(async () => (await order()).slice(0, 2).toSorted()).toEqual(["gpt-6.2-sol", "gpt-transcribe"]);
   const initial = await order();
-  expect(initial.slice(0, 2).toSorted()).toEqual(["gpt-6.2-sol", "gpt-transcribe"]);
   await list.evaluate(element => { element.scrollTop = element.scrollHeight; });
   const scrolled = await list.evaluate(element => element.scrollTop);
   expect(scrolled).toBeGreaterThan(0);
@@ -3454,8 +3454,9 @@ test("opening a model with the keyboard keeps focus and a refresh keeps the page
   await page.clock.fastForward(30_001);
   await expect(model).toContainText("★ Text default");
   await expect(model).toBeFocused();
-  // The label change can shorten the page, so compare with a margin below one card list.
-  expect(Math.abs(await page.evaluate(() => window.scrollY) - scrolled)).toBeLessThan(60);
+  // The label change can shorten the page. The browser then moves the position to the new end of the page.
+  const refreshed = await page.evaluate(() => ({position: window.scrollY, end: document.documentElement.scrollHeight - window.innerHeight}));
+  expect(Math.abs(refreshed.position - Math.min(scrolled, refreshed.end))).toBeLessThanOrEqual(1);
 });
 
 test("B422 saving a default keeps prompt and effort changes that a refresh received", async ({ page }) => {

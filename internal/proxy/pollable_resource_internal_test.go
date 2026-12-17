@@ -152,7 +152,7 @@ func TestGeminiCleanupWaitsWhileTheUpstreamQueueIsFull(testingInstance *testing.
 			elapsed  time.Duration
 		}{
 			{name: "queue becomes free", refusals: 3, elapsed: 3 * pollableResourcePollInterval},
-			{name: "queue stays full", refusals: int(geminiInteractionCleanupTimeout/pollableResourcePollInterval) + 1, want: context.DeadlineExceeded, elapsed: geminiInteractionCleanupTimeout},
+			{name: "queue stays full", refusals: int(geminiInteractionCleanupTimeout/pollableResourcePollInterval) + 1, want: errQueueFull, elapsed: geminiInteractionCleanupTimeout},
 		} {
 			testingInstance.Run(cleanup.name+" "+scenario.name, func(subtest *testing.T) {
 				synctest.Test(subtest, func(subtest *testing.T) {
@@ -177,5 +177,43 @@ func TestGeminiCleanupWaitsWhileTheUpstreamQueueIsFull(testingInstance *testing.
 				})
 			})
 		}
+	}
+}
+
+// A cleanup that outlasts a full queue ends with the refusal. The caller's
+// request did not time out, and one limit covers every request of the cleanup.
+func TestGeminiCleanupReportsTheFullQueueWithinOneLimit(testingInstance *testing.T) {
+	const providerURL = "https://provider.test"
+	for _, cleanup := range []struct {
+		name string
+		run  func(*geminiInteractionsClient) error
+	}{
+		{name: "cancel and delete", run: func(client *geminiInteractionsClient) error {
+			return client.releaseInteraction(context.Background(), "key", providerURL, "interaction", geminiInteractionCancelAndDelete, zap.NewNop().Sugar())
+		}},
+		{name: "several files", run: func(client *geminiInteractionsClient) error {
+			return client.releaseGeminiFiles(context.Background(), "key", providerURL, []geminiUploadedFile{{name: "files/first"}, {name: "files/second"}, {name: "files/third"}})
+		}},
+	} {
+		testingInstance.Run(cleanup.name, func(subtest *testing.T) {
+			synctest.Test(subtest, func(subtest *testing.T) {
+				requested := map[string]struct{}{}
+				client := newGeminiInteractionsClient(geminiEdgeDoer(func(request *http.Request) (*http.Response, error) {
+					requested[request.Method+" "+request.URL.Path] = struct{}{}
+					return nil, errors.Join(errUpstreamNotDispatched, backoff.Permanent(errQueueFull))
+				}))
+				started := time.Now()
+				cleanupError := cleanup.run(client)
+				if status := statusCodeForError(cleanupError); !errors.Is(cleanupError, errQueueFull) || status != http.StatusServiceUnavailable {
+					subtest.Errorf("status=%d error=%v want the full queue", status, cleanupError)
+				}
+				if elapsed := time.Since(started); elapsed != geminiInteractionCleanupTimeout {
+					subtest.Errorf("elapsed=%s want=%s", elapsed, geminiInteractionCleanupTimeout)
+				}
+				if len(requested) < 2 {
+					subtest.Errorf("the cleanup skipped a resource: %v", requested)
+				}
+			})
+		})
 	}
 }

@@ -7,7 +7,7 @@ server:
     global: {active: 48, admitted: 755}
     tenant: {active: 24, admitted: 48}
     account: {active: 24, admitted: 48}
-    media: {active: 24, admitted: 256}
+    media: {active: 40, admitted: 256}
     status: {active: 8, admitted: 128}
     transfer: {active: 8, admitted: 128}
     interactive_reserve: 1

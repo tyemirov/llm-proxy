@@ -47,12 +47,18 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B428] (P1) Make two dashboard refresh tests independent of load time and font size.
+  `make test` fails on the Linux runner since the capability defaults change. One test read the model cards before the dashboard loaded them. The other allowed a fixed 60 pixels for a shorter page after a refresh, and the runner needs 109.
+  The first test now waits for the cards. The second test now expects the previous position, or the end of the page if the page became shorter.
+
 - [x] [B427] (P1) Keep a running provider response when the upstream queue refuses a status poll.
   A background structured request failed with `502` and `provider_error` when another request held the active slot and the queue was full. The provider response continued without a reader, and the client had to send the request again.
   The refusal precedes dispatch and shows nothing about the accepted response. The polling lifecycle now polls again after 500 milliseconds until the context ends. This covers OpenAI and Gemini responses, OpenAI images, and alignment usage reads.
-  A refused Gemini cleanup request discarded a completed answer for the same reason. It now repeats within its five-second limit.
+  A refused Gemini cleanup request discarded a completed answer for the same reason. It now repeats. One five-second limit covers the cancellation and deletion of an interaction, and another covers the deletion of its files. A queue that stays full still returns `503`.
+  A refused status read of an uploaded Gemini file also repeats. A refused poll no longer suspends a qualification budget, and the running work keeps its reservation.
   A refusal of the first submission still returns `503`. Provider errors still end the poll.
-  The HTTP integration test failed before the change with the reported state. It now reads the answer of the running response after one submission. Unit tests cover refusals on the first and later polls, a provider error, both deadlines, and Gemini interaction and file cleanup.
+  The HTTP integration test failed before the change with the reported state. It now reads the answer of the running response after one submission. Unit tests cover refusals on the first and later polls, a provider error, both deadlines, Gemini interaction and file cleanup, the Gemini file status read, and the qualification budget.
+  A second HTTP integration test holds the Gemini queue full past the request deadline. The client receives its `504` after one cleanup limit.
 
 - [x] [B426] (P2) Keep keyboard focus and announce the selected connection on the dashboard.
   An automatic refresh returned focus to the button that had it when the refresh started, even after the user moved on. Tenant and connection selection dropped focus, and the connection button did not expose its selection.
@@ -3111,6 +3117,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 - [x] [I379] (P1) Let one tenant run 24 OpenAI requests at the same time.
   Foreground structured requests hold an active slot until the model answers. Eight slots made a large group of accepted requests wait, together with the status polls of background requests.
   The OpenAI origin, the tenant limit, and the account limit now have 24 active slots. The origin keeps 24 queued slots, so the tenant and account admitted limits are 48. The global limits rise by the same 16 slots to 48 active and 755 admitted. Other origins keep their allocations.
+  The shared media limit also rises by 16 slots to 40 active. OpenAI media requests can use at most 23 of them, so 17 remain for other origins, as before.
   `upstream_capacity.tenant.admitted` also limits the accepted media operations of one tenant, so that limit is now 48.
   The canonical capacity integration test holds 24 active and 24 queued requests and rejects the 49th. The origin allocation test checks the new totals. Both failed with the previous expectations.
   Changes cover `configs/config.yml`, its tests, and the local setup guide.

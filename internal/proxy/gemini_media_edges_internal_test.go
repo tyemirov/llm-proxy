@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 )
 
 type geminiEdgeDoer func(*http.Request) (*http.Response, error)
@@ -231,6 +232,29 @@ func TestGeminiFileUploadValidationAndPollingContracts(t *testing.T) {
 		}
 	})
 
+	t.Run("processing poll waits for a full queue", func(subTest *testing.T) {
+		synctest.Test(subTest, func(subTest *testing.T) {
+			calls := 0
+			client := newGeminiInteractionsClient(geminiEdgeDoer(func(*http.Request) (*http.Response, error) {
+				calls++
+				switch calls {
+				case 1:
+					return geminiEdgeResponse(http.StatusOK, strings.NewReader(""), startHeaders), nil
+				case 2:
+					return geminiEdgeResponse(http.StatusOK, strings.NewReader(fileJSON(geminiFileStateProcessing)), nil), nil
+				case 3, 4:
+					return nil, errors.Join(errUpstreamNotDispatched, errQueueFull)
+				default:
+					return geminiEdgeResponse(http.StatusOK, strings.NewReader(directFileJSON(geminiFileStateActive)), nil), nil
+				}
+			}))
+			uploadedFile, uploadError := client.uploadGeminiFile(context.Background(), "key", baseURL, attachment)
+			if uploadError != nil || uploadedFile.name != "files/media_1" || calls != 5 {
+				subTest.Fatalf("file=%+v calls=%d error=%v", uploadedFile, calls, uploadError)
+			}
+		})
+	})
+
 	t.Run("processing becomes active", func(subTest *testing.T) {
 		calls := 0
 		client := newGeminiInteractionsClient(geminiEdgeDoer(func(*http.Request) (*http.Response, error) {
@@ -383,6 +407,9 @@ func TestGeminiFileResourceAndInteractionInputEdges(t *testing.T) {
 	cleanupClient := newGeminiInteractionsClient(geminiEdgeDoer(func(*http.Request) (*http.Response, error) { return nil, errAssetEdge }))
 	if cleanupError := cleanupClient.releaseGeminiFiles(context.Background(), "key", "https://provider.test", []geminiUploadedFile{{name: "bad"}, {name: "files/media"}}); !errors.Is(cleanupError, ErrProviderAPI) {
 		t.Fatalf("cleanup error=%v", cleanupError)
+	}
+	if cleanupError := cleanupClient.releaseGeminiFiles(context.Background(), "key", "%", []geminiUploadedFile{{name: "files/media"}}); cleanupError == nil {
+		t.Fatal("the cleanup accepted an invalid provider URL")
 	}
 }
 

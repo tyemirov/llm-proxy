@@ -153,6 +153,7 @@ Thus, one origin cannot consume another origin's admission allocation.
 
 The canonical OpenAI allocation has 24 active slots and 24 queued slots.
 It supports the 48-request tenant and account admission limits. Global admitted capacity is 755.
+The shared `media` limit has 40 active slots. OpenAI media requests can use at most 23 of them, so 17 remain for other origins.
 The configured Singapore DashScope workspace has four active slots and 24 queued slots.
 The Cerebras origin also has four active slots and 24 queued slots.
 
