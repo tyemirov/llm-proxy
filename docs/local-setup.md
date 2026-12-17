@@ -158,7 +158,7 @@ The Cerebras origin also has four active slots and 24 queued slots.
 
 Ready origins and tenants receive capacity in turn.
 An exhausted allocation returns `503 request queue full` to an HTTP request.
-An accepted media operation waits for that capacity instead.
+An accepted media operation and a status poll of an accepted provider response wait for that capacity instead.
 
 Startup rejects missing, duplicate, unknown, and contradictory origin rules.
 Every saved HTTP connection must resolve to declared origins at startup.

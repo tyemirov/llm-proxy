@@ -427,6 +427,8 @@ See the [operational token evidence contract](token-measurement-evidence.md) for
 `server.upstream_capacity` bounds upstream HTTP requests by origin, tenant, and provider account.
 An active request retains its permit until the caller closes the response body.
 The scheduler releases active capacity between remote-job polls.
+When the queue refuses a poll of an accepted provider response, the proxy polls again after 500 milliseconds until the request context ends.
+A refused Gemini cleanup request repeats in the same way within its five-second limit.
 Network admission does not store provider jobs or supply durable recovery.
 
 ## Canonical endpoint reference

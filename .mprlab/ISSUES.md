@@ -47,6 +47,13 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B427] (P1) Keep a running provider response when the upstream queue refuses a status poll.
+  A background structured request failed with `502` and `provider_error` when another request held the active slot and the queue was full. The provider response continued without a reader, and the client had to send the request again.
+  The refusal precedes dispatch and shows nothing about the accepted response. The polling lifecycle now polls again after 500 milliseconds until the context ends. This covers OpenAI and Gemini responses, OpenAI images, and alignment usage reads.
+  A refused Gemini cleanup request discarded a completed answer for the same reason. It now repeats within its five-second limit.
+  A refusal of the first submission still returns `503`. Provider errors still end the poll.
+  The HTTP integration test failed before the change with the reported state. It now reads the answer of the running response after one submission. Unit tests cover refusals on the first and later polls, a provider error, both deadlines, and Gemini interaction and file cleanup.
+
 - [x] [B426] (P2) Keep keyboard focus and announce the selected connection on the dashboard.
   An automatic refresh returned focus to the button that had it when the refresh started, even after the user moved on. Tenant and connection selection dropped focus, and the connection button did not expose its selection.
   The refresh now leaves focus where the user moved it, in every management panel. A dashboard redraw returns focus to the rebuilt button, and the selected connection has `aria-pressed`.

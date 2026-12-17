@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Fixed lost answers when the upstream queue is full. A refused status poll ended the running OpenAI or Gemini response with `502` and `provider_error`, so clients sent and paid for the request again.
+  The proxy now polls again until it reads the result or the request context ends. A refused Gemini cleanup request also repeats within its time limit and no longer discards a completed answer at once.
 - Raised the canonical OpenAI allocation from 8 to 24 active requests for the origin, each tenant, and each account.
   The tenant and account admitted limits are now 48, and the global limits are 48 active and 755 admitted requests.
   The tenant limit also covers accepted media operations, so one tenant can have 48 of them queued or running.
