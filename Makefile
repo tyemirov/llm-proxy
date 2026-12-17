@@ -68,8 +68,17 @@ test-brand-icons: frontend-dependencies
 
 test: go-test test-client-protocols python-test frontend-test test-openapi-pages-artifact test-management-auth-blackbox test-live-provider-harness
 
-go-test: frontend-dependencies
+go-test: node-dependencies
 	@GO="$(GO)" ./scripts/check_coverage.sh
+
+# GitHub Actions runs each pass in its own job and then checks the merged coverage.
+GO_COVERAGE_PROFILES ?= $(CURDIR)/coverage-profiles
+.PHONY: go-test-pass go-test-coverage
+go-test-pass: node-dependencies
+	@GO="$(GO)" ./scripts/check_coverage.sh pass "$(GO_TEST_PASS)" "$(GO_COVERAGE_PROFILES)"
+
+go-test-coverage:
+	@GO="$(GO)" ./scripts/check_coverage.sh verify "$(GO_COVERAGE_PROFILES)"
 
 # Run one public-contract test group without the full coverage qualification lane.
 TEST_PATTERN ?= ^Test
