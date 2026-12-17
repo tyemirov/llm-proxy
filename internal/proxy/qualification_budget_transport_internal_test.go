@@ -525,3 +525,44 @@ func TestQualificationBudgetPollNonDispatchRetainsReservation(t *testing.T) {
 		t.Fatalf("poll failure refunded existing work: %+v", state)
 	}
 }
+
+// A full queue refuses a poll before dispatch. The running work keeps its
+// reservation and the budget stays usable, so a later poll can settle it.
+func TestQualificationBudgetQueueRefusedPollKeepsRunningWork(t *testing.T) {
+	harness := newQualificationBoundaryHarness(t)
+	budget := harness.fixture.budget
+	offering := budget.frozen[0]
+	attempt, err := budget.reserve(harness.logical, offering, harness.identity.scope.account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempt.ResourceID = "existing-work"
+	qualificationFaultExec(t, budget.database, `UPDATE qualification_budget_attempts SET state = 'pending', resource_id = ? WHERE id = ?`, attempt.ResourceID, attempt.ID)
+	harness.logical.active = &attempt
+	harness.logical.offering = offering
+	harness.request.Method = http.MethodGet
+	harness.request.URL.Path = "/responses/" + attempt.ResourceID
+	provider := harness.doer.qualified
+	harness.doer.qualified = geminiEdgeDoer(func(*http.Request) (*http.Response, error) {
+		return nil, errors.Join(errUpstreamNotDispatched, errQueueFull)
+	})
+	if _, err := harness.doer.Do(harness.request); !errors.Is(err, errQueueFull) || errors.Is(err, errQualificationBudget) {
+		t.Fatalf("refused poll: %v", err)
+	}
+	var state qualificationBudgetState
+	if err := budget.database.First(&state).Error; err != nil {
+		t.Fatal(err)
+	}
+	if state.Suspended || budget.suspended || state.Remaining != budget.policy.RemainingMicroUSD-attempt.Reserved || harness.logical.active == nil {
+		t.Fatalf("refused poll changed the running work: %+v", state)
+	}
+	harness.doer.qualified = provider
+	response, err := harness.doer.Do(harness.request)
+	if err != nil {
+		t.Fatalf("poll after the refusal: %v", err)
+	}
+	_ = response.Body.Close()
+	if err := finishQualificationExecution(harness.request.Context()); err != nil || harness.logical.active != nil {
+		t.Fatalf("the later poll did not settle the work: %v", err)
+	}
+}

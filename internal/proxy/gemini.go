@@ -327,10 +327,12 @@ func (client *geminiInteractionsClient) getInteraction(parentContext context.Con
 
 func (client *geminiInteractionsClient) releaseInteraction(parentContext context.Context, apiKey string, baseURL string, interactionIdentifier string, cleanupMode geminiInteractionCleanupMode, structuredLogger *zap.SugaredLogger) error {
 	detachedContext := context.WithoutCancel(parentContext)
+	repeatContext, cancelRepeat := context.WithTimeout(contextWithHostedProviderRole(detachedContext, hostedProviderAuxiliary), geminiInteractionCleanupTimeout)
+	defer cancelRepeat()
 	var cancelError error
 	if cleanupMode == geminiInteractionCancelAndDelete {
 		cancelError = client.performInteractionCleanupRequest(
-			detachedContext,
+			repeatContext,
 			http.MethodPost,
 			geminiInteractionResourceURL(baseURL, interactionIdentifier)+"/cancel",
 			apiKey,
@@ -343,7 +345,7 @@ func (client *geminiInteractionsClient) releaseInteraction(parentContext context
 		recordGeminiProgress(detachedContext, structuredLogger, telemetryProgressKindGeminiCancel, cancelSnapshot, cancelError, pollableResourceDoNotRetry)
 	}
 	deleteError := client.performInteractionCleanupRequest(
-		detachedContext,
+		repeatContext,
 		http.MethodDelete,
 		geminiInteractionResourceURL(baseURL, interactionIdentifier),
 		apiKey,
@@ -360,14 +362,33 @@ func (client *geminiInteractionsClient) releaseInteraction(parentContext context
 	return deleteError
 }
 
-func (client *geminiInteractionsClient) performInteractionCleanupRequest(parentContext context.Context, method string, requestURL string, apiKey string, structuredLogger *zap.SugaredLogger) error {
-	parentContext = contextWithHostedProviderRole(parentContext, hostedProviderAuxiliary)
-	cleanupContext, cancelCleanup := context.WithTimeout(parentContext, geminiInteractionCleanupTimeout)
-	defer cancelCleanup()
-	_, requestError := performFollowUp(cleanupContext, func(requestContext context.Context) ([]byte, error) {
-		return client.performInteractionRequest(requestContext, method, requestURL, apiKey, nil, structuredLogger)
+func (client *geminiInteractionsClient) performInteractionCleanupRequest(repeatContext context.Context, method string, requestURL string, apiKey string, structuredLogger *zap.SugaredLogger) error {
+	return performGeminiCleanup(repeatContext, func(requestContext context.Context) error {
+		_, requestError := client.performInteractionRequest(requestContext, method, requestURL, apiKey, nil, structuredLogger)
+		return requestError
 	})
-	return requestError
+}
+
+// performGeminiCleanup sends one cleanup request within its own time limit. It
+// sends the request again while a full queue refuses it and repeatContext is
+// active. All requests of one cleanup share repeatContext, so a full queue
+// delays the caller by one limit. A refusal that outlasts the limit is the
+// result, because the caller's request did not time out.
+func performGeminiCleanup(repeatContext context.Context, send func(context.Context) error) error {
+	requestContext, cancelRequest := context.WithTimeout(context.WithoutCancel(repeatContext), geminiInteractionCleanupTimeout)
+	defer cancelRequest()
+	var refusal error
+	_, cleanupError := performFollowUp(repeatContext, func(context.Context) (struct{}, error) {
+		requestError := send(requestContext)
+		if errors.Is(requestError, errQueueFull) {
+			refusal = requestError
+		}
+		return struct{}{}, requestError
+	})
+	if refusal != nil && errors.Is(cleanupError, context.DeadlineExceeded) {
+		return refusal
+	}
+	return cleanupError
 }
 
 func (client *geminiInteractionsClient) performInteractionRequest(parentContext context.Context, method string, requestURL string, apiKey string, payload any, structuredLogger *zap.SugaredLogger) ([]byte, error) {
@@ -642,7 +663,10 @@ func (client *geminiInteractionsClient) getGeminiFile(parentContext context.Cont
 		return geminiFile{}, ErrProviderAPI
 	}
 	request.Header.Set(geminiAPIKeyHeader, strings.TrimSpace(apiKey))
-	responseBytes, _, requestError := client.performGeminiFileRequest(request)
+	responseBytes, requestError := performFollowUp(parentContext, func(context.Context) ([]byte, error) {
+		fileBytes, _, fileError := client.performGeminiFileRequest(request)
+		return fileBytes, fileError
+	})
 	if requestError != nil {
 		return geminiFile{}, requestError
 	}
@@ -716,6 +740,8 @@ func (client *geminiInteractionsClient) performGeminiFileRequest(request *http.R
 }
 
 func (client *geminiInteractionsClient) releaseGeminiFiles(parentContext context.Context, apiKey string, baseURL string, files []geminiUploadedFile) error {
+	repeatContext, cancelRepeat := context.WithTimeout(context.WithoutCancel(parentContext), geminiInteractionCleanupTimeout)
+	defer cancelRepeat()
 	cleanupErrors := make([]error, 0)
 	for _, file := range files {
 		requestURL, urlError := geminiFileResourceURL(baseURL, file.name)
@@ -723,18 +749,17 @@ func (client *geminiInteractionsClient) releaseGeminiFiles(parentContext context
 			cleanupErrors = append(cleanupErrors, urlError)
 			continue
 		}
-		cleanupContext, cancelCleanup := context.WithTimeout(context.WithoutCancel(parentContext), geminiInteractionCleanupTimeout)
-		request, buildError := http.NewRequestWithContext(cleanupContext, http.MethodDelete, requestURL, nil)
-		if buildError == nil {
+		cleanupError := performGeminiCleanup(repeatContext, func(requestContext context.Context) error {
+			request, buildError := http.NewRequestWithContext(requestContext, http.MethodDelete, requestURL, nil)
+			if buildError != nil {
+				return buildError
+			}
 			request.Header.Set(geminiAPIKeyHeader, strings.TrimSpace(apiKey))
-			_, buildError = performFollowUp(cleanupContext, func(context.Context) ([]byte, error) {
-				responseBytes, _, requestError := client.performGeminiFileRequest(request)
-				return responseBytes, requestError
-			})
-		}
-		cancelCleanup()
-		if buildError != nil {
-			cleanupErrors = append(cleanupErrors, buildError)
+			_, _, requestError := client.performGeminiFileRequest(request)
+			return requestError
+		})
+		if cleanupError != nil {
+			cleanupErrors = append(cleanupErrors, cleanupError)
 		}
 	}
 	return errors.Join(cleanupErrors...)

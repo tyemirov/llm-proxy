@@ -266,6 +266,12 @@ func (doer *qualificationBudgetHTTPDoer) observe(request *http.Request, logical 
 			logical.active = nil
 			return response, backoff.Permanent(err)
 		}
+		// A full queue refuses a poll before dispatch. The active attempt stays
+		// reserved, and the execution finalizer suspends the budget if no later
+		// poll settles it.
+		if request.Method == http.MethodGet && errors.Is(err, errQueueFull) {
+			return response, backoff.Permanent(err)
+		}
 		return response, backoff.Permanent(errors.Join(errQualificationBudget, doer.budget.suspend()))
 	}
 	body, readErr := io.ReadAll(io.LimitReader(response.Body, qualificationResponseMaximumBytes+1))
