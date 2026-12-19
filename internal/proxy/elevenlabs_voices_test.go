@@ -245,6 +245,7 @@ func TestElevenLabsVoicesRejectInvalidNativePagesAndQueries(t *testing.T) {
 	mode.Store("")
 	var calls atomic.Int32
 	var voiceType atomic.Value
+	var nativeStatus atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/user/subscription" {
 			_, _ = io.WriteString(w, elevenQuotaFixture)
@@ -265,7 +266,7 @@ func TestElevenLabsVoicesRejectInvalidNativePagesAndQueries(t *testing.T) {
 			w.Header().Set("Content-Length", "99999999")
 		}
 		if mode.Load().(string) == "status" {
-			w.WriteHeader(401)
+			w.WriteHeader(int(nativeStatus.Load()))
 		}
 		_, _ = io.WriteString(w, body.Load().(string))
 	}))
@@ -278,7 +279,7 @@ func TestElevenLabsVoicesRejectInvalidNativePagesAndQueries(t *testing.T) {
 	accountConnectionExchange(t, router, owner, "PUT", "/tenants/"+tenant+"/connections/elevenlabs", map[string]string{"kind": "account_connection", "resource_id": connection["id"].(string)}, 200)
 	server := httptest.NewServer(router)
 	defer server.Close()
-	read := func(query string, status int) {
+	read := func(query string, status int) string {
 		t.Helper()
 		request, _ := http.NewRequestWithContext(t.Context(), "GET", server.URL+"/model/v1/voices?provider=elevenlabs"+query, nil)
 		request.Header.Set("Authorization", "Bearer "+key)
@@ -291,6 +292,7 @@ func TestElevenLabsVoicesRejectInvalidNativePagesAndQueries(t *testing.T) {
 		if response.StatusCode != status {
 			t.Fatalf("query=%s status=%d want=%d body=%s", query, response.StatusCode, status, data)
 		}
+		return string(data)
 	}
 	for _, query := range []string{"&unknown=x", "&search=", "&search=one&search=two", "&search=" + strings.Repeat("a", 1001), "&cursor=" + strings.Repeat("a", 16385), "&page_size=0", "&page_size=101", "&page_size=bad", "&include_total_count=1", "&sort=unknown", "&sort_direction=up", "&voice_type=unknown", "&voice_type=workspace", "&search=%ff", "&search=" + url.QueryEscape(strings.Repeat("声", 1001)), "&category=unknown", "&cursor=invalid", "&cursor=invalid&sort=name"} {
 		before := calls.Load()
@@ -315,9 +317,22 @@ func TestElevenLabsVoicesRejectInvalidNativePagesAndQueries(t *testing.T) {
 	body.Store(wrap(voice))
 	read("", 200)
 	body.Store(`{"voices":[],"has_more":false}`)
-	for _, failure := range []string{"status", "truncated", "disconnect"} {
+	for _, failure := range []string{"truncated", "disconnect"} {
 		mode.Store(failure)
 		read("", 502)
+	}
+	mode.Store("status")
+	for _, native := range []int32{400, 401, 402, 403, 404, 422} {
+		nativeStatus.Store(native)
+		if failure := read("", 424); failure != `{"error":{"code":"media_voice_provider_refused"}}` {
+			t.Fatalf("native status=%d body=%s", native, failure)
+		}
+	}
+	for _, native := range []int32{204, 408, 425, 429, 500, 502, 503, 504, 529} {
+		nativeStatus.Store(native)
+		if failure := read("", 502); failure != `{"error":{"code":"media_voice_provider_error"}}` {
+			t.Fatalf("native status=%d body=%s", native, failure)
+		}
 	}
 }
 

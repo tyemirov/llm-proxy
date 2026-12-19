@@ -305,6 +305,8 @@ func writeMediaVoiceError(ginContext *gin.Context, voiceError error) {
 		status = http.StatusNotFound
 	case llmproxycontract.ErrorCodeMediaVoiceProvider:
 		status = http.StatusBadGateway
+	case llmproxycontract.ErrorCodeMediaVoiceProviderRefused:
+		status = http.StatusFailedDependency
 	case llmproxycontract.ErrorCodeMediaVoiceStore:
 		status = http.StatusInternalServerError
 	default:

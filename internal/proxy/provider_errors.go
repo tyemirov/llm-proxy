@@ -152,6 +152,12 @@ func sanitizedRetryAfter(rawValue string) string {
 	return retryAfterTime.UTC().Format(http.TimeFormat)
 }
 
+// refusedProviderStatus reports a client error that the same request repeats
+// until the provider connection or the request changes.
+func refusedProviderStatus(statusCode int) bool {
+	return statusCode >= http.StatusBadRequest && statusCode < http.StatusInternalServerError && !retryableProviderStatus(statusCode)
+}
+
 func retryableProviderStatus(statusCode int) bool {
 	switch statusCode {
 	case http.StatusRequestTimeout,

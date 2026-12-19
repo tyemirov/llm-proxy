@@ -214,6 +214,8 @@ const (
 	ErrorCodeMediaVoiceNotFound = "media_voice_not_found"
 	// ErrorCodeMediaVoiceProvider identifies a sanitized voice-provider failure.
 	ErrorCodeMediaVoiceProvider = "media_voice_provider_error"
+	// ErrorCodeMediaVoiceProviderRefused identifies a voice list that the provider refuses until its connection changes.
+	ErrorCodeMediaVoiceProviderRefused = "media_voice_provider_refused"
 	// ErrorCodeMediaVoiceStore identifies a durable voice-store failure.
 	ErrorCodeMediaVoiceStore = "media_voice_store_error"
 	// ErrorCodeAssetInvalid identifies an invalid asset upload.

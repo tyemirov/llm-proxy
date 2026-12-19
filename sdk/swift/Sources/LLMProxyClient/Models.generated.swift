@@ -2383,6 +2383,7 @@ public enum MediaVoiceErrorEnvelopeErrorCode: String, Codable, Sendable, Equatab
     case `mediaVoiceInvalid` = "media_voice_invalid"
     case `mediaVoiceNotFound` = "media_voice_not_found"
     case `mediaVoiceProviderError` = "media_voice_provider_error"
+    case `mediaVoiceProviderRefused` = "media_voice_provider_refused"
     case `mediaVoiceStoreError` = "media_voice_store_error"
 }
 

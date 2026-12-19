@@ -1963,6 +1963,8 @@ paths:
           $ref: '#/components/responses/MediaVoiceFailure'
         '403':
           $ref: '#/components/responses/ProxyForbidden'
+        '424':
+          $ref: '#/components/responses/MediaVoiceFailure'
         '500':
           $ref: '#/components/responses/MediaVoiceFailure'
         '502':
@@ -11961,7 +11963,7 @@ components:
           properties:
             code:
               type: string
-              enum: [media_voice_invalid, media_voice_not_found, media_voice_provider_error, media_voice_store_error]
+              enum: [media_voice_invalid, media_voice_not_found, media_voice_provider_error, media_voice_provider_refused, media_voice_store_error]
     TenantAsset:
       type: object
       additionalProperties: false

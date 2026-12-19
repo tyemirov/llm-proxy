@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const (
@@ -99,6 +101,10 @@ type dictatorCanonicalControls struct {
 
 func (adapter *dictatorMediaOperationAdapter) DiscoverMediaVoices(requestContext context.Context, _ string, _ MediaVoiceQuery) (MediaVoiceDiscovery, error) {
 	voices, err := adapter.protocol.DiscoverVoices(requestContext)
+	switch status.Code(err) {
+	case codes.Unauthenticated, codes.PermissionDenied:
+		return MediaVoiceDiscovery{}, errors.New(llmproxycontract.ErrorCodeMediaVoiceProviderRefused)
+	}
 	return MediaVoiceDiscovery{Authority: adapter.voiceAuthority, Voices: voices}, err
 }
 
