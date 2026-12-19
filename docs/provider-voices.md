@@ -34,6 +34,16 @@ ElevenLabs can return default voices in addition to the requested page size.
 The public `account` voice type selects the native `workspace` voice type.
 The public API does not accept the private native value.
 
+A voice list read separates a provider refusal from a provider failure:
+
+| Status | Code | Cause | Client action |
+| --- | --- | --- | --- |
+| `424` | `media_voice_provider_refused` | The provider refuses the connection or the request. An example is a revoked API key. | Stop. Correct the provider connection before another read. |
+| `502` | `media_voice_provider_error` | The provider is unavailable, limits the request rate, or returns an invalid page. | Read again later. |
+
+ElevenLabs refuses a read with a `4xx` status other than `408`, `425`, and `429`.
+Dictator refuses a read with the gRPC code `UNAUTHENTICATED` or `PERMISSION_DENIED`.
+
 Dictator discovery includes preset voices and retained extracted voices under the current account authority.
 Its local pages support name search, name sorting, direction, page size, and total count.
 Dictator rejects provider-specific category, voice type, and creation-time filters.

@@ -57,7 +57,7 @@ func (service *mediaOperationService) mediaVoiceCollectionHandler() gin.HandlerF
 		}
 		discovery, err := service.voiceProviders[query.Provider].DiscoverMediaVoices(readContext, tenant, nativeQuery)
 		if err != nil {
-			if !errors.Is(err, errHostedAuthorityDenied) && err.Error() != llmproxycontract.ErrorCodeMediaVoiceInvalid {
+			if !errors.Is(err, errHostedAuthorityDenied) && err.Error() != llmproxycontract.ErrorCodeMediaVoiceInvalid && err.Error() != llmproxycontract.ErrorCodeMediaVoiceProviderRefused {
 				err = errors.New(llmproxycontract.ErrorCodeMediaVoiceProvider)
 			}
 			writeMediaVoiceError(c, err)

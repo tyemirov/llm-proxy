@@ -2388,6 +2388,7 @@ public enum ListTenantMediaVoicesRepresentation: Sendable {
     case status400ApplicationJson(MediaVoiceErrorEnvelope)
     case status403ApplicationJson(ProviderErrorEnvelope)
     case status403TextPlain(String)
+    case status424ApplicationJson(MediaVoiceErrorEnvelope)
     case status500ApplicationJson(MediaVoiceErrorEnvelope)
     case status502ApplicationJson(MediaVoiceErrorEnvelope)
     public func observedBody() throws -> ObservedBody {
@@ -2399,6 +2400,7 @@ public enum ListTenantMediaVoicesRepresentation: Sendable {
         case .status400ApplicationJson(let value): return .json(try wireJSON(value))
         case .status403ApplicationJson(let value): return .json(try wireJSON(value))
         case .status403TextPlain(let value): return .text(value)
+        case .status424ApplicationJson(let value): return .json(try wireJSON(value))
         case .status500ApplicationJson(let value): return .json(try wireJSON(value))
         case .status502ApplicationJson(let value): return .json(try wireJSON(value))
         }
@@ -2424,6 +2426,7 @@ public struct ListTenantMediaVoicesResult: TypedOperationResult {
         case (400, "application/json"): representation = .status400ApplicationJson(try JSONDecoder().decode(MediaVoiceErrorEnvelope.self, from: response.bytes))
         case (403, "application/json"): representation = .status403ApplicationJson(try JSONDecoder().decode(ProviderErrorEnvelope.self, from: response.bytes))
         case (403, "text/plain"): representation = .status403TextPlain(try response.text())
+        case (424, "application/json"): representation = .status424ApplicationJson(try JSONDecoder().decode(MediaVoiceErrorEnvelope.self, from: response.bytes))
         case (500, "application/json"): representation = .status500ApplicationJson(try JSONDecoder().decode(MediaVoiceErrorEnvelope.self, from: response.bytes))
         case (502, "application/json"): representation = .status502ApplicationJson(try JSONDecoder().decode(MediaVoiceErrorEnvelope.self, from: response.bytes))
         default:

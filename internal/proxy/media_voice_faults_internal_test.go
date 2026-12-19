@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"gorm.io/gorm"
 )
 
@@ -120,6 +123,34 @@ func TestMediaVoicePageBoundaryFailures(t *testing.T) {
 				want = 400
 			}
 			read(path, want)
+		})
+	}
+}
+
+type dictatorVoiceBoundary struct{ *dictatorMediaOperationAdapter }
+
+func (dictatorVoiceBoundary) MediaVoiceAuthority(context.Context, string) (string, error) {
+	return "", nil
+}
+
+func TestMediaVoiceListSeparatesDictatorRefusals(t *testing.T) {
+	for code, want := range map[codes.Code]int{
+		codes.Unauthenticated:   http.StatusFailedDependency,
+		codes.PermissionDenied:  http.StatusFailedDependency,
+		codes.Unavailable:       http.StatusBadGateway,
+		codes.ResourceExhausted: http.StatusBadGateway,
+		codes.DeadlineExceeded:  http.StatusBadGateway,
+		codes.Internal:          http.StatusBadGateway,
+	} {
+		t.Run(code.String(), func(t *testing.T) {
+			fixture := newMediaOperationInternalFixture(t)
+			fixture.service.voiceProviders = map[string]MediaVoiceProvider{"dictator": dictatorVoiceBoundary{&dictatorMediaOperationAdapter{
+				protocol: &controlledDictatorProtocol{voicesError: fmt.Errorf("discover Dictator voices: %w", status.Error(code, "private detail"))},
+			}}}
+			body := voiceBoundaryHTTP(t, fixture)(llmproxycontract.MediaVoicesPath+"?provider=dictator", want)
+			if strings.Contains(string(body), "private detail") {
+				t.Fatalf("provider detail leaked: %s", body)
+			}
 		})
 	}
 }

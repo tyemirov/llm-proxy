@@ -76,6 +76,9 @@ func (adapter *elevenLabsVoiceProvider) DiscoverMediaVoices(ctx context.Context,
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, providerMetadataMaximumBytes+1))
+	if refusedProviderStatus(response.StatusCode) {
+		return MediaVoiceDiscovery{}, errors.New(llmproxycontract.ErrorCodeMediaVoiceProviderRefused)
+	}
 	if err != nil || response.StatusCode != http.StatusOK || len(body) > providerMetadataMaximumBytes {
 		return MediaVoiceDiscovery{}, errors.New(llmproxycontract.ErrorCodeMediaVoiceProvider)
 	}

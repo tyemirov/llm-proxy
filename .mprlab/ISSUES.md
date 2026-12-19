@@ -47,6 +47,11 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [x] [B429] (P1) Report a refused voice list separately from a provider failure.
+  `GET /model/v1/voices` returned `502` and `media_voice_provider_error` for every provider failure. A client could not separate a revoked ElevenLabs API key from a short outage. TellTale repeated the read for 30 minutes before it failed a narration.
+  A refused read now returns `424` and `media_voice_provider_refused`. ElevenLabs refuses with a `4xx` status other than `408`, `425`, and `429`. Dictator refuses with `UNAUTHENTICATED` or `PERMISSION_DENIED`. Outages, rate limits, and invalid pages still return `502`.
+  The HTTP tests for both providers failed with `502` before the change and pass now. The OpenAPI, SDK, Python client, and Pages checks pass.
+
 - [x] [B428] (P1) Make two dashboard refresh tests independent of load time and font size.
   `make test` fails on the Linux runner since the capability defaults change. One test read the model cards before the dashboard loaded them. The other allowed a fixed 60 pixels for a shorter page after a refresh, and the runner needs 109.
   The first test now waits for the cards. The second test now expects the previous position, or the end of the page if the page became shorter.
