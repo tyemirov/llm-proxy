@@ -361,11 +361,15 @@ Each item in `providers[].offerings` is one provider offering.
 | Operation prices | `offerings[].prices` | Owns one price record for each offering operation. |
 
 An image offering with `image_editing` must declare `image_routes.editing`.
-The reference must select a synchronous `openai_images` transport in the same provider.
+The reference must select the same provider and synchronous request codec as generation.
+OpenAI Images uses its multipart edit transport. Gemini Interactions uses the generation transport for both operations.
+The Gemini image route declares the exact pixel sizes it supports in the `size` enum.
+The codec maps each size to the aspect ratio and resolution tier in [Google's output table](https://aistudio.google.com/docs/image-generation).
+It rejects unsupported combinations before dispatch and verifies returned pixels against the selected dimensions.
 The offering also declares `input_images`, `input_image_bytes`, and `input_image_pixels` limits.
 The last limit bounds decoded input memory in the gateway.
 The loader rejects absent references, incompatible components, and image routes without the corresponding operation.
-Image offerings declare the Boolean `stream` control and the integer `partial_images` control.
+OpenAI Images offerings declare the Boolean `stream` control and the integer `partial_images` control.
 The current codec accepts zero through three previews and one streamed output.
 The `stream_output_images` limit declares that output bound.
 Requests with previews must enable streaming. Terminal requests retain the separate `output_count` range.

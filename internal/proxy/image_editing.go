@@ -31,7 +31,9 @@ func (adapter *imageGenerationAdapter) readEditingAsset(ctx context.Context, own
 	return data, metadata, nil
 }
 
-func (adapter *imageGenerationAdapter) validateEditingInputs(ctx context.Context, owner string, input imageGenerationInput) ([]string, error) {
+// readEditingInputs authenticates and decodes each asset before handing it
+// to a codec. Multipart edits stream the assets separately after admission.
+func (adapter *imageGenerationAdapter) readEditingInputs(ctx context.Context, owner string, input imageGenerationInput, visit func(int, []byte, string, image.Image) error) ([]string, error) {
 	if len(input.ImageAssetIDs) == 0 || len(input.ImageAssetIDs) > adapter.limits[imageLimitInputs] {
 		return nil, errMediaOperationInvalid
 	}
@@ -49,7 +51,8 @@ func (adapter *imageGenerationAdapter) validateEditingInputs(ctx context.Context
 		if err != nil || "image/"+format != metadata.MIMEType || configuration.Width <= 0 || configuration.Height <= 0 || int64(configuration.Width)*int64(configuration.Height) > int64(adapter.limits[imageLimitInputPixels]) {
 			return nil, errMediaOperationInvalid
 		}
-		if _, _, err := image.Decode(bytes.NewReader(data)); err != nil {
+		decoded, _, err := image.Decode(bytes.NewReader(data))
+		if err != nil {
 			return nil, errMediaOperationInvalid
 		}
 		if index == 0 {
@@ -57,6 +60,11 @@ func (adapter *imageGenerationAdapter) validateEditingInputs(ctx context.Context
 		}
 		if index == len(input.ImageAssetIDs) && (format != "png" || configuration.Width != first.Width || configuration.Height != first.Height || !imageMaskHasAlpha(configuration.ColorModel)) {
 			return nil, errMediaOperationInvalid
+		}
+		if visit != nil {
+			if err := visit(index, data, metadata.MIMEType, decoded); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return identifiers, nil
