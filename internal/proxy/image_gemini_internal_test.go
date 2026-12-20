@@ -64,10 +64,12 @@ func TestGeminiImageAdapterBoundaries(t *testing.T) {
 	}
 
 	for name, change := range map[string]func(*ProviderOffering){
-		"partial": func(o *ProviderOffering) { o.Controls = o.Controls[1:] },
-		"quality": func(o *ProviderOffering) { o.Controls[0].Values = []string{"max"} },
-		"size":    func(o *ProviderOffering) { o.Controls[1].Values = []string{"1536x1024"} },
-		"limit":   func(o *ProviderOffering) { o.Limits[2].Value = new(15) },
+		"pollable": func(o *ProviderOffering) { o.ExecutionLifecycle = string(textExecutionLifecyclePollableResource) },
+		"protocol": func(o *ProviderOffering) { o.WireContract = "unknown" },
+		"partial":  func(o *ProviderOffering) { o.Controls = o.Controls[1:] },
+		"quality":  func(o *ProviderOffering) { o.Controls[0].Values = []string{"max"} },
+		"size":     func(o *ProviderOffering) { o.Controls[1].Values = []string{"1536x1024"} },
+		"limit":    func(o *ProviderOffering) { o.Limits[2].Value = new(15) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			item, err := catalog.ResolveOffering("gemini", "gemini-nano-banana-3")
