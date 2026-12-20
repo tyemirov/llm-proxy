@@ -87,15 +87,19 @@ func (adapter *imageGenerationAdapter) Validate(ctx context.Context, request Med
 	} else if controls.ResponsesModel != "" || input.PreviousOperationID != "" {
 		return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 	}
-	if !slices.Contains(adapter.controls[imageControlQuality].Values, controls.Quality) || !slices.Contains(adapter.controls[imageControlBackground].Values, controls.Background) || !slices.Contains(adapter.controls[imageControlFormat].Values, controls.OutputFormat) || !adapter.controls[imageControlSize].ImageSize.acceptsSize(controls.Size) {
+	if !slices.Contains(adapter.controls[imageControlQuality].Values, controls.Quality) || !slices.Contains(adapter.controls[imageControlBackground].Values, controls.Background) || !slices.Contains(adapter.controls[imageControlFormat].Values, controls.OutputFormat) || !adapter.acceptsImageSize(controls.Size) {
 		return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 	}
 	count := adapter.controls[imageControlCount]
 	if controls.OutputCount < int(*count.Minimum) || controls.OutputCount > int(*count.Maximum) || (controls.Background == "transparent" && controls.OutputFormat == "jpeg") {
 		return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 	}
-	partials := adapter.controls[imageControlPartials]
-	if controls.PartialImages < int(*partials.Minimum) || controls.PartialImages > int(*partials.Maximum) || (!controls.Stream && controls.PartialImages != 0) || (controls.Stream && controls.OutputCount > adapter.limits[imageLimitStreamOutputs]) {
+	partials, supportsPartials := adapter.controls[imageControlPartials]
+	if !supportsPartials {
+		if controls.Stream || controls.PartialImages != 0 {
+			return MediaOperationValidatedRequest{}, errMediaOperationInvalid
+		}
+	} else if controls.PartialImages < int(*partials.Minimum) || controls.PartialImages > int(*partials.Maximum) || (!controls.Stream && controls.PartialImages != 0) || (controls.Stream && controls.OutputCount > adapter.limits[imageLimitStreamOutputs]) {
 		return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 	}
 	if controls.OutputFormat == "png" {
@@ -114,7 +118,11 @@ func (adapter *imageGenerationAdapter) Validate(ctx context.Context, request Med
 			inputAssetIDs = nil
 		} else {
 			var err error
-			inputAssetIDs, err = adapter.validateEditingInputs(ctx, request.TenantID, input)
+			if adapter.offering.WireContract == CatalogProtocolGeminiInteractions {
+				inputAssetIDs, _, err = adapter.geminiEditInputs(ctx, request.TenantID, input, controls.Size)
+			} else {
+				inputAssetIDs, err = adapter.readEditingInputs(ctx, request.TenantID, input, nil)
+			}
 			if err != nil {
 				return MediaOperationValidatedRequest{}, err
 			}
@@ -125,6 +133,14 @@ func (adapter *imageGenerationAdapter) Validate(ctx context.Context, request Med
 	inputJSON, _ := json.Marshal(input)
 	controlsJSON, _ := json.Marshal(controls)
 	return MediaOperationValidatedRequest{Input: inputJSON, Controls: controlsJSON, InputAssetIDs: inputAssetIDs, ParentOperationID: input.PreviousOperationID, ExecutionBinding: adapter.responsesExecutionBinding(controls.ResponsesModel)}, nil
+}
+
+func (adapter *imageGenerationAdapter) acceptsImageSize(size string) bool {
+	control := adapter.controls[imageControlSize]
+	if control.Kind == CatalogControlEnum {
+		return slices.Contains(control.Values, size)
+	}
+	return control.ImageSize.acceptsSize(size)
 }
 
 func decodeImageRequestObject(document []byte, destination any) bool {
@@ -149,6 +165,9 @@ func (adapter *imageGenerationAdapter) Execute(ctx context.Context, request Medi
 	provider, err := adapter.resolveImageProvider(ctx, request, transportID)
 	if err != nil {
 		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()}
+	}
+	if adapter.offering.WireContract == CatalogProtocolGeminiInteractions {
+		return adapter.executeGeminiImage(ctx, request, provider, controls)
 	}
 	return adapter.executeImages(ctx, request, provider, controls)
 }
@@ -200,6 +219,10 @@ func (adapter *imageGenerationAdapter) executeImages(ctx context.Context, reques
 		providerRequest.ContentLength = -1
 		providerRequest.Header.Set("Content-Type", contentType)
 	}
+	return adapter.submitImage(request, provider, controls, providerRequest)
+}
+
+func (adapter *imageGenerationAdapter) submitImage(request MediaOperationExecutionRequest, provider providerDefinition, controls imageGenerationControls, providerRequest *http.Request) MediaOperationExecutionResult {
 	response, err := newProviderTransportHTTPDoer(request.HTTP.Submission, provider, provider.textAPIKey).Do(providerRequest)
 	if err != nil {
 		return imageSubmissionFailure(err)
@@ -229,6 +252,9 @@ func (adapter *imageGenerationAdapter) decodeOutputs(body io.Reader, controls im
 	if int64(len(encoded)) > maximumBodyBytes {
 		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: "provider_result_invalid"}
 	}
+	if adapter.offering.WireContract == CatalogProtocolGeminiInteractions {
+		return adapter.decodeGeminiImage(encoded, controls)
+	}
 	if err := request.recordImageUsage(encoded); err != nil {
 		return MediaOperationExecutionResult{State: MediaOperationStateUncertain, ErrorCode: llmproxycontract.ErrorCodeUsageJournalUnavailable}
 	}
@@ -257,10 +283,12 @@ func (adapter *imageGenerationAdapter) decodeImage(encoded string, controls imag
 		return MediaOperationOutput{}, errMediaOperationInvalid
 	}
 	configuration, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || format != controls.OutputFormat || !adapter.controls[imageControlSize].ImageSize.acceptsDimensions(configuration.Width, configuration.Height) || (controls.Size != "auto" && controls.Size != strconv.Itoa(configuration.Width)+"x"+strconv.Itoa(configuration.Height)) {
+	dimensions := strconv.Itoa(configuration.Width) + "x" + strconv.Itoa(configuration.Height)
+	if err != nil || format != controls.OutputFormat || !adapter.acceptsImageSize(dimensions) || (controls.Size != "auto" && controls.Size != dimensions) {
 		return MediaOperationOutput{}, errMediaOperationInvalid
 	}
-	if _, _, err := image.Decode(bytes.NewReader(data)); err != nil {
+	decoded, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil || (adapter.offering.WireContract == CatalogProtocolGeminiInteractions && !geminiOpaque(decoded)) {
 		return MediaOperationOutput{}, errMediaOperationInvalid
 	}
 	return MediaOperationOutput{MIMEType: "image/" + format, Data: data}, nil

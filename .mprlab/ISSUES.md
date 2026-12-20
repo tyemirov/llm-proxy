@@ -5710,6 +5710,10 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Features
 
+- [x] [F136] Add Nano Banana 3 generation and editing.
+  Implemented 2026-12-20. Tenant image generation and editing now support `gemini/gemini-nano-banana-3`. Keep the existing `openai/gpt-image-2.6-sunburst` and existing defaults. See [image controls](../docs/request-execution.md).
+  Verified the Gemini and existing Sunburst 2.6 routes through the Go client and local HTTP providers. The new cases covered output dimensions, ordered references, mask polarity, tenant isolation, alternate authentication and replay after a timeout. The new adapter reached full statement coverage. Live provider qualification remains separate.
+
 - [x] [F135] (P1) Let clients select upstream execution mode on individual structured OpenAI requests.
   Keep background polling as the default. Support explicit foreground and background execution with synchronous or asynchronous admission. Reject invalid modes and incompatible routes before dispatch. Preserve the original key on replay and reject changes to the effective mode.
   This supersedes the automatic selection in I376. The native POST /v2 header `X-LLM-Proxy-Execution-Mode` accepts `foreground` and `background` for structured OpenAI Responses requests with customer-owned credentials. The Go and Python clients and generated SDKs expose the option. Focused HTTP, replay, storage, capacity and race tests passed.

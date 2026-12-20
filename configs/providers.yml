@@ -942,6 +942,13 @@ models:
       operations:
         - dictation
       media_inputs: []
+    - id: gemini-nano-banana-3
+      enabled: true
+      publisher: google
+      family: gemini
+      version: gemini-nano-banana-3
+      operations: [image_generation, image_editing]
+      media_inputs: []
     - id: gemini-3.6-flash
       enabled: true
       publisher: google
@@ -5427,6 +5434,125 @@ providers:
             execution:
               id: synchronous_completion
       offerings:
+        - model: gemini-nano-banana-3
+          created: 1796688000
+          upstream_model: gemini-nano-banana-3
+          transport: text_synchronous
+          image_routes:
+            editing: text_synchronous
+          operations: [image_generation, image_editing]
+          default_operations: [image_generation, image_editing]
+          controls:
+            - id: quality
+              kind: enum
+              values: [auto]
+            - id: size
+              kind: enum
+              values: [1024x1024, 2048x2048, 832x1248, 1664x2496, 1248x832, 2496x1664, 864x1152, 1752x2336, 1152x864, 2336x1752, 756x1344, 1530x2720, 1344x756, 2720x1530]
+            - id: background
+              kind: enum
+              values: [opaque]
+            - id: output_format
+              kind: enum
+              values: [png]
+            - id: output_count
+              kind: integer
+              minimum: 1
+              maximum: 1
+            - id: surface
+              kind: enum
+              values: [images]
+          limits:
+            - id: prompt_characters
+              value: 32000
+              unit: characters
+            - id: output_bytes
+              value: 67108864
+              unit: bytes
+            - id: input_images
+              value: 14
+              unit: images
+            - id: input_image_bytes
+              value: 14000000
+              unit: bytes
+            - id: input_image_pixels
+              value: 16777216
+              unit: pixels
+          prices:
+            - operation: image_generation
+              available: true
+              source: https://aistudio.google.com/docs/models/gemini-nano-banana-3
+              last_verified: "2026-12-20"
+              rates:
+                - component: input_text
+                  currency: USD
+                  rate: '1.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-20T00:00:00Z
+                - component: input_image
+                  currency: USD
+                  rate: '1.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-20T00:00:00Z
+                - component: output_text
+                  currency: USD
+                  rate: '7.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-20T00:00:00Z
+                - component: output_image
+                  currency: USD
+                  rate: '30'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-20T00:00:00Z
+            - operation: image_editing
+              available: true
+              source: https://aistudio.google.com/docs/models/gemini-nano-banana-3
+              last_verified: "2026-12-20"
+              rates:
+                - component: input_text
+                  currency: USD
+                  rate: '1.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-20T00:00:00Z
+                - component: input_image
+                  currency: USD
+                  rate: '1.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-20T00:00:00Z
+                - component: output_text
+                  currency: USD
+                  rate: '7.5'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-20T00:00:00Z
+                - component: output_image
+                  currency: USD
+                  rate: '30'
+                  unit: USD/1M_tokens
+                  conditions:
+                    billing_mode: standard
+                    service_tier: standard
+                    effective_from: 2026-12-20T00:00:00Z
         - model: gemini-3.6-flash
           created: 1788566400
           upstream_model: gemini-3.6-flash

@@ -38,7 +38,10 @@ func validateCatalogImageRoutes(offering ProviderCatalogOffering, offerings []Pr
 	edits := slices.Contains(offering.Operations, ModelOperationImageEditing)
 	if edits || offering.ImageRoutes.Editing != "" {
 		transport, exists := transports[offering.ImageRoutes.Editing]
-		if !edits || !slices.Contains(offering.Operations, ModelOperationImageGeneration) || !exists || transport.Components.RequestCodec.ID != CatalogProtocolOpenAIImages || transport.Components.Execution.ID != string(textExecutionLifecycleSynchronousCompletion) {
+		codec := transport.Components.RequestCodec.ID
+		sameCodec := codec == transports[offering.Transport].Components.RequestCodec.ID
+		editingSupported := codec == CatalogProtocolOpenAIImages || (codec == CatalogProtocolGeminiInteractions && offering.ImageRoutes.Editing == offering.Transport)
+		if !edits || !slices.Contains(offering.Operations, ModelOperationImageGeneration) || !exists || !sameCodec || !editingSupported || transport.Components.Execution.ID != string(textExecutionLifecycleSynchronousCompletion) {
 			return fmt.Errorf("%w: field=%s.image_routes reason=invalid_editing_transport", ErrInvalidModelCatalog, field)
 		}
 	}
@@ -72,11 +75,15 @@ func validateImageGenerationOffering(offering ProviderOffering, field string) er
 	if offering.WireContract == CatalogProtocolFALQueueImages {
 		return validateQueueImageOffering(offering, field)
 	}
-	if offering.WireContract != CatalogProtocolOpenAIImages || offering.ExecutionLifecycle != string(textExecutionLifecycleSynchronousCompletion) {
+	gemini := offering.WireContract == CatalogProtocolGeminiInteractions
+	if (!gemini && offering.WireContract != CatalogProtocolOpenAIImages) || offering.ExecutionLifecycle != string(textExecutionLifecycleSynchronousCompletion) {
 		return fmt.Errorf("%w: field=%s reason=unsupported_image_route", ErrInvalidModelCatalog, field)
 	}
 	if offering.RequestProfile != "" || offering.WebSearch || offering.CallerTools || offering.OutputTokenLimit != 0 || offering.ReasoningEffort != nil || len(offering.MediaInputs) != 0 || len(offering.ImageMIMETypes) != 0 || len(offering.MediaLimits) != 0 {
 		return fmt.Errorf("%w: field=%s reason=text_capabilities_on_image_route", ErrInvalidModelCatalog, field)
+	}
+	if gemini {
+		return validateGeminiImageOffering(offering, field)
 	}
 	limitCount := 3
 	controlCount := 9

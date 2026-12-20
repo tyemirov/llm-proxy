@@ -51,7 +51,17 @@ On November 28, 2026, each exact model passed a paid generation and edit via a d
 
 Both direct Images price schedules use USD per million tokens of $5 for text input, $8 for image input, and $30 for image output. The model pages also publish cache-read prices of $1.25 for text and $2 for images. Direct Images metering covers ordinary input and output. Hosted reservations also require independently established native token ceilings. [Sunburst rates](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst) [Flare rates](https://developers.openai.com/api/docs/models/gpt-image-2.6-flare)
 
-Editing accepts ordered tenant `image_asset_ids`. The Images surface also accepts
+[Gemini Nano Banana 3](https://aistudio.google.com/docs/models/gemini-nano-banana-3) uses the tenant's Gemini API connection. Select `provider=gemini`, `model=gemini-nano-banana-3` and one of the exact `size` values returned by capability discovery. For example, a 3:2 landscape illustration can use the following controls.
+
+```json
+{"surface":"images","quality":"auto","size":"1248x832","background":"opaque","output_format":"png","output_count":1}
+```
+
+Use `image.generate` for a prompt alone. Use `image.edit` for one to fourteen ordered references. Keep their combined size within 14,000,000 bytes. A [masked edit](https://aistudio.google.com/docs/image-generation#hard-mask-editing) takes one opaque PNG base at the requested size and a matching PNG mask. Fully transparent mask pixels select the edit. Fully opaque mask pixels protect the rest. The gateway converts this to white and black respectively and rejects partial transparency or an empty selection. The budget includes the converted mask.
+
+Gemini returns one final PNG. Requests use synchronous Interactions with storage disabled. On an interrupted submission, query the original operation. A missing provider result stays uncertain. Local protocol tests cover masked Gemini edits and idempotent replay. Live provider qualification remains pending.
+
+OpenAI editing accepts ordered tenant `image_asset_ids`. The Images surface also accepts
 a PNG `mask_asset_id`. The Responses surface requires a catalog `responses_model`
 and produces one image. Use `previous_operation_id` for a follow-up request.
 The parent must be a successful Responses operation from the same tenant,

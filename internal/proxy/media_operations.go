@@ -13,6 +13,7 @@ import (
 	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -387,7 +388,7 @@ func newMediaOperationService(configuration Configuration, managedTenants *manag
 		if transport.requestCodec == CatalogProtocolDictatorSpeechV1 {
 			dictatorOfferings = append(dictatorOfferings, offering)
 		}
-		if transport.requestCodec == CatalogProtocolOpenAIImages || transport.requestCodec == CatalogProtocolFALQueueImages {
+		if slices.Contains(offering.Operations, ModelOperationImageGeneration) {
 			imageOfferings = append(imageOfferings, offering)
 		}
 	}
