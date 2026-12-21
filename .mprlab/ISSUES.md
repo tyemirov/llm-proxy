@@ -5714,6 +5714,11 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Implemented 2026-12-20. Tenant image generation and editing now support `gemini/gemini-nano-banana-3`. Keep the existing `openai/gpt-image-2.6-sunburst` and existing defaults. See [image controls](../docs/request-execution.md).
   Verified the Gemini and existing Sunburst 2.6 routes through the Go client and local HTTP providers. The new cases covered output dimensions, ordered references, mask polarity, tenant isolation, alternate authentication and replay after a timeout. The new adapter reached full statement coverage. Live provider qualification remains separate.
 
+- [x] [F138] (P1) Support large ordered reference sets for Gemini image editing.
+  Preserve tenant assets, original pixels and order through the Gemini Files API when the reference set exceeds the inline limit. Keep the hard mask contract and a single generation dispatch per accepted operation.
+  Unmasked edits accept up to 67,108,864 bytes. Above 14,000,000 bytes the gateway verifies each temporary file before submitting the original references in order. The [image request guide](../docs/request-execution.md) describes the masked limit and cleanup.
+  Focused local tests passed for the public route, tenant and hosted authority, revocation while queued, interrupted uploads, cleanup across the generation deadline, and replay. The four original PNGs passed through a local provider unchanged in order and content, with one generation request. Race checks passed and the focused profile covered every changed statement. Live qualification is separate.
+
 - [x] [F135] (P1) Let clients select upstream execution mode on individual structured OpenAI requests.
   Keep background polling as the default. Support explicit foreground and background execution with synchronous or asynchronous admission. Reject invalid modes and incompatible routes before dispatch. Preserve the original key on replay and reject changes to the effective mode.
   This supersedes the automatic selection in I376. The native POST /v2 header `X-LLM-Proxy-Execution-Mode` accepts `foreground` and `background` for structured OpenAI Responses requests with customer-owned credentials. The Go and Python clients and generated SDKs expose the option. Focused HTTP, replay, storage, capacity and race tests passed.

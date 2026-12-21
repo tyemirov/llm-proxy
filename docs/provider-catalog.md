@@ -368,6 +368,8 @@ The codec maps each size to the aspect ratio and resolution tier in [Google's ou
 It rejects unsupported combinations before dispatch and verifies returned pixels against the selected dimensions.
 The offering also declares `input_images`, `input_image_bytes`, and `input_image_pixels` limits.
 The last limit bounds decoded input memory in the gateway.
+For Gemini, `input_image_bytes` bounds the combined original bytes in an unmasked edit.
+The [image request guide](request-execution.md) describes inline delivery, temporary files and the separate masked edit limits.
 The loader rejects absent references, incompatible components, and image routes without the corresponding operation.
 OpenAI Images offerings declare the Boolean `stream` control and the integer `partial_images` control.
 The current codec accepts zero through three previews and one streamed output.
