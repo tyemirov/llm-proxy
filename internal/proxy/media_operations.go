@@ -129,7 +129,7 @@ type MediaOperationExecutionRequest struct {
 	// recordUsage commits provider measurements before output publication.
 	// Customer-owned execution does not write to the financial journal.
 	recordUsage func(journalUsageEvidenceInput) error
-	// dispatch records provider dispatch before the first provider request.
+	// dispatch records billable work before the first generation request.
 	// The upstream HTTP chain opens it after admission. A transport without
 	// upstream admission opens it before its first provider call.
 	dispatch *upstreamDispatchGate
@@ -161,6 +161,9 @@ type MediaOperationHTTPClients struct {
 	Submission HTTPDoer
 	Status     HTTPDoer
 	Transfer   HTTPDoer
+	// filePreparation is for temporary provider files. It shares admission
+	// capacity with transfers but must never dispatch the generation.
+	filePreparation *mediaImageFileTransport
 }
 
 // MediaOperationOutput is one ordered provider output to publish as a tenant asset.
@@ -1109,6 +1112,7 @@ func (service *mediaOperationService) executeOperation(workerID string, operatio
 		return service.markDispatched(operationID, generation, record, tenantAuthority)
 	}}
 	request := service.executionRequestFromRecord(record, gate)
+	var fileAuthority hostedMediaAuthorize
 	if hosted != nil {
 		var submissionRole hostedProviderRole
 		if !recoverOperation {
@@ -1120,10 +1124,14 @@ func (service *mediaOperationService) executeOperation(workerID string, operatio
 		request.HTTP.Submission = &hostedMediaHTTPDoer{next: request.HTTP.Submission, authorize: authorize, role: hostedProviderGeneration}
 		request.HTTP.Status = &hostedMediaHTTPDoer{next: request.HTTP.Status, authorize: authorize, role: hostedProviderObservation}
 		request.HTTP.Transfer = &hostedMediaHTTPDoer{next: request.HTTP.Transfer, authorize: authorize, role: hostedProviderAuxiliary}
+		fileAuthority = authorize
 		request.recordUsage = func(input journalUsageEvidenceInput) error {
 			return service.reportPersistenceFailure(operationID, "observe_usage", service.observeHostedMediaUsage(requestContext, operationID, generation, input))
 		}
 		requestContext = context.WithValue(requestContext, hostedMediaUsageContextKey{}, request.recordUsage)
+	}
+	if record.Capability == llmproxycontract.MediaCapabilityImageEdit && !recoverOperation {
+		request.HTTP.filePreparation = &mediaImageFileTransport{service: service, record: record, generation: generation, hosted: fileAuthority}
 	}
 	request.PersistProviderReceipt = func(receipt MediaOperationProviderReceipt) error {
 		return service.reportPersistenceFailure(operationID, "persist_provider_handle", service.persistProviderReceipt(operationID, generation, receipt))
@@ -1140,7 +1148,11 @@ func (service *mediaOperationService) executeOperation(workerID string, operatio
 		result = service.runWithClaimRenewal(requestContext, operationID, generation, func() MediaOperationExecutionResult {
 			return adapter.Execute(requestContext, request)
 		})
-		if undispatched, failure := gate.seal(); undispatched {
+		undispatched, failure := gate.seal()
+		if request.HTTP.filePreparation != nil {
+			request.HTTP.filePreparation.release(requestContext)
+		}
+		if undispatched {
 			return service.finishUndispatched(requestContext, record, generation, result, failure)
 		}
 	}
@@ -1344,6 +1356,37 @@ func (service *mediaOperationService) claim(workerID string, operationID string)
 	return record, generation, recoverOperation, transactionError
 }
 
+// Temporary file uploads and paid dispatch check the same claim, cancellation,
+// execution binding and current tenant connection after upstream admission.
+func checkMediaDispatchState(transaction *gorm.DB, operationID string, generation uint64, claimed mediaOperationRecord, now time.Time) error {
+	if err := lockMediaOperationClaim(transaction, operationID, generation, now); err != nil {
+		return err
+	}
+	var current mediaOperationRecord
+	if err := transaction.Select("cancellation_state", "execution_binding").First(&current, &mediaOperationRecord{OperationID: operationID}).Error; err != nil {
+		return fmt.Errorf("read dispatch state for operation %s: %w", operationID, err)
+	}
+	if current.CancellationState == MediaCancellationRequested {
+		return errMediaOperationCancelledBeforeDispatch
+	}
+	if current.ExecutionBinding != claimed.ExecutionBinding {
+		return fmt.Errorf("dispatch media operation %s: execution binding changed: %w", operationID, errMediaOperationUnavailable)
+	}
+	return nil
+}
+
+func checkMediaDispatchCredential(transaction *gorm.DB, claimed mediaOperationRecord) error {
+	operationID := claimed.OperationID
+	reference, err := (&mediaOperationStore{database: transaction}).credentialReference(transaction.Statement.Context, claimed.TenantID, providerID(claimed.Provider))
+	if err != nil {
+		return fmt.Errorf("resolve dispatch authority for operation %s: %w", operationID, err)
+	}
+	if reference != claimed.CredentialReference {
+		return fmt.Errorf("dispatch media operation %s: credential changed: %w", operationID, errMediaOperationUnavailable)
+	}
+	return nil
+}
+
 // markDispatched records provider dispatch intent and any hosted funds
 // reservation. An operation can wait for upstream admission after its claim,
 // so dispatch rechecks cancellation, the claimed execution binding, and a
@@ -1352,24 +1395,14 @@ func (service *mediaOperationService) claim(workerID string, operationID string)
 func (service *mediaOperationService) markDispatched(operationID string, generation uint64, claimed mediaOperationRecord, tenantAuthority bool) error {
 	now := service.store.now()
 	return service.store.database.Transaction(func(transaction *gorm.DB) error {
-		if err := lockMediaOperationClaim(transaction, operationID, generation, now); err != nil {
+		if err := checkMediaDispatchState(transaction, operationID, generation, claimed, now); err != nil {
 			return err
-		}
-		var current mediaOperationRecord
-		if err := transaction.Select("cancellation_state", "execution_binding").First(&current, "operation_id = ?", operationID).Error; err != nil {
-			return fmt.Errorf("read dispatch state for operation %s: %w", operationID, err)
-		}
-		if current.CancellationState == MediaCancellationRequested {
-			return errMediaOperationCancelledBeforeDispatch
-		}
-		if current.ExecutionBinding != claimed.ExecutionBinding {
-			return fmt.Errorf("dispatch media operation %s: execution binding changed: %w", operationID, errMediaOperationUnavailable)
 		}
 		if err := service.dispatchHostedMedia(transaction, claimed, generation, now); err != nil {
 			return err
 		}
 		result := transaction.Model(&mediaOperationRecord{}).
-			Where("operation_id = ? AND public_state = ? AND provider_execution_state = ?", operationID, MediaOperationStateRunning, MediaProviderExecutionNotDispatched).
+			Where(&mediaOperationRecord{OperationID: operationID, PublicState: MediaOperationStateRunning, ProviderExecutionState: MediaProviderExecutionNotDispatched}).
 			Updates(map[string]any{"provider_execution_state": MediaProviderExecutionDispatched, "dispatch_token": claimed.DispatchToken, "updated_at": now})
 		if result.Error != nil {
 			return fmt.Errorf("persist dispatch for operation %s: %w", operationID, result.Error)
@@ -1380,13 +1413,7 @@ func (service *mediaOperationService) markDispatched(operationID string, generat
 		// The connection check follows the dispatch write, so it reads the
 		// connection version that this dispatch commits with.
 		if tenantAuthority {
-			reference, err := (&mediaOperationStore{database: transaction}).credentialReference(transaction.Statement.Context, claimed.TenantID, providerID(claimed.Provider))
-			if err != nil {
-				return fmt.Errorf("resolve dispatch authority for operation %s: %w", operationID, err)
-			}
-			if reference != claimed.CredentialReference {
-				return fmt.Errorf("dispatch media operation %s: credential changed: %w", operationID, errMediaOperationUnavailable)
-			}
+			return checkMediaDispatchCredential(transaction, claimed)
 		}
 		return nil
 	})
@@ -1735,7 +1762,7 @@ func (store *mediaOperationStore) credentialReference(requestContext context.Con
 		return mediaJournalCredentialReference(request), nil
 	}
 	var assignment managedTenantConnectionRecord
-	lookupError := store.database.WithContext(requestContext).Preload("Connection").Where("tenant_id = ? AND provider_id = ?", tenantID, provider.string()).First(&assignment).Error
+	lookupError := store.database.WithContext(requestContext).Preload("Connection").Where(map[string]any{"tenant_id": tenantID, "provider_id": provider.string()}).First(&assignment).Error
 	if errors.Is(lookupError, gorm.ErrRecordNotFound) {
 		return "", errMediaOperationUnavailable
 	}

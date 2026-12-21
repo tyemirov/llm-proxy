@@ -15,6 +15,13 @@ import (
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 )
 
+const (
+	// Keep inline images below the encoded request limit after base64 expansion.
+	geminiImageInlineBytes  = 14_000_000
+	geminiImageRequestBytes = 20_000_000
+	geminiImageSetBytes     = 64 << 20
+)
+
 // Gemini Interactions selects an aspect ratio and resolution tier. Only
 // advertise sizes that map exactly to its documented raster dimensions.
 type geminiImageSize struct {
@@ -38,7 +45,7 @@ func validateGeminiImageOffering(offering ProviderOffering, field string) error 
 		maximum int
 	}{
 		imageLimitPrompt: {"characters", 32000}, imageLimitOutput: {"bytes", imageMaximumOutputBytes},
-		imageLimitInputs: {"images", 14}, imageLimitInputBytes: {"bytes", 14_000_000}, imageLimitInputPixels: {"pixels", 16 << 20},
+		imageLimitInputs: {"images", 14}, imageLimitInputBytes: {"bytes", geminiImageSetBytes}, imageLimitInputPixels: {"pixels", 16 << 20},
 	}
 	required := map[string]string{imageControlQuality: "auto", imageControlBackground: "opaque", imageControlFormat: "png", imageControlSurface: "images"}
 	if len(offering.Controls) != len(required)+2 || len(offering.Limits) != len(limits) || !slices.Contains(offering.Operations, ModelOperationImageEditing) || offering.ImageRoutes.Editing != offering.Transport || offering.ImageRoutes.Responses != "" {
@@ -102,6 +109,7 @@ type geminiImagePart struct {
 	Text        string                  `json:"text,omitempty"`
 	MIMEType    string                  `json:"mime_type,omitempty"`
 	Data        []byte                  `json:"data,omitempty"`
+	URI         string                  `json:"uri,omitempty"`
 	Annotations []geminiImageAnnotation `json:"annotations,omitempty"`
 }
 
@@ -130,8 +138,14 @@ func (adapter *imageGenerationAdapter) geminiEditInputs(ctx context.Context, own
 		return nil, nil, errMediaOperationInvalid
 	}
 	remaining := adapter.limits[imageLimitInputBytes]
+	if masked {
+		remaining = min(remaining, geminiImageInlineBytes)
+	}
 	var parts []geminiImagePart
 	ids, err := adapter.readEditingInputs(ctx, owner, input, func(index int, data []byte, mime string, decoded image.Image) error {
+		if masked && len(data) > geminiImageInlineBytes {
+			return errMediaOperationInvalid
+		}
 		part := geminiImagePart{Type: "image", MIMEType: mime, Data: data}
 		switch {
 		case masked && index == 0:
@@ -170,6 +184,15 @@ func (adapter *imageGenerationAdapter) executeGeminiImage(ctx context.Context, r
 			return failure
 		}
 	}
+	var total int
+	for _, part := range parts {
+		total += len(part.Data)
+	}
+	if total > geminiImageInlineBytes {
+		if err := request.HTTP.filePreparation.stage(ctx, provider, parts); err != nil {
+			return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: llmproxycontract.ErrorCodeMediaOperationUnavailable}
+		}
+	}
 	parts = append(parts, geminiImagePart{Type: geminiInteractionContentText, Text: input.Prompt})
 	payload, _ := json.Marshal(struct {
 		Model      string            `json:"model"`
@@ -182,11 +205,30 @@ func (adapter *imageGenerationAdapter) executeGeminiImage(ctx context.Context, r
 		Format: geminiImageFormat{geminiImageSizes[controls.Size], "image", "image/png", controls.Background},
 	})
 	providerRequest, err := http.NewRequestWithContext(ctx, provider.activeTransport.endpoint.Method, provider.textEndpointURL, bytes.NewReader(payload))
-	if err != nil || len(payload) > 20_000_000 {
+	if err != nil || len(payload) > geminiImageRequestBytes {
 		return failure
 	}
 	providerRequest.Header.Set("Content-Type", "application/json")
 	return adapter.submitImage(request, provider, controls, providerRequest)
+}
+
+// Stage the entire ordered set before the single Interactions submission.
+// Only a validated receipt can supply a URI or a cleanup target.
+func (client *geminiInteractionsClient) stageGeminiImageParts(ctx context.Context, baseURL string, parts []geminiImagePart) ([]geminiUploadedFile, error) {
+	files := make([]geminiUploadedFile, 0, len(parts))
+	for index, part := range parts {
+		attachment := inlineMessageMedia(messageMediaTypeImage, part.MIMEType, part.Data)
+		file, err := client.uploadGeminiFile(ctx, "", baseURL, &attachment)
+		if file.name != "" {
+			files = append(files, file)
+		}
+		if err != nil {
+			return files, err
+		}
+		parts[index].URI = file.uri
+		parts[index].Data = nil
+	}
+	return files, nil
 }
 
 func (adapter *imageGenerationAdapter) decodeGeminiImage(encoded []byte, controls imageGenerationControls) MediaOperationExecutionResult {

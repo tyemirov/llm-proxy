@@ -161,8 +161,7 @@ func newMessageMedia(ctx context.Context, payload chatMessageAttachmentPayload, 
 		if dataError != nil {
 			return messageMedia{}, dataError
 		}
-		digest := sha256.Sum256(data)
-		return messageMedia{mediaType: mediaType, mimeType: payload.MIMEType, contentSHA256: hex.EncodeToString(digest[:]), sizeBytes: int64(len(data)), data: data}, nil
+		return inlineMessageMedia(mediaType, payload.MIMEType, data), nil
 	}
 	assetID := strings.TrimSpace(*payload.AssetID)
 	if assetID != *payload.AssetID {
@@ -173,6 +172,11 @@ func newMessageMedia(ctx context.Context, payload chatMessageAttachmentPayload, 
 		return messageMedia{}, assetError
 	}
 	return messageMedia{mediaType: mediaType, mimeType: payload.MIMEType, contentSHA256: asset.metadata.ContentSHA256, sizeBytes: asset.metadata.SizeBytes, asset: asset}, nil
+}
+
+func inlineMessageMedia(mediaType messageMediaType, mimeType string, data []byte) messageMedia {
+	digest := sha256.Sum256(data)
+	return messageMedia{mediaType: mediaType, mimeType: mimeType, contentSHA256: hex.EncodeToString(digest[:]), sizeBytes: int64(len(data)), data: data}
 }
 
 func supportedMessageMediaTypeMIME(mediaType messageMediaType, mimeType string) bool {

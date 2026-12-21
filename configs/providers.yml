@@ -5473,7 +5473,7 @@ providers:
               value: 14
               unit: images
             - id: input_image_bytes
-              value: 14000000
+              value: 67108864
               unit: bytes
             - id: input_image_pixels
               value: 16777216

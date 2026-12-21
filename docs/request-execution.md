@@ -57,9 +57,11 @@ Both direct Images price schedules use USD per million tokens of $5 for text inp
 {"surface":"images","quality":"auto","size":"1248x832","background":"opaque","output_format":"png","output_count":1}
 ```
 
-Use `image.generate` for a prompt alone. Use `image.edit` for one to fourteen ordered references. Keep their combined size within 14,000,000 bytes. A [masked edit](https://aistudio.google.com/docs/image-generation#hard-mask-editing) takes one opaque PNG base at the requested size and a matching PNG mask. Fully transparent mask pixels select the edit. Fully opaque mask pixels protect the rest. The gateway converts this to white and black respectively and rejects partial transparency or an empty selection. The budget includes the converted mask.
+Use `image.generate` for a prompt alone. For an unmasked `image.edit`, supply one to fourteen ordered tenant assets totaling up to 67,108,864 bytes. Each occurrence counts toward the limit. The gateway sends sets of up to 14,000,000 bytes inline. For larger sets it uploads each original through the [Gemini Files API](https://aistudio.google.com/docs/files) on the same connection, verifies each receipt and submits the file references in the original order. The encoded Interactions request must fit within 20,000,000 bytes.
 
-Gemini returns one final PNG. Requests use synchronous Interactions with storage disabled. On an interrupted submission, query the original operation. A missing provider result stays uncertain. Local protocol tests cover masked Gemini edits and idempotent replay. Live provider qualification remains pending.
+A [masked edit](https://aistudio.google.com/docs/image-generation#hard-mask-editing) takes one opaque PNG base at the requested size and a matching PNG mask. Fully transparent mask pixels select the edit. Fully opaque mask pixels protect the rest. The gateway converts these pixels to white and black respectively and rejects partial transparency or an empty selection. Each original must fit within 14,000,000 bytes. The base and converted mask together must also fit within 14,000,000 bytes.
+
+Gemini returns one final PNG. The gateway submits one synchronous Interactions request with storage disabled. A failed upload or an invalid file receipt stops the edit before generation. The gateway attempts to delete verified temporary files even after cancellation or an error. Cleanup failure preserves the generation outcome. On an interrupted submission, query the original operation. A missing provider result stays uncertain. Local protocol tests cover both transports, masked edits, cancellation and idempotent replay. Live provider qualification remains pending.
 
 OpenAI editing accepts ordered tenant `image_asset_ids`. The Images surface also accepts
 a PNG `mask_asset_id`. The Responses surface requires a catalog `responses_model`
@@ -69,11 +71,10 @@ connection version, route, image model, and text model. Native identifiers remai
 private. Both surfaces support `stream` and up to three `partial_images`.
 Operation reads expose verified previews in `partial_outputs`.
 
-An accepted operation waits for upstream admission before its first provider request.
-That request rechecks cancellation and the accepted connection version.
-If its deadline passes first, it produces `failed` with `operation_not_started`.
-Cancellation before that request produces `cancelled` without a provider request.
-A shutdown before that request returns the operation to `queued`.
+An accepted operation waits for upstream admission before each upload and the generation request.
+The gateway rechecks cancellation and the accepted connection version after admission.
+If its deadline passes before generation, it produces `failed` with `operation_not_started`.
+Cancellation before generation produces `cancelled` and a shutdown returns the operation to `queued`.
 A hosted operation keeps its funds hold while it is queued.
 Local admission rejection before image submission produces `failed` with `media_operation_unavailable`.
 The service releases input assets after these definite outcomes.

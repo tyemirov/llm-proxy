@@ -742,6 +742,10 @@ func (client *geminiInteractionsClient) performGeminiFileRequest(request *http.R
 func (client *geminiInteractionsClient) releaseGeminiFiles(parentContext context.Context, apiKey string, baseURL string, files []geminiUploadedFile) error {
 	repeatContext, cancelRepeat := context.WithTimeout(context.WithoutCancel(parentContext), geminiInteractionCleanupTimeout)
 	defer cancelRepeat()
+	return client.deleteGeminiFiles(repeatContext, apiKey, baseURL, files)
+}
+
+func (client *geminiInteractionsClient) deleteGeminiFiles(repeatContext context.Context, apiKey string, baseURL string, files []geminiUploadedFile) error {
 	cleanupErrors := make([]error, 0)
 	for _, file := range files {
 		requestURL, urlError := geminiFileResourceURL(baseURL, file.name)
