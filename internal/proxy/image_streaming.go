@@ -61,11 +61,11 @@ func (adapter *imageGenerationAdapter) decodeStream(body io.Reader, controls ima
 				return MediaOperationExecutionResult{State: MediaOperationStateUncertain, ErrorCode: llmproxycontract.ErrorCodeUsageJournalUnavailable}
 			}
 		}
+		if event.Type == "error" {
+			return imageStreamFailure([]byte(data.String()))
+		}
 		data.Reset()
 		eventName = ""
-		if event.Type == "error" {
-			return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: "provider_error"}
-		}
 		if event.OutputFormat != controls.OutputFormat {
 			return invalid
 		}

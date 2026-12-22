@@ -243,7 +243,7 @@ func (adapter *imageGenerationAdapter) decodeGeminiImage(encoded []byte, control
 			return invalid
 		}
 	case statusFailed, statusCancelled, statusIncomplete, geminiInteractionStatusRequiresAction:
-		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: "provider_error"}
+		return geminiImageFailure(result.Errors)
 	default:
 		return imageGenerationUncertain()
 	}

@@ -181,6 +181,7 @@ type MediaOperationPartialOutput struct {
 
 // MediaOperationExecutionResult is the adapter's terminal or recoverable observation.
 type MediaOperationExecutionResult struct {
+	imageFailure   *imageFailureEvidence
 	avatar         *mediaAvatarRecord
 	dictionary     *mediaDictionaryRecord
 	State          string
@@ -1164,6 +1165,7 @@ func (service *mediaOperationService) executeOperation(workerID string, operatio
 			}
 		}
 	}
+	service.logImageFailure(record, result)
 	return service.finish(operationID, generation, result)
 }
 
@@ -1656,7 +1658,8 @@ func deliverMediaOperationUsage(transaction *gorm.DB, record mediaOperationRecor
 
 func callerSafeMediaOperationError(errorCode string) string {
 	switch strings.TrimSpace(errorCode) {
-	case "provider_error", "provider_rate_limited", "operation_deadline_exceeded", llmproxycontract.ErrorCodeMediaOperationNotStarted, "provider_outcome_unknown", "worker_claim_lost", llmproxycontract.ErrorCodeMediaWorkerShutdown, "asset_publication_failed", "provider_result_invalid", llmproxycontract.ErrorCodeUsageJournalUnavailable, errMediaOperationUnavailable.Error():
+	case llmproxycontract.ErrorCodeImageModerationInput, llmproxycontract.ErrorCodeImageModerationOutput, llmproxycontract.ErrorCodeImageModerationBlocked, llmproxycontract.ErrorCodeImageRequestInvalid,
+		"provider_error", "provider_rate_limited", "operation_deadline_exceeded", llmproxycontract.ErrorCodeMediaOperationNotStarted, "provider_outcome_unknown", "worker_claim_lost", llmproxycontract.ErrorCodeMediaWorkerShutdown, "asset_publication_failed", "provider_result_invalid", llmproxycontract.ErrorCodeUsageJournalUnavailable, errMediaOperationUnavailable.Error():
 		return strings.TrimSpace(errorCode)
 	default:
 		return ""

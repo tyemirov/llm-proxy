@@ -228,14 +228,8 @@ func (adapter *imageGenerationAdapter) submitImage(request MediaOperationExecuti
 		return imageSubmissionFailure(err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode == http.StatusTooManyRequests {
-		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: "provider_rate_limited"}
-	}
-	if response.StatusCode >= 400 && response.StatusCode < 500 && response.StatusCode != http.StatusRequestTimeout {
-		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: "provider_error"}
-	}
 	if response.StatusCode != http.StatusOK {
-		return imageGenerationUncertain()
+		return imageHTTPFailure(response)
 	}
 	if controls.Stream {
 		return adapter.decodeStream(response.Body, controls, request)
