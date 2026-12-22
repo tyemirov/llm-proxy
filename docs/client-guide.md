@@ -361,6 +361,28 @@ failed execution. An uncertain or expired execution ends recovery. A content
 or schema rejection is terminal. Each call shares its retry budget across
 failed reads and additional submissions.
 
+## Image failure diagnostics
+
+Read `error.code` on the image operation. A repeated read or submission with
+the same idempotency key returns the recorded decision.
+Update clients with closed error enums, including the Swift SDK, before
+serving these codes. Older enums cannot decode the four new image values.
+
+| Code | Evidence |
+| --- | --- |
+| `image_moderation_input` | The provider blocked the prompt or input images. |
+| `image_moderation_output` | The provider blocked a generated result. |
+| `image_moderation_blocked` | The provider confirmed moderation and did not identify a stage. |
+| `image_request_invalid` | The provider identified an invalid request. Check the parameters and assets. |
+| `provider_error` | The provider failed without a more specific public classification. The cause can be unrelated to content. |
+
+Use the operation ID to find the private `image provider failure` log entry.
+It records the HTTP status, recognized provider code, validated request ID,
+moderation stage and recognized categories when available. It omits the
+provider message, prompt and image data. A timeout or server error can
+leave the operation uncertain. Reconcile that operation before considering
+another submission.
+
 ## Media client cutover
 
 This media contract change requires one coordinated server and client update.
