@@ -1,5 +1,6 @@
 # ISSUES
 
+[repo:Dictator]: https://github.com/tyemirov/dictator
 [repo:MediaOps]: https://github.com/MarcoPoloResearchLab/MediaOps
 
 Entries record newly discovered requests or changes.
@@ -5709,6 +5710,70 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   was required.
 
 ## Features
+
+- [!] [F139] (P1) Report confirmed image refusals separately from invalid input and unknown outcomes.
+  OpenAI and Gemini image failures now retain confirmed input, output or unspecified moderation and invalid requests through error.code. Private logs correlate recognized diagnostic fields with the operation. Unverified causes retain the generic error. Timeouts and server failures retain uncertain outcomes.
+  Local HTTP tests reproduced provider_error on a confirmed block and now verify diagnosis, redaction, stream failures and replay without a second submission. Focused race tests, operation and OpenAPI checks, SDK synchronization, generated documentation checks and Go vet passed. Updated the Swift enum and client rollout guidance.
+  Blocked: Independent review of the four shared error codes and closed-enum client compatibility remains pending. This side conversation disallows independent agents.
+
+- [ ] [F137] {F005@Dictator} Expose Pocket TTS voice discovery and speech generation through Dictator in four languages.
+  Goal:
+  A tenant can discover the same female narrator in English, French, Spanish, and Russian, select a voice by language, and retrieve the recording through the LLM Proxy API.
+  Dictator F005 supplies the models, narrator data, text preparation, and pacing. LLM Proxy owns access, voice IDs, durable operations, and tenant assets.
+
+  Requirements:
+  - Offer one explicit model, `pocket-tts`, under provider `dictator` for `audio.speech.generate`. Use `controls.language` to select the F005 variant.
+  - Map `en`, `fr`, and `es` to the English, French, and Spanish variants of `kyutai/pocket-tts-without-voice-cloning` in Dictator. Use `ArtShtorm/Shtorm-PocketTTS-RU` v2 slow for `ru`.
+  - Keep the model files, pronunciation rules, seeds, and audio generation in Dictator. Clients need only a tenant API key and a discovered voice ID.
+  - Preserve the `silero-ru` default, `qwen3-tts` reference voices, and existing voice IDs. Report a Pocket TTS failure for the selected language without switching engines.
+  - Keep TellTale integration, MediaOps changes, and production activation separate from this issue.
+
+  Deliverables:
+  1. Align the Speech v1 contract with Dictator F005.
+     - Pin the seven schemas at the same revision as `SCHEMA_COMMIT` in Dictator's `scripts/generate_grpc_stubs.py`. Record the source and revision.
+     - Dictator retired Go SDK publication at `v1.12.0`. Generate one local set of Go protobuf and gRPC bindings with pinned tools. Add a reproducible check for differences.
+     - Replace the retired module in `go.mod`, the Dictator and hosted adapters, and `tests/testdata/dictator-grpc/main.go`. Use the generated `SYNTHESIS_ENGINE_POCKET_TTS = 4` constant.
+     - Extend the authenticated test server fixture for the F005 voice list, synthesis job, status, cancellation, and artifact requests. Verify the schema revision against the F005 build.
+
+  2. Register the offering and enforce access.
+     - Add the model and offering to `configs/providers.yml` with transport `speech`, protocol `dictator_speech_v1`, operation `speech_generation`, and `default_operations: []`.
+     - Extend `internal/proxy/provider_types.go`, `dictator_adapter.go`, and `dictator_grpc_protocol.go` to map that model to the Pocket TTS engine only.
+     - Expose the authorized offering in `GET /model/v1/capabilities`. Apply tenant connection, hosted grant, and credential checks separately for voice reads and paid execution.
+     - Keep the catalog price unavailable with the Dictator reason until a verified rate exists. Preserve usage accounting and the current hosted billing requirements.
+
+  3. Make each narrator discoverable and stable.
+     - Update `DiscoverVoices` to handle a mixed `ListSynthesisVoices` response. Today a new engine rejects the entire list, including Silero presets.
+     - Validate one default Pocket TTS preset per supported language with native ID `narrator`, `requires_reference_audio = false`, and a native default rate of 24000 Hz.
+     - Include the base language in the private Pocket TTS voice reference alongside connection binding, engine, and preset. All four presets share the same native ID.
+     - In `media_voices.go` and `media_voice_pages.go`, return a distinct, stable tenant `voi_` ID for each language. Keep other engines' reference keys unchanged.
+     - Add `compatible_models` to Dictator voice list and detail responses. Derive it from the voice engine and eligible public offerings, independent of the default discovery route.
+     - For `GET /model/v1/voices?provider=dictator` and `GET /model/v1/voices/{voice_id}`, return `["pocket-tts"]` for these voices along with language, name, preset mode, default flag, and sample rates.
+     - Filter by current authority and enabled offering before counting or paging. Use a stable order for matching names. Preserve the tenant's extracted voices and exclude stale presets from stored results.
+     - Reject malformed or duplicate engine, language, and preset combinations before persistence. Keep native voice IDs, connection details, and credentials private.
+
+  4. Submit and recover speech operations.
+     - Accept `POST /model/v1/operations` with `Idempotency-Key`, the explicit provider and model, `input.text`, the discovered `input.voice_id`, and matching `controls.language`.
+     - Require `text_format = plain`. Use 24000 Hz for native mono PCM16 WAV. Verify 48000 Hz against the F005 output contract before advertising it. Honor `max_duration_seconds` and `include_timeline`.
+     - Check tenant, authority, model, preset, and language before admission and again before submission. Reject unsupported languages, mismatched voices, raw preset IDs, SSML, reference audio, and speaker transcripts before upstream work.
+     - Call `SubmitSynthesizeSpeechJob` with the Pocket TTS enum, `language_code`, and `preset_speaker = "narrator"`. Preserve paragraphs, `…`, `...`, `ё`, and combining stress marks in the original text.
+     - Persist the accepted route, voice, language, and provider job binding for polling, cancellation, and restart recovery. Reuse the accepted operation on identical replay and reject a changed payload under the same key.
+     - Publish the WAV and requested segment timeline as tenant assets. Clean up incomplete outputs after cancellation or failure. Keep source text, native job handles, and audio out of logs.
+
+  5. Publish the client contract and document the rollout order.
+     - Update `docs/openapi.yaml`, the shared voice types, Go and Python clients, CLI, and affected MCP schemas. Regenerate the API documentation with `make generate-api-docs`.
+     - In `docs/provider-voices.md` and `docs/speech-workflows.md`, show how to page through voices, select by `compatible_models` and language, submit, poll, and download audio for each language.
+     - Update `docs/provider-catalog.md`, `docs/media-provider-completeness.md`, and `docs/dictator-live-acceptance.md`. Record the gateway and Dictator revisions used for the four-language contract test.
+     - Document the sequence for a separate activation. First update every gateway instance to read mixed voice lists with Pocket TTS disabled. Then enable the F005 service, verify all four presets and jobs through a test tenant, and open the offering to authorized tenants.
+     - If a preset or job fails verification, keep general access disabled. Keep status, cancellation, and asset access available for accepted operations.
+
+  Validation:
+  - Run the binding check and `make test-dictator test-provider-catalog test-provider-voices test-media-operations`. Run `make test-client-contracts test-media-cli test-mcp` and the affected Python client tests.
+  - Exercise discovery with and without F005 presets and with the offering disabled. Verify that Silero and extracted Qwen3 voices remain available and that metadata reads create no jobs or charges.
+  - With identical display names and a page size of one, collect four distinct Pocket TTS IDs. Repeat after refresh and restart. Compare list and detail metadata, counts, final cursor, and the two Russian engines.
+  - Test duplicate and invalid records, stale cursors, changed credentials, revoked grants, cross-tenant reads, and invalid synthesis inputs. Verify sanitized errors, atomic voice updates, and zero unauthorized submissions.
+  - Against a matching F005 test build, discover each voice and submit its version of `The Blue Door` through the public API. Poll `GET /model/v1/operations/{operation_id}` and download each result through `GET /model/v1/assets/{asset_id}/content`.
+  - Verify the native engine, language, preset, preserved text, WAV header, duration, and optional timeline boundaries. Compare each recording with the corresponding F005 sample for narrator identity and pace.
+  - Exercise concurrent languages, replay, restart, cancellation, and a missing language model. Verify one job per accepted request, isolated audio, correct usage, and continued service for unaffected languages.
 
 - [x] [F136] Add Nano Banana 3 generation and editing.
   Implemented 2026-12-20. Tenant image generation and editing now support `gemini/gemini-nano-banana-3`. Keep the existing `openai/gpt-image-2.6-sunburst` and existing defaults. See [image controls](../docs/request-execution.md).
