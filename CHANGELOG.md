@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Fixed prepaid funds that stayed held after failed or unfinished requests.
+  Failed provider work, dropped connections, timeouts, and server stops now cost the customer nothing, and the complete reservation returns. A customer who cancels pays only the usage that the provider reports.
+  A request that the full upstream queue refuses, or that expires in the queue, also returns its complete reservation.
+  Failed quoted requests follow the same rule. Before, the customer paid their known usage.
+- Fixed prepaid Vertex and Kimi requests that never settled because the provider omits zero token counts.
+- Fixed a background financial failure that stopped the complete service. Each quote, reservation, checkout, and payment event now fails alone and retries.
+  HTTP starts before the first financial pass. A slow checkout no longer delays payment credits, and a busy database rejects new prepaid work with `503` and `financial_admission_unavailable`.
+  Operator note: configure alerts for the log message `financial reconciliation failed` and for the new signals `absorbed_requests`, `unresolved_payment_events`, and `unresolved_checkouts`.
+- Fixed prepaid requests that failed with `502` or `503` under parallel load because the database was locked.
+  Database transactions now run in arrival order, and response files reach the disk outside the database lock.
 - Fixed lost answers when the upstream queue is full. A refused status poll ended the running OpenAI or Gemini response with `502` and `provider_error`, so clients sent and paid for the request again.
   The proxy now polls again until it reads the result or the request context ends. Refused Gemini cleanup requests also repeat and no longer discard a completed answer at once. They share one five-second limit, and a queue that stays full returns `503`.
   A refused status read no longer discards an uploaded Gemini file or suspends a qualification budget.
