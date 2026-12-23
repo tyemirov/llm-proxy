@@ -86,6 +86,10 @@ The gateway and Dictator each ran four jobs at the same time. All four languages
 
 The approved recordings came from the GPU service. The durations are equal, so the narrator and the pace did not change.
 
+A second run on the same day used the production Dictator service with its GPU and gateway source `78a20217` (`v1.12.44`).
+All four languages passed in 31 seconds. The recordings had the same durations and correlations.
+This service runs one synthesis job at a time.
+
 ## Acceptance Record: 2026-09-15
 
 The selected MediaOps environment supplied the existing service connection.

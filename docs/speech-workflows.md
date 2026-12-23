@@ -124,22 +124,24 @@ When the model of one language fails, only operations in that language fail. The
 
 ### Activation Order
 
-The shipped provider catalog contains the `pocket-tts` offering with `enabled: false`.
-Until activation, the gateway rejects this model and leaves its narrators out of the voice list.
+The shipped provider catalog enables the `pocket-tts` offering.
+A tenant can use the narrators after it gets a connection to a Dictator service with Pocket TTS.
+
+Before you connect a tenant to a Dictator service:
 
 1. Update clients that [reject unknown voice fields](provider-voices.md#dictator-voice-models).
-2. Deploy this gateway version to each gateway instance.
-3. Deploy a Dictator release with Pocket TTS.
-4. Run `make test-dictator-pocket-live` against the selected Dictator service. The test enables the offering only in its local gateway.
-5. Set `enabled: true` on the offering in `configs/providers.yml` and deploy again. For hosted access, add the offering to the hosted scope.
+2. Deploy a Dictator release with Pocket TTS.
+3. Run `make test-dictator-pocket-live` against that service.
 
-If a voice or a recording fails, keep the offering disabled.
+The hosted scope does not contain this offering. For hosted access, add the offering to the scope.
 
-To disable the offering after activation:
+If a voice or a recording fails, disable the offering:
 
 1. Change each saved speech default that selects `pocket-tts`.
 2. Wait until the accepted `pocket-tts` operations finish.
-3. Deploy the change.
+3. Set `enabled: false` on the offering in `configs/providers.yml` and deploy the change.
+
+The gateway then rejects this model and leaves its narrators out of the voice list.
 
 The gateway does not start when a saved default, or a queued or running operation, has no enabled offering.
 Status and asset reads of finished operations continue to work.
