@@ -191,7 +191,7 @@ func prepareFrontendDependencyFixture(testingInstance *testing.T, repositoryRoot
 		testingInstance,
 		filepath.Join(fixtureRoot, "Makefile"),
 		string(makefileBytes)+`
-test-installed-fwd test-release-policy check-format go-lint python-lint python-test check-brand-icons test-openapi-pages-artifact test-live-provider-harness test-client-protocols test-protocol-acceptance test-upstream-admission-race test-sdk-conformance-server prepare-shared-ui:
+test-installed-fwd test-release-policy check-format check-dictator-bindings go-lint python-lint python-test check-brand-icons test-openapi-pages-artifact test-live-provider-harness test-client-protocols test-protocol-acceptance test-upstream-admission-race test-sdk-conformance-server prepare-shared-ui:
 	@:
 
 go-test:
