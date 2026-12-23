@@ -5526,6 +5526,8 @@ components:
         Required for hosted text and structured output. A hosted key identifies one tenant request across native and client protocols.
         An identical request returns its saved result or active receipt. Changed intent or execution preference returns 409.
         Expired hosted or asynchronous results return 410.
+        A succeeded or failed asynchronous record leaves the store after two retention periods. Its key can then start new work.
+        An asynchronous record with an uncertain outcome stays in the store.
         A hosted replay never starts another execution. For account-owned credentials, the key requires structured_output.
         A known failed synchronous request with account-owned credentials permits an explicit new attempt.
         Replaying an asynchronous submission returns its retained state without another attempt.
@@ -6285,7 +6287,9 @@ components:
               - $ref: '#/components/schemas/ProviderErrorEnvelope'
               - $ref: '#/components/schemas/StructuredRequestErrorEnvelope'
     StructuredRequestExpired:
-      description: The saved hosted or asynchronous result expired. The retained request identity prevents another execution.
+      description: >-
+        The saved hosted or asynchronous result expired. The retained request identity prevents another execution.
+        An asynchronous identity remains for one more retention period and then returns 404.
       headers:
         Cache-Control:
           $ref: '#/components/headers/NoStore'
