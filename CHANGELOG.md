@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Fixed an outage that a blocked log caused. When the container runtime stopped its read of the log, each request waited forever, but `/healthz` still returned `200`.
+  Log calls now use a bounded queue in memory and never wait for standard error. The service reports the number of lost entries with the message `log entries lost`.
+  `/healthz` now returns `503` with the reason `log_output` when the log is blocked, and with the reason `database` when the database fails. Requests continue when the log is blocked.
+  The service also stops when a serve error occurs with a blocked log. It records the error as `proxy stopped` and no longer prints the command usage.
+  Database and router log entries now go to standard error. Before, they went to standard output. The `GRPC_GO_LOG_*` variables no longer have an effect.
 - Fixed a slow start that made the API unavailable. The service read each saved structured response before it opened its port, and one production start took about 11 minutes.
   HTTP now starts first. Requests apply a restart or an expiry to the record that they use, and a background check processes the other records at startup and every 24 hours.
   A request whose result could not be saved now becomes `uncertain` at once. Before, it stayed `dispatched` until the next restart.

@@ -16,6 +16,7 @@ const (
 	flagPublicCapabilitiesOnly    = "public-capabilities-only"
 	flagProviderCatalogOnly       = "provider-catalog-only"
 	logEventStarting              = "starting proxy"
+	logEventStopped               = "proxy stopped"
 	logEventStartingPublicCatalog = "starting public capability API"
 )
 
@@ -91,38 +92,35 @@ var rootCmd = &cobra.Command{
 		if publicCapabilitiesOnly {
 			logLevel = publicCapabilityConfiguration.LogLevel
 		}
-		logger := loggerForLevel(logLevel)
+		logger := openProcessLog(os.Stderr, logLevel)
 		defer func() { _ = logger.Sync() }()
-		structuredLogger := logger.Sugar()
-		if publicCapabilitiesOnly {
-			structuredLogger.Infow(logEventStartingPublicCatalog,
-				"port", publicCapabilityConfiguration.Port,
-				"provider_count", len(publicCapabilityConfiguration.Catalog.Providers),
-			)
-			return servePublicCapabilityAPI(
-				publicCapabilityConfiguration.Catalog,
-				publicCapabilityConfiguration.Port,
-				publicCapabilityConfiguration.LogLevel,
-			)
+		// Cobra writes errors directly to standard error, which can be blocked.
+		command.SilenceErrors, command.SilenceUsage = true, true
+		if serveError := serveConfiguredAPI(publicCapabilitiesOnly, logger.Sugar()); serveError != nil {
+			logger.Error(logEventStopped, zap.Error(serveError))
+			return serveError
 		}
-
-		structuredLogger.Infow(logEventStarting,
-			"port", runtimeConfiguration.Port,
-			"log_level", strings.ToLower(runtimeConfiguration.LogLevel),
-		)
-		return serveProxy(runtimeConfiguration, structuredLogger)
+		return nil
 	},
 }
 
-func loggerForLevel(logLevel string) *zap.Logger {
-	switch strings.ToLower(logLevel) {
-	case proxy.LogLevelDebug:
-		logger, _ := zap.NewDevelopment()
-		return logger
-	default:
-		logger, _ := zap.NewProduction()
-		return logger
+func serveConfiguredAPI(publicCapabilitiesOnly bool, structuredLogger *zap.SugaredLogger) error {
+	if publicCapabilitiesOnly {
+		structuredLogger.Infow(logEventStartingPublicCatalog,
+			"port", publicCapabilityConfiguration.Port,
+			"provider_count", len(publicCapabilityConfiguration.Catalog.Providers),
+		)
+		return servePublicCapabilityAPI(
+			publicCapabilityConfiguration.Catalog,
+			publicCapabilityConfiguration.Port,
+			publicCapabilityConfiguration.LogLevel,
+		)
 	}
+	structuredLogger.Infow(logEventStarting,
+		"port", runtimeConfiguration.Port,
+		"log_level", strings.ToLower(runtimeConfiguration.LogLevel),
+	)
+	return serveProxy(runtimeConfiguration, structuredLogger)
 }
 
 func init() {

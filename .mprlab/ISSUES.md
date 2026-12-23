@@ -208,6 +208,22 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Resolution (2026-12-22): Startup only validates the store directory. A background check starts with HTTP and repeats every 24 hours. It locks one record at a time and uses no database transaction. Requests, prepaid admission, and the check share one rule for interruption and expiry. The process records each running execution, so another dispatched record is interrupted. The journal protects prepaid work, now also dictation. Succeeded and failed asynchronous records leave the disk after two retention periods. Uncertain records stay.
   Validation: The startup test failed before the change and passes after it. An independent review found that a prepaid request ignored an expired customer-owned record with the same key, and that a failed save kept ownership. Both have regression tests. Five code mutations confirm that the tests detect a missing lock, a missing stop, and each missing prepaid rule. With 8,000 saved records on the workstation, application construction took 28 ms, and 610 ms before the change. The production start time needs its own measurement after the next deployment.
 
+- [x] [B446] (P0) Keep LLM Proxy serving requests when its log output is blocked.
+  Each request writes a log line before its handler runs. The write goes directly to standard error. When the container runtime stops the read of that output, the write never returns, and each request waits forever. `GET /healthz` writes no log line on success, so it still returned `200`.
+  Evidence (2026-12-23): The production container stopped the record of log lines at 05:03:31 UTC. At about 06:45 UTC, all routes except `/healthz` stopped. The health endpoint reported a healthy service until the operator replaced the container about three hours later.
+  A process test with a full output pipe reproduces the defect. The server does not open its port.
+  Requirements:
+  - Startup, request work, and a normal stop never wait longer than one second for the log destination. This includes the log lines of the libraries.
+  - Exit after a serve error, also when the destination is blocked.
+  - Limit the memory for queued log entries. Count the entries that do not fit, and report the count when the destination accepts entries again.
+  - Return `503` from `/healthz` when the destination is blocked or refuses entries. Name the failed check in the response, because the log cannot show it.
+  Validation:
+  - A process test starts the server with a full output pipe, reads other routes, reads `503` from `/healthz`, and then reads `200` after the pipe drains.
+  - Process tests stop the server with a blocked log, and make a serve error with a blocked log.
+  - Unit tests cover the order of entries, the memory limit, the lost count, a refused write, a slow destination, and the library logs.
+  Resolution (2026-12-23): Log calls add entries to a queue of 8 MiB, and one writer sends them to standard error. The Go log package, Gin, GORM, and gRPC use the same queue. `/healthz` waits at most one second for the queued entries. It returns `503` with the reason `log_output` or `database`. The process log records a serve error, because Cobra writes errors directly to standard error. `docs/health.md` specifies the log contract.
+  Validation: The process test failed before the change and passes after it. An independent review found that a serve error with a blocked log did not end the process, and that continuous entries caused a false `503`. Both have regression tests that failed first. The race, lint, OpenAPI, SDK, and Pages checks pass. The trigger in the container runtime is outside this repository and stays open.
+
 - [x] [B429] (P1) Report a refused voice list separately from a provider failure.
   `GET /model/v1/voices` returned `502` and `media_voice_provider_error` for every provider failure. A client could not separate a revoked ElevenLabs API key from a short outage. TellTale repeated the read for 30 minutes before it failed a narration.
   A refused read now returns `424` and `media_voice_provider_refused`. ElevenLabs refuses with a `4xx` status other than `408`, `425`, and `429`. Dictator refuses with `UNAUTHENTICATED` or `PERMISSION_DENIED`. Outages, rate limits, and invalid pages still return `502`.

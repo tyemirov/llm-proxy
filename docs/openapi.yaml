@@ -247,11 +247,11 @@ paths:
     get:
       operationId: getHealth
       x-llm-proxy-sdk-audience: runtime
-      summary: Read local datastore readiness without authentication or provider work.
+      summary: Read local datastore and log output readiness without authentication or provider work.
       security: []
       responses:
         '200':
-          description: The local datastore is available.
+          description: The local datastore and the log output are available.
           headers:
             Cache-Control:
               schema:
@@ -267,7 +267,8 @@ paths:
                   status:
                     const: ok
         '503':
-          description: The local datastore is unavailable.
+          description: >-
+            One local check failed. Requests continue when the reason is `log_output`.
           headers:
             Cache-Control:
               schema:
@@ -277,11 +278,17 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [status]
+                required: [status, reason]
                 additionalProperties: false
                 properties:
                   status:
                     const: unavailable
+                  reason:
+                    type: string
+                    enum: [database, log_output]
+                    description: >-
+                      `database` when the local datastore did not answer.
+                      `log_output` when standard error is blocked, too slow, or refuses log entries.
   /v1/chat/completions:
     post:
       operationId: createChatCompletion
