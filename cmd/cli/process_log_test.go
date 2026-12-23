@@ -253,6 +253,37 @@ func TestProcessLogReportsARefusedDestinationUntilItRecovers(t *testing.T) {
 	})
 }
 
+// slowLogDestination records each entry after a fixed delay.
+type slowLogDestination struct {
+	*logDestination
+	delay time.Duration
+}
+
+func (destination slowLogDestination) Write(line []byte) (int, error) {
+	time.Sleep(destination.delay)
+	return destination.logDestination.Write(line)
+}
+
+func TestProcessLogSyncWaitsForTheLostReport(t *testing.T) {
+	restoreLibraryLogs(t)
+	synctest.Test(t, func(t *testing.T) {
+		destination := newLogDestination(errors.New("no space left on device"))
+		close(destination.released)
+		logger := openProcessLog(slowLogDestination{destination, 100 * time.Millisecond}, proxy.LogLevelInfo)
+		logger.Info("refused")
+		logger.Info("last entry before the stop")
+		if err := logger.Sync(); err != nil {
+			t.Fatal(err)
+		}
+		entries := destination.entries(t)
+		if len(entries) != 2 || entries[0].Message != "last entry before the stop" ||
+			entries[1].Message != logEventEntriesLost || entries[1].Entries != 1 {
+			t.Fatalf("log at the stop=%+v", entries)
+		}
+		synctest.Wait()
+	})
+}
+
 func TestProcessLogLevelSelectsTheFormat(t *testing.T) {
 	for _, scenario := range []struct {
 		name, level string

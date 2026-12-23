@@ -105,7 +105,6 @@ func (output *processLogOutput) drain(entry *processLogEntry) {
 func (output *processLogOutput) settle(entry *processLogEntry, err error) *processLogEntry {
 	output.mutex.Lock()
 	defer output.mutex.Unlock()
-	close(entry.settled)
 	output.queue[0] = nil
 	output.queue = output.queue[1:]
 	output.queuedBytes -= len(entry.line)
@@ -114,15 +113,17 @@ func (output *processLogOutput) settle(entry *processLogEntry, err error) *proce
 		output.lost += entry.entries
 		output.failure = fmt.Errorf("write process log: %w", err)
 	}
-	if len(output.queue) > 0 {
-		return output.queue[0]
+	if len(output.queue) == 0 && output.lost > 0 && err == nil {
+		// The report settles the last entry, so Sync also waits for the lost count.
+		report := &processLogEntry{entries: output.lost, settled: entry.settled}
+		output.queue, output.lost = []*processLogEntry{report}, 0
+		return report
 	}
-	if output.lost == 0 || err != nil {
+	close(entry.settled)
+	if len(output.queue) == 0 {
 		return nil
 	}
-	report := &processLogEntry{entries: output.lost, settled: make(chan struct{})}
-	output.queue, output.lost = []*processLogEntry{report}, 0
-	return report
+	return output.queue[0]
 }
 
 // openProcessLog returns the process logger and sends library logs to the same output.
