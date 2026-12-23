@@ -1,0 +1,79 @@
+syntax = "proto3";
+
+package dictator.speech.v1;
+
+option go_package = "github.com/tyemirov/dictator/sdk/go/dictatorspeechv1;dictatorspeechv1";
+
+import "dictator/speech/v1/common.proto";
+
+service AlignmentService {
+  rpc AlignTranscript(AlignTranscriptRequest) returns (AlignTranscriptResponse);
+  rpc SubmitAlignTranscriptJob(AlignTranscriptRequest)
+      returns (SubmitAlignTranscriptJobResponse);
+  rpc GetAlignTranscriptJob(GetAlignTranscriptJobRequest)
+      returns (GetAlignTranscriptJobResponse);
+  rpc CancelAlignTranscriptJob(CancelAlignTranscriptJobRequest)
+      returns (CancelAlignTranscriptJobResponse);
+}
+
+enum AlignmentJobState {
+  ALIGNMENT_JOB_STATE_UNSPECIFIED = 0;
+  ALIGNMENT_JOB_STATE_QUEUED = 1;
+  ALIGNMENT_JOB_STATE_RUNNING = 2;
+  ALIGNMENT_JOB_STATE_SUCCEEDED = 3;
+  ALIGNMENT_JOB_STATE_FAILED = 4;
+  ALIGNMENT_JOB_STATE_CANCELED = 5;
+}
+
+message AlignTranscriptRequest {
+  string audio_artifact_id = 1;
+  oneof transcript_source {
+    string transcript_text = 2;
+    string transcript_artifact_id = 3;
+  }
+  string language_code = 4;
+  bool remove_punctuation = 5;
+  bool include_srt_text = 6;
+}
+
+message AlignTranscriptResponse {
+  string language_code = 1;
+  repeated WordSegment words = 2;
+  string srt_text = 3;
+  string srt_artifact_id = 4;
+  InputAudioUsage input_audio_usage = 5;
+}
+
+message SubmitAlignTranscriptJobResponse {
+  string job_id = 1;
+  AlignmentJobState state = 2;
+}
+
+message GetAlignTranscriptJobRequest {
+  string job_id = 1;
+}
+
+message GetAlignTranscriptJobResponse {
+  string job_id = 1;
+  AlignmentJobState state = 2;
+  string error_code = 3;
+  string error_message = 4;
+  string language_code = 5;
+  repeated WordSegment words = 6;
+  string srt_text = 7;
+  string srt_artifact_id = 8;
+  double created_at_unix_seconds = 9;
+  double started_at_unix_seconds = 10;
+  double finished_at_unix_seconds = 11;
+  string source_artifact_id = 12;
+  InputAudioUsage input_audio_usage = 13;
+}
+
+message CancelAlignTranscriptJobRequest {
+  string job_id = 1;
+}
+
+message CancelAlignTranscriptJobResponse {
+  string job_id = 1;
+  AlignmentJobState state = 2;
+}
