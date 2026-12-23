@@ -93,7 +93,7 @@ func newPocketGateway(t *testing.T) (*pocketGateway, llmproxyclient.Client) {
 	t.Helper()
 	fixture, listener := newDictatorAcceptanceUpstream(t, proxy.ProviderNameDictator)
 	gateway := &pocketGateway{fixture: fixture, database: filepath.Join(t.TempDir(), "pocket.sqlite"), assets: t.TempDir()}
-	router := gateway.router(t, pocketCatalog(t, proxy.ModelEnabled))
+	router := gateway.router(t, testfixtures.ShippedProviderCatalog(t))
 	owner := managementSessionCookie(t, "pocket-owner")
 	tenant := requestManagementAccount(t, router, owner).Tenants[0].ID
 	connection := accountConnectionExchange(t, router, owner, http.MethodPost, "/connections", map[string]any{
@@ -126,15 +126,15 @@ func (gateway *pocketGateway) client(t *testing.T, router http.Handler) llmproxy
 	return client
 }
 
-// pocketCatalog returns the shipped catalog with the selected activation of Pocket TTS.
-func pocketCatalog(t *testing.T, activation proxy.ModelActivation) *proxy.ProviderCatalog {
+// catalogWithoutPocket returns the shipped catalog with Pocket TTS disabled.
+func catalogWithoutPocket(t *testing.T) *proxy.ProviderCatalog {
 	t.Helper()
 	schema := testfixtures.ShippedProviderCatalog(t).Schema()
 	changed := 0
 	for _, provider := range schema.Providers {
 		for index := range provider.Offerings {
 			if provider.Offerings[index].Model == pocketModel {
-				provider.Offerings[index].Enabled = activation
+				provider.Offerings[index].Enabled = proxy.ModelDisabled
 				changed++
 			}
 		}
@@ -232,11 +232,11 @@ func TestDictatorPocketNarratorsAreDistinctAndStable(t *testing.T) {
 	}
 	gateway.fixture.narrator.list("en", "es", "fr", "ru")
 
-	restarted := gateway.client(t, gateway.router(t, pocketCatalog(t, proxy.ModelEnabled)))
+	restarted := gateway.client(t, gateway.router(t, testfixtures.ShippedProviderCatalog(t)))
 	if again, _ := narrators(t, restarted); !reflect.DeepEqual(again, found) {
 		t.Fatalf("narrators after a restart=%+v, want %+v", again, found)
 	}
-	disabled := gateway.client(t, gateway.router(t, pocketCatalog(t, proxy.ModelDisabled)))
+	disabled := gateway.client(t, gateway.router(t, catalogWithoutPocket(t)))
 	if hidden, remaining := narrators(t, disabled); len(hidden) != 0 || len(remaining) != 1 || remaining[0].VoiceID != all[silero].VoiceID {
 		t.Fatalf("voices without the offering=%+v", remaining)
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tyemirov/llm-proxy/internal/proxy"
+	"github.com/tyemirov/llm-proxy/internal/testfixtures"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
 )
 
@@ -27,7 +28,7 @@ var pocketLivePassages = map[string]string{
 // Run it with -artifacts to keep the recordings.
 func TestDictatorPocketLiveAcceptance(t *testing.T) {
 	address, token, tls := dictatorLiveConnection(t)
-	client := newDictatorGatewayAcceptanceClient(t, pocketCatalog(t, proxy.ModelEnabled), address, token, tls)
+	client := newDictatorGatewayAcceptanceClient(t, testfixtures.ShippedProviderCatalog(t), address, token, tls)
 	voices := map[string]llmproxyclient.MediaVoice{}
 	query := llmproxyclient.MediaVoiceQuery{Provider: proxy.ProviderNameDictator, PageSize: 1}
 	for {

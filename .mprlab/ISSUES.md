@@ -3308,6 +3308,14 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [x] [I390] (P1) {F137} Enable the Pocket TTS offering in the shipped provider catalog.
+  Evidence (2026-12-23): Gateway `v1.12.44` and a Dictator release with Pocket TTS run in production. `make test-dictator-pocket-live` passed in the four languages against the production Dictator service.
+  Requirements:
+  - Set `enabled: true` on `dictator/pocket-tts`. Keep `silero-ru` as the default speech model.
+  - Keep the offering out of the hosted scope. A tenant uses its own Dictator connection.
+  Resolution (2026-12-23): The shipped catalog enables the offering. The gateway tests use the shipped catalog without a change and keep one catalog with the offering disabled.
+  Validation: The Dictator, voice, catalog, capability, and management tests pass. The Dictator tests fail when the offering is disabled.
+
 - [x] [I389] (P2) Use a controlled clock in the media deadline tests.
   Evidence (2026-12-23): `TestMediaOperationDeadlineBeforeDispatchFailsAsNotStarted` stopped a CI job after 10 minutes. The operation had a deadline of 50 milliseconds. On a slow runner, the deadline passed during a database read. The service then failed the operation correctly and did not call the adapter, but the test waited for that call without a limit.
   `TestHostedMediaUndispatchedOutcomesKeepFundsConsistent` had the same limit and failed after five seconds.

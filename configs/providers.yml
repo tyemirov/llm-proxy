@@ -9903,7 +9903,7 @@ providers:
               source: https://github.com/tyemirov/dictator
               last_verified: '2026-09-10'
         - model: pocket-tts
-          enabled: false
+          enabled: true
           created: 1797984000
           upstream_model: pocket-tts
           transport: speech
