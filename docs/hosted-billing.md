@@ -25,7 +25,7 @@ On 2026-12-07, the operator made these launch decisions for prepaid provider acc
 
 - Enable every catalog text offering whose price bounds a funds reservation.
 - Give every signed-in account prepaid provider access to the enabled offerings. F132 implements this decision. The tenant owner selects prepaid access for each provider. See [F065 Resource State](#f065-resource-state).
-- The platform absorbs the provider cost of failed provider work. A customer cancellation is charged for measured usage. I355 owns the settlement change.
+- The platform absorbs the provider cost of failed provider work. A customer cancellation is charged for measured usage. See [Failed Work Settlement](#failed-work-settlement).
 - Absorbed cost has no per-account limit. The [operational financial signals](#operational-financial-signals) alert the operator.
 - Retain platform financial records for seven years.
 - Checkout adds tax to the funding amount. The live Paddle price uses tax mode `external`.
@@ -168,7 +168,7 @@ See the [Google cache contract](https://ai.google.dev/gemini-api/docs/caching).
 The current Google adapters do not allocate or reference explicit cache resources.
 Their snapshots retain `cache_storage` under `excluded_components` instead of inventing a zero storage measurement.
 The `zero_dimensions` field requires reported zero tool input until provider-tool pricing is qualified.
-Missing or nonzero tool input prevents settlement. These conditions also apply after restart.
+Nonzero or unknown tool input prevents settlement. Vertex can omit a zero count under [Omitted Zero Counts](#omitted-zero-counts). These conditions also apply after restart.
 
 OpenAI Responses search uses the native `web_search_calls` quantity and a selected `USD/call` rate.
 The catalog must declare a fixed `web_search_calls` limit in `calls`.
@@ -255,7 +255,8 @@ Financial exposure reads use the shared usage totals before later request credit
 The `pending` state has no final totals.
 It covers active work, unpublished results, and charges that await delivery.
 The `unresolved` state has no customer totals. It retains the complete provider cost when that cost is known.
-Failed work, uncertain results, missing usage, and unresolved charge policies prevent a final customer total.
+Missing usage of completed work, uncertain media results, and unresolved charge policies prevent a final customer total.
+Settled failed work has the `rated` state and zero customer totals under [Failed Work Settlement](#failed-work-settlement). A charge resource with a rated price also shows a zero customer charge. An unrated charge resource keeps its null price and its unresolved state.
 The `rated` state reports provider cost, original customer charges, customer credits, and net customer charges.
 
 The account owner can read these resources:
@@ -404,13 +405,14 @@ The reservation operation and request creation use the same database transaction
 A reservation failure rolls back both effects.
 
 Each attempt requires a current worker claim and an active, assigned grant before dispatch.
-The journal records dispatch intent before the caller can send provider work.
+The journal records dispatch intent when a request leaves the provider queue, before the caller can send provider work.
+A request that never leaves the queue keeps a prepared attempt. Its reservation returns in full.
 A second dispatch for the same attempt produces a conflict.
 Recovery marks expired, unobserved dispatches as uncertain and creates a reconciliation case.
 Recovery does not change requests with live worker claims.
 
 Usage observations retain decimal quantities, source fields, adapter revisions, and inclusion relations.
-Missing quantities have an explicit unknown reason. They are not measured zero.
+Missing quantities have an explicit unknown reason. They are not measured zero, except for the [omitted zero counts](#omitted-zero-counts) that a provider protocol defines.
 Unknown usage prevents a new continuation attempt.
 The observation and its delivery record use the same database transaction.
 The accounting effect and completed delivery also use one database transaction.
@@ -602,8 +604,8 @@ The clients preserve pending states and recognized hosted error codes.
 Media admission now uses the existing operation identity in controlled HTTP tests.
 Controlled acceptance covers all active text offerings through their declared provider codecs.
 Each route retains exact usage and one execution across replay.
-Request timeout and client disconnect after dispatch retain an uncertain journal outcome.
-Replay cannot repeat this unresolved provider work.
+Request timeout and client disconnect after dispatch retain the journal outcome, and the hold returns under [Failed Work Settlement](#failed-work-settlement).
+Replay cannot repeat this provider work.
 Image editing acceptance covers both Images and Responses through the existing adapter.
 Financial admission and settlement remain with F067 and F068.
 
@@ -618,6 +620,24 @@ F067 must distinguish reported provider cost from calculated provider cost and a
 Missing cost fields remain unknown. Negative, fractional, and nonnumeric values produce `invalid_quantity`.
 HTTP tests verify exact large values, zero, missing and invalid costs, and replay without another provider request.
 Reported cost remains available after provider rejection or contradictory token measurements.
+
+### Omitted Zero Counts
+
+Two text protocols omit a token count when its value is zero. The meter records zero for these counts only under the following conditions.
+
+| Protocol | Omitted counts | Condition |
+| --- | --- | --- |
+| Vertex GenerateContent | Output, cached input, reasoning, and tool input tokens | `totalTokenCount` equals the sum of the reported input, output, reasoning, and tool input counts. |
+| OpenAI Chat Completions | Cached input tokens | The input count is known. |
+
+A Vertex subdivision without its inclusive count contradicts a zero value, so the count stays unknown.
+Google defines the [total as the sum of these four counts](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/GenerateContentResponse).
+The [ProtoJSON format](https://protobuf.dev/programming-guides/json/) permits omission of zero values.
+Meta documents a [default of zero](https://dev.meta.ai/docs/api-reference/chat-completions/schemas) for this optional count.
+Z.AI documents the [same field](https://docs.z.ai/guides/capabilities/cache) and gives no rule for its omission. B431 owns the live check.
+Kimi can report cached input in `usage.prompt_tokens_details.cached_tokens` or in `usage.cached_tokens`. Two different values produce `invalid_quantity`. See the [Kimi chat contract](https://platform.kimi.ai/docs/api/chat.md).
+The adapter revision of both meters is `2`. Observations of revision `1` remain unchanged.
+Every other protocol leaves an absent count unknown.
 
 ### Cache Lifetime Evidence
 
@@ -683,7 +703,7 @@ An accepted operation remains readable after grant revocation.
 Admission tests use the existing image adapter and an injected reservation operation.
 These admission tests do not start media workers or move customer funds.
 Production media admission remains disabled without the financial operation.
-Text startup recovery does not change media journal records.
+Text recovery does not change media journal records.
 
 ### Hosted Media Execution
 
@@ -729,7 +749,7 @@ Restart records the uncertain outcome without repeated provider work. An ignored
 Unavailable usage extraction produces `unsupported_meter` evidence and unknown usage.
 It does not produce a measured zero or a settled customer charge.
 Confirmed cancellation records journal state `failed` with failure code `operation_cancelled`.
-F068 remains responsible for the financial effect of cancellation.
+[Failed Work Settlement](#failed-work-settlement) defines the financial effect of cancellation.
 
 Controlled HTTP tests exercise image submission, result publication, rotation, revocation, worker replacement, provider recovery, and cancellation.
 These tests do not prove live provider qualification or usage extraction for every operation.
@@ -852,7 +872,8 @@ The tests include timestamped speech, multipart conversion, unfunded rejection, 
 
 Zero usage releases the reservation without a debit.
 Missing, invalid, and duplicate usage values keep the reservation for reconciliation.
-Failed provider requests and uncertain results keep known provider costs but have no final customer total or automatic debit.
+Failed provider requests return the reservation and keep the known provider cost as platform exposure.
+Uncertain results keep the reservation and known provider costs. They have no final customer total or automatic debit.
 Usage above the accepted bound keeps the reservation and reports the exact excess provider cost.
 The tests check balances, charge summaries, reconciliation cases, and exposure through management HTTP resources.
 Controlled prices and responses do not establish actual supplier rates or live provider acceptance.
@@ -899,7 +920,7 @@ Settlement debits five cents and keeps the exact USD 0.0085 remainder.
 
 The precision case checks the exact decimal value represented by the native duration field.
 A default zero duration remains unknown and keeps the reservation.
-Invalid durations, cancellation, provider errors, and artifact loss keep funds for reconciliation.
+Invalid durations and uncertain results keep funds for reconciliation. Failed and cancelled jobs settle under [Failed Work Settlement](#failed-work-settlement).
 Usage write errors cannot produce a charge or release the reservation.
 The tests check charge summaries, balances, account remainders, and replay without another synthesis submission.
 Input financial tests cover transcription, diarization, alignment, subtitles, and voice extraction through the same HTTP and gRPC boundaries.
@@ -909,7 +930,7 @@ The controlled rate produces a USD 0.0800025 provider cost and a USD 0.10400325 
 Settlement debits ten cents and retains the exact USD 0.00400325 remainder.
 
 Measured zero settles without a charge. Absent, invalid, and unsupported input measurements retain the reservation.
-Input above the accepted bound, failed jobs, cancellation, and artifact loss retain funds for reconciliation.
+Completed input above the accepted bound and uncertain results retain funds for reconciliation. Failed and cancelled jobs settle under [Failed Work Settlement](#failed-work-settlement).
 Failed evidence writes cannot create a charge or release the reservation.
 The tests verify replay without repeated provider work and stable settlement after the financial worker reopens the database.
 Controlled rates do not qualify production prices.
@@ -1010,7 +1031,7 @@ Combined schedules with request minimums or token tiers remain unavailable becau
 Controlled funded HTTP tests cover generation and editing through JSON, polling, and stream events.
 The combined advertised cost is USD 0.00501. The 30% markup produces an exact USD 0.006513 charge.
 The controlled token ceilings require a six-cent reservation. Settlement releases it and retains the exact charge remainder.
-Zero usage releases funds. Missing usage, excess usage, and invalid output keep funds for reconciliation.
+Zero usage and failed work release funds. Missing usage, excess usage, and uncertain results keep funds for reconciliation.
 Replay and database recovery do not duplicate provider work or financial effects.
 Incomplete prices and limits reject admission without financial changes. The same request succeeds after catalog repair.
 Invalid retained component origins fail at the database boundary without a financial change.
@@ -1019,7 +1040,7 @@ Actual provider qualification remains separate from these controlled checks.
 The FAL queue tests use a controlled price of USD 0.02 per reported provider unit.
 A response with 2.125 units produces a USD 0.0425 provider cost and a USD 0.05525 customer charge.
 The tests check zero and missing units, excess cost, submission errors, result errors, and artifact transfer errors.
-Unresolved outcomes keep the reservation and the known provider cost.
+Unresolved outcomes keep the reservation and the known provider cost. A rejected submission returns the reservation.
 Unfunded requests cause no provider work. Replay does not submit, retrieve, or download the same result again.
 Worker replacement and grant revocation preserve one submission and one settlement through the accepted queue receipt.
 
@@ -1109,7 +1130,7 @@ Controlled prices exercise multipart duration and token meters, plus Gemini and 
 Duration prices convert measured seconds to minutes before the exact 30% markup.
 Google output charges include separately reported reasoning tokens.
 The tests check exact provider costs, customer charges, funds release, balances, and account remainders after two settlements.
-Missing usage keeps the reservation for reconciliation. It does not create a zero charge or change the account remainder.
+Missing usage of completed work keeps the reservation for reconciliation. It does not create a zero charge or change the account remainder.
 These checks do not establish actual supplier rates, live meter accuracy, or support for an unqualified meter.
 
 ### Completion Recovery
@@ -1122,17 +1143,22 @@ An obsolete worker cannot dispatch or change the response store.
 An interrupted dispatch remains uncertain when the provider outcome is unknown.
 An interruption after observation retains the measured usage and an uncertain execution outcome.
 Neither state permits another paid call without reconciliation.
-The journal keeps a reconciliation case for each unresolved outcome.
+The journal keeps a reconciliation case for each unresolved outcome. An automatic settlement closes the case.
 
 Initial response storage must succeed before provider dispatch.
 A directory, read, write, or saved identity failure retains a failed request without a provider call or customer charge.
 Restart releases its unused reservation. Restored storage permits a new request, but the failed identity retains its original outcome.
 HTTP tests verify repeated replay, unchanged saved results, and stable financial effects after restart.
 
-Response publication holds the database writer lock against worker replacement and startup recovery.
+Response publication writes and synchronizes a temporary file before it takes the database writer lock.
+The lock covers the claim check and the file rename. It protects them against worker replacement and recovery.
+The service then synchronizes the directory and records the publication receipt in a second transaction. A receipt always names a durable file.
+Startup removes a temporary response file only after ten seconds, because another process can still publish it.
 The response file and its database publication receipt remain separate durable effects.
 After an interruption, recovery can repair a missing receipt from the saved result.
 When no result exists, recovery records an uncertain result and preserves the known usage.
+Recovery cannot use a damaged saved result or a result with a different identity. It keeps the hold, and each pass reports the request ID.
+The operator restores the saved result or removes it. After removal, recovery records an uncertain result and returns the reservation.
 Response expiry cannot remove a saved result before its publication receipt exists.
 
 The result store checks the saved request, intent, tenant, key, provider, and model against the journal before replay or status output.
@@ -1142,13 +1168,13 @@ Before claim expiry, incomplete publication remains pending. After expiry, recov
 A failed terminal journal write cannot produce a terminal response file.
 The response remains pending until journal recovery decides the execution outcome.
 Recovery can dispatch accepted work only when the journal proves that no attempt reached the provider.
-Interrupted work that reached the provider retains uncertainty and held funds without another dispatch.
+Interrupted work that reached the provider retains its uncertain outcome without another dispatch. Its hold returns under [Failed Work Settlement](#failed-work-settlement).
 
 Recovery, replay, and status reads require a JSON object with a non-null text string in the saved completion.
 Invalid completion data cannot repair a publication receipt or produce a successful response.
 Failed recovery preserves pending financial evidence and held funds without another provider call.
 
-Startup recovery checks expired completed requests that lack a publication receipt.
+Each funds pass checks expired completed requests that lack a publication receipt.
 An identical POST also checks an expired completed request after a result write failure.
 Status GET requests do not change the journal.
 Process interruption tests verify these boundaries through authenticated HTTP requests and a controlled provider.
@@ -1183,7 +1209,7 @@ It also retains a settlement record and acknowledges usage delivery.
 A failed write rolls back all these effects and leaves delivery pending.
 A repeated delivery cannot post another charge or release.
 
-Unknown usage, unresolved charge policy, and usage above the accepted bound retain the hold for reconciliation.
+For completed work, unknown usage, unresolved charge policy, and usage above the accepted bound retain the hold for reconciliation.
 The account API exposes the reason through the request's reconciliation cases.
 Controlled acceptance uses local HTTP providers and reopened database connections.
 Production activation remains disabled.
@@ -1206,21 +1232,20 @@ Controlled tests verify fractional credits, concurrent adjustments, duplicate ev
 The public calculation tests verify that exact credits reverse cent settlements, including the maximum Ledger amount.
 F069 owns payment refunds and funding reversals through Paddle.
 
-Hosted completion startup reconciles retained funds after journal and result recovery.
-It delivers pending funded observations and reviews held reservations in bounded batches.
+Each funds pass first closes interrupted journal work and repairs result receipts.
+It then expires quotes, delivers pending funded observations, and reviews held reservations in bounded batches.
 Each financial effect has one transaction. A later run resumes pending records without a process-local checkpoint.
 Invalid retained charges or credits stop settlement before funds change.
 Failed credit or Ledger account reads also preserve the hold and exact account remainder.
 Restored records permit one settlement with the existing credit across repeated application starts.
 
-The HTTP service reconciles funds before it accepts requests and then once per second.
+The HTTP service starts one funds pass when it starts and repeats it once per second.
+The first pass does not delay HTTP or media workers.
 Its lifecycle owns the financial worker, media workers, and HTTP listener.
-Media workers start after initial financial reconciliation succeeds.
 Shutdown cancels active media execution and waits for media workers, adapters, and maintenance to stop.
 Interrupted media retains an uncertain outcome with `worker_shutdown`. Its funds remain held until reconciliation establishes the financial result.
-A failed startup leaves queued media and its financial records unchanged.
 
-Embedded Go callers use `BuildRouter` to obtain a `Router`.
+Embedded Go callers use `BuildRouter` to obtain a `Router`. It runs one funds pass with a ten-second limit and logs a failure. The next `BuildRouter` call retries the retained work.
 After HTTP shutdown, callers must call `Router.Close()` and handle its error.
 Close stops media workers, drains accepted usage writes, and closes the application-owned database.
 Concurrent and repeated close calls wait for the same cleanup and return the same error.
@@ -1231,11 +1256,31 @@ The shared router fixtures register cleanup before they release their test datab
 Provisioned fixtures use a temporary database file, so bootstrap shutdown does not discard the tenant records.
 The constructor does not start workers before all router components initialize.
 
-A reconciliation failure stops the listener and returns the financial error to the process owner.
+### Reconciliation Failures
+
+A failed record keeps its state for the next pass. It does not stop the other records, the other passes, or HTTP.
+The `funds`, `payments`, and `checkouts` passes run separately. A slow checkout does not delay a payment credit.
+Quotes, usage deliveries, held reservations, interrupted executions, checkouts, and payment events fail independently.
+A busy database has the same effect. The next pass retries the record.
+Database transactions in one service process run in arrival order, so a request cannot lose its turn to later requests. Read-only transactions do not wait.
+While another process holds the database writer, the service repeats the usage record of a completed provider response for up to ten seconds.
+Admission does not depend on the background passes. A request that cannot lock its tenant or reserve its funds receives HTTP `503` before provider dispatch.
+
+The service logs `financial reconciliation failed` with the `pass` name and the failed record identifiers.
+Each record type lists at most ten failures and the number of other failures.
+Each pass logs at most one entry per minute. The entry omits SQL statements.
+Configure an alert for this message.
+
+A payment that does not match its order or a refused processor call is not a technical failure, so the service logs no entry.
+Configure alerts for `unresolved_payment_events` and `unresolved_checkouts` in the [operational financial signals](#operational-financial-signals).
+
+Only a failed HTTP listener stops the service. The response store must also open before HTTP starts.
 An interrupt or termination signal cancels the worker and active requests.
 HTTP shutdown has a ten-second limit.
 
-Settlement requires a published result and final charges for all attempts.
+### Settlement And Recovery
+
+Settlement of completed work requires a published result and final charges for all attempts.
 A completed request with no publication receipt retains its reservation.
 A later reconciliation pass can settle the request after publication.
 
@@ -1243,9 +1288,8 @@ A failed request with no dispatch evidence releases its reservation.
 For an expired undispatched request, recovery closes the journal request before it releases funds.
 This transition prevents a stale worker from dispatching with released funds.
 Recovery leaves active worker claims unchanged.
-Dispatched work with an uncertain outcome retains its hold and requires reconciliation.
 
-A failed recovery write stops hosted startup and leaves the financial effect pending.
+A failed recovery write leaves the financial effect pending for the next pass.
 Controlled tests interrupt real service processes before dispatch, after dispatch, and during settlement.
 The settlement interruption occurs after Ledger release and spend operations, before the caller commits the transaction.
 Restart tests verify rollback, retained holds, exact remainders, and one financial effect per accepted request.
@@ -1255,7 +1299,32 @@ Concurrent three-cent holds cannot exceed a five-cent balance. With ten cents, b
 The same idempotency key identifies separate requests for each tenant.
 Three settled requests keep the exact shared remainder and unchanged charges after two restarts.
 Two running service processes also settle new completed work through the shared database without restart.
-Runtime tests verify failed settlement rollback, listener closure, restart recovery, and request cancellation during shutdown.
+Runtime tests verify failed settlement rollback, continued HTTP service, recovery, and request cancellation during shutdown.
+
+### Failed Work Settlement
+
+The platform absorbs the provider cost of failed work. The request outcome selects the settlement of the hold.
+
+| Outcome | Customer charge | Hold |
+| --- | --- | --- |
+| The request never reached the provider | None | Released |
+| The provider failed, the connection failed, the request timed out, or the server stopped | USD 0 | Released through a zero settlement |
+| The result was invalid, empty, or not stored | USD 0 | Released through a zero settlement |
+| The customer cancelled, and the usage of all attempts is known and inside the limit | The measured usage | Settled |
+| The customer cancelled, and usage is unknown | USD 0 | Released through a zero settlement |
+| The customer cancelled, and usage is above the limit | Requires an operator decision | Held |
+| The customer cancelled a media operation after a partial output, and usage is unknown | Requires an operator decision | Held |
+| The request completed, and usage is unknown or above the limit | Requires an operator decision | Held |
+| A media result is uncertain | Requires an operator decision | Held |
+
+A client that disconnects before the response cancels its request. A media client cancels through the operation resource.
+A confirmed OpenAI Responses image cancellation records the usage from the cancellation response.
+Usually, the provider does not report the usage of a disconnected text request, so that request has no charge.
+Error responses exclude partial text.
+
+A zero settlement keeps the charge evidence and closes the reconciliation cases of the request.
+Its known provider cost becomes platform exposure. Usage that arrives later changes the exposure and not the customer charge.
+Absorbed cost has no limit for each account. Monitor `absorbed_requests` and `known_platform_exposure_usd`.
 
 ### Platform Exposure
 
@@ -1263,9 +1332,11 @@ Reservation details include `known_provider_cost`, `known_platform_exposure`, an
 Known costs include only attempts with complete retained pricing results.
 An incomplete cost response does not establish a zero total cost.
 Known exposure is the positive difference between known provider costs and the exact request authorization.
+For absorbed failed work, known exposure is the complete known provider cost.
 It is a lower bound when provider costs remain incomplete.
 
 Usage delivery retains positive exposure with a `platform_exposure` reconciliation case in the same financial transaction.
+Absorbed failed work has an exposure record without a case, because its settlement is final.
 A failed write leaves usage delivery pending and keeps the hold.
 Repeated delivery and recovery retain one exposure record and case for the request.
 Customer credits and financial waivers do not erase provider costs or exposure.
@@ -1502,7 +1573,7 @@ The receipt, Ledger credit, paid order state, and applied event state commit in 
 The order identifies the financial effect independently of the event identifier.
 Duplicate events and concurrent workers produce one receipt and one credit.
 A failed receipt, order, or event write rolls back the Ledger credit.
-Restart recovery retries the retained event.
+A technical failure keeps the event pending and delays its retry by 30 seconds. Other events continue.
 A delayed payment collection event cannot repeat a credit or change a paid order to pending.
 
 The receipt retains gross payment, tax, processor fees, earnings, customer credit, and payout currency separately.
@@ -1664,9 +1735,9 @@ The client treats redirects as failed requests. A redirected transaction creatio
 Offer amounts must be at least 500 cents. The server rejects incomplete processor identities and secrets at startup.
 The selected price must satisfy the retained funding amount and currency before the service credits funds.
 
-The normal service runs event processing before HTTP startup and once per second during operation. It runs checkout delivery on the same schedule when checkout is enabled. Queued checkout delivery waits while checkout is closed.
+The normal service runs event processing when it starts and once per second during operation. It runs checkout delivery separately on the same schedule when checkout is enabled. Queued checkout delivery waits while checkout is closed.
 The worker retains uncertain processor outcomes with a reason and retry time.
-A financial database failure stops HTTP admission. A restart retries retained work without another funding effect.
+A failed checkout or event does not stop HTTP or other payments. See [Reconciliation Failures](#reconciliation-failures).
 Shutdown cancels active processor requests through the shared client.
 The payment database binds to one environment. A different environment requires a separate database.
 
@@ -1848,11 +1919,14 @@ A missing database, failed read, or invalid retained comparison stops the comman
 
 | Signal | Meaning |
 | --- | --- |
-| `unresolved_attempts` | Count and oldest creation time of uncertain provider attempts. |
-| `active_attempts` | Count and oldest creation time of prepared or dispatched attempts. |
+| `unresolved_attempts` | Count and oldest creation time of uncertain provider attempts without a settlement. |
+| `active_attempts` | Count and oldest creation time of prepared or dispatched attempts of open requests. |
 | `pending_usage_deliveries` | Count and oldest creation time of observations awaiting financial delivery. |
 | `unsettled_completed_requests` | Completed requests with held reservations. The timestamp is the oldest request update time. |
 | `open_reconciliation_cases` | Count and oldest creation time of cases without a resolution. |
+| `absorbed_requests` | Count and oldest settlement time of failed requests that settled at zero. |
+| `unresolved_payment_events` | Count and oldest receipt time of payment events that did not pass verification. |
+| `unresolved_checkouts` | Count and oldest creation time of undelivered checkouts with a failed attempt. |
 | `pending_payment_comparisons` | Count and oldest creation time of incomplete payment comparison runs. |
 | `latest_payment_comparisons` | Number of orders with a completed comparison and the oldest selected observation time. |
 | `latest_provider_comparisons` | Number of compared provider scopes and the oldest selected comparison time. |
@@ -1861,7 +1935,7 @@ A missing database, failed read, or invalid retained comparison stops the comman
 | `posted_cents`, `reserved_cents` | Exact totals from the existing Ledger balance reader across billing accounts. |
 | `reconciliation_held_cents` | Total funds held for financial reconciliation. |
 | `unsettled_fraction_usd` | Exact sum of account charge remainders. |
-| `known_platform_exposure_usd` | Exact sum of retained provider costs above request authorization. |
+| `known_platform_exposure_usd` | Exact sum of known provider costs of absorbed requests and of costs above request authorization. |
 | `incomplete_provider_costs` | Number of exposure records whose provider cost remains incomplete. |
 
 A provider scope includes its connection, credential version, supplier account, period, model, operation, and currency.
@@ -2098,7 +2172,7 @@ Its reservation expiry makes held funds spendable and prevents later capture.
 Its refund operation credits a prior usage debit. It does not reverse a funding grant.
 
 F067 defines exact fractional accounting without interpreting `amount_cents` as another unit.
-F068 preserves holds for uncertain provider work without automatic Ledger expiry.
+F068 preserves holds for unresolved provider work without automatic Ledger expiry.
 F069 applies payment reversals separately from refunds of usage debits.
 
 The Ledger integration guide also describes an embedded Go service and a public `Store` interface.
@@ -2289,11 +2363,8 @@ Expiry recovery returns durable `expired` state.
 Neither terminal state permits later consumption.
 GET requests do not change those states.
 
-Known processing failures in this quoted contract can settle without a result publication receipt.
-All attempts must be terminal, complete, and rated within the original bound.
-An unknown attempt keeps the financial outcome unresolved.
+Failed quoted work settles at zero under [Failed Work Settlement](#failed-work-settlement), without a result publication receipt.
 The original exact charge and account cent effect remain separate.
-This policy does not change the existing unquoted failure resolution contract.
 
 The journal CHECK transition accepts only the exact predecessor schema.
 Startup pins one connection and suspends its foreign keys before the migration transaction.

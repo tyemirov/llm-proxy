@@ -385,6 +385,8 @@ Each method reads once without provider dispatch or automatic retries.
 
 The response separates `pending`, `uncertain`, `settled`, and `definitely_undispatched_released` states.
 Only a settled request has an original settlement receipt.
+A failed request with provider work settles with a zero receipt. Its `execution_state` is `failed` or `uncertain`.
+A customer-cancelled request with known usage settles with its measured charge. A request without provider work has no receipt. See [Failed Work Settlement](hosted-billing.md#failed-work-settlement).
 The receipt retains its exact rational charge, posted cents, and settlement time.
 Account fractions can make posted cents differ from the rounded request charge.
 Later credits and corrections remain separate from the original receipt.
@@ -451,8 +453,9 @@ An unconsumed released or expired quote also has no execution ID.
 Only consumption creates an execution identity.
 After result expiry, execution reads return HTTP 410 while quote and financial evidence remain readable.
 
-Known quoted processing failures can settle their actual charge without a successful result.
-Settlement requires complete rated evidence for every terminal attempt within the reserved bound.
-Unknown measurements or dispatch outcomes retain financial uncertainty and the reservation.
+Failed quoted processing settles with a zero charge and returns the complete reservation.
+Customer-cancelled processing with known usage settles with its measured charge. See [Failed Work Settlement](hosted-billing.md#failed-work-settlement).
+Completed processing with unknown or excessive measurements retains financial uncertainty and the reservation.
+An uncertain media result also retains the reservation.
 The original receipt keeps exact rational charges separate from posted integer cents.
 Later credits remain separate from that immutable receipt.
