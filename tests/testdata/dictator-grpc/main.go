@@ -6,7 +6,7 @@ import (
 	"net"
 	"os"
 
-	dictator "github.com/tyemirov/dictator/sdk/go/dictatorspeechv1"
+	dictator "github.com/tyemirov/llm-proxy/internal/dictatorspeech"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"

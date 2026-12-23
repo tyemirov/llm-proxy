@@ -1905,7 +1905,7 @@ paths:
       description: >-
         Hosted access requires an active speech grant and qualified platform credentials.
         Hosted ElevenLabs discovery exposes default premade voices.
-        Hosted Dictator discovery includes only presets and the tenant's retained extracted voices.
+        Dictator discovery includes presets and the tenant's retained extracted voices. It leaves out presets without a compatible model.
         Hosted cursors bind the grant revision and credential version.
         Metadata reads do not create billable attempts.
       tags:
@@ -11646,12 +11646,15 @@ components:
               properties:
                 language:
                   type: string
+                  description: The model `pocket-tts` requires the language of the selected voice.
                   minLength: 1
                 text_format:
                   type: string
+                  description: The model `pocket-tts` accepts only `plain`.
                   enum: [plain, ssml]
                 sample_rate_hz:
                   type: integer
+                  description: The model `pocket-tts` accepts only `24000`.
                   enum: [24000, 48000]
                 max_duration_seconds:
                   type: number
@@ -11882,6 +11885,13 @@ components:
         default_sample_rate:
           type: [integer, "null"]
           minimum: 1
+        compatible_models:
+          type: array
+          description: >-
+            Speech models that the tenant can use with a Dictator voice. Other providers do not return this field.
+            An extracted voice has an empty list when the tenant has no compatible model.
+          uniqueItems: true
+          items: {type: string, minLength: 1}
         description:
           type: [string, "null"]
         category:

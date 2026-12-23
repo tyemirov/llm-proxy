@@ -58,6 +58,7 @@ Extraction returns a tenant voice resource through an output asset.
 Use its `voice_id` for subsequent synthesis.
 Use `qwen3-tts` with an extracted reference voice.
 Use `silero-ru` with a Silero preset voice.
+Use `pocket-tts` with a [Pocket TTS narrator](#pocket-tts-narration).
 The service rejects a voice from an incompatible synthesis engine before upstream submission.
 The selected Whisper model sets the model size for transcription, diarization, subtitles, and voice extraction.
 For example, `whisper-large-v3` selects `large-v3` without a separate size control.
@@ -66,6 +67,84 @@ The transcription domain includes media operations and the separate `dictation` 
 Only offerings with `dictation` can use `/dictate` or `/v1/audio/transcriptions`.
 These endpoints reject a Dictator selection with HTTP 400 before provider execution, including a saved transcription default.
 Download each output separately. Its MIME type and ordinal identify its result role.
+
+## Pocket TTS Narration
+
+The model `pocket-tts` reads text in English (`en`), French (`fr`), Spanish (`es`), and Russian (`ru`) with one female narrator.
+It needs no reference recording.
+Dictator owns the model files, the pronunciation rules, and the pauses.
+
+Read all pages of the voice list. Select the voice with `pocket-tts` in `compatible_models` and the necessary `language`:
+
+```sh
+llm-proxy-client media voices --provider dictator --page-size 100 > voices.json
+jq -r '.voices[] | select(.compatible_models | index("pocket-tts")) | [.language, .voice_id] | @tsv' voices.json
+```
+
+When `next_cursor` is not `null`, read the next page with `--provider dictator` and `--cursor`.
+
+Submit one operation for each recording:
+
+```json
+{
+  "capability": "audio.speech.generate",
+  "provider": "dictator",
+  "model": "pocket-tts",
+  "input": {
+    "voice_id": "voi_0123456789abcdef0123456789abcdef",
+    "text": "Une nuit, quelqu’un frappa à la porte…\n\n« Qui est là ? » demanda-t-elle."
+  },
+  "controls": {
+    "language": "fr",
+    "text_format": "plain",
+    "sample_rate_hz": 24000,
+    "include_timeline": true
+  }
+}
+```
+
+```sh
+llm-proxy-client media submit --idempotency-key story-1-fr < operation.json
+llm-proxy-client media wait --operation-id mop_...
+llm-proxy-client media download --asset-id ast_... > story-1-fr.wav
+```
+
+To use another language, change `voice_id`, `controls.language`, `text`, and the idempotency key.
+The gateway rejects these requests with HTTP 400 before it submits a job:
+
+- `controls.language` is not the language of the selected voice.
+- `text_format` is not `plain`, or the text has a `<speak>` root.
+- `sample_rate_hz` is not `24000`.
+- The text has no letter and no digit.
+
+Keep paragraphs, `…`, `...`, `ё`, and combining stress marks in the text. Dictator uses them for pauses and pronunciation.
+Output 0 is a mono PCM16 WAV recording at 24000 Hz. With `include_timeline`, output 1 is the JSON timeline of the spoken segments.
+`max_duration_seconds` is optional.
+When the model of one language fails, only operations in that language fail. The gateway does not select another speech model.
+
+### Activation Order
+
+The shipped provider catalog contains the `pocket-tts` offering with `enabled: false`.
+Until activation, the gateway rejects this model and leaves its narrators out of the voice list.
+
+1. Update clients that [reject unknown voice fields](provider-voices.md#dictator-voice-models).
+2. Deploy this gateway version to each gateway instance.
+3. Deploy a Dictator release with Pocket TTS.
+4. Run `make test-dictator-pocket-live` against the selected Dictator service. The test enables the offering only in its local gateway.
+5. Set `enabled: true` on the offering in `configs/providers.yml` and deploy again. For hosted access, add the offering to the hosted scope.
+
+If a voice or a recording fails, keep the offering disabled.
+
+To disable the offering after activation:
+
+1. Change each saved speech default that selects `pocket-tts`.
+2. Wait until the accepted `pocket-tts` operations finish.
+3. Deploy the change.
+
+The gateway does not start when a saved default, or a queued or running operation, has no enabled offering.
+Status and asset reads of finished operations continue to work.
+
+`server.dictator_media_operation_workers` sets the number of Dictator operations that run at the same time for all tenants. The shipped value is 1, so the four languages run one after the other.
 
 ## MCP
 
@@ -82,6 +161,7 @@ HTTP and MCP share the same operation store, queue, provider adapter, and idempo
 `make test-mcp` runs all six speech capabilities through authenticated MCP and a local Dictator protocol server.
 That test also compiles the CLI and verifies extraction, wait, and download against the same real gateway.
 `make test-dictator-live` qualifies all six HTTP capabilities against the selected live provider.
+`make test-dictator-pocket-live` qualifies the Pocket TTS narrator in the four languages.
 
 These checks establish destination execution. They do not establish a production consumer switch.
 MediaOps I087 owns direct Dictator transport removal after the bounded switch and consumer acceptance.

@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	dictator "github.com/tyemirov/dictator/sdk/go/dictatorspeechv1"
+	dictator "github.com/tyemirov/llm-proxy/internal/dictatorspeech"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
@@ -28,6 +28,7 @@ import (
 
 type hostedVoiceGRPCFixture struct {
 	dictator.UnimplementedVoiceServiceServer
+	voices      []*dictator.SynthesisVoice
 	calls       atomic.Int64
 	submissions atomic.Int64
 }
@@ -37,6 +38,9 @@ func (upstream *hostedVoiceGRPCFixture) ListSynthesisVoices(ctx context.Context,
 	values, _ := metadata.FromIncomingContext(ctx)
 	if strings.Join(values.Get("authorization"), "") != "Bearer hosted-voice-secret" {
 		return nil, fmt.Errorf("incorrect hosted metadata credential")
+	}
+	if upstream.voices != nil {
+		return &dictator.ListSynthesisVoicesResponse{Voices: upstream.voices}, nil
 	}
 	return &dictator.ListSynthesisVoicesResponse{Voices: []*dictator.SynthesisVoice{
 		{VoiceId: "private-native-preset", DisplayName: "Preset voice", SynthesisEngine: dictator.SynthesisEngine_SYNTHESIS_ENGINE_QWEN3, NativeSampleRateHz: []int32{24000}, DefaultSampleRateHz: 24000},

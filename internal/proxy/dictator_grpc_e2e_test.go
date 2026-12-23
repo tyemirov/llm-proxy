@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/glebarez/sqlite"
-	dictator "github.com/tyemirov/dictator/sdk/go/dictatorspeechv1"
+	dictator "github.com/tyemirov/llm-proxy/internal/dictatorspeech"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
@@ -70,6 +70,7 @@ type dictatorGRPCFixture struct {
 	subtitleRequest      atomic.Pointer[dictator.RenderSubtitlesRequest]
 	extractionRequest    atomic.Pointer[dictator.ExtractReferenceSampleRequest]
 	timelineOverride     atomic.Value
+	narrator             pocketNarratorFixture
 	stopped              sync.Map
 	announced            sync.Map
 }
@@ -121,19 +122,26 @@ func (fixture *dictatorGRPCFixture) ListSynthesisVoices(ctx context.Context, _ *
 	if strings.Join(values.Get("authorization"), "") != "Bearer "+token {
 		return nil, status.Error(codes.Unauthenticated, "invalid token")
 	}
-	return &dictator.ListSynthesisVoicesResponse{Voices: []*dictator.SynthesisVoice{{
+	if voices := fixture.narrator.voices.Load(); voices != nil {
+		return &dictator.ListSynthesisVoicesResponse{Voices: *voices}, nil
+	}
+	return &dictator.ListSynthesisVoicesResponse{Voices: listedDictatorVoices("en", "fr", "es", "ru")}, nil
+}
+
+// Dictator F005 lists the Silero presets and one Pocket TTS narrator per language.
+func listedDictatorVoices(languages ...string) []*dictator.SynthesisVoice {
+	voices := []*dictator.SynthesisVoice{{
 		SynthesisEngine: dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU,
 		LanguageCode:    "ru", VoiceId: "baya", DisplayName: "Baya", IsDefault: true,
 		NativeSampleRateHz: []int32{24000, 48000}, DefaultSampleRateHz: 48000,
-	}, unofferedDictatorVoice("en"), unofferedDictatorVoice("fr"), unofferedDictatorVoice("es"), unofferedDictatorVoice("ru")}}, nil
-}
-
-// Dictator F005 lists one narrator per language for an engine without a gateway offering.
-func unofferedDictatorVoice(language string) *dictator.SynthesisVoice {
-	return &dictator.SynthesisVoice{
-		SynthesisEngine: 4, LanguageCode: language, VoiceId: "narrator", DisplayName: "Narrator", IsDefault: true,
-		NativeSampleRateHz: []int32{24000}, DefaultSampleRateHz: 24000,
+	}}
+	for _, language := range languages {
+		voices = append(voices, &dictator.SynthesisVoice{
+			SynthesisEngine: dictator.SynthesisEngine_SYNTHESIS_ENGINE_POCKET_TTS, LanguageCode: language, VoiceId: "narrator", DisplayName: "Narrator", IsDefault: true,
+			NativeSampleRateHz: []int32{24000}, DefaultSampleRateHz: 24000,
+		})
 	}
+	return voices
 }
 
 func TestDictatorAccountConnectionUsesAuthenticatedGRPC(t *testing.T) {
@@ -709,11 +717,14 @@ func (fixture *dictatorGRPCFixture) SubmitSynthesizeSpeechJob(_ context.Context,
 			return nil, status.Error(codes.InvalidArgument, "wrong extracted synthesis controls")
 		}
 	} else {
-		return nil, status.Error(codes.InvalidArgument, "unknown engine")
+		return fixture.narrator.submit(request)
 	}
 	return &dictator.SubmitSynthesizeSpeechJobResponse{JobId: "private-synthesis", State: dictator.SynthesisJobState_SYNTHESIS_JOB_STATE_QUEUED}, nil
 }
 func (fixture *dictatorGRPCFixture) GetSynthesizeSpeechJob(_ context.Context, request *dictator.GetSynthesizeSpeechJobRequest) (*dictator.GetSynthesizeSpeechJobResponse, error) {
+	if response := fixture.narrator.job(request.JobId, fixture.jobState(request.JobId)); response != nil {
+		return response, nil
+	}
 	return &dictator.GetSynthesizeSpeechJobResponse{JobId: request.JobId, State: dictator.SynthesisJobState(fixture.jobState(request.JobId)), AudioArtifact: &dictator.ArtifactRef{ArtifactId: "private-audio"}, TimelineArtifactId: "private-timeline"}, nil
 }
 func (fixture *dictatorGRPCFixture) SubmitExtractReferenceSampleJob(_ context.Context, request *dictator.ExtractReferenceSampleRequest) (*dictator.SubmitExtractReferenceSampleJobResponse, error) {
@@ -734,6 +745,9 @@ func (fixture *dictatorGRPCFixture) DownloadArtifact(request *dictator.DownloadA
 		"private-timeline":          {"application/json", `{"textSegments":[{"content":"Hello","start":0,"end":1}],"imageCues":[],"voices":[{"id":"private-extracted-sample","label":"private-voice","engine":"qwen3","file":"/srv/private-voices/sample.wav","speaker":"baya"}]}`},
 	}
 	output, ok := outputs[request.ArtifactId]
+	if audio := fixture.narrator.audio(request.ArtifactId); audio != "" {
+		output.mime, output.data, ok = "audio/wav", audio, true
+	}
 	if !ok {
 		return status.Error(codes.NotFound, "artifact missing")
 	}

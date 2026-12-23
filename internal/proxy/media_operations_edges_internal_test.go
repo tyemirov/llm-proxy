@@ -1273,11 +1273,11 @@ func TestMediaVoiceBoundaryFailuresAndPrivateStore(testingInstance *testing.T) {
 		testingInstance.Fatalf("invalid discovery status=%d", response.Code)
 	}
 
-	if persistError := fixture.service.store.persistMediaVoices(context.Background(), fixture.tenant.identifier.string(), ProviderNameXAI, []MediaVoiceProviderRecord{validVoice}); persistError != nil {
+	if persistError := fixture.service.store.persistMediaVoices(context.Background(), fixture.tenant.identifier.string(), ProviderNameXAI, MediaVoiceDiscovery{Voices: []MediaVoiceProviderRecord{validVoice}}); persistError != nil {
 		testingInstance.Fatal(persistError)
 	}
 	voices, listError := fixture.service.store.listMediaVoices(context.Background(), fixture.tenant.identifier.string(), ProviderNameXAI, "")
-	if listError != nil || len(voices) != 1 || voices[0].SampleRates[0] != 24000 {
+	if listError != nil || len(voices) != 1 || string(voices[0].SampleRates) != "[24000,48000]" {
 		testingInstance.Fatalf("voices=%+v error=%v", voices, listError)
 	}
 	voice, voiceError := fixture.service.store.mediaVoice(context.Background(), fixture.tenant.identifier.string(), voices[0].VoiceID)
@@ -1285,7 +1285,7 @@ func TestMediaVoiceBoundaryFailuresAndPrivateStore(testingInstance *testing.T) {
 		testingInstance.Fatalf("voice=%+v error=%v", voice, voiceError)
 	}
 	validVoice.DisplayName = "Updated narrator"
-	if persistError := fixture.service.store.persistMediaVoices(context.Background(), fixture.tenant.identifier.string(), ProviderNameXAI, []MediaVoiceProviderRecord{validVoice}); persistError != nil {
+	if persistError := fixture.service.store.persistMediaVoices(context.Background(), fixture.tenant.identifier.string(), ProviderNameXAI, MediaVoiceDiscovery{Voices: []MediaVoiceProviderRecord{validVoice}}); persistError != nil {
 		testingInstance.Fatal(persistError)
 	}
 	updated, updateError := fixture.service.store.mediaVoice(context.Background(), fixture.tenant.identifier.string(), voice.VoiceID)
@@ -1317,7 +1317,7 @@ func TestMediaVoiceBoundaryFailuresAndPrivateStore(testingInstance *testing.T) {
 	if _, corruptError := fixture.service.store.mediaVoice(context.Background(), fixture.tenant.identifier.string(), corrupt.VoiceID); corruptError == nil {
 		testingInstance.Fatal("corrupt voice accepted")
 	}
-	if _, corruptListError := fixture.service.store.listMediaVoices(context.Background(), fixture.tenant.identifier.string(), ProviderNameXAI, ""); corruptListError == nil {
+	if _, corruptListError := fixture.service.currentMediaVoices(context.Background(), fixture.tenant, ProviderNameXAI, ""); corruptListError == nil {
 		testingInstance.Fatal("corrupt voice list accepted")
 	}
 
@@ -1356,7 +1356,7 @@ func TestMediaVoiceBoundaryFailuresAndPrivateStore(testingInstance *testing.T) {
 	if response.Code != http.StatusInternalServerError {
 		testingInstance.Fatalf("persist failure status=%d", response.Code)
 	}
-	if _, listError := brokenFixture.service.store.listMediaVoices(context.Background(), brokenFixture.tenant.identifier.string(), ProviderNameXAI, ""); listError == nil {
+	if _, listError := brokenFixture.service.currentMediaVoices(context.Background(), brokenFixture.tenant, ProviderNameXAI, ""); listError == nil {
 		testingInstance.Fatal("broken voice list succeeded")
 	}
 	if _, readError := brokenFixture.service.store.mediaVoice(context.Background(), brokenFixture.tenant.identifier.string(), "voi_22222222222222222222222222222222"); readError == nil || readError.Error() != llmproxycontract.ErrorCodeMediaVoiceStore {
@@ -1397,7 +1397,7 @@ func TestMediaVoicePrivateStoreFailures(testingInstance *testing.T) {
 		testingInstance.Run(testCase.name, func(testingInstance *testing.T) {
 			fixture := newMediaOperationInternalFixture(testingInstance)
 			failNthMediaGORMOperation(testingInstance, fixture.database, testCase.operation, "media_voice_records", 1)
-			if persistError := fixture.service.store.persistMediaVoices(context.Background(), fixture.tenant.identifier.string(), ProviderNameDictator, []MediaVoiceProviderRecord{validVoice}); persistError == nil || persistError.Error() != llmproxycontract.ErrorCodeMediaVoiceStore {
+			if persistError := fixture.service.store.persistMediaVoices(context.Background(), fixture.tenant.identifier.string(), ProviderNameDictator, MediaVoiceDiscovery{Voices: []MediaVoiceProviderRecord{validVoice}}); persistError == nil || persistError.Error() != llmproxycontract.ErrorCodeMediaVoiceStore {
 				testingInstance.Fatalf("persist error=%v", persistError)
 			}
 		})

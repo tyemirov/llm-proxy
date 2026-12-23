@@ -6,7 +6,7 @@ import (
 	"math/big"
 	"strconv"
 
-	dictator "github.com/tyemirov/dictator/sdk/go/dictatorspeechv1"
+	dictator "github.com/tyemirov/llm-proxy/internal/dictatorspeech"
 )
 
 type hostedMediaUsageContextKey struct{}

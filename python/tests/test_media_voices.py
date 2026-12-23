@@ -64,8 +64,14 @@ def test_voice_query_rejects_invalid_inputs(arguments: dict) -> None:
         ClientMediaVoiceQuery(**arguments)
 
 
-@pytest.mark.parametrize("changes", [{"voices": None}, {"has_more": None}, {"total_count": True}, {"total_count": -1}, {"next_cursor": None}, {"next_cursor": " "}, {"voices": [VOICE, VOICE]}, {"voices": [{**VOICE, "provider": "other"}]}, {"voices": [{**VOICE, "preview": "https://native.invalid"}]}, {"voices": [{**VOICE, "verified_languages": [{"language": "en"}]}]}, {"voices": [{**VOICE, "default_sample_rate": 24000}]}, {"voices": [{**VOICE, "labels": []}]}])
+@pytest.mark.parametrize("changes", [{"voices": None}, {"has_more": None}, {"total_count": True}, {"total_count": -1}, {"next_cursor": None}, {"next_cursor": " "}, {"voices": [VOICE, VOICE]}, {"voices": [{**VOICE, "provider": "other"}]}, {"voices": [{**VOICE, "preview": "https://native.invalid"}]}, {"voices": [{**VOICE, "verified_languages": [{"language": "en"}]}]}, {"voices": [{**VOICE, "default_sample_rate": 24000}]}, {"voices": [{**VOICE, "labels": []}]}, {"voices": [{**VOICE, "compatible_models": None}]}, {"voices": [{**VOICE, "compatible_models": [" "]}]}, {"voices": [{**VOICE, "private_model": "x"}]}])
 def test_voice_client_rejects_malformed_pages(changes: dict) -> None:
     client = Client(ClientConfig(base_url="https://gateway.example", secret="secret"), opener=lambda *_args, **_kwargs: ClientHTTPResponse(200, json.dumps({**PAGE, **changes})))
     with pytest.raises(LLMProxyTransportError):
         client.get_media_voices(ClientMediaVoiceQuery(provider="elevenlabs"))
+
+
+@pytest.mark.parametrize(("reported", "expected"), [({}, None), ({"compatible_models": []}, ()), ({"compatible_models": ["pocket-tts"]}, ("pocket-tts",))])
+def test_voice_client_preserves_compatible_models(reported: dict, expected: tuple[str, ...] | None) -> None:
+    client = Client(ClientConfig(base_url="https://gateway.example", secret="secret"), opener=lambda *_args, **_kwargs: ClientHTTPResponse(200, json.dumps({**PAGE, "voices": [{**VOICE, **reported}]})))
+    assert client.get_media_voices(ClientMediaVoiceQuery(provider="elevenlabs")).voices[0].compatible_models == expected

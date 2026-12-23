@@ -6,8 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
 
-	dictator "github.com/tyemirov/dictator/sdk/go/dictatorspeechv1"
+	dictator "github.com/tyemirov/llm-proxy/internal/dictatorspeech"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
@@ -25,9 +29,12 @@ type dictatorGRPCProtocol struct {
 	maxAssetBytes int64
 }
 
+// Pocket TTS uses one native preset ID in all languages. Language separates the
+// narrators. The references of other engines do not contain it.
 type dictatorVoiceReference struct {
 	Binding    string                   `json:"binding"`
 	Engine     dictator.SynthesisEngine `json:"engine"`
+	Language   string                   `json:"language,omitempty"`
 	Preset     string                   `json:"preset,omitempty"`
 	Artifact   string                   `json:"artifact,omitempty"`
 	Transcript string                   `json:"transcript,omitempty"`
@@ -49,19 +56,36 @@ func (protocol *dictatorGRPCProtocol) DiscoverVoices(ctx context.Context) ([]Med
 		return nil, fmt.Errorf("discover Dictator voices: %w", err)
 	}
 	result := make([]MediaVoiceProviderRecord, 0, len(response.Voices))
+	listed := make(map[dictatorVoiceReference]bool, len(response.Voices))
 	for _, voice := range response.Voices {
 		if voice.VoiceId == "" || voice.SynthesisEngine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_UNSPECIFIED {
-			return nil, errors.New("invalid Dictator voice")
+			return nil, fmt.Errorf("%w: Dictator voice without an identifier or engine", errProviderVoiceListInvalid)
 		}
 		// Dictator can release an engine before the gateway offers a model for it.
-		if voice.RequiresReferenceAudio || !dictatorEngineOffered(voice.SynthesisEngine) {
+		pocket := voice.SynthesisEngine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_POCKET_TTS
+		if !dictatorEngineOffered(voice.SynthesisEngine) || (voice.RequiresReferenceAudio && !pocket) {
 			continue
 		}
-		reference, _ := json.Marshal(dictatorVoiceReference{Binding: protocol.binding, Engine: voice.SynthesisEngine, Preset: voice.VoiceId})
+		native := dictatorVoiceReference{Binding: protocol.binding, Engine: voice.SynthesisEngine, Preset: voice.VoiceId}
 		rates := make([]int, len(voice.NativeSampleRateHz))
 		for index, rate := range voice.NativeSampleRateHz {
 			rates[index] = int(rate)
 		}
+		if pocket {
+			if voice.VoiceId != dictatorPocketNarrator || !slices.Contains(dictatorPocketLanguages, voice.LanguageCode) {
+				continue
+			}
+			if voice.RequiresReferenceAudio || !voice.IsDefault || voice.DefaultSampleRateHz != dictatorPocketSampleRateHz || !slices.Contains(rates, dictatorPocketSampleRateHz) {
+				return nil, fmt.Errorf("%w: unsupported Dictator narrator for language %s", errProviderVoiceListInvalid, voice.LanguageCode)
+			}
+			native.Language = voice.LanguageCode
+			rates = []int{dictatorPocketSampleRateHz}
+		}
+		if listed[native] {
+			return nil, fmt.Errorf("%w: repeated Dictator voice", errProviderVoiceListInvalid)
+		}
+		listed[native] = true
+		reference, _ := json.Marshal(native)
 		result = append(result, MediaVoiceProviderRecord{Authority: protocol.binding, Provider: protocol.provider, Model: protocol.model, Mode: MediaVoiceModePreset, Language: voice.LanguageCode, DisplayName: voice.DisplayName, Default: voice.IsDefault, SampleRates: rates, DefaultSampleRate: int(voice.DefaultSampleRateHz), ProviderVoiceReference: string(reference)})
 	}
 	return result, nil
@@ -217,8 +241,29 @@ func (protocol *dictatorGRPCProtocol) Submit(ctx context.Context, request dictat
 }
 
 var dictatorSynthesisEngines = map[string]dictator.SynthesisEngine{
-	ModelNameDictatorQwen3TTS: dictator.SynthesisEngine_SYNTHESIS_ENGINE_QWEN3,
-	ModelNameDictatorSileroRU: dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU,
+	ModelNameDictatorPocketTTS: dictator.SynthesisEngine_SYNTHESIS_ENGINE_POCKET_TTS,
+	ModelNameDictatorQwen3TTS:  dictator.SynthesisEngine_SYNTHESIS_ENGINE_QWEN3,
+	ModelNameDictatorSileroRU:  dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU,
+}
+
+const (
+	dictatorPocketNarrator     = "narrator"
+	dictatorPocketSampleRateHz = 24000
+)
+
+var (
+	dictatorPocketLanguages = []string{"en", "es", "fr", "ru"}
+	// Dictator applies this rule to text that is declared as plain. Its white
+	// space and word characters are Unicode characters.
+	dictatorPocketSSML = regexp.MustCompile(`(?i)^\x{FEFF}?[\s\x0B\x1C-\x1F\x{85}\p{Z}]*(?:<[?!][^>]*>[\s\x0B\x1C-\x1F\x{85}\p{Z}]*)*<speak(?:[^\p{L}\p{N}_]|$)`)
+)
+
+// validDictatorPocketSpeech applies the Pocket TTS request rules of Dictator
+// before a job is accepted or submitted.
+func validDictatorPocketSpeech(input dictatorCanonicalInput, controls dictatorCanonicalControls, voice dictatorVoiceReference) bool {
+	return controls.Language == voice.Language && controls.TextFormat == "plain" && controls.SampleRateHz == dictatorPocketSampleRateHz &&
+		!dictatorPocketSSML.MatchString(input.Text) &&
+		strings.ContainsFunc(input.Text, func(character rune) bool { return unicode.IsLetter(character) || unicode.IsNumber(character) })
 }
 
 func dictatorSynthesisEngineForModel(model string) (dictator.SynthesisEngine, bool) {
@@ -249,6 +294,9 @@ func (protocol *dictatorGRPCProtocol) synthesisRequest(input dictatorCanonicalIn
 	engine, modelOK := dictatorSynthesisEngineForModel(protocol.upstreamModel)
 	if !modelOK || reference.Engine != engine {
 		return nil, errors.New("dictator voice is incompatible with the selected synthesis model")
+	}
+	if engine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_POCKET_TTS && !validDictatorPocketSpeech(input, controls, reference) {
+		return nil, errors.New("unsupported Pocket TTS speech")
 	}
 	native := &dictator.SynthesizeSpeechRequest{TextSource: &dictator.SynthesizeSpeechRequest_Text{Text: input.Text}, LanguageCode: controls.Language, SynthesisEngine: engine, SpeakerArtifactId: reference.Artifact, PresetSpeaker: reference.Preset, SpeakerTranscriptText: reference.Transcript, MaxDurationSeconds: controls.MaxDurationSeconds, IncludeTimeline: controls.IncludeTimeline, AudioFormat: &dictator.AudioFormat{Container: dictator.AudioContainer_AUDIO_CONTAINER_WAV, Codec: dictator.AudioCodec_AUDIO_CODEC_PCM_S16LE, SampleRateHz: int32(controls.SampleRateHz), ChannelCount: 1, BitDepth: 16}}
 	switch controls.TextFormat {

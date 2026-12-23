@@ -243,7 +243,7 @@ func TestDictatorAdapterFailureAndPrivacyEdges(t *testing.T) {
 	}
 
 	missingAssetRequest := MediaOperationExecutionRequest{TenantID: fixture.tenant.identifier.string(), Capability: llmproxycontract.MediaCapabilityAudioTranscribe, Input: json.RawMessage(`{"audio_asset_id":"ast_0123456789abcdef0123456789abcdef"}`), Controls: json.RawMessage(`{"detect_language":true}`)}
-	if result := adapter.Execute(context.Background(), missingAssetRequest); result.State != MediaOperationStateFailed || result.ErrorCode != "provider_result_invalid" {
+	if result := adapter.Execute(context.Background(), missingAssetRequest); result.State != MediaOperationStateFailed || result.ErrorCode != errMediaOperationUnavailable.Error() {
 		t.Fatalf("missing asset result=%+v", result)
 	}
 	if _, requestError := adapter.protocolRequest(context.Background(), MediaOperationExecutionRequest{Input: json.RawMessage(`{`)}); requestError == nil {
@@ -405,7 +405,7 @@ func TestDictatorSpeechVoiceResolutionIsTenantAndProviderBound(t *testing.T) {
 	}
 	for _, provider := range []string{ProviderNameXAI, ProviderNameDictator} {
 		voice := MediaVoiceProviderRecord{Provider: provider, Model: ModelNameDictatorQwen3TTS, Mode: MediaVoiceModePreset, Language: "en", DisplayName: provider, SampleRates: []int{24000}, DefaultSampleRate: 24000, ProviderVoiceReference: "native-" + provider}
-		if persistError := fixture.service.store.persistMediaVoices(context.Background(), fixture.tenant.identifier.string(), provider, []MediaVoiceProviderRecord{voice}); persistError != nil {
+		if persistError := fixture.service.store.persistMediaVoices(context.Background(), fixture.tenant.identifier.string(), provider, MediaVoiceDiscovery{Voices: []MediaVoiceProviderRecord{voice}}); persistError != nil {
 			t.Fatal(persistError)
 		}
 		voices, listError := fixture.service.store.listMediaVoices(context.Background(), fixture.tenant.identifier.string(), provider, "")
@@ -419,6 +419,11 @@ func TestDictatorSpeechVoiceResolutionIsTenantAndProviderBound(t *testing.T) {
 		if provider == ProviderNameDictator && (requestError != nil || protocolRequest.Voice == nil || protocolRequest.Voice.ProviderVoiceReference != "native-dictator") {
 			t.Fatalf("Dictator voice request=%+v error=%v", protocolRequest, requestError)
 		}
+		adapter.voiceAuthority = "current connection"
+		if _, requestError := adapter.protocolRequest(context.Background(), requestFor(voices[0].VoiceID)); requestError == nil {
+			t.Fatal("voice without current authority accepted")
+		}
+		adapter.voiceAuthority = ""
 	}
 }
 

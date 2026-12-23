@@ -55,6 +55,9 @@ Playwright clears each output directory before the next run of that suite.
 | `make ci` | Run full CI during deployment or on explicit user request. Check the installed `fwd` runtime, run all portable gates, and require 100% Go statement coverage. Report each gate and the final `CI PASSED` receipt. |
 | `make test-dictator` | Run speech protocol acceptance with local providers and the official client. |
 | `make test-dictator-live` | Run all six speech capabilities against the selected live service. See [Dictator live acceptance](dictator-live-acceptance.md). |
+| `make test-dictator-pocket-live` | Create one Pocket TTS recording in each language with the selected live service. |
+| `make generate-dictator-bindings` | Generate `internal/dictatorspeech` from the pinned schemas in `proto/`. |
+| `make check-dictator-bindings` | Compare `internal/dictatorspeech` with the pinned schemas. `make go-lint` includes this check. |
 | `make test-live-provider-harness` | Save a temporary managed OpenAI connection and route one request through a loopback provider. |
 | `make test-live-providers` | Start a disposable managed tenant, verify every available provider key through the canonical management operation, and run that provider's live text smoke only after verification succeeds; use `LIVE_ENV_FILE=/path/to/env` to load key values. |
 | `make test-live-provider-media` | Verify the selected provider keys, then send paid image requests through configured image input routes. |

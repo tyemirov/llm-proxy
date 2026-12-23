@@ -20,28 +20,33 @@ import (
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 )
 
-// This test qualifies the current gateway against the selected live upstream.
-// Account setup uses the real management API with the local test session issuer.
-func TestDictatorGatewayLiveAcceptance(t *testing.T) {
+// dictatorLiveConnection reads the selected live upstream from the environment.
+func dictatorLiveConnection(t *testing.T) (address, token, tls string) {
+	t.Helper()
 	if os.Getenv("LLM_PROXY_DICTATOR_LIVE_ENABLED") != "1" {
-		t.Skip("run make test-dictator-live to qualify the live speech provider")
+		t.Skip("run make test-dictator-live or make test-dictator-pocket-live to qualify the live speech provider")
 	}
-	required := func(name string) string {
-		t.Helper()
-		value := strings.TrimSpace(os.Getenv(name))
-		if value == "" {
-			t.Fatalf("live acceptance requires %s", name)
-		}
-		return value
-	}
-	address := net.JoinHostPort(required("DICTATOR_GRPC_HOST"), required("DICTATOR_GRPC_PORT"))
-	token := required("DICTATOR_GRPC_AUTH_TOKEN")
-	useTLS, err := strconv.ParseBool(required("DICTATOR_GRPC_USE_TLS"))
+	useTLS, err := strconv.ParseBool(requiredLiveInput(t, "DICTATOR_GRPC_USE_TLS"))
 	if err != nil {
 		t.Fatal("DICTATOR_GRPC_USE_TLS must be a boolean")
 	}
-	tls := strconv.FormatBool(useTLS)
-	audio, err := os.ReadFile(required("LLM_PROXY_DICTATOR_LIVE_WAV_PATH"))
+	return net.JoinHostPort(requiredLiveInput(t, "DICTATOR_GRPC_HOST"), requiredLiveInput(t, "DICTATOR_GRPC_PORT")), requiredLiveInput(t, "DICTATOR_GRPC_AUTH_TOKEN"), strconv.FormatBool(useTLS)
+}
+
+func requiredLiveInput(t *testing.T, name string) string {
+	t.Helper()
+	value := strings.TrimSpace(os.Getenv(name))
+	if value == "" {
+		t.Fatalf("live acceptance requires %s", name)
+	}
+	return value
+}
+
+// This test qualifies the current gateway against the selected live upstream.
+// Account setup uses the real management API with the local test session issuer.
+func TestDictatorGatewayLiveAcceptance(t *testing.T) {
+	address, token, tls := dictatorLiveConnection(t)
+	audio, err := os.ReadFile(requiredLiveInput(t, "LLM_PROXY_DICTATOR_LIVE_WAV_PATH"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +62,7 @@ func TestDictatorGatewayLiveAcceptance(t *testing.T) {
 
 func newDictatorGatewayAcceptanceClient(t *testing.T, catalog *proxy.ProviderCatalog, address, token, tls string) llmproxyclient.Client {
 	t.Helper()
-	configuration := proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir(), MaxAssetBytes: 64 * 1024 * 1024, MediaOperationLifetimeSeconds: 900}
+	configuration := proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir(), UpstreamCapacity: testfixtures.UpstreamCapacity(4, 32), DictatorMediaOperationWorkers: 4, MaxAssetBytes: 64 * 1024 * 1024, MediaOperationLifetimeSeconds: 900}
 	router := newManagementRouterWithDatabasePath(t, configuration, filepath.Join(t.TempDir(), "acceptance.sqlite"))
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)

@@ -1048,6 +1048,8 @@ class ClientMediaVoice:
     high_quality_base_model_ids: tuple[str, ...]
     verified_languages: tuple[ClientMediaVoiceLanguage, ...]
     preview: str | None
+    compatible_models: tuple[str, ...] | None = None
+    """Speech models for a Dictator voice, or None for other providers."""
 
 
 @dataclass(frozen=True)
@@ -1860,9 +1862,10 @@ def _decode_media_voice(value: Any) -> ClientMediaVoice:
         "default_sample_rate",
         "description", "category", "labels", "high_quality_base_model_ids", "verified_languages", "preview",
     }
+    compatible_models = value.get("compatible_models", []) if isinstance(value, dict) else []
     if (
         not isinstance(value, dict)
-        or set(value) != required_fields
+        or set(value) - {"compatible_models"} != required_fields
         or not isinstance(value["voice_id"], str)
         or not MEDIA_VOICE_ID_PATTERN.fullmatch(value["voice_id"])
         or not isinstance(value["provider"], str)
@@ -1880,6 +1883,7 @@ def _decode_media_voice(value: Any) -> ClientMediaVoice:
         or any(value[key] is not None and not isinstance(value[key], str) for key in ("description", "category"))
         or not isinstance(value["labels"], dict) or any(not isinstance(key, str) or not isinstance(label, str) for key, label in value["labels"].items())
         or not isinstance(value["high_quality_base_model_ids"], list) or any(not isinstance(model, str) or not model.strip() for model in value["high_quality_base_model_ids"])
+        or not isinstance(compatible_models, list) or any(not isinstance(model, str) or not model.strip() for model in compatible_models)
         or not isinstance(value["verified_languages"], list)
         or not _valid_voice_preview(value["preview"], value["voice_id"], 0)
     ):
@@ -1905,6 +1909,7 @@ def _decode_media_voice(value: Any) -> ClientMediaVoice:
         default_sample_rate=value["default_sample_rate"],
         description=value["description"], category=value["category"], labels=dict(value["labels"]),
         high_quality_base_model_ids=tuple(value["high_quality_base_model_ids"]), verified_languages=tuple(languages), preview=value["preview"],
+        compatible_models=tuple(compatible_models) if "compatible_models" in value else None,
     )
 
 

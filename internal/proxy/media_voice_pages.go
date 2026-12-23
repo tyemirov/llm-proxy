@@ -57,6 +57,9 @@ func (service *mediaOperationService) mediaVoiceCollectionHandler() gin.HandlerF
 		}
 		discovery, err := service.voiceProviders[query.Provider].DiscoverMediaVoices(readContext, tenant, nativeQuery)
 		if err != nil {
+			if errors.Is(err, errProviderVoiceListInvalid) {
+				service.logger.Warnw("provider voice list rejected", "provider", query.Provider, "error", err)
+			}
 			if !errors.Is(err, errHostedAuthorityDenied) && err.Error() != llmproxycontract.ErrorCodeMediaVoiceInvalid && err.Error() != llmproxycontract.ErrorCodeMediaVoiceProviderRefused {
 				err = errors.New(llmproxycontract.ErrorCodeMediaVoiceProvider)
 			}
@@ -72,7 +75,7 @@ func (service *mediaOperationService) mediaVoiceCollectionHandler() gin.HandlerF
 			writeMediaVoiceError(c, errors.New(llmproxycontract.ErrorCodeMediaVoiceProvider))
 			return
 		}
-		if err := service.store.persistMediaVoices(c.Request.Context(), tenant, query.Provider, discovery.Voices); err != nil {
+		if err := service.store.persistMediaVoices(c.Request.Context(), tenant, query.Provider, discovery); err != nil {
 			writeMediaVoiceError(c, err)
 			return
 		}
@@ -93,7 +96,7 @@ func (service *mediaOperationService) mediaVoiceCollectionHandler() gin.HandlerF
 				voices = append(voices, voice)
 			}
 		} else {
-			voices, err = service.store.listMediaVoices(c.Request.Context(), tenant, query.Provider, discovery.Authority)
+			voices, err = service.currentMediaVoices(c.Request.Context(), requestTenant, query.Provider, discovery.Authority)
 			if err != nil {
 				writeMediaVoiceError(c, err)
 				return
@@ -145,10 +148,20 @@ func pageMediaVoiceSnapshot(voices []mediaVoiceResponse, query MediaVoiceQuery) 
 		count := len(filtered)
 		total = &count
 	}
+	// A page token covers every voice before the page. A change in the earlier
+	// pages makes the token stale.
+	token := func(end int) string {
+		earlier := make([]string, end)
+		for index := range earlier {
+			earlier[index] = filtered[index].VoiceID
+		}
+		return strconv.Itoa(end) + ":" + mediaSHA256Hex([]byte(strings.Join(earlier, "\n")))
+	}
 	offset := 0
 	if query.PageToken != "" {
-		value, err := strconv.Atoi(query.PageToken)
-		if err != nil || value < 0 || value > len(filtered) {
+		position, _, _ := strings.Cut(query.PageToken, ":")
+		value, err := strconv.Atoi(position)
+		if err != nil || value < 1 || value > len(filtered) || query.PageToken != token(value) {
 			return nil, "", nil, errors.New(llmproxycontract.ErrorCodeMediaVoiceInvalid)
 		}
 		offset = value
@@ -156,7 +169,7 @@ func pageMediaVoiceSnapshot(voices []mediaVoiceResponse, query MediaVoiceQuery) 
 	end := min(offset+query.PageSize, len(filtered))
 	next := ""
 	if end < len(filtered) {
-		next = strconv.Itoa(end)
+		next = token(end)
 	}
 	return filtered[offset:end], next, total, nil
 }
