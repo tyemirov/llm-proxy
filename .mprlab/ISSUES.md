@@ -3308,6 +3308,16 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [x] [I389] (P2) Use a controlled clock in the media deadline tests.
+  Evidence (2026-12-23): `TestMediaOperationDeadlineBeforeDispatchFailsAsNotStarted` stopped a CI job after 10 minutes. The operation had a deadline of 50 milliseconds. On a slow runner, the deadline passed during a database read. The service then failed the operation correctly and did not call the adapter, but the test waited for that call without a limit.
+  `TestHostedMediaUndispatchedOutcomesKeepFundsConsistent` had the same limit and failed after five seconds.
+  Requirements:
+  - Start the deadline interval of the first test only after the adapter waits.
+  - Accept a deadline before or after the adapter call in the hosted test, because the outcome is the same.
+  - Keep production code unchanged.
+  Resolution (2026-12-23): The first test uses the controlled clock of `testing/synctest`. The hosted test waits for the adapter only in the cancellation and shutdown scenarios.
+  Validation: With an expired deadline, both previous tests fail. The new hosted test passes with it. Both tests pass in 90 repeated runs under load with the race detector.
+
 - [ ] [I381] (P1) Alert the operator about uncredited payments and held customer funds.
   A payment that LLM Proxy cannot credit stays in `reconciliation_required` and retries every 30 seconds without a log entry. The financial signals do not count these events or undelivered checkouts. No repository workflow or deployment resource runs `hosted-financial-signals`, `reconcile-payments`, or `reconcile-provider-costs` on a schedule. The operator learns about a paid order without credit only from the customer.
   A credit also requires the `transaction.completed` event. Paddle stops its delivery retries after about two days.

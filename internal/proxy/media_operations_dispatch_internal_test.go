@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
@@ -64,24 +65,33 @@ func waitForAdapterEntry(t *testing.T, entered <-chan struct{}) {
 	}
 }
 
+// The controlled clock advances only when the adapter waits, so slow database
+// reads cannot use the time before the deadline.
 func TestMediaOperationDeadlineBeforeDispatchFailsAsNotStarted(t *testing.T) {
-	fixture := newMediaOperationInternalFixture(t)
-	record := fixture.queuedRecord(t, time.Now().UTC().Add(50*time.Millisecond))
-	gates := make(chan *upstreamDispatchGate, 1)
-	fixture.useContextAdapter(func(ctx context.Context, request MediaOperationExecutionRequest) MediaOperationExecutionResult {
-		gates <- request.dispatch
-		<-ctx.Done()
-		return MediaOperationExecutionResult{State: MediaOperationStateUncertain, ErrorCode: errMediaOperationUnavailable.Error()}
+	synctest.Test(t, func(t *testing.T) {
+		fixture := newMediaOperationInternalFixture(t)
+		pool, err := fixture.database.DB()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pool.Close()
+		record := fixture.queuedRecord(t, time.Now().UTC().Add(50*time.Millisecond))
+		gates := make(chan *upstreamDispatchGate, 1)
+		fixture.useContextAdapter(func(ctx context.Context, request MediaOperationExecutionRequest) MediaOperationExecutionResult {
+			gates <- request.dispatch
+			<-ctx.Done()
+			return MediaOperationExecutionResult{State: MediaOperationStateUncertain, ErrorCode: errMediaOperationUnavailable.Error()}
+		})
+		fixture.service.runOperation("deadline-worker", record.OperationID)
+		gate := <-gates
+		response, err := fixture.service.store.publicResponse(context.Background(), fixture.tenant.identifier.string(), record.OperationID)
+		if err != nil || response.State != MediaOperationStateFailed || response.Error == nil || response.Error.Code != llmproxycontract.ErrorCodeMediaOperationNotStarted {
+			t.Fatalf("response=%+v error=%v", response, err)
+		}
+		if err := gate.open(context.Background()); !errors.Is(err, errUpstreamDispatchSealed) {
+			t.Fatalf("expired operation dispatch error=%v", err)
+		}
 	})
-	fixture.service.runOperation("deadline-worker", record.OperationID)
-	gate := <-gates
-	response, err := fixture.service.store.publicResponse(context.Background(), fixture.tenant.identifier.string(), record.OperationID)
-	if err != nil || response.State != MediaOperationStateFailed || response.Error == nil || response.Error.Code != llmproxycontract.ErrorCodeMediaOperationNotStarted {
-		t.Fatalf("response=%+v error=%v", response, err)
-	}
-	if err := gate.open(context.Background()); !errors.Is(err, errUpstreamDispatchSealed) {
-		t.Fatalf("expired operation dispatch error=%v", err)
-	}
 }
 
 func TestMediaOperationShutdownBeforeDispatchRequeuesAndFencesWorker(t *testing.T) {
