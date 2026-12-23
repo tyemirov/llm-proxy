@@ -6,6 +6,14 @@ All notable changes to this project will be documented in this file.
 
 - Fixed the Dictator voice list. Dictator release `26.1223.84711` added the Pocket TTS voices, and `GET /model/v1/voices?provider=dictator` then returned `502` with `media_voice_provider_error`.
   The gateway now leaves out voices of speech engines that it does not offer and returns the other Dictator voices.
+- Added the speech model `pocket-tts` through Dictator. One female narrator reads English, French, Spanish, and Russian without a reference recording. `silero-ru` stays the default speech model.
+  The provider catalog ships this offering with `enabled: false`. See the [activation order](docs/speech-workflows.md#activation-order).
+- Added `compatible_models` to each Dictator voice in `GET /model/v1/voices` and `GET /model/v1/voices/{voice_id}`. It lists the speech models that the tenant can use with the voice. Voices of other providers do not change.
+  Upgrade note: earlier Go and Python client releases reject this field. Update clients that read Dictator voices before you deploy the gateway.
+- Changed the Dictator voice list to return only presets that Dictator lists at that time and that have an available speech model. Before, a removed preset stayed in the list and the gateway accepted speech with it.
+  A Dictator voice cursor now returns `400` when the earlier pages changed. Before, the next page could skip a voice.
+- Changed `GET /model/v1/capabilities` for tenants with prepaid access. It now lists only the models of the tenant's grant.
+- Replaced the retired Dictator Go SDK with bindings from the pinned Speech v1 schemas. `make check-dictator-bindings` compares them.
 - Fixed an outage that a blocked log caused. When the container runtime stopped its read of the log, each request waited forever, but `/healthz` still returned `200`.
   Log calls now use a bounded queue in memory and never wait for standard error. The service reports the number of lost entries with the message `log entries lost`.
   `/healthz` now returns `503` with the reason `log_output` when the log is blocked, and with the reason `database` when the database fails. Requests continue when the log is blocked.

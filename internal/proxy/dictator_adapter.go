@@ -139,7 +139,7 @@ func (adapter *dictatorMediaOperationAdapter) Validate(_ context.Context, reques
 func (adapter *dictatorMediaOperationAdapter) Execute(requestContext context.Context, request MediaOperationExecutionRequest) MediaOperationExecutionResult {
 	protocolRequest, requestError := adapter.protocolRequest(requestContext, request)
 	if requestError != nil {
-		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: "provider_result_invalid"}
+		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()}
 	}
 	observation, submitError := adapter.protocol.Submit(requestContext, protocolRequest)
 	if submitError != nil {
@@ -255,7 +255,7 @@ func (adapter *dictatorMediaOperationAdapter) protocolRequest(requestContext con
 	}
 	if input.VoiceID != "" {
 		voice, voiceError := adapter.store.providerMediaVoice(requestContext, request.TenantID, input.VoiceID)
-		if voiceError != nil || voice.Provider != adapter.provider {
+		if voiceError != nil || voice.Provider != adapter.provider || voice.Authority != adapter.voiceAuthority {
 			return dictatorProtocolRequest{}, errors.New(llmproxycontract.ErrorCodeMediaVoiceNotFound)
 		}
 		protocolRequest.Voice = &voice

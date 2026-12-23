@@ -54,6 +54,38 @@ Missing inputs and failed operations fail the target.
 Routine CI skips the live test.
 `make test-dictator` exercises the same acceptance assertions with a local protocol fixture.
 
+## Pocket TTS Narrator
+
+`make test-dictator-pocket-live` uses the same connection variables and does not need `LLM_PROXY_DICTATOR_LIVE_WAV_PATH`.
+The test starts the same local gateway and submits four real jobs at the same time.
+It covers these results:
+
+- Four different voice IDs, one for each language, from a list with one voice on each page.
+- One successful operation for the English, French, Spanish, and Russian text.
+- A mono PCM16 WAV recording at 24000 Hz that contains sound.
+- A timeline in the correct order that contains the submitted words and ends inside the recording.
+
+To keep the recordings, set the Go test output arguments:
+
+```sh
+make test-dictator-pocket-live DICTATOR_LIVE_TEST_ARGS='-artifacts -outputdir=/absolute/output/directory'
+```
+
+### Acceptance Record: 2026-12-23
+
+The gateway used the F137 source on top of revision `73340067`.
+Dictator used revision `b9844e6` on a local Mac with the CPU and the pinned models. The production service was not part of this test.
+The gateway and Dictator each ran four jobs at the same time. All four languages passed in 11 seconds.
+
+| Language | Recording | Correlation with the approved F005 recording |
+| --- | --- | --- |
+| English | 30.00 seconds | 0.9999 |
+| French | 27.60 seconds | 0.9987 |
+| Spanish | 33.36 seconds | 1.0000 |
+| Russian | 32.08 seconds | 1.0000 |
+
+The approved recordings came from the GPU service. The durations are equal, so the narrator and the pace did not change.
+
 ## Acceptance Record: 2026-09-15
 
 The selected MediaOps environment supplied the existing service connection.

@@ -48,10 +48,9 @@ func TestHostedMediaUndispatchedOutcomesKeepFundsConsistent(t *testing.T) {
 				defer close(done)
 				fixture.worker.runOperation("undispatched-media-worker", fixture.operationID)
 			}()
-			select {
-			case <-entered:
-			case <-time.After(5 * time.Second):
-				t.Fatal("media operation did not reach the adapter")
+			// The deadline can pass before the adapter call. The outcome is the same.
+			if scenario.name != "deadline" {
+				waitForAdapterEntry(t, entered)
 			}
 			switch scenario.name {
 			case "cancel":

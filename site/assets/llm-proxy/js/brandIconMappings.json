@@ -59,6 +59,7 @@
     "xai-stt": "xai",
     "whisper": "openai",
     "qwen3": "qwen-color",
-    "silero": null
+    "silero": null,
+    "pocket-tts": null
   }
 }

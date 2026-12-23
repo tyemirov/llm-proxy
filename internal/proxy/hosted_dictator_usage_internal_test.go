@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	dictator "github.com/tyemirov/dictator/sdk/go/dictatorspeechv1"
+	dictator "github.com/tyemirov/llm-proxy/internal/dictatorspeech"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"google.golang.org/grpc"
 )

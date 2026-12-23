@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -42,7 +43,22 @@ func TestMediaVoiceClientPreservesPagesAndRejectsMalformedObservations(t *testin
 	if _, err := client.GetMediaVoice(t.Context(), result.Voices[0].VoiceID); err != nil {
 		t.Fatal(err)
 	}
+	if result.Voices[0].CompatibleModels != nil {
+		t.Fatalf("unreported models=%v", result.Voices[0].CompatibleModels)
+	}
+	reportedModels := func(models string) string {
+		return strings.TrimSuffix(observedVoiceJSON, "}") + `,"compatible_models":` + models + `}`
+	}
+	for models, expected := range map[string][]string{`["pocket-tts"]`: {"pocket-tts"}, `[]`: {}} {
+		body.Store(reportedModels(models))
+		voice, err := client.GetMediaVoice(t.Context(), result.Voices[0].VoiceID)
+		if err != nil || voice.CompatibleModels == nil || !slices.Equal(voice.CompatibleModels, expected) {
+			t.Fatalf("models=%s voice=%+v error=%v", models, voice, err)
+		}
+	}
 	variants := []string{
+		reportedModels(`[" "]`),
+		reportedModels(`["pocket-tts",null]`),
 		strings.Replace(observedVoiceJSON, `"language":null`, `"language":""`, 1),
 		strings.Replace(observedVoiceJSON, `"sample_rates":[]`, `"sample_rates":null`, 1),
 		strings.Replace(observedVoiceJSON, `"default_sample_rate":null`, `"default_sample_rate":24000`, 1),

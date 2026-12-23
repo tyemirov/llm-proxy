@@ -31,7 +31,7 @@ Neither checkout changed during this audit.
 
 | Requirement | Current source evidence | Acceptance status |
 | --- | --- | --- |
-| Released Dictator SDK | `go.mod` selects `sdk/go/dictatorspeechv1 v1.11.0`. | The production adapter imports this SDK. |
+| Dictator Speech v1 bindings | `internal/dictatorspeech` contains Go code from the pinned schemas in `proto/`. | The production adapter imports this package. `make check-dictator-bindings` compares it with the schemas. |
 | Account connection and tenant assignment | `internal/proxy/dictator_grpc.go` and `dictator_account.go` use the saved address, token, TLS setting, and assignment. | Public HTTP tests exercise authenticated gRPC and account isolation. |
 | Six speech capabilities | `internal/proxy/dictator_grpc_protocol.go` submits transcription, diarization, alignment, subtitles, synthesis, and extraction jobs. | `TestDictatorAccountConnectionUsesAuthenticatedGRPC` exercises all six through the official client. |
 | Assets and voices | `dictator_grpc_protocol.go` verifies artifact bytes. `media_voices.go` stores tenant voices and private provider references. | Tests cover voice extraction, private identifiers, exact SRT, and synthesis timelines. |

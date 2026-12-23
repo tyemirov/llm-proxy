@@ -35,7 +35,7 @@ check-format:
 
 lint: go-lint python-lint frontend-lint
 
-go-lint:
+go-lint: check-dictator-bindings
 	$(GO) vet ./...
 	$(GO) run honnef.co/go/tools/cmd/staticcheck@latest ./...
 	$(GO) run github.com/gordonklaus/ineffassign@latest ./...
@@ -428,6 +428,18 @@ test-image-discovery: frontend-dependencies
 test-media-cli:
 	$(GO) test ./llm-proxy-client -run '^TestMedia' -count=1
 
+# proto/README.md names the source revision of the Dictator schemas.
+BUF ?= $(GO) run github.com/bufbuild/buf/cmd/buf@v1.75.0
+DICTATOR_BINDINGS := internal/dictatorspeech
+.PHONY: generate-dictator-bindings check-dictator-bindings
+generate-dictator-bindings:
+	$(BUF) generate
+
+check-dictator-bindings:
+	@generated="$$(mktemp -d)" && $(BUF) generate --output "$$generated" && \
+	diff -r "$$generated/$(DICTATOR_BINDINGS)" $(DICTATOR_BINDINGS) || \
+	{ echo 'The Dictator bindings differ from proto/. Run make generate-dictator-bindings.' >&2; exit 1; }
+
 .PHONY: test-dictator
 test-dictator: frontend-dependencies
 	$(GO) test ./internal/proxy -run '^TestDictator' -count=1
@@ -604,6 +616,11 @@ generate-public-pages:
 # Supply the selected upstream credentials and a spoken 'hello world' WAV fixture.
 test-dictator-live: frontend-dependencies
 	LLM_PROXY_DICTATOR_LIVE_ENABLED=1 $(GO) test ./internal/proxy -run '^TestDictatorGatewayLiveAcceptance$$' -count=1 -v -timeout=20m
+
+.PHONY: test-dictator-pocket-live
+# Supply the selected upstream credentials. Set DICTATOR_LIVE_TEST_ARGS to keep the recordings.
+test-dictator-pocket-live: frontend-dependencies
+	LLM_PROXY_DICTATOR_LIVE_ENABLED=1 $(GO) test ./internal/proxy -run '^TestDictatorPocketLiveAcceptance$$' -count=1 -v -timeout=20m $(DICTATOR_LIVE_TEST_ARGS)
 
 .PHONY: test-fal-images
 test-fal-images: frontend-dependencies

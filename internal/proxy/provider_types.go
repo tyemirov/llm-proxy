@@ -42,6 +42,8 @@ const (
 	ModelNameDictatorQwen3TTS = "qwen3-tts"
 	// ModelNameDictatorSileroRU selects the Silero native gRPC engine.
 	ModelNameDictatorSileroRU = "silero-ru"
+	// ModelNameDictatorPocketTTS selects the Pocket TTS native gRPC engine.
+	ModelNameDictatorPocketTTS = "pocket-tts"
 )
 
 const (

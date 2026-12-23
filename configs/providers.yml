@@ -461,6 +461,10 @@ families:
       publisher: mprlab
       label: Silero
       weight_access: open_weights
+    - id: pocket-tts
+      publisher: mprlab
+      label: Pocket TTS
+      weight_access: open_weights
     - id: gpt-image
       publisher: openai
       label: GPT Image
@@ -1342,6 +1346,14 @@ models:
       publisher: mprlab
       family: silero
       version: silero-ru
+      operations:
+        - speech_generation
+      media_inputs: []
+    - id: pocket-tts
+      enabled: true
+      publisher: mprlab
+      family: pocket-tts
+      version: pocket-tts
       operations:
         - speech_generation
       media_inputs: []
@@ -9890,6 +9902,20 @@ providers:
               unavailable_reason: Dictator server prices are not available from the provider contract.
               source: https://github.com/tyemirov/dictator
               last_verified: '2026-09-10'
+        - model: pocket-tts
+          enabled: false
+          created: 1797984000
+          upstream_model: pocket-tts
+          transport: speech
+          operations:
+            - speech_generation
+          default_operations: []
+          prices:
+            - operation: speech_generation
+              available: false
+              unavailable_reason: Dictator server prices are not available from the provider contract.
+              source: https://github.com/tyemirov/dictator
+              last_verified: '2026-12-23'
         - model: silero-ru
           created: 1788998400
           upstream_model: silero-ru

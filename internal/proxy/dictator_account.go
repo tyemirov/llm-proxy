@@ -123,6 +123,13 @@ func (adapter *accountDictatorAdapter) DiscoverMediaVoices(ctx context.Context, 
 	return bound.DiscoverMediaVoices(ctx, tenantID, query)
 }
 
+// SpeaksMediaVoice reports whether an upstream model uses the engine of a voice.
+func (adapter *accountDictatorAdapter) SpeaksMediaVoice(upstreamModel, providerVoiceReference string) bool {
+	engine, offered := dictatorSynthesisEngineForModel(upstreamModel)
+	var voice dictatorVoiceReference
+	return offered && decodeExactDictatorJSON([]byte(providerVoiceReference), &voice) == nil && voice.Engine == engine
+}
+
 func (adapter *accountDictatorAdapter) MediaVoiceAuthority(ctx context.Context, tenant string) (string, error) {
 	reference, err := adapter.store.credentialReference(ctx, tenant, providerID(adapter.provider))
 	if err != nil {

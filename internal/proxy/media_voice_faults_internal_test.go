@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"gorm.io/gorm"
@@ -124,6 +127,29 @@ func TestMediaVoicePageBoundaryFailures(t *testing.T) {
 			}
 			read(path, want)
 		})
+	}
+}
+
+func TestMediaVoicePageTokenCoversEveryEarlierVoice(t *testing.T) {
+	voices := func(identifiers ...string) []mediaVoiceResponse {
+		listed := make([]mediaVoiceResponse, len(identifiers))
+		for index, identifier := range identifiers {
+			listed[index] = mediaVoiceResponse{VoiceID: identifier, DisplayName: "Narrator"}
+		}
+		return listed
+	}
+	query := MediaVoiceQuery{MediaVoiceQuery: llmproxycontract.MediaVoiceQuery{PageSize: 3}}
+	_, token, _, err := pageMediaVoiceSnapshot(voices("b", "c", "d", "e"), query)
+	if err != nil || token == "" {
+		t.Fatalf("token=%q error=%v", token, err)
+	}
+	query.PageToken = token
+	if page, _, _, err := pageMediaVoiceSnapshot(voices("b", "c", "d", "f"), query); err != nil || len(page) != 1 || page[0].VoiceID != "f" {
+		t.Fatalf("page after a later change=%+v error=%v", page, err)
+	}
+	// One voice left the first page and another voice joined it.
+	if page, _, _, err := pageMediaVoiceSnapshot(voices("a", "b", "d", "e"), query); err == nil {
+		t.Fatalf("stale page=%+v", page)
 	}
 }
 
@@ -279,5 +305,33 @@ func TestMediaVoiceNativeCredentialBoundary(t *testing.T) {
 	adapter.provider.identifier = providerID("xai")
 	if _, err := adapter.DiscoverMediaVoices(t.Context(), fixture.tenant.identifier.string(), MediaVoiceQuery{}); err == nil {
 		t.Fatal("incomplete native connection accepted")
+	}
+}
+
+func TestMediaVoiceListRecordsInvalidProviderVoices(t *testing.T) {
+	for name, scenario := range map[string]struct {
+		cause    error
+		recorded string
+	}{
+		"invalid list":    {cause: fmt.Errorf("%w: repeated Dictator voice", errProviderVoiceListInvalid), recorded: "invalid provider voice list: repeated Dictator voice"},
+		"provider failed": {cause: errors.New("dial private-host:50051")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newMediaOperationInternalFixture(t)
+			core, logs := observer.New(zap.WarnLevel)
+			fixture.service.logger = zap.New(core).Sugar()
+			fixture.service.voiceProviders = map[string]MediaVoiceProvider{"dictator": dictatorVoiceBoundary{&dictatorMediaOperationAdapter{protocol: &controlledDictatorProtocol{voicesError: scenario.cause}}}}
+			voiceBoundaryHTTP(t, fixture)(llmproxycontract.MediaVoicesPath+"?provider=dictator", http.StatusBadGateway)
+			entries := logs.FilterMessage("provider voice list rejected").All()
+			if scenario.recorded == "" {
+				if len(entries) != 0 {
+					t.Fatalf("private cause recorded: %+v", entries)
+				}
+				return
+			}
+			if len(entries) != 1 || entries[0].ContextMap()["error"] != scenario.recorded || entries[0].ContextMap()["provider"] != "dictator" {
+				t.Fatalf("entries=%+v", entries)
+			}
+		})
 	}
 }

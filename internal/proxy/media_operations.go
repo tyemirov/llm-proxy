@@ -554,6 +554,10 @@ func (service *mediaOperationService) capabilitiesHandler() gin.HandlerFunc {
 				if capability == "" || adapter == nil {
 					continue
 				}
+				settings := requestTenant.providerSettings[providerID(offering.Provider)]
+				if settings.hostedGrantID != "" && !prepaidOffers(settings.hostedOfferings, offering.Model, operation) {
+					continue
+				}
 				provider, providerError := service.providers.forTenant(requestTenant).resolveProvider(offering.Provider, "")
 				if providerError != nil || !service.mediaOperationCredentialAvailable(requestTenant, provider, adapter) {
 					continue

@@ -1,0 +1,16 @@
+# Go bindings for the pinned Dictator Speech v1 schemas. See proto/README.md.
+version: v2
+inputs:
+  - directory: proto
+managed:
+  enabled: true
+  override:
+    - file_option: go_package
+      value: github.com/tyemirov/llm-proxy/internal/dictatorspeech;dictatorspeech
+plugins:
+  - local: [go, run, google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11]
+    out: .
+    opt: module=github.com/tyemirov/llm-proxy
+  - local: [go, run, google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2]
+    out: .
+    opt: module=github.com/tyemirov/llm-proxy

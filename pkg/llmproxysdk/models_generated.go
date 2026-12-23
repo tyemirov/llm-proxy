@@ -635,6 +635,7 @@ type MediaVoice struct {
 	Default                 bool                 `json:"default"`
 	SampleRates             []int64              `json:"sample_rates"`
 	DefaultSampleRate       Field[int64]         `json:"default_sample_rate"`
+	CompatibleModels        Field[[]string]      `json:"compatible_models,omitzero"`
 	Description             Field[string]        `json:"description"`
 	Category                Field[string]        `json:"category"`
 	Labels                  map[string]string    `json:"labels"`

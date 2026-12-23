@@ -2294,13 +2294,14 @@ public struct MediaVoice: Codable, Sendable, Equatable {
     public var `default`: Bool
     public var `sampleRates`: [Int64]
     public var `defaultSampleRate`: Nullable<Int64>
+    public var `compatibleModels`: Presence<[String]>
     public var `description`: Nullable<String>
     public var `category`: Nullable<String>
     public var `labels`: [String: String]
     public var `highQualityBaseModelIds`: [String]
     public var `verifiedLanguages`: [MediaVoiceLanguage]
     public var `preview`: Nullable<String>
-    public init(`voiceId`: String, `provider`: String, `mode`: MediaVoiceMode, `language`: Nullable<String>, `displayName`: String, `default`: Bool, `sampleRates`: [Int64], `defaultSampleRate`: Nullable<Int64>, `description`: Nullable<String>, `category`: Nullable<String>, `labels`: [String: String], `highQualityBaseModelIds`: [String], `verifiedLanguages`: [MediaVoiceLanguage], `preview`: Nullable<String>) {
+    public init(`voiceId`: String, `provider`: String, `mode`: MediaVoiceMode, `language`: Nullable<String>, `displayName`: String, `default`: Bool, `sampleRates`: [Int64], `defaultSampleRate`: Nullable<Int64>, `description`: Nullable<String>, `category`: Nullable<String>, `labels`: [String: String], `highQualityBaseModelIds`: [String], `verifiedLanguages`: [MediaVoiceLanguage], `preview`: Nullable<String>, `compatibleModels`: Presence<[String]> = .omitted) {
         self.`voiceId` = `voiceId`
         self.`provider` = `provider`
         self.`mode` = `mode`
@@ -2309,6 +2310,7 @@ public struct MediaVoice: Codable, Sendable, Equatable {
         self.`default` = `default`
         self.`sampleRates` = `sampleRates`
         self.`defaultSampleRate` = `defaultSampleRate`
+        self.`compatibleModels` = `compatibleModels`
         self.`description` = `description`
         self.`category` = `category`
         self.`labels` = `labels`
@@ -2326,13 +2328,14 @@ public struct MediaVoice: Codable, Sendable, Equatable {
         self.`default` = try container.decode(Bool.self, forKey: WireKey("default"))
         self.`sampleRates` = try container.decode([Int64].self, forKey: WireKey("sample_rates"))
         self.`defaultSampleRate` = try container.decode(Nullable<Int64>.self, forKey: WireKey("default_sample_rate"))
+        self.`compatibleModels` = try container.presence([String].self, "compatible_models", nullable: false)
         self.`description` = try container.decode(Nullable<String>.self, forKey: WireKey("description"))
         self.`category` = try container.decode(Nullable<String>.self, forKey: WireKey("category"))
         self.`labels` = try container.decode([String: String].self, forKey: WireKey("labels"))
         self.`highQualityBaseModelIds` = try container.decode([String].self, forKey: WireKey("high_quality_base_model_ids"))
         self.`verifiedLanguages` = try container.decode([MediaVoiceLanguage].self, forKey: WireKey("verified_languages"))
         self.`preview` = try container.decode(Nullable<String>.self, forKey: WireKey("preview"))
-        let known = Set(["voice_id","provider","mode","language","display_name","default","sample_rates","default_sample_rate","description","category","labels","high_quality_base_model_ids","verified_languages","preview"])
+        let known = Set(["voice_id","provider","mode","language","display_name","default","sample_rates","default_sample_rate","compatible_models","description","category","labels","high_quality_base_model_ids","verified_languages","preview"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("MediaVoice: undeclared property") }
     }
     public func encode(to encoder: any Encoder) throws {
@@ -2345,6 +2348,7 @@ public struct MediaVoice: Codable, Sendable, Equatable {
         try container.encode(`default`, forKey: WireKey("default"))
         try container.encode(`sampleRates`, forKey: WireKey("sample_rates"))
         try container.encode(`defaultSampleRate`, forKey: WireKey("default_sample_rate"))
+        try container.encodePresence(`compatibleModels`, "compatible_models", nullable: false)
         try container.encode(`description`, forKey: WireKey("description"))
         try container.encode(`category`, forKey: WireKey("category"))
         try container.encode(`labels`, forKey: WireKey("labels"))

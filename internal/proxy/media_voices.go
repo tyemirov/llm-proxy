@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +31,16 @@ type MediaVoiceProvider interface {
 	MediaVoiceAuthority(context.Context, string) (string, error)
 	DiscoverMediaVoices(context.Context, string, MediaVoiceQuery) (MediaVoiceDiscovery, error)
 }
+
+// mediaVoiceModelProvider is a MediaVoiceProvider whose voices each work with
+// some of its speech models.
+type mediaVoiceModelProvider interface {
+	SpeaksMediaVoice(upstreamModel, providerVoiceReference string) bool
+}
+
+// errProviderVoiceListInvalid identifies a voice list that contradicts the
+// provider contract. Its cause contains no private provider data.
+var errProviderVoiceListInvalid = errors.New("invalid provider voice list")
 
 // MediaVoiceDiscovery contains voices and the current private connection authority.
 // MediaVoiceQuery is the validated source query. PageToken is private.
@@ -83,16 +94,19 @@ type mediaVoiceRecord struct {
 	UpdatedAt              time.Time
 }
 
+// CompatibleModels is nil, and absent from the JSON response, when the provider
+// does not report compatible models.
 type mediaVoiceResponse struct {
 	llmproxycontract.MediaVoiceMetadata
-	VoiceID           string  `json:"voice_id"`
-	Provider          string  `json:"provider"`
-	Mode              string  `json:"mode"`
-	Language          *string `json:"language"`
-	DisplayName       string  `json:"display_name"`
-	Default           bool    `json:"default"`
-	SampleRates       []int   `json:"sample_rates"`
-	DefaultSampleRate *int    `json:"default_sample_rate"`
+	VoiceID           string   `json:"voice_id"`
+	Provider          string   `json:"provider"`
+	Mode              string   `json:"mode"`
+	Language          *string  `json:"language"`
+	DisplayName       string   `json:"display_name"`
+	Default           bool     `json:"default"`
+	SampleRates       []int    `json:"sample_rates"`
+	DefaultSampleRate *int     `json:"default_sample_rate"`
+	CompatibleModels  []string `json:"compatible_models,omitzero"`
 }
 
 type mediaVoiceCollectionResponse struct {
@@ -109,7 +123,7 @@ func (service *mediaOperationService) mediaVoiceHandler() gin.HandlerFunc {
 		_, record, voiceError := service.currentMediaVoice(ginContext.Request.Context(), requestTenant, ginContext.Param("voice_id"))
 		var voice mediaVoiceResponse
 		if voiceError == nil {
-			voice, voiceError = publicMediaVoice(record)
+			voice, voiceError = service.tenantMediaVoice(requestTenant, record)
 		}
 		if voiceError != nil {
 			writeMediaVoiceError(ginContext, voiceError)
@@ -119,10 +133,70 @@ func (service *mediaOperationService) mediaVoiceHandler() gin.HandlerFunc {
 	}
 }
 
-func (store *mediaOperationStore) persistMediaVoices(requestContext context.Context, tenantID string, provider string, discovered []MediaVoiceProviderRecord) error {
+// tenantMediaVoice adds the models that the tenant can use with a voice. A preset
+// is not available when the provider offers speech models and none of them fits.
+// An extracted voice belongs to the tenant and stays available. A provider without
+// a speech model still serves its voices as metadata.
+func (service *mediaOperationService) tenantMediaVoice(requestTenant tenant, record mediaVoiceRecord) (mediaVoiceResponse, error) {
+	voice, err := publicMediaVoice(record)
+	provider, reportsModels := service.voiceProviders[record.Provider].(mediaVoiceModelProvider)
+	if err != nil || !reportsModels {
+		return voice, err
+	}
+	settings := requestTenant.providerSettings[providerID(record.Provider)]
+	voice.CompatibleModels = []string{}
+	speechOffered := false
+	for _, offering := range service.catalog.catalog.offerings {
+		if offering.Provider != record.Provider || !slices.Contains(offering.Operations, ModelOperationSpeechGeneration) {
+			continue
+		}
+		speechOffered = true
+		authorized := settings.hostedGrantID == "" || prepaidOffers(settings.hostedOfferings, offering.Model, ModelOperationSpeechGeneration)
+		if authorized && provider.SpeaksMediaVoice(offering.ProviderModel, record.ProviderVoiceReference) {
+			voice.CompatibleModels = append(voice.CompatibleModels, offering.Model)
+		}
+	}
+	if speechOffered && len(voice.CompatibleModels) == 0 && record.Mode == MediaVoiceModePreset {
+		return mediaVoiceResponse{}, errors.New(llmproxycontract.ErrorCodeMediaVoiceNotFound)
+	}
+	slices.Sort(voice.CompatibleModels)
+	return voice, nil
+}
+
+// currentMediaVoices returns the voices of one authority. It leaves out presets
+// without a compatible model.
+func (service *mediaOperationService) currentMediaVoices(requestContext context.Context, requestTenant tenant, provider, authority string) ([]mediaVoiceResponse, error) {
+	records, err := service.store.listMediaVoices(requestContext, requestTenant.identifier.string(), provider, authority)
+	if err != nil {
+		return nil, err
+	}
+	voices := make([]mediaVoiceResponse, 0, len(records))
+	for _, record := range records {
+		voice, err := service.tenantMediaVoice(requestTenant, record)
+		if err != nil && err.Error() == llmproxycontract.ErrorCodeMediaVoiceNotFound {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		voices = append(voices, voice)
+	}
+	return voices, nil
+}
+
+// persistMediaVoices stores the discovered voices. A complete list also withdraws
+// the presets that it does not contain. A withdrawn preset has no authority, so
+// a tenant cannot read or use it. It keeps its identifier for a later list.
+func (store *mediaOperationStore) persistMediaVoices(requestContext context.Context, tenantID string, provider string, discovery MediaVoiceDiscovery) error {
 	now := store.now()
 	return store.database.WithContext(requestContext).Transaction(func(transaction *gorm.DB) error {
-		for _, voice := range discovered {
+		if !discovery.NativePage {
+			current := mediaVoiceRecord{TenantID: tenantID, Provider: provider, Authority: discovery.Authority, Mode: MediaVoiceModePreset}
+			if withdrawError := transaction.Model(&mediaVoiceRecord{}).Where(&current, "TenantID", "Provider", "Authority", "Mode").UpdateColumn("authority", "").Error; withdrawError != nil {
+				return errors.New(llmproxycontract.ErrorCodeMediaVoiceStore)
+			}
+		}
+		for _, voice := range discovery.Voices {
 			if _, createError := persistMediaVoice(transaction, tenantID, provider, voice, now); createError != nil {
 				if createError.Error() == llmproxycontract.ErrorCodeMediaVoiceProvider {
 					return createError
@@ -216,20 +290,12 @@ func newMediaVoiceRecord(tenantID string, provider string, voice MediaVoiceProvi
 	}, nil
 }
 
-func (store *mediaOperationStore) listMediaVoices(requestContext context.Context, tenantID string, provider string, authority string) ([]mediaVoiceResponse, error) {
+func (store *mediaOperationStore) listMediaVoices(requestContext context.Context, tenantID string, provider string, authority string) ([]mediaVoiceRecord, error) {
 	var records []mediaVoiceRecord
 	if queryError := store.database.WithContext(requestContext).Where("tenant_id = ? AND provider = ? AND authority = ?", tenantID, provider, authority).Order("mode, display_name, voice_id").Find(&records).Error; queryError != nil {
 		return nil, errors.New(llmproxycontract.ErrorCodeMediaVoiceStore)
 	}
-	voices := make([]mediaVoiceResponse, 0, len(records))
-	for _, record := range records {
-		voice, responseError := publicMediaVoice(record)
-		if responseError != nil {
-			return nil, responseError
-		}
-		voices = append(voices, voice)
-	}
-	return voices, nil
+	return records, nil
 }
 
 func (store *mediaOperationStore) mediaVoice(requestContext context.Context, tenantID string, voiceID string) (mediaVoiceResponse, error) {

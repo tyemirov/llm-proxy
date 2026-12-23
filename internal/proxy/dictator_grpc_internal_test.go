@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	dictator "github.com/tyemirov/dictator/sdk/go/dictatorspeechv1"
+	dictator "github.com/tyemirov/llm-proxy/internal/dictatorspeech"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -235,6 +235,14 @@ func TestDictatorJobAndVoiceBindingAtSDKBoundary(t *testing.T) {
 }
 
 func TestDictatorVoiceDiscoveryListsOfferedEngines(t *testing.T) {
+	const pocket = dictator.SynthesisEngine_SYNTHESIS_ENGINE_POCKET_TTS
+	narrator := func(language string, change func(*dictator.SynthesisVoice)) *dictator.SynthesisVoice {
+		voice := &dictator.SynthesisVoice{VoiceId: "narrator", LanguageCode: language, DisplayName: "Narrator " + language, SynthesisEngine: pocket, IsDefault: true, NativeSampleRateHz: []int32{24000}, DefaultSampleRateHz: 24000}
+		if change != nil {
+			change(voice)
+		}
+		return voice
+	}
 	const silero, qwen3, unspecified, unoffered = dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU, dictator.SynthesisEngine_SYNTHESIS_ENGINE_QWEN3, dictator.SynthesisEngine_SYNTHESIS_ENGINE_UNSPECIFIED, dictator.SynthesisEngine(99)
 	for _, scenario := range []struct {
 		name     string
@@ -249,6 +257,15 @@ func TestDictatorVoiceDiscoveryListsOfferedEngines(t *testing.T) {
 		{name: "a missing voice identifier is malformed", voices: []*dictator.SynthesisVoice{{SynthesisEngine: silero}}, rejected: true},
 		{name: "a missing voice identifier is malformed with reference audio", voices: []*dictator.SynthesisVoice{{SynthesisEngine: qwen3, RequiresReferenceAudio: true}}, rejected: true},
 		{name: "an unspecified engine is malformed with reference audio", voices: []*dictator.SynthesisVoice{{VoiceId: "clone", SynthesisEngine: unspecified, RequiresReferenceAudio: true}}, rejected: true},
+		{name: "one narrator per language", voices: []*dictator.SynthesisVoice{narrator("en", nil), narrator("fr", nil), narrator("es", nil), narrator("ru", nil)}, listed: []string{"Narrator en", "Narrator fr", "Narrator es", "Narrator ru"}},
+		{name: "other narrators and languages are not offered", voices: []*dictator.SynthesisVoice{narrator("en", nil), narrator("de", nil), narrator("fr", func(voice *dictator.SynthesisVoice) { voice.VoiceId = "storyteller" })}, listed: []string{"Narrator en"}},
+		{name: "a narrator that is not the default is malformed", voices: []*dictator.SynthesisVoice{narrator("en", func(voice *dictator.SynthesisVoice) { voice.IsDefault = false })}, rejected: true},
+		{name: "a narrator with another sample rate is malformed", voices: []*dictator.SynthesisVoice{narrator("en", func(voice *dictator.SynthesisVoice) { voice.DefaultSampleRateHz = 48000 })}, rejected: true},
+		{name: "a narrator without the supported sample rate is malformed", voices: []*dictator.SynthesisVoice{narrator("en", func(voice *dictator.SynthesisVoice) { voice.NativeSampleRateHz = []int32{48000} })}, rejected: true},
+		{name: "a narrator that requires reference audio is malformed", voices: []*dictator.SynthesisVoice{narrator("en", func(voice *dictator.SynthesisVoice) { voice.RequiresReferenceAudio = true })}, rejected: true},
+		{name: "a narrator offers only the supported sample rate", voices: []*dictator.SynthesisVoice{narrator("en", func(voice *dictator.SynthesisVoice) { voice.NativeSampleRateHz = []int32{24000, 48000} })}, listed: []string{"Narrator en"}},
+		{name: "a repeated narrator is malformed", voices: []*dictator.SynthesisVoice{narrator("en", nil), narrator("en", nil)}, rejected: true},
+		{name: "a repeated preset is malformed", voices: []*dictator.SynthesisVoice{{VoiceId: "baya", SynthesisEngine: silero}, {VoiceId: "baya", SynthesisEngine: silero}}, rejected: true},
 		{name: "a missing voice identifier is malformed without an offering", voices: []*dictator.SynthesisVoice{{SynthesisEngine: unoffered}}, rejected: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
@@ -263,6 +280,9 @@ func TestDictatorVoiceDiscoveryListsOfferedEngines(t *testing.T) {
 			var listed []string
 			for _, voice := range discovered {
 				listed = append(listed, voice.DisplayName)
+				if strings.HasPrefix(voice.DisplayName, "Narrator") && !slices.Equal(voice.SampleRates, []int{24000}) {
+					t.Fatalf("narrator sample rates=%v", voice.SampleRates)
+				}
 			}
 			if !slices.Equal(listed, scenario.listed) {
 				t.Fatalf("listed voices=%v, want %v", listed, scenario.listed)

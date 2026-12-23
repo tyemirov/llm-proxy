@@ -2,7 +2,7 @@ package proxy
 
 import (
 	"context"
-	dictator "github.com/tyemirov/dictator/sdk/go/dictatorspeechv1"
+	dictator "github.com/tyemirov/llm-proxy/internal/dictatorspeech"
 	"google.golang.org/grpc"
 )
 

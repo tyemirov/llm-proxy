@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -103,17 +104,20 @@ type MediaCapabilityRoute struct {
 	Limits     []json.RawMessage `json:"limits"`
 }
 
-// MediaVoice is one tenant-owned public synthesis voice.
+// MediaVoice is one tenant-owned public synthesis voice. CompatibleModels names
+// the speech models that the tenant can use with a Dictator voice. It is nil for
+// other providers.
 type MediaVoice struct {
 	llmproxycontract.MediaVoiceMetadata
-	VoiceID           string  `json:"voice_id"`
-	Provider          string  `json:"provider"`
-	Mode              string  `json:"mode"`
-	Language          *string `json:"language"`
-	DisplayName       string  `json:"display_name"`
-	Default           bool    `json:"default"`
-	SampleRates       []int   `json:"sample_rates"`
-	DefaultSampleRate *int    `json:"default_sample_rate"`
+	VoiceID           string   `json:"voice_id"`
+	Provider          string   `json:"provider"`
+	Mode              string   `json:"mode"`
+	Language          *string  `json:"language"`
+	DisplayName       string   `json:"display_name"`
+	Default           bool     `json:"default"`
+	SampleRates       []int    `json:"sample_rates"`
+	DefaultSampleRate *int     `json:"default_sample_rate"`
+	CompatibleModels  []string `json:"compatible_models,omitzero"`
 }
 
 // MediaVoiceQuery selects one provider voice page.
@@ -312,7 +316,7 @@ func validMediaVoice(voice MediaVoice) bool {
 	if !validMediaVoicePreview(voice.Preview, voice.VoiceID, 0) {
 		return false
 	}
-	for _, model := range voice.HighQualityBaseModelIDs {
+	for _, model := range slices.Concat(voice.HighQualityBaseModelIDs, voice.CompatibleModels) {
 		if strings.TrimSpace(model) == "" {
 			return false
 		}

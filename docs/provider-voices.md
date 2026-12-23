@@ -25,7 +25,7 @@ Use only `provider` and `cursor` for a continuation request.
 The encrypted cursor retains the first-page query and private native page token.
 It binds the page to the tenant, provider, account authority, and catalog revision.
 It expires after 15 minutes.
-An invalid or stale cursor returns `400` before native discovery.
+An invalid cursor, or a cursor for an obsolete account authority or catalog revision, returns `400` before native discovery.
 
 A missing count uses `total_count: null`.
 The final page uses `has_more: false` and `next_cursor: null`.
@@ -48,6 +48,34 @@ Dictator discovery includes preset voices and retained extracted voices under th
 A Dictator server can list voices for a speech engine that the gateway does not offer. The gateway leaves these voices out of the list and returns the other voices.
 Its local pages support name search, name sorting, direction, page size, and total count.
 Dictator rejects provider-specific category, voice type, and creation-time filters.
+
+## Dictator Voice Models
+
+Each Dictator voice has a `compatible_models` field. Voices of other providers do not have this field.
+The field lists the speech models that the tenant can use with the voice:
+
+| Voice | `language` | `compatible_models` |
+| --- | --- | --- |
+| Pocket TTS narrator | `en`, `es`, `fr`, or `ru` | `["pocket-tts"]` |
+| Silero preset | `ru` | `["silero-ru"]` |
+| Extracted voice | The language of the recording | `["qwen3-tts"]` |
+
+The gateway uses only enabled provider offerings. A hosted tenant sees only the models of its grant.
+A preset without a compatible model is not in the list, and its detail read returns `404`.
+An extracted voice stays available. Its field is an empty list when the tenant has no compatible model.
+A provider definition without a speech offering returns all its voices with an empty list.
+
+The Pocket TTS narrator has the same display name in the four languages. Each language has its own voice ID.
+Use `language` and `compatible_models` to select a voice. Do not select it by name or by position in the list.
+The four IDs stay the same after a new discovery read, a restart, and a second read of the page.
+The list contains only the presets that Dictator returns at that time. Extracted voices come from the tenant's retained records.
+When a list read no longer contains a preset, its detail read returns `404` and the gateway rejects speech with it. A queued operation with that preset fails with `media_operation_unavailable`, and a running operation continues.
+Before the tenant reads the list again, the gateway uses the result of the last read. If Dictator returns the preset again, it has the same voice ID.
+If the earlier pages change between two reads, the cursor is stale and returns `400`. Start again from the first page.
+The gateway rejects a complete list with a repeated voice or an unsupported narrator, and returns `502`. The log message `provider voice list rejected` contains the cause.
+
+A client that rejects unknown response fields must accept `compatible_models` before it reads Dictator voices.
+Go and Python client releases before this change reject the field.
 
 ## Hosted Voice Access
 
@@ -110,6 +138,7 @@ Invalid native responses return a sanitized `502` response.
 The Go client uses `GetMediaVoices` with `MediaVoiceQuery` and returns `MediaVoicePage`.
 The Python client uses `get_media_voices` with `ClientMediaVoiceQuery` and returns `ClientMediaVoicePage`.
 Both clients preserve all page and voice observations.
+`MediaVoice.CompatibleModels` is `nil` and `ClientMediaVoice.compatible_models` is `None` for a provider that does not return the field.
 The CLI `media voices` command accepts the same query fields as flags and prints the complete page.
 
 Local tests use the real gateway, local HTTP and gRPC servers, and both official clients.

@@ -3308,6 +3308,16 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [x] [I389] (P2) Use a controlled clock in the media deadline tests.
+  Evidence (2026-12-23): `TestMediaOperationDeadlineBeforeDispatchFailsAsNotStarted` stopped a CI job after 10 minutes. The operation had a deadline of 50 milliseconds. On a slow runner, the deadline passed during a database read. The service then failed the operation correctly and did not call the adapter, but the test waited for that call without a limit.
+  `TestHostedMediaUndispatchedOutcomesKeepFundsConsistent` had the same limit and failed after five seconds.
+  Requirements:
+  - Start the deadline interval of the first test only after the adapter waits.
+  - Accept a deadline before or after the adapter call in the hosted test, because the outcome is the same.
+  - Keep production code unchanged.
+  Resolution (2026-12-23): The first test uses the controlled clock of `testing/synctest`. The hosted test waits for the adapter only in the cancellation and shutdown scenarios.
+  Validation: With an expired deadline, both previous tests fail. The new hosted test passes with it. Both tests pass in 90 repeated runs under load with the race detector.
+
 - [ ] [I381] (P1) Alert the operator about uncredited payments and held customer funds.
   A payment that LLM Proxy cannot credit stays in `reconciliation_required` and retries every 30 seconds without a log entry. The financial signals do not count these events or undelivered checkouts. No repository workflow or deployment resource runs `hosted-financial-signals`, `reconcile-payments`, or `reconcile-provider-costs` on a schedule. The operator learns about a paid order without credit only from the customer.
   A credit also requires the `transaction.completed` event. Paddle stops its delivery retries after about two days.
@@ -5991,7 +6001,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Local HTTP tests reproduced provider_error on a confirmed block and now verify diagnosis, redaction, stream failures and replay without a second submission. Focused race tests, operation and OpenAPI checks, SDK synchronization, generated documentation checks and Go vet passed. Updated the Swift enum and client rollout guidance.
   Blocked: Independent review of the four shared error codes and closed-enum client compatibility remains pending. This side conversation disallows independent agents.
 
-- [ ] [F137] {F005@Dictator} Expose Pocket TTS voice discovery and speech generation through Dictator in four languages.
+- [x] [F137] {F005@Dictator} Expose Pocket TTS voice discovery and speech generation through Dictator in four languages.
   Goal:
   A tenant can discover the same female narrator in English, French, Spanish, and Russian, select a voice by language, and retrieve the recording through the LLM Proxy API.
   Dictator F005 supplies the models, narrator data, text preparation, and pacing. LLM Proxy owns access, voice IDs, durable operations, and tenant assets.
@@ -6049,6 +6059,12 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Against a matching F005 test build, discover each voice and submit its version of `The Blue Door` through the public API. Poll `GET /model/v1/operations/{operation_id}` and download each result through `GET /model/v1/assets/{asset_id}/content`.
   - Verify the native engine, language, preset, preserved text, WAV header, duration, and optional timeline boundaries. Compare each recording with the corresponding F005 sample for narrator identity and pace.
   - Exercise concurrent languages, replay, restart, cancellation, and a missing language model. Verify one job per accepted request, isolated audio, correct usage, and continued service for unaffected languages.
+  Resolution (2026-12-23): The provider catalog contains the offering `dictator/pocket-tts` with `enabled: false`, because activation is a separate operation. The gateway uses Go bindings from the pinned Speech v1 schemas. Each language has its own stable voice ID, and Dictator voices report `compatible_models`. Requests that Dictator does not support stop before a job starts.
+  A complete voice list withdraws presets that Dictator no longer returns. Detail reads and speech then reject these presets. Hosted capabilities list only the models of the grant.
+  `compatible_models` is present only for Dictator voices, because released Go and Python clients reject unknown voice fields. Clients that read Dictator voices need an update before the gateway deployment.
+  Validation: Tests of discovery, speech, concurrent languages, replay, restart, cancellation, a missing model, and hosted grants pass, and every changed Go statement is covered. The gateway created `The Blue Door` in the four languages with a local Dictator service at revision `b9844e6`. The recordings have the duration of the approved F005 recordings and a correlation of at least 0.998. The production service was not part of this test.
+  An independent review found withdrawn presets that stayed usable, a cursor that skipped a voice, SSML after Unicode white space, and tests that ran one job at a time. The fixes have regression tests.
+  Limitation: The gateway does not start when a saved speech default, or a queued or running operation, has no enabled offering. Change these defaults and finish accepted operations before you disable the offering.
 
 - [x] [F136] Add Nano Banana 3 generation and editing.
   Implemented 2026-12-20. Tenant image generation and editing now support `gemini/gemini-nano-banana-3`. Keep the existing `openai/gpt-image-2.6-sunburst` and existing defaults. See [image controls](../docs/request-execution.md).
