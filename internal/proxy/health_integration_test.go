@@ -1,18 +1,38 @@
 package proxy
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 )
 
-func TestPublicHealthChecksDatastoreWithoutUsage(t *testing.T) {
+// healthLogCore returns the current state of a log destination from Sync.
+type healthLogCore struct {
+	zapcore.Core
+	failure *atomic.Pointer[error]
+}
+
+func (core healthLogCore) With(fields []zap.Field) zapcore.Core {
+	return healthLogCore{core.Core.With(fields), core.failure}
+}
+
+func (core healthLogCore) Sync() error {
+	if failure := core.failure.Load(); failure != nil {
+		return *failure
+	}
+	return nil
+}
+
+func TestPublicHealthChecksDatastoreAndLogOutputWithoutUsage(t *testing.T) {
 	management := ManagementConfiguration{
 		TAuthURL: "http://localhost", ProxyOrigin: "http://localhost",
 		PublicOrigin: "http://localhost", UIOrigins: []string{"http://localhost"},
@@ -46,8 +66,9 @@ func TestPublicHealthChecksDatastoreWithoutUsage(t *testing.T) {
 		t.Fatalf("invalid OAuth startup error=%v", err)
 	}
 	core, logs := observer.New(zap.InfoLevel)
+	var logFailure atomic.Pointer[error]
 	var store *managedTenantStore
-	router, err := buildRouterWithStoreForTest(t, config, zap.New(core).Sugar(), func(configuration ManagementConfiguration, providers *providerRegistry) (*managedTenantStore, error) {
+	router, err := buildRouterWithStoreForTest(t, config, zap.New(healthLogCore{core, &logFailure}).Sugar(), func(configuration ManagementConfiguration, providers *providerRegistry) (*managedTenantStore, error) {
 		var openError error
 		store, openError = newManagedTenantStore(configuration, providers)
 		return store, openError
@@ -76,6 +97,14 @@ func TestPublicHealthChecksDatastoreWithoutUsage(t *testing.T) {
 	if logs.Len() != 0 {
 		t.Fatalf("successful probe logs: %+v", logs.All())
 	}
+	blocked := errors.New("log destination is blocked")
+	logFailure.Store(&blocked)
+	check(http.StatusServiceUnavailable, `{"reason":"log_output","status":"unavailable"}`)
+	if failed := logs.FilterMessage("health probe failed").FilterField(zap.String("reason", healthReasonLogOutput)); failed.Len() != 1 {
+		t.Fatalf("missing log output evidence: %+v", logs.All())
+	}
+	logFailure.Store(nil)
+	check(http.StatusOK, `{"status":"ok"}`)
 	database := store.database.(*gormManagedTenantDatabase).database
 	var count int64
 	if err := database.Model(&managedUsageEventRecord{}).Count(&count).Error; err != nil || count != 0 {
@@ -88,8 +117,8 @@ func TestPublicHealthChecksDatastoreWithoutUsage(t *testing.T) {
 	if err := connection.Close(); err != nil {
 		t.Fatal(err)
 	}
-	check(http.StatusServiceUnavailable, `{"status":"unavailable"}`)
-	if logs.FilterMessage("health probe failed").Len() != 1 {
+	check(http.StatusServiceUnavailable, `{"reason":"database","status":"unavailable"}`)
+	if logs.FilterMessage("health probe failed").FilterField(zap.String("reason", healthReasonDatabase)).Len() != 1 {
 		t.Fatal("missing failed probe evidence")
 	}
 }

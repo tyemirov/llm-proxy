@@ -1054,6 +1054,7 @@ func executeRootCommand(t *testing.T, arguments ...string) error {
 	rootCmd.SetArgs(arguments)
 	_, executeError := rootCmd.ExecuteC()
 	rootCmd.SetArgs(nil)
+	rootCmd.SilenceErrors, rootCmd.SilenceUsage = false, false
 	resetConfigFlag(t)
 	runtimeConfiguration = proxy.Configuration{}
 	publicCapabilityConfiguration = publicCapabilityAPIConfiguration{}
