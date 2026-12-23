@@ -106,8 +106,12 @@ func newPublicationRecoveryFixture(t *testing.T, failure string) publicationReco
 			}
 		}
 	})
-	if failure == "receipt" {
-		if err := fixture.database.database.Exec("CREATE TRIGGER reject_publication_receipt BEFORE UPDATE OF result_published_at ON managed_journal_request_records BEGIN SELECT RAISE(ABORT, 'controlled_result_receipt_failure'); END").Error; err != nil {
+	statement, rejected := map[string]string{
+		"lock":    "BEFORE UPDATE OF state ON managed_journal_request_records WHEN OLD.state = 'completed' AND NEW.state = 'completed'",
+		"receipt": "BEFORE UPDATE OF result_published_at ON managed_journal_request_records",
+	}[failure]
+	if rejected {
+		if err := fixture.database.database.Exec("CREATE TRIGGER reject_publication " + statement + " BEGIN SELECT RAISE(ABORT, 'controlled_result_publication_failure'); END").Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -115,8 +119,8 @@ func newPublicationRecoveryFixture(t *testing.T, failure string) publicationReco
 	if strings.Contains(body, "funded result") || strings.Contains(body, "controlled_") {
 		t.Fatalf("publication failure exposed a result or private details: %s", body)
 	}
-	if failure == "receipt" {
-		if err := fixture.database.database.Exec("DROP TRIGGER reject_publication_receipt").Error; err != nil {
+	if rejected {
+		if err := fixture.database.database.Exec("DROP TRIGGER reject_publication").Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -181,6 +185,13 @@ func (fixture publicationRecoveryFixture) recover(t *testing.T, result string) {
 		}
 		restarted.Close()
 	}
+}
+
+// A publication that cannot take the database writer leaves no response file.
+func TestHostedResultPublicationLockFailurePreservesFunds(t *testing.T) {
+	fixture := newPublicationRecoveryFixture(t, "lock")
+	fixture.assertRetained(t, fixture.state(t))
+	fixture.recover(t, "file")
 }
 
 func TestHostedResultPublicationRecoveryWriteFailuresPreserveFunds(t *testing.T) {
