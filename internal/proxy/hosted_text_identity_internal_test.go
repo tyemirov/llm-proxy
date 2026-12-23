@@ -1,8 +1,10 @@
 package proxy
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -403,6 +405,11 @@ func newHostedIdentityHTTPServer(t *testing.T, database *gormManagedTenantDataba
 
 func newHostedIdentityHTTPHandler(t *testing.T, database *gormManagedTenantDatabase, upstreamURL, responseRoot string, configure ...func(*hostedTextRequestDependencies)) (*gin.Engine, *managementService, *providerRouter) {
 	t.Helper()
+	return newHostedIdentityHTTPHandlerWithClient(t, database, dispatchGateHTTPDoer{next: http.DefaultClient}, upstreamURL, responseRoot, configure...)
+}
+
+func newHostedIdentityHTTPHandlerWithClient(t *testing.T, database *gormManagedTenantDatabase, client HTTPDoer, upstreamURL, responseRoot string, configure ...func(*hostedTextRequestDependencies)) (*gin.Engine, *managementService, *providerRouter) {
+	t.Helper()
 	providers := internalManagementProviderRegistry()
 	definition := providers.definitions[providerID("openai")]
 	for identifier, transport := range definition.transports {
@@ -419,7 +426,7 @@ func newHostedIdentityHTTPHandler(t *testing.T, database *gormManagedTenantDatab
 	if err != nil {
 		t.Fatal(err)
 	}
-	upstream := newProviderRouter(NewOpenAIClient(http.DefaultClient, NewEndpoints()), newOpenAICompatibleChatClient(http.DefaultClient), newGeminiInteractionsClient(http.DefaultClient), newAnthropicMessagesClient(http.DefaultClient))
+	upstream := newProviderRouter(NewOpenAIClient(client, NewEndpoints()), newOpenAICompatibleChatClient(client), newGeminiInteractionsClient(client), newAnthropicMessagesClient(client))
 	key, err := service.store.providerKeyCipher.encryptConnection(rand.Reader, platformCredentialReference("platform-journal", 1), "openai", CatalogCredentialAPIKey, "sk-platform-pinned")
 	if err != nil {
 		t.Fatal(err)
@@ -435,8 +442,8 @@ func newHostedIdentityHTTPHandler(t *testing.T, database *gormManagedTenantDatab
 	for _, apply := range configure {
 		apply(&dependencies)
 	}
-	upstream.hostedText, err = newHostedTextRequests(t.Context(), dependencies)
-	if err != nil {
+	upstream.hostedText = newHostedTextRequests(dependencies)
+	if err := recoverHostedTestRequests(t.Context(), upstream.hostedText); err != nil {
 		t.Fatal(err)
 	}
 	router := gin.New()
@@ -468,4 +475,9 @@ func fixedHostedCompletionAdmission(reserve journalReservation) func(*gorm.DB, m
 	return func(transaction *gorm.DB, request managedJournalRequestRecord, _ hostedCompletionIntent) error {
 		return reserve(transaction, request)
 	}
+}
+
+// recoverHostedTestRequests runs the financial pass that a process runs first.
+func recoverHostedTestRequests(ctx context.Context, service *hostedTextRequests) error {
+	return errors.Join(service.recoverExecutions(ctx), service.database.reconcileHostedFunds(ctx, service.now().UTC()))
 }

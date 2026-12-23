@@ -30,9 +30,12 @@ func rejectFundedJournalAdmission(t *testing.T, fixture fundsAdmissionFixture, s
 }
 
 func TestHostedJournalAdmissionWriteFailuresPreserveUnreservedFunds(t *testing.T) {
-	for _, scenario := range []struct{ name, statement string }{
-		{"tenant-lock", "BEFORE UPDATE OF tenant_id ON managed_tenant_records"},
-		{"request-create", "BEFORE INSERT ON managed_journal_request_records"},
+	for _, scenario := range []struct {
+		name, statement string
+		status          int
+	}{
+		{"tenant-lock", "BEFORE UPDATE OF tenant_id ON managed_tenant_records", http.StatusServiceUnavailable},
+		{"request-create", "BEFORE INSERT ON managed_journal_request_records", http.StatusBadGateway},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			fixture := newFundsAdmissionFixture(t)
@@ -40,7 +43,7 @@ func TestHostedJournalAdmissionWriteFailuresPreserveUnreservedFunds(t *testing.T
 			if err := fixture.database.database.Exec("CREATE TRIGGER reject_journal_admission " + scenario.statement + " BEGIN SELECT RAISE(ABORT, 'controlled_journal_admission_failure'); END").Error; err != nil {
 				t.Fatal(err)
 			}
-			rejectFundedJournalAdmission(t, fixture, http.StatusBadGateway)
+			rejectFundedJournalAdmission(t, fixture, scenario.status)
 			fixture.assertRolledBack(t, before)
 			if err := fixture.database.database.Exec("DROP TRIGGER reject_journal_admission").Error; err != nil {
 				t.Fatal(err)
@@ -69,7 +72,11 @@ func TestHostedJournalAdmissionReadFailuresPreserveUnreservedFunds(t *testing.T)
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = callback.Remove(name) })
-			rejectFundedJournalAdmission(t, fixture, http.StatusBadGateway)
+			status := http.StatusBadGateway
+			if table == "managed_tenant_records" {
+				status = http.StatusServiceUnavailable
+			}
+			rejectFundedJournalAdmission(t, fixture, status)
 			if err := callback.Remove(name); err != nil {
 				t.Fatal(err)
 			}
@@ -171,5 +178,16 @@ func TestHostedJournalAdmissionEntropyFailuresPreserveUnreservedFunds(t *testing
 			fixture.assertRolledBack(t, before)
 			fixture.recoverAdmission(t)
 		})
+	}
+}
+
+// A missing tenant is not a storage failure.
+func TestHostedJournalAdmissionRejectsMissingTenant(t *testing.T) {
+	database, intent, _ := newJournalTransactionFixture(t)
+	missing := intent("missing-tenant")
+	missing.record.TenantID = "missing-tenant"
+	_, err := database.admitJournalRequest(t.Context(), missing, func(*gorm.DB, managedJournalRequestRecord) error { return nil })
+	if !errors.Is(err, errManagedTenantNotFound) || errors.Is(err, errFinancialAdmissionUnavailable) {
+		t.Fatalf("missing tenant error=%v", err)
 	}
 }

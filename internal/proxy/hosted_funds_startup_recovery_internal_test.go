@@ -8,12 +8,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 	"gorm.io/gorm"
 )
 
@@ -64,31 +65,75 @@ func failFundsApplication(t *testing.T, database *gormManagedTenantDatabase, man
 	failFundsApplicationAt(t, database, management, ratingTestAcceptanceTime)
 }
 
+// failFundsApplicationAt proves that a failed financial pass keeps HTTP available.
 func failFundsApplicationAt(t *testing.T, database *gormManagedTenantDatabase, management *httptest.Server, now func() time.Time) {
+	t.Helper()
+	if err := runFundsApplication(t, database, management, now); err == nil {
+		t.Fatal("financial reconciliation failure not reported")
+	}
+}
+
+// observedReconciliation reports the result of each financial pass to a test.
+type observedReconciliation struct {
+	managedTenantDatabase
+	passes chan error
+}
+
+func (database observedReconciliation) reconcileHostedFunds(ctx context.Context, now time.Time) error {
+	err := database.managedTenantDatabase.reconcileHostedFunds(ctx, now)
+	select {
+	case database.passes <- err:
+	default:
+	}
+	return err
+}
+
+// runFundsApplication serves HTTP through one financial pass and returns the
+// failure of that pass.
+func runFundsApplication(t *testing.T, database *gormManagedTenantDatabase, management *httptest.Server, now func() time.Time) error {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = listener.Close() })
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	application := &proxyApplication{closeStore: func() error { return nil }, router: management.Config.Handler.(*gin.Engine), database: database, now: now}
+	core, reports := observer.New(zap.ErrorLevel)
+	observed := observedReconciliation{database, make(chan error, 1)}
+	application := &proxyApplication{logger: zap.New(core).Sugar(), closeStore: func() error { return nil }, router: management.Config.Handler.(*gin.Engine), database: observed, now: now}
 	stopped := make(chan error, 1)
 	go func() { stopped <- application.serve(ctx, listener) }()
+	var pass error
+	select {
+	case pass = <-observed.passes:
+	case err := <-stopped:
+		t.Fatalf("service stopped: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("financial reconciliation did not run")
+	}
+	if pass != nil {
+		waitPaymentRuntime(t, func() bool { return reports.FilterMessage(logEventReconciliationFailed).Len() == 1 })
+	}
+	client := &http.Client{Timeout: 5 * time.Second}
+	response, err := client.Get("http://" + listener.Addr().String() + managementAPIPath + fundsBalanceTestPath)
+	if err != nil {
+		t.Fatalf("financial reconciliation stopped HTTP: %v", err)
+	}
+	response.Body.Close()
+	// Damaged financial records can also make the balance itself unreadable.
+	if pass == nil && response.StatusCode != http.StatusOK {
+		t.Fatalf("recovered service status=%d", response.StatusCode)
+	}
+	cancel()
 	select {
 	case err := <-stopped:
-		if err == nil || !strings.Contains(err.Error(), "initialize funds reconciliation") {
-			t.Fatalf("startup failure not reported: %v", err)
+		if err != nil {
+			t.Fatalf("service failed: %v", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("failed startup retained a live worker")
+		t.Fatal("service did not stop")
 	}
-	connection, err := net.DialTimeout("tcp", listener.Addr().String(), time.Second)
-	if err == nil {
-		connection.Close()
-		t.Fatal("failed startup retained its listener")
-	}
+	return pass
 }
 
 func (fixture fundsStartupFixture) assertPending(t *testing.T, before map[string]any) {
@@ -121,34 +166,8 @@ func (fixture fundsStartupFixture) restart(t *testing.T) {
 
 func restartFundsApplication(t *testing.T, retained *gormManagedTenantDatabase, management *httptest.Server, now func() time.Time) {
 	t.Helper()
-	database := openJournalTransactionInstance(t, retained)
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = listener.Close() })
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	application := &proxyApplication{closeStore: func() error { return nil }, router: management.Config.Handler.(*gin.Engine), database: database, now: now}
-	stopped := make(chan error, 1)
-	go func() { stopped <- application.serve(ctx, listener) }()
-	client := &http.Client{Timeout: 5 * time.Second}
-	response, err := client.Get("http://" + listener.Addr().String() + managementAPIPath + fundsBalanceTestPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("recovered service status=%d", response.StatusCode)
-	}
-	cancel()
-	select {
-	case err := <-stopped:
-		if err != nil {
-			t.Fatalf("recovered service failed: %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("recovered service did not stop")
+	if err := runFundsApplication(t, openJournalTransactionInstance(t, retained), management, now); err != nil {
+		t.Fatalf("recovered service failed: %v", err)
 	}
 }
 

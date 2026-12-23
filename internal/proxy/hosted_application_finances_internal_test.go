@@ -244,17 +244,29 @@ func TestHostedFundsApplicationFinancialRecoveryStates(t *testing.T) {
 			if err := json.Unmarshal(body, &result); err != nil {
 				t.Fatal(err)
 			}
-			want := "uncertain"
 			if calls == 0 {
-				want = "definitely_undispatched_released"
-			}
-			if result["state"] != want || result["receipt"] != nil {
-				t.Fatalf("status=%v", result)
+				if result["state"] != "definitely_undispatched_released" || result["receipt"] != nil {
+					t.Fatalf("status=%v", result)
+				}
+			} else {
+				receipt, settled := result["receipt"].(map[string]any)
+				if result["state"] != "settled" || result["execution_state"] != string(journalRequestUncertain) || !settled || receipt["posted_cents"] != "0" || !reflect.DeepEqual(receipt["exact_customer_charge"], map[string]any{"numerator": "0", "denominator": "1"}) {
+					t.Fatalf("status=%v", result)
+				}
 			}
 			if !reflect.DeepEqual(before, fixture.state(t)) {
 				t.Fatal("financial status read changed funds or reconciled work")
 			}
 		})
+	}
+}
+
+func TestHostedFundsApplicationFinancialReconciliationIsUncertain(t *testing.T) {
+	database, _, _, reservation := newFundsResolutionFixtureFor(t, startupCompleteUsage, journalRequestUncertain)
+	server := financialReadServer(t, database, database)
+	result := applicationFinancialHTTP(t, server, "/"+reservation.RequestID, "", http.StatusOK)
+	if result["state"] != "uncertain" || result["reservation_state"] != fundsReservationReconciliation || result["receipt"] != nil {
+		t.Fatalf("status=%v", result)
 	}
 }
 

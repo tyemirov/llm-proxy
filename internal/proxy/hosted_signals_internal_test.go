@@ -55,13 +55,6 @@ func TestHostedSignalsRetainPendingWorkAndExactBalancesWithoutWrites(t *testing.
 	if !reflect.DeepEqual(again, report) {
 		t.Fatalf("read changed financial state: %+v != %+v", again, report)
 	}
-	if err := deliverFundsFixture(t, database); err != nil {
-		t.Fatal(err)
-	}
-	settled := readHostedSignalsFixture(t, database)
-	if settled.PendingUsageDeliveries.Count != 0 || settled.PendingUsageDeliveries.OldestAt != nil || settled.UnsettledCompletedRequests.Count != 0 || settled.ReservedCents != "0" || settled.PostedCents != "500" || settled.UnsettledFraction != (ExactMoney{Numerator: "91", Denominator: "25000"}) {
-		t.Fatalf("settlement signals: %+v", settled)
-	}
 	// Inject retained uncertainty at the database boundary for the operational read.
 	if err := database.database.Model(&managedJournalAttemptRecord{}).Where("1 = 1").Update("state", journalAttemptUncertain).Error; err != nil {
 		t.Fatal(err)
@@ -70,12 +63,27 @@ func TestHostedSignalsRetainPendingWorkAndExactBalancesWithoutWrites(t *testing.
 	if uncertain.UnresolvedAttempts.Count != 1 || uncertain.UnresolvedAttempts.OldestAt == nil {
 		t.Fatalf("uncertainty hidden: %+v", uncertain)
 	}
-	if err := database.database.Model(&managedJournalAttemptRecord{}).Where("1 = 1").Update("state", journalAttemptDispatched).Error; err != nil {
-		t.Fatal(err)
+	setState := func(attempt journalAttemptState, request journalRequestState) {
+		t.Helper()
+		if err := database.database.Model(&managedJournalAttemptRecord{}).Where("1 = 1").Update("state", attempt).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := database.database.Model(&managedJournalRequestRecord{}).Where("1 = 1").Update("state", request).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
+	setState(journalAttemptDispatched, journalRequestExecuting)
 	active := readHostedSignalsFixture(t, database)
 	if active.ActiveAttempts.Count != 1 || active.ActiveAttempts.OldestAt == nil || active.UnresolvedAttempts.Count != 0 {
 		t.Fatalf("active work counted as unresolved: %+v", active)
+	}
+	setState(journalAttemptObserved, journalRequestCompleted)
+	if err := deliverFundsFixture(t, database); err != nil {
+		t.Fatal(err)
+	}
+	settled := readHostedSignalsFixture(t, database)
+	if settled.PendingUsageDeliveries.Count != 0 || settled.PendingUsageDeliveries.OldestAt != nil || settled.UnsettledCompletedRequests.Count != 0 || settled.ReservedCents != "0" || settled.PostedCents != "500" || settled.UnsettledFraction != (ExactMoney{Numerator: "91", Denominator: "25000"}) {
+		t.Fatalf("settlement signals: %+v", settled)
 	}
 	if calls.Load() != 1 {
 		t.Fatalf("signals dispatched work: %d", calls.Load())
@@ -194,6 +202,13 @@ func TestHostedSignalsUseLatestProviderComparisonAndRetainExposure(t *testing.T)
 		if _, err := ReconcileProviderCosts(t.Context(), ManagementConfiguration{DatabaseDialector: database.database.Dialector}, id, strings.NewReader(string(encoded)), strings.NewReader(source)); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// A published result makes the amount above the limit an operator decision.
+	if err := database.database.Model(&managedJournalRequestRecord{}).Where("id = ?", request.ID).Updates(map[string]any{"state": journalRequestCompleted, "result_published_at": observation.ObservedAt}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := database.reconcileHostedFunds(t.Context(), observation.ObservedAt); err != nil {
+		t.Fatal(err)
 	}
 	compare("signals-provider-before")
 	before := readHostedSignalsFixture(t, database)

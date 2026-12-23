@@ -106,18 +106,22 @@ func (database *gormManagedTenantDatabase) dispatchJournalAttempt(ctx context.Co
 }
 
 func (database *gormManagedTenantDatabase) recoverJournalDispatches(ctx context.Context, kind journalExecutionKind, now time.Time) error {
-	return database.database.WithContext(ctx).Transaction(func(transaction *gorm.DB) error {
-		// Serialize recovery with worker transitions before reading the expired set.
-		requests, err := readManagedExpiredDispatches(transaction, kind, now)
-		if err != nil {
-			return err
+	return reconcileRecords(ctx, func(cursor string) ([]managedJournalRequestRecord, error) {
+		var expired []managedJournalRequestRecord
+		if err := selectManagedExpiredDispatches(database.database.WithContext(ctx), kind, now).Where("id > ?", cursor).
+			Order("id").Limit(reconciliationBatchSize).Find(&expired).Error; err != nil {
+			return nil, fmt.Errorf("read expired journal dispatches: %w", err)
 		}
-		for _, request := range requests {
-			if err := retainInterruptedJournalExecution(transaction, &request, now); err != nil {
+		return expired, nil
+	}, func(request managedJournalRequestRecord) string { return request.ID }, func(request managedJournalRequestRecord) error {
+		return database.database.WithContext(ctx).Transaction(func(transaction *gorm.DB) error {
+			// Serialize recovery with worker transitions before reading the request.
+			current, err := lockManagedExpiredDispatch(transaction, request.ID, kind, now)
+			if err != nil || current == nil {
 				return err
 			}
-		}
-		return nil
+			return retainInterruptedJournalExecution(transaction, current, now)
+		})
 	})
 }
 

@@ -63,7 +63,12 @@ func TestHostedToolUsageRejectsRedirectWithoutRepeatedPaidWork(t *testing.T) {
 				if calls.Load() != 1 || redirects.Load() != 0 {
 					t.Fatalf("provider redirect repeated work: submissions=%d redirected=%d", calls.Load(), redirects.Load())
 				}
-				assertHostedFundsBalance(t, database, 100, 90)
+				// The first restart runs the recovery that returns the funds.
+				available := int64(90)
+				if iteration > 0 {
+					available = 100
+				}
+				assertHostedFundsBalance(t, database, 100, available)
 				assertFundsCreditRemainder(t, database, "0", "1")
 				current := financial.state(t)
 				if iteration > 1 && !reflect.DeepEqual(retained, current) {

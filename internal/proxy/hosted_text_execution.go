@@ -29,6 +29,14 @@ const (
 
 const journalPersistenceTimeout = 10 * time.Second
 
+// Failure codes that select the settlement of failed work.
+const (
+	journalFailureProviderExecution  = "provider_execution_failed"
+	journalFailureNotDispatched      = "upstream_request_not_dispatched"
+	journalFailureCustomerCancelled  = "customer_cancelled"
+	journalFailureOperationCancelled = "operation_cancelled"
+)
+
 // A local journal or authority failure ends this execution even when its
 // provider operation is a read that would otherwise permit transport retries.
 type hostedExecutionBoundaryError struct{ error }
@@ -121,10 +129,7 @@ func (execution *hostedTextExecution) do(next HTTPDoer, request *http.Request, t
 		if err != nil {
 			return nil, &hostedExecutionBoundaryError{err}
 		}
-		if err := execution.database.dispatchJournalAttempt(request.Context(), execution.claim(), attempt.ID); err != nil {
-			return nil, &hostedExecutionBoundaryError{err}
-		}
-		execution.activeAttempt = attempt.ID
+		request = request.WithContext(execution.contextWithDispatch(request.Context(), attempt.ID))
 	}
 	response, err := next.Do(request)
 	if err != nil {
@@ -144,7 +149,9 @@ func (execution *hostedTextExecution) do(next HTTPDoer, request *http.Request, t
 	persistContext, cancel := context.WithTimeout(context.WithoutCancel(request.Context()), journalPersistenceTimeout)
 	defer cancel()
 	if observation.ProviderRequestID != "" {
-		if err := execution.database.bindJournalProviderRequest(persistContext, execution.claim(), execution.activeAttempt, observation.ProviderRequestID); err != nil {
+		if err := persistDuringContention(persistContext, func() error {
+			return execution.database.bindJournalProviderRequest(persistContext, execution.claim(), execution.activeAttempt, observation.ProviderRequestID)
+		}); err != nil {
 			return nil, &hostedExecutionBoundaryError{err}
 		}
 	}
@@ -158,10 +165,28 @@ func (execution *hostedTextExecution) do(next HTTPDoer, request *http.Request, t
 	if err != nil {
 		return nil, &hostedExecutionBoundaryError{fmt.Errorf("normalize provider usage for attempt %s: %w", execution.activeAttempt, err)}
 	}
-	if _, err := execution.database.observeJournalAttempt(persistContext, execution.claim(), evidence); err != nil {
+	if err := persistDuringContention(persistContext, func() error {
+		_, err := execution.database.observeJournalAttempt(persistContext, execution.claim(), evidence)
+		return err
+	}); err != nil {
 		return nil, &hostedExecutionBoundaryError{err}
 	}
 	return response, nil
+}
+
+// contextWithDispatch records the dispatch when the request leaves upstream
+// admission. A request that never leaves the queue keeps a prepared attempt.
+func (execution *hostedTextExecution) contextWithDispatch(ctx context.Context, attemptID string) context.Context {
+	// The provider transport installs this scope on every request.
+	scope, _ := ctx.Value(upstreamScopeContextKey{}).(upstreamRequestScope)
+	scope.dispatch = &upstreamDispatchGate{transition: func() error {
+		if err := execution.database.dispatchJournalAttempt(ctx, execution.claim(), attemptID); err != nil {
+			return &hostedExecutionBoundaryError{err}
+		}
+		execution.activeAttempt = attemptID
+		return nil
+	}}
+	return requestContextWithUpstreamScope(ctx, scope)
 }
 
 func (execution *hostedTextExecution) authorizeTransfer(ctx context.Context, role hostedProviderRole) error {
@@ -177,6 +202,19 @@ func (execution *hostedTextExecution) authorizeTransfer(ctx context.Context, rol
 	})
 }
 
+// hostedExecutionFailure separates a customer cancellation from failed work.
+// Only a caller that leaves ends the request context with a plain cancellation.
+func hostedExecutionFailure(ctx context.Context, executionError error) string {
+	switch {
+	case errors.Is(executionError, context.Canceled) && errors.Is(context.Cause(ctx), context.Canceled):
+		return journalFailureCustomerCancelled
+	case errors.Is(executionError, errUpstreamNotDispatched):
+		return journalFailureNotDispatched
+	default:
+		return journalFailureProviderExecution
+	}
+}
+
 func (execution *hostedTextExecution) finish(ctx context.Context, executionError error) error {
 	execution.mutex.Lock()
 	defer execution.mutex.Unlock()
@@ -184,7 +222,7 @@ func (execution *hostedTextExecution) finish(ctx context.Context, executionError
 	defer cancel()
 	state, failure := journalRequestCompleted, ""
 	if executionError != nil {
-		state, failure = journalRequestFailed, "provider_execution_failed"
+		state, failure = journalRequestFailed, hostedExecutionFailure(ctx, executionError)
 	}
 	return execution.database.finishJournalText(persistContext, execution.claim(), state, failure)
 }

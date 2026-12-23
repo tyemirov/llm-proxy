@@ -35,7 +35,7 @@ func newPaymentCreditRecoveryFixture(t *testing.T) paymentCreditRecoveryFixture 
 
 func (fixture paymentCreditRecoveryFixture) assertRolledBack(t *testing.T) {
 	t.Helper()
-	if !reflect.DeepEqual(fixture.before, fixture.funds(t)) || !reflect.DeepEqual(fixture.events, retainedPaymentInbox(t, fixture.database)) {
+	if !reflect.DeepEqual(fixture.before, fixture.funds(t)) || !samePaymentEvents(fixture.events, retainedPaymentInbox(t, fixture.database)) {
 		t.Fatal("failed funding changed customer funds or the pending event")
 	}
 	order := paymentOrderHTTP(t, fixture.server, fixture.cookie, http.MethodGet, fixture.path, "", "", http.StatusOK)
@@ -79,6 +79,7 @@ func (fixture paymentCreditRecoveryFixture) recover(t *testing.T) {
 					t.Error("recovered credit service did not stop")
 				}
 			}()
+			waitPaymentEvents(t, application)
 			live := fixture.checkoutRecoveryFixture
 			live.server = &httptest.Server{URL: "http://" + listener.Addr().String()}
 			current := live.funds(t)

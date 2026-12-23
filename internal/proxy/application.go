@@ -17,7 +17,16 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-const hostedFundsReconciliationInterval = time.Second
+const (
+	hostedFundsReconciliationInterval = time.Second
+	reconciliationPassFunds           = "funds"
+	reconciliationPassPayments        = "payments"
+	reconciliationPassCheckouts       = "checkouts"
+)
+
+// errApplicationStopping is the cancellation cause of work that this process
+// interrupts. It separates a server stop from a caller that leaves.
+var errApplicationStopping = errors.New("application_stopping")
 
 type proxyApplication struct {
 	router     *gin.Engine
@@ -25,6 +34,8 @@ type proxyApplication struct {
 	database   managedTenantDatabase
 	address    string
 	now        func() time.Time
+	logger     *zap.SugaredLogger
+	hosted     *hostedTextRequests
 	payments   *paddlePaymentRuntime
 	media      *mediaOperationService
 	structured *structuredRequestWorkers
@@ -69,14 +80,6 @@ func Serve(configuration Configuration, structuredLogger *zap.SugaredLogger) err
 
 func (application *proxyApplication) serve(ctx context.Context, listener net.Listener) (serveError error) {
 	defer func() { serveError = errors.Join(serveError, application.close()) }()
-	if err := application.database.reconcileHostedFunds(ctx, application.now().UTC()); err != nil {
-		return errors.Join(fmt.Errorf("initialize funds reconciliation: %w", err), listener.Close())
-	}
-	if application.payments != nil {
-		if err := application.payments.reconcile(ctx); err != nil {
-			return errors.Join(fmt.Errorf("initialize payment reconciliation: %w", err), listener.Close())
-		}
-	}
 	var mcpListener net.Listener
 	if application.mcpIngress != nil {
 		binding, err := application.mcpIngress.resolveBinding(ctx)
@@ -95,35 +98,20 @@ func (application *proxyApplication) serve(ctx context.Context, listener net.Lis
 	if mcpListener != nil {
 		serveHTTP(group, running, mcpListener, application.mcpIngress, "private MCP ingress")
 	}
-	group.Go(func() error {
-		ticker := time.NewTicker(hostedFundsReconciliationInterval)
-		defer ticker.Stop()
-		return application.reconcileFunds(running, ticker.C)
-	})
+	application.startReconciliation(group, running, reconciliationPassFunds, application.reconcileFunds)
 	if application.payments != nil {
-		group.Go(func() error {
-			ticker := time.NewTicker(hostedFundsReconciliationInterval)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-running.Done():
-					return nil
-				case <-ticker.C:
-					if err := application.payments.reconcile(running); err != nil {
-						if running.Err() != nil {
-							return nil
-						}
-						return err
-					}
-				}
-			}
-		})
+		application.startReconciliation(group, running, reconciliationPassPayments, application.payments.processor.reconcile)
+		if application.payments.checkout != nil {
+			application.startReconciliation(group, running, reconciliationPassCheckouts, application.payments.checkout.reconcile)
+		}
 	}
 	return group.Wait()
 }
 
 func serveHTTP(group *errgroup.Group, running context.Context, listener net.Listener, handler http.Handler, name string) {
-	server := &http.Server{Handler: handler, BaseContext: func(net.Listener) context.Context { return running }}
+	// Requests keep this cause when the process stops. The parent only carries values.
+	requests, stopRequests := context.WithCancelCause(context.WithoutCancel(running))
+	server := &http.Server{Handler: handler, BaseContext: func(net.Listener) context.Context { return requests }}
 	group.Go(func() error {
 		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return fmt.Errorf("serve %s requests: %w", name, err)
@@ -132,6 +120,7 @@ func serveHTTP(group *errgroup.Group, running context.Context, listener net.List
 	})
 	group.Go(func() error {
 		<-running.Done()
+		stopRequests(errApplicationStopping)
 		shutdown, cancel := context.WithTimeout(context.Background(), journalPersistenceTimeout)
 		defer cancel()
 		if err := server.Shutdown(shutdown); err != nil {
@@ -141,18 +130,22 @@ func serveHTTP(group *errgroup.Group, running context.Context, listener net.List
 	})
 }
 
-func (application *proxyApplication) reconcileFunds(ctx context.Context, ticks <-chan time.Time) error {
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticks:
-			if err := application.database.reconcileHostedFunds(ctx, application.now().UTC()); err != nil {
-				if ctx.Err() != nil {
-					return nil
-				}
-				return fmt.Errorf("reconcile hosted funds: %w", err)
-			}
-		}
+// startReconciliation keeps HTTP available when a financial record fails.
+// Admission still fails when its own financial transaction fails.
+func (application *proxyApplication) startReconciliation(group *errgroup.Group, running context.Context, name string, pass func(context.Context) error) {
+	group.Go(func() error {
+		ticker := time.NewTicker(hostedFundsReconciliationInterval)
+		defer ticker.Stop()
+		repeatReconciliation(running, &reconciliationReporter{logger: application.logger, pass: name}, application.now, ticker.C, pass)
+		return nil
+	})
+}
+
+// reconcileFunds closes interrupted executions before it settles their funds.
+func (application *proxyApplication) reconcileFunds(ctx context.Context) error {
+	var executions error
+	if application.hosted != nil {
+		executions = application.hosted.recoverExecutions(ctx)
 	}
+	return errors.Join(executions, application.database.reconcileHostedFunds(ctx, application.now().UTC()))
 }

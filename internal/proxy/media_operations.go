@@ -194,6 +194,8 @@ type MediaOperationExecutionResult struct {
 // MediaOperationCancellationResult records only what the provider proves about cancellation.
 type MediaOperationCancellationResult struct {
 	State string
+	// usage holds the measurements of a confirmed provider cancellation.
+	usage *journalUsageEvidenceInput
 }
 
 type mediaOperationCreatePayload struct {
@@ -816,7 +818,7 @@ func (service *mediaOperationService) cancel(requestContext context.Context, req
 			record.CancellationState = MediaCancellationConfirmed
 			record.TerminalAt = &now
 			record.UpdatedAt = now
-			return service.store.finalizeMediaOperationCancellation(transaction, record, now)
+			return service.store.finalizeMediaOperationCancellation(transaction, record, unsupportedMediaUsage(), now)
 		case MediaOperationStateRunning:
 			if record.CancellationState == MediaCancellationNotRequested || record.CancellationState == MediaCancellationUnsupported {
 				record.CancellationState = MediaCancellationRequested
@@ -884,7 +886,11 @@ func (service *mediaOperationService) cancel(requestContext context.Context, req
 				current.PublicState = MediaOperationStateCancelled
 				current.TerminalAt = &now
 				current.UpdatedAt = now
-				return service.store.finalizeMediaOperationCancellation(transaction, current, now)
+				usage := unsupportedMediaUsage()
+				if result.usage != nil {
+					usage = *result.usage
+				}
+				return service.store.finalizeMediaOperationCancellation(transaction, current, usage, now)
 			})
 			service.assets.referenceMutex.Unlock()
 			if confirmationError != nil {
@@ -900,7 +906,7 @@ func (service *mediaOperationService) cancel(requestContext context.Context, req
 	return service.store.publicResponse(requestContext, requestTenant.identifier.string(), operationID)
 }
 
-func (store *mediaOperationStore) finalizeMediaOperationCancellation(transaction *gorm.DB, record mediaOperationRecord, now time.Time) error {
+func (store *mediaOperationStore) finalizeMediaOperationCancellation(transaction *gorm.DB, record mediaOperationRecord, usage journalUsageEvidenceInput, now time.Time) error {
 	if saveError := transaction.Save(&record).Error; saveError != nil {
 		return saveError
 	}
@@ -910,7 +916,7 @@ func (store *mediaOperationStore) finalizeMediaOperationCancellation(transaction
 	if usageError := deliverMediaOperationUsage(transaction, record, now); usageError != nil {
 		return usageError
 	}
-	if err := store.finishHostedMedia(transaction, record, now); err != nil {
+	if err := store.finishHostedMedia(transaction, record, usage, now); err != nil {
 		return err
 	}
 	return transaction.Where("operation_id = ?", record.OperationID).Delete(&mediaOperationClaimRecord{}).Error
@@ -1537,7 +1543,7 @@ func (service *mediaOperationService) finish(operationID string, generation uint
 		if usageError := deliverMediaOperationUsage(transaction, record, now); usageError != nil {
 			return usageError
 		}
-		if err := service.store.finishHostedMedia(transaction, record, now); err != nil {
+		if err := service.store.finishHostedMedia(transaction, record, unsupportedMediaUsage(), now); err != nil {
 			return err
 		}
 		return transaction.Delete(&claim).Error

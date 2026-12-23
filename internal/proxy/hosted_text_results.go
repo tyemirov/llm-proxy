@@ -11,62 +11,99 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// The database writer lock fences the filesystem projection against claim
-// replacement and startup recovery. A filesystem rename and database commit
-// are distinct effects; recovery repairs a missing publication receipt.
-func (service *hostedTextRequests) publishResponse(ctx context.Context, accepted managedJournalRequestRecord, publish func(managedJournalRequestRecord) error) error {
+// hostedResponseProjection stages the response file for the journal state. It
+// returns nil when that state permits no response change.
+type hostedResponseProjection func(managedJournalRequestRecord) (*stagedStructuredRequest, error)
+
+// publishResponse holds the response identity, then takes the database writer
+// only for short steps. The writer fences the rename and the receipt against
+// claim replacement and startup recovery. Disk synchronization runs between
+// them, so a receipt always names a durable file. Recovery repairs a missing
+// receipt.
+func (service *hostedTextRequests) publishResponse(ctx context.Context, accepted managedJournalRequestRecord, project hostedResponseProjection) error {
 	persistContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), journalPersistenceTimeout)
 	defer cancel()
-	now := service.now().UTC()
-	return service.database.database.WithContext(persistContext).Transaction(func(transaction *gorm.DB) error {
-		result := lockManagedPublicationRequest(transaction, accepted, now)
+	unlock := service.responses.lockRecord(sha256Hex(accepted.TenantID), accepted.KeyDigest)
+	defer unlock()
+	current, err := service.database.journalRequest(persistContext, accepted.BillingAccountID, accepted.ID)
+	if err != nil {
+		return fmt.Errorf("read result publication for request %s: %w", accepted.ID, err)
+	}
+	// A replaced worker must not read the response of the current owner.
+	if current.OwnerToken != accepted.OwnerToken || !current.ClaimExpiresAt.After(service.now().UTC()) {
+		return errJournalClaimLost
+	}
+	accepted.State = current.State
+	staged, err := project(current)
+	if err != nil {
+		return fmt.Errorf("stage response for request %s: %w", accepted.ID, err)
+	}
+	if staged != nil {
+		if err := service.fencePublication(persistContext, accepted, func(*gorm.DB) error { return staged.commit() }); err != nil {
+			return errors.Join(err, staged.discard())
+		}
+		if err := staged.confirm(); err != nil {
+			return fmt.Errorf("confirm response for request %s: %w", accepted.ID, err)
+		}
+	}
+	if current.State != journalRequestCompleted {
+		return nil
+	}
+	return service.fencePublication(persistContext, accepted, func(transaction *gorm.DB) error {
+		return transaction.Model(&managedJournalRequestRecord{}).Where("id = ?", accepted.ID).UpdateColumn("result_published_at", service.now().UTC()).Error
+	})
+}
+
+// fencePublication applies one publication step while the worker owns the claim
+// and the journal keeps the state that the response describes.
+func (service *hostedTextRequests) fencePublication(ctx context.Context, accepted managedJournalRequestRecord, apply func(*gorm.DB) error) error {
+	return service.database.database.WithContext(ctx).Transaction(func(transaction *gorm.DB) error {
+		result := lockManagedPublicationRequest(transaction, accepted, service.now().UTC())
 		if result.Error != nil {
 			return fmt.Errorf("lock result publication for request %s: %w", accepted.ID, result.Error)
 		}
 		if result.RowsAffected != 1 {
 			return errJournalClaimLost
 		}
-		var current managedJournalRequestRecord
-		if err := transaction.Where("id = ?", accepted.ID).First(&current).Error; err != nil {
-			return fmt.Errorf("read result publication for request %s: %w", accepted.ID, err)
-		}
-		if err := publish(current); err != nil {
+		if err := apply(transaction); err != nil {
 			return fmt.Errorf("publish response for request %s: %w", accepted.ID, err)
-		}
-		if current.State == journalRequestCompleted {
-			if err := transaction.Model(&managedJournalRequestRecord{}).Where("id = ?", current.ID).UpdateColumn("result_published_at", now).Error; err != nil {
-				return fmt.Errorf("record result publication for request %s: %w", current.ID, err)
-			}
 		}
 		return nil
 	})
 }
 
-func (service *hostedTextRequests) recoverResults(ctx context.Context) error {
-	// Bound each database transaction. Successfully recovered rows leave the
-	// candidate set, so a restart can continue without an in-memory cursor.
-	const batchSize = 100
-	for {
+// recoverExecutions closes text and dictation work that lost its worker.
+func (service *hostedTextRequests) recoverExecutions(ctx context.Context) error {
+	now := service.now().UTC()
+	return errors.Join(
+		service.database.recoverJournalDispatches(ctx, journalExecutionText, now),
+		service.database.recoverJournalDispatches(ctx, journalExecutionDictation, now),
+		service.recoverResults(ctx, now),
+	)
+}
+
+func (service *hostedTextRequests) recoverResults(ctx context.Context, now time.Time) error {
+	return reconcileRecords(ctx, func(cursor string) ([]managedJournalRequestRecord, error) {
 		var candidates []managedJournalRequestRecord
-		now := service.now().UTC()
-		err := service.database.database.WithContext(ctx).
-			Where("execution_kind IN ? AND state = ? AND result_published_at IS NULL AND claim_expires_at <= ?", []journalExecutionKind{journalExecutionText, journalExecutionDictation}, journalRequestCompleted, now).
-			Order("id").Limit(batchSize).Find(&candidates).Error
-		if err != nil {
-			return fmt.Errorf("read unpublished text results: %w", err)
+		if err := service.database.database.WithContext(ctx).Select("id").
+			Where("execution_kind IN ? AND state = ? AND result_published_at IS NULL AND claim_expires_at <= ? AND id > ?", []journalExecutionKind{journalExecutionText, journalExecutionDictation}, journalRequestCompleted, now, cursor).
+			Order("id").Limit(reconciliationBatchSize).Find(&candidates).Error; err != nil {
+			return nil, fmt.Errorf("read unpublished text results: %w", err)
 		}
-		for _, candidate := range candidates {
-			if err := service.recoverResult(ctx, candidate.ID, now); err != nil {
-				return err
-			}
-		}
-		if len(candidates) < batchSize {
-			return nil
-		}
-	}
+		return candidates, nil
+	}, func(request managedJournalRequestRecord) string { return request.ID }, func(request managedJournalRequestRecord) error {
+		return service.recoverResult(ctx, request.ID, now)
+	})
 }
 
 func (service *hostedTextRequests) recoverResult(ctx context.Context, requestID string, now time.Time) error {
+	var request managedJournalRequestRecord
+	if err := service.database.database.WithContext(ctx).Where("id = ?", requestID).First(&request).Error; err != nil {
+		return fmt.Errorf("read unpublished request %s: %w", requestID, err)
+	}
+	// Publication and recovery take the response identity before the writer.
+	unlock := service.responses.lockRecord(sha256Hex(request.TenantID), request.KeyDigest)
+	defer unlock()
 	return service.database.database.WithContext(ctx).Transaction(func(transaction *gorm.DB) error {
 		result := lockManagedUnpublishedRequest(transaction, requestID, now)
 		if result.Error != nil {
@@ -75,12 +112,6 @@ func (service *hostedTextRequests) recoverResult(ctx context.Context, requestID 
 		if result.RowsAffected == 0 {
 			return nil
 		}
-		var request managedJournalRequestRecord
-		if err := transaction.Where("id = ?", requestID).First(&request).Error; err != nil {
-			return fmt.Errorf("read unpublished request %s: %w", requestID, err)
-		}
-		unlock := service.responses.lockRecord(sha256Hex(request.TenantID), request.KeyDigest)
-		defer unlock()
 		path, err := service.responses.recordPath(sha256Hex(request.TenantID), request.KeyDigest, false)
 		if err != nil {
 			return err

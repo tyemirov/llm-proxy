@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func TestHostedPaymentsRuntimeProcessesFundingThroughNormalService(t *testing.T) {
@@ -261,18 +261,17 @@ func waitPaymentRuntime(t *testing.T, ready func() bool) {
 	}
 }
 
-func TestHostedPaymentsRuntimeFinancialFailureStopsHTTPAndRecovers(t *testing.T) {
-	database, _, _ := newJournalTransactionFixture(t)
-	service, server, cookie := paymentOrdersFixture(t, database)
-	processor := newCheckoutProtocolFixture(t)
-	paymentOrderHTTP(t, server, cookie("owner"), http.MethodPost, paymentOrdersTestPath, "runtime-recovery", `{"offer_code":"five"}`, http.StatusCreated)
-	checkout := checkoutWorkerFixture(t, database, service.funding, processor, time.Now())
-	if err := checkout.reconcile(t.Context()); err != nil {
+func TestHostedPaymentsRuntimeFinancialFailureKeepsHTTPAndRecovers(t *testing.T) {
+	fixture := newPaymentCreditRecoveryFixture(t)
+	if err := fixture.database.database.Exec("CREATE TRIGGER reject_runtime_payment BEFORE INSERT ON managed_payment_receipt_records BEGIN SELECT RAISE(ABORT, 'controlled_runtime_payment_failure'); END").Error; err != nil {
 		t.Fatal(err)
 	}
-	transaction := completedPaymentFixture(t, processor)
-	worker := paymentProcessorFixture(t, checkout, database)
-	application := &proxyApplication{closeStore: func() error { return nil }, router: server.Config.Handler.(*gin.Engine), database: database, now: time.Now, payments: &paddlePaymentRuntime{checkout: checkout, processor: worker}}
+	application := fixture.application(t, fixture.database)
+	var clock atomic.Int64
+	clock.Store(time.Now().UnixNano())
+	application.payments.processor.now = func() time.Time { return time.Unix(0, clock.Load()) }
+	core, reports := observer.New(zap.ErrorLevel)
+	application.logger = zap.New(core).Sugar()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -281,38 +280,24 @@ func TestHostedPaymentsRuntimeFinancialFailureStopsHTTPAndRecovers(t *testing.T)
 	defer cancel()
 	stopped := make(chan error, 1)
 	go func() { stopped <- application.serve(ctx, listener) }()
+	waitPaymentRuntime(t, func() bool {
+		failures := reports.FilterField(zap.String("pass", reconciliationPassPayments)).All()
+		return len(failures) == 1 && strings.Contains(failures[0].ContextMap()["error"].(string), "controlled_runtime_payment_failure")
+	})
 	live := &httptest.Server{URL: "http://" + listener.Addr().String()}
-	paymentOrderHTTP(t, live, cookie("owner"), http.MethodGet, fundsBalanceTestPath, "", "", http.StatusOK)
-	if err := database.database.Exec("CREATE TRIGGER reject_runtime_payment BEFORE INSERT ON managed_payment_receipt_records BEGIN SELECT RAISE(ABORT, 'controlled_runtime_payment_failure'); END").Error; err != nil {
+	balance := func() any {
+		t.Helper()
+		return paymentOrderHTTP(t, live, fixture.cookie, http.MethodGet, fundsBalanceTestPath, "", "", http.StatusOK)["posted_cents"]
+	}
+	if balance() != "0" {
+		t.Fatal("failed payment changed the balance")
+	}
+	fixture.assertRolledBack(t)
+	if err := fixture.database.database.Exec("DROP TRIGGER reject_runtime_payment").Error; err != nil {
 		t.Fatal(err)
 	}
-	sendPaymentEventFixture(t, database, transaction, "transaction.completed", 1)
-	select {
-	case err := <-stopped:
-		if err == nil || !strings.Contains(err.Error(), "controlled_runtime_payment_failure") {
-			t.Fatalf("runtime financial failure=%v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("payment failure left admission running")
-	}
-	if connection, err := net.DialTimeout("tcp", listener.Addr().String(), time.Second); err == nil {
-		connection.Close()
-		t.Fatal("payment failure retained HTTP listener")
-	}
-	assertHostedFundsBalance(t, database, 0, 0)
-	if err := database.database.Exec("DROP TRIGGER reject_runtime_payment").Error; err != nil {
-		t.Fatal(err)
-	}
-	restarted, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { stopped <- application.serve(ctx, restarted) }()
-	live.URL = "http://" + restarted.Addr().String()
-	balance := paymentOrderHTTP(t, live, cookie("owner"), http.MethodGet, fundsBalanceTestPath, "", "", http.StatusOK)
-	if balance["posted_cents"] != "500" {
-		t.Fatalf("startup recovery did not credit funds: %v", balance)
-	}
+	clock.Add(int64(2 * paymentCheckoutRetry))
+	waitPaymentRuntime(t, func() bool { return balance() == "500" })
 	cancel()
 	select {
 	case err := <-stopped:
@@ -322,7 +307,7 @@ func TestHostedPaymentsRuntimeFinancialFailureStopsHTTPAndRecovers(t *testing.T)
 	case <-time.After(5 * time.Second):
 		t.Fatal("payment runtime did not stop")
 	}
-	if processor.creates.Load() != 1 {
+	if fixture.processor.creates.Load() != 1 {
 		t.Fatal("recovery repeated checkout")
 	}
 }

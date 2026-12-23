@@ -107,7 +107,7 @@ func newFailedQuotedRecovery(t *testing.T) (quotedFixture, map[string]any) {
 }
 
 func TestHostedQuoteFailedRecoveryProofAndIOBoundaries(t *testing.T) {
-	for _, scenario := range []string{"quote read failure", "terminal proof read failure", "unfinished attempt", "incomplete usage", "post-settlement reservation read"} {
+	for _, scenario := range []string{"credit read failure", "terminal proof read failure", "unfinished attempt", "incomplete usage", "post-settlement reservation read"} {
 		t.Run(scenario, func(t *testing.T) {
 			fixture, q := newFailedQuotedRecovery(t)
 			db := fixture.database.database
@@ -126,11 +126,10 @@ func TestHostedQuoteFailedRecoveryProofAndIOBoundaries(t *testing.T) {
 			default:
 				wantError = true
 				db.Callback().Query().Before("gorm:query").Register(name, func(tx *gorm.DB) {
-					table := "managed_financial_quote_records"
+					table := "managed_charge_adjustment_records"
 					nth := 1
 					if scenario == "terminal proof read failure" {
 						table = "managed_journal_attempt_records"
-						nth = 2
 					}
 					if scenario == "post-settlement reservation read" {
 						table = "managed_funds_reservation_records"
@@ -154,7 +153,7 @@ func TestHostedQuoteFailedRecoveryProofAndIOBoundaries(t *testing.T) {
 			if err := db.First(&reservation, "request_id = ?", q["request_id"]).Error; err != nil {
 				t.Fatal(err)
 			}
-			want := fundsReservationReconciliation
+			want := fundsReservationSettled
 			if wantError {
 				want = fundsReservationHeld
 			}

@@ -71,17 +71,29 @@ func newPaddlePaymentProcessor(database *gormManagedTenantDatabase, catalog *fun
 func (worker *paddlePaymentProcessor) reconcile(ctx context.Context) error {
 	var events []managedPaymentInboxRecord
 	query := worker.database.database.WithContext(ctx).Where("environment = ? AND processor_account_id = ? AND state IN ? AND retry_at <= ?", worker.catalog.environment, worker.catalog.processorAccountID, []string{paymentInboxPending, paymentInboxReconciliation}, worker.now().UTC())
-	if err := query.Order("retry_at, received_at, id").Limit(100).Find(&events).Error; err != nil {
+	if err := query.Order("retry_at, received_at, id").Limit(reconciliationBatchSize).Find(&events).Error; err != nil {
 		return fmt.Errorf("find payment events: %w", err)
 	}
-	for _, event := range events {
+	var failures reconciliationFailures
+	reconcileBatch(ctx, &failures, events, func(event managedPaymentInboxRecord) string { return event.EventID }, func(event managedPaymentInboxRecord) error {
 		err := worker.process(ctx, event)
 		if errors.Is(err, errPaymentStateEvidenceIntegrity) {
-			err = worker.deferEvent(ctx, event, "transaction_observation_integrity")
+			return worker.deferEvent(ctx, event, "transaction_observation_integrity")
 		}
-		if err != nil {
-			return fmt.Errorf("process payment event %s: %w", event.EventID, err)
+		if err == nil || ctx.Err() != nil {
+			return err
 		}
+		return errors.Join(fmt.Errorf("process payment event: %w", err), worker.delayEvent(ctx, event))
+	})
+	return failures.join()
+}
+
+// delayEvent keeps an event with a technical failure pending. The delay prevents
+// repeated failures from filling each batch.
+func (worker *paddlePaymentProcessor) delayEvent(ctx context.Context, event managedPaymentInboxRecord) error {
+	if err := worker.database.database.WithContext(ctx).Model(&managedPaymentInboxRecord{}).Where("id = ?", event.ID).
+		Update("retry_at", worker.now().UTC().Add(paymentCheckoutRetry)).Error; err != nil {
+		return fmt.Errorf("delay payment event: %w", err)
 	}
 	return nil
 }

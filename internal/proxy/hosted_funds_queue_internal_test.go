@@ -131,6 +131,12 @@ func TestHostedFundsQueueImageOutcomes(t *testing.T) {
 				if !reflect.DeepEqual(summary["customer_charge"], expectedCost) {
 					t.Fatalf("zero queue=%v", summary)
 				}
+			case "submit_error":
+				assertHostedFundsBalance(t, database, 500, 500)
+				assertFundsCreditRemainder(t, database, "0", "1")
+				if summary["state"] != string(requestChargeRated) || !reflect.DeepEqual(summary["customer_charge"], map[string]any{"numerator": "0", "denominator": "1"}) {
+					t.Fatalf("rejected queue work charged the customer: %v", summary)
+				}
 			default:
 				assertHostedFundsBalance(t, database, 500, 474)
 				if summary["state"] != string(requestChargeUnresolved) || summary["customer_charge"] != nil || balance["pending_cents"] != "26" {

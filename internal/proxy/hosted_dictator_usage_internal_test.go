@@ -244,7 +244,7 @@ func assertDictatorFinancialOutcome(t *testing.T, database *gormManagedTenantDat
 	summary := ratingHTTPExchange(t, management, http.MethodGet, "/billing-accounts/billing-journal/requests/"+charge["request_id"].(string)+"/charge-summary", "", http.StatusOK)
 	var providerCost any = map[string]any{"numerator": "9", "denominator": "200"}
 	switch name {
-	case "exact", "silero", "running":
+	case "exact", "silero", "running", "cancelled":
 		assertHostedFundsBalance(t, database, 495, 495)
 		assertFundsCreditRemainder(t, database, "17", "2000")
 		if summary["state"] != string(requestChargeRated) || !reflect.DeepEqual(summary["customer_charge"], map[string]any{"numerator": "117", "denominator": "2000"}) {
@@ -256,6 +256,12 @@ func assertDictatorFinancialOutcome(t *testing.T, database *gormManagedTenantDat
 		assertFundsCreditRemainder(t, database, "80246912858024679", "12500000000000000000")
 		if summary["state"] != string(requestChargeRated) || !reflect.DeepEqual(summary["customer_charge"], map[string]any{"numerator": "80246912858024679", "denominator": "12500000000000000000"}) {
 			t.Fatalf("Dictator precision lost: %v", summary)
+		}
+	case "failed":
+		assertHostedFundsBalance(t, database, 500, 500)
+		assertFundsCreditRemainder(t, database, "0", "1")
+		if summary["state"] != string(requestChargeRated) || !reflect.DeepEqual(summary["customer_charge"], map[string]any{"numerator": "0", "denominator": "1"}) {
+			t.Fatalf("failed Dictator work charged the customer: %v", summary)
 		}
 	default:
 		assertHostedFundsBalance(t, database, 500, 448)

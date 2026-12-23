@@ -26,6 +26,9 @@ type HostedFinancialSignals struct {
 	PendingUsageDeliveries     HostedFinancialQueueSignal `json:"pending_usage_deliveries"`
 	UnsettledCompletedRequests HostedFinancialQueueSignal `json:"unsettled_completed_requests"`
 	OpenReconciliationCases    HostedFinancialQueueSignal `json:"open_reconciliation_cases"`
+	AbsorbedRequests           HostedFinancialQueueSignal `json:"absorbed_requests"`
+	UnresolvedPaymentEvents    HostedFinancialQueueSignal `json:"unresolved_payment_events"`
+	UnresolvedCheckouts        HostedFinancialQueueSignal `json:"unresolved_checkouts"`
 	PendingPaymentComparisons  HostedFinancialQueueSignal `json:"pending_payment_comparisons"`
 	LatestPaymentComparisons   HostedFinancialQueueSignal `json:"latest_payment_comparisons"`
 	LatestProviderComparisons  HostedFinancialQueueSignal `json:"latest_provider_comparisons"`
@@ -58,16 +61,23 @@ func ReadHostedFinancialSignals(ctx context.Context, databasePath string) (Hoste
 			arguments []any
 			timestamp string
 		}{
-			{&report.UnresolvedAttempts, &managedJournalAttemptRecord{}, "state = ?", []any{journalAttemptUncertain}, "created_at"},
-			{&report.ActiveAttempts, &managedJournalAttemptRecord{}, "state IN ?", []any{[]journalAttemptState{journalAttemptPrepared, journalAttemptDispatched}}, "created_at"},
+			// A settled request has a final outcome. A closed request has no active attempt.
+			{&report.UnresolvedAttempts, &managedJournalAttemptRecord{}, "state = ? AND request_id NOT IN (?)", []any{journalAttemptUncertain, tx.Model(&managedFundsSettlementRecord{}).Select("request_id")}, "created_at"},
+			{&report.ActiveAttempts, &managedJournalAttemptRecord{}, "state IN ? AND request_id IN (?)", []any{[]journalAttemptState{journalAttemptPrepared, journalAttemptDispatched}, tx.Model(&managedJournalRequestRecord{}).Select("id").Where("state IN ?", []journalRequestState{journalRequestAccepted, journalRequestExecuting})}, "created_at"},
 			{&report.PendingUsageDeliveries, &managedJournalDeliveryRecord{}, "delivered_at IS NULL", nil, "created_at"},
 			{&report.UnsettledCompletedRequests, &managedJournalRequestRecord{}, "state = ? AND id IN (SELECT request_id FROM managed_funds_reservation_records WHERE state = ?)", []any{journalRequestCompleted, fundsReservationHeld}, "updated_at"},
 			{&report.OpenReconciliationCases, &managedJournalCaseRecord{}, "resolved_at IS NULL", nil, "created_at"},
+			{&report.UnresolvedPaymentEvents, &managedPaymentInboxRecord{}, "state = ?", []any{paymentInboxReconciliation}, "received_at"},
+			// A delivery keeps the reason of its last failed attempt.
+			{&report.UnresolvedCheckouts, &managedPaymentDeliveryRecord{}, "state <> ? AND reason <> ?", []any{paymentDeliveryDelivered, ""}, "created_at"},
 			{&report.PendingPaymentComparisons, &managedPaymentReconciliationRunRecord{}, "state = ?", []any{paymentReconciliationPending}, "created_at"},
 		} {
 			if err := readFinancialQueueSignal(tx.Model(query.model).Where(query.where, query.arguments...), query.target, query.timestamp); err != nil {
 				return err
 			}
+		}
+		if err := readFinancialQueueSignal(absorbedHostedFunds(tx), &report.AbsorbedRequests, "created_at"); err != nil {
+			return err
 		}
 		if err := readFinancialDifferenceSignals(tx, &report); err != nil {
 			return err

@@ -43,10 +43,7 @@ func unknownImageCacheQuantities() []journalQuantity {
 
 // Responses reports model usage separately from its image-generation tool.
 // Preserve both reported layers without inventing cached input splits.
-func (request MediaOperationExecutionRequest) recordResponsesImageUsage(snapshot imageResponsesSnapshot) error {
-	if request.recordUsage == nil {
-		return nil
-	}
+func responsesImageUsage(snapshot imageResponsesSnapshot) journalUsageEvidenceInput {
 	// Both raw fields come from successful provider JSON decoding.
 	body, _ := json.Marshal(struct {
 		ID        string          `json:"id"`
@@ -79,7 +76,22 @@ func (request MediaOperationExecutionRequest) recordResponsesImageUsage(snapshot
 	input.Quantities = append(input.Quantities, toolInput.Quantities...)
 	input.SourceFields = append(input.SourceFields, toolInput.SourceFields...)
 	input.Quantities = append(input.Quantities, unknownImageCacheQuantities()...)
-	return request.recordUsage(input)
+	return input
+}
+
+func (request MediaOperationExecutionRequest) recordResponsesImageUsage(snapshot imageResponsesSnapshot) error {
+	if request.recordUsage == nil {
+		return nil
+	}
+	return request.recordUsage(responsesImageUsage(snapshot))
+}
+
+// unsupportedMediaUsage states that the provider supplies no measurement.
+func unsupportedMediaUsage() journalUsageEvidenceInput {
+	return journalUsageEvidenceInput{
+		AdapterRevision: "media-execution:1",
+		Quantities:      []journalQuantity{{Dimension: "provider_usage", Unit: "units", UnknownReason: journalQuantityUnsupported}},
+	}
 }
 
 func (service *mediaOperationService) observeHostedMediaUsage(ctx context.Context, operationID string, generation uint64, input journalUsageEvidenceInput) error {

@@ -324,7 +324,8 @@ func (adapter *imageGenerationAdapter) Cancel(ctx context.Context, request Media
 	}
 	snapshot, err := adapter.fetchImageResponse(ctx, request.HTTP.Status, provider, http.MethodPost, request.ProviderHandle, "/cancel")
 	if err == nil && snapshot.Status == "cancelled" {
-		return MediaOperationCancellationResult{State: MediaCancellationConfirmed}
+		usage := responsesImageUsage(snapshot)
+		return MediaOperationCancellationResult{State: MediaCancellationConfirmed, usage: &usage}
 	}
 	return MediaOperationCancellationResult{State: MediaCancellationUnsupported}
 }

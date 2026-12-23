@@ -47,6 +47,7 @@ func (fixture checkoutRecoveryFixture) withRuntime(t *testing.T, now time.Time, 
 			t.Error("payment recovery runtime did not stop")
 		}
 	}()
+	waitPaymentEvents(t, application)
 	fixture.server = &httptest.Server{URL: "http://" + listener.Addr().String()}
 	check(fixture)
 }
@@ -92,7 +93,7 @@ func TestHostedPaymentsStateStorageFailuresPreservePendingEvent(t *testing.T) {
 			} else if err := fixture.database.database.Exec("DROP TRIGGER reject_state_recovery").Error; err != nil {
 				t.Fatal(err)
 			}
-			if !reflect.DeepEqual(before, fixture.funds(t)) || !reflect.DeepEqual(events, retainedPaymentInbox(t, fixture.database)) || !reflect.DeepEqual(admissions, retainedFundingAdmissions(t, fixture.database)) {
+			if !reflect.DeepEqual(before, fixture.funds(t)) || !samePaymentEvents(events, retainedPaymentInbox(t, fixture.database)) || !reflect.DeepEqual(admissions, retainedFundingAdmissions(t, fixture.database)) {
 				t.Fatal("failed state processing changed pending evidence or financial resources")
 			}
 			var count int64
@@ -100,7 +101,7 @@ func TestHostedPaymentsStateStorageFailuresPreservePendingEvent(t *testing.T) {
 				t.Fatalf("partial state observation count=%d error=%v", count, err)
 			}
 			for range 2 {
-				fixture.withRuntime(t, time.Now(), func(live checkoutRecoveryFixture) {
+				fixture.withRuntime(t, time.Now().Add(2*paymentCheckoutRetry), func(live checkoutRecoveryFixture) {
 					order := paymentOrderHTTP(t, live.server, live.cookie, http.MethodGet, live.path, "", "", http.StatusOK)
 					if order["state"] != fundingOrderFailed || !reflect.DeepEqual(before, live.funds(t)) || fixture.processor.creates.Load() != 1 {
 						t.Fatalf("cancellation recovery changed funds or repeated checkout: %v", order)

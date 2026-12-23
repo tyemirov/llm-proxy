@@ -86,7 +86,11 @@ func (database *gormManagedTenantDatabase) admitJournalRequest(ctx context.Conte
 func admitJournalRequest(transaction *gorm.DB, intent journalAdmissionIntent, reserve journalReservation) (managedJournalRequestRecord, error) {
 	var accepted managedJournalRequestRecord
 	if _, err := lockProviderAssignmentTenant(transaction, intent.owner, intent.record.TenantID); err != nil {
-		return managedJournalRequestRecord{}, err
+		if errors.Is(err, errManagedTenantNotFound) {
+			return managedJournalRequestRecord{}, err
+		}
+		// A busy database rejects admission before any provider work.
+		return managedJournalRequestRecord{}, fmt.Errorf("%w: %w", errFinancialAdmissionUnavailable, err)
 	}
 	err := transaction.Where("tenant_id = ? AND key_digest = ?", intent.record.TenantID, intent.record.KeyDigest).First(&accepted).Error
 	if err == nil {

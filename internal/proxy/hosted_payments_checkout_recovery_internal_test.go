@@ -16,6 +16,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tyemirov/utils/billing"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 	"gorm.io/gorm"
 )
 
@@ -44,27 +46,62 @@ func newCheckoutRecoveryFixture(t *testing.T) checkoutRecoveryFixture {
 func (fixture checkoutRecoveryFixture) application(t *testing.T, database *gormManagedTenantDatabase) *proxyApplication {
 	t.Helper()
 	checkout := newPaddleCheckoutDelivery(database, fixture.worker.catalog, fixture.worker.client, paymentCheckoutURLFixture(t))
-	return &proxyApplication{closeStore: func() error { return nil },
+	processor := paymentProcessorFixture(t, checkout, database)
+	// Start after the retry delay of each event that failed before.
+	resumedAt := time.Now()
+	for _, event := range retainedPaymentInbox(t, database) {
+		if event.RetryAt.After(resumedAt) {
+			resumedAt = event.RetryAt
+		}
+	}
+	processor.now = func() time.Time { return resumedAt }
+	return &proxyApplication{logger: zap.NewNop().Sugar(), closeStore: func() error { return nil },
 		router: fixture.server.Config.Handler.(*gin.Engine), database: database, now: time.Now,
-		payments: &paddlePaymentRuntime{checkout: checkout, processor: paymentProcessorFixture(t, checkout, database)},
+		payments: &paddlePaymentRuntime{checkout: checkout, processor: processor},
 	}
 }
 
+// waitPaymentEvents waits until the runtime has applied or delayed each event.
+func waitPaymentEvents(t *testing.T, application *proxyApplication) {
+	t.Helper()
+	processor := application.payments.processor
+	waitPaymentRuntime(t, func() bool {
+		for _, event := range retainedPaymentInbox(t, processor.database) {
+			if event.State != paymentInboxApplied && !event.RetryAt.After(processor.now()) {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// failStartup proves that a failed payment pass keeps HTTP available.
 func (fixture checkoutRecoveryFixture) failStartup(t *testing.T, reason string) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	err = fixture.application(t, fixture.database).serve(ctx, listener)
-	if err == nil || !strings.Contains(err.Error(), "initialize payment reconciliation") || !strings.Contains(err.Error(), reason) {
-		t.Fatalf("payment failure did not stop startup: %v", err)
-	}
-	if connection, err := net.DialTimeout("tcp", listener.Addr().String(), time.Second); err == nil {
-		connection.Close()
-		t.Fatal("payment failure retained the HTTP listener")
+	core, reports := observer.New(zap.ErrorLevel)
+	application := fixture.application(t, fixture.database)
+	application.logger = zap.New(core).Sugar()
+	stopped := make(chan error, 1)
+	go func() { stopped <- application.serve(ctx, listener) }()
+	waitPaymentRuntime(t, func() bool {
+		for _, report := range reports.FilterMessage(logEventReconciliationFailed).All() {
+			if strings.Contains(report.ContextMap()["error"].(string), reason) {
+				return true
+			}
+		}
+		return false
+	})
+	live := &httptest.Server{URL: "http://" + listener.Addr().String()}
+	paymentOrderHTTP(t, live, fixture.cookie, http.MethodGet, fixture.path, "", "", http.StatusOK)
+	cancel()
+	if err := <-stopped; err != nil {
+		t.Fatalf("payment failure stopped the service: %v", err)
 	}
 }
 

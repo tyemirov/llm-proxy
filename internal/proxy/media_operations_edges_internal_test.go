@@ -586,7 +586,7 @@ func TestMediaOperationCancellationFinalizerFailures(testingInstance *testing.T)
 			record.TerminalAt = &fixture.now
 			failNthMediaGORMOperation(testingInstance, fixture.database, testCase.operation, testCase.table, testCase.occurrence)
 			finalizeError := fixture.database.Transaction(func(transaction *gorm.DB) error {
-				return fixture.service.store.finalizeMediaOperationCancellation(transaction, record, fixture.now)
+				return fixture.service.store.finalizeMediaOperationCancellation(transaction, record, unsupportedMediaUsage(), fixture.now)
 			})
 			if finalizeError == nil {
 				testingInstance.Fatal("expected finalizer failure")

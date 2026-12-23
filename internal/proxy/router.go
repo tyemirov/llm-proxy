@@ -109,6 +109,14 @@ func buildRouter(configuration Configuration, structuredLogger *zap.SugaredLogge
 	if err != nil {
 		return nil, err
 	}
+	if application.hosted != nil {
+		// The caller owns HTTP, so this router recovers retained work only once.
+		recovery, cancel := context.WithTimeout(context.Background(), journalPersistenceTimeout)
+		defer cancel()
+		if err := application.reconcileFunds(recovery); err != nil {
+			application.logger.Errorw(logEventReconciliationFailed, "pass", reconciliationPassFunds, "error", err)
+		}
+	}
 	application.startMedia()
 	return &Router{Engine: application.router, stop: application.close}, nil
 }
@@ -154,7 +162,7 @@ func buildProxyApplication(configuration Configuration, structuredLogger *zap.Su
 		return nil, storeError
 	}
 	managedTenants.prepaid = newPrepaidOfferings(configuration.hosted)
-	application := &proxyApplication{router: router, database: managedTenants.database, address: fmt.Sprintf(":%d", configuration.Port), now: time.Now, closeStore: managedTenants.close}
+	application := &proxyApplication{router: router, database: managedTenants.database, address: fmt.Sprintf(":%d", configuration.Port), now: time.Now, logger: structuredLogger, closeStore: managedTenants.close}
 	budgetDatabase, _ := managedTenants.database.(*gormManagedTenantDatabase)
 	budget, budgetError := newQualificationBudget(configuration.QualificationBudget, budgetDatabase, configuration.ModelCatalog)
 	if budgetError != nil {
@@ -197,14 +205,11 @@ func buildProxyApplication(configuration Configuration, structuredLogger *zap.Su
 		if journalDatabase == nil {
 			return nil, fmt.Errorf("configure hosted execution: managed financial database is required")
 		}
-		var hostedError error
-		upstreamProviders.hostedText, hostedError = newHostedTextRequests(context.Background(), hostedTextRequestDependencies{
+		upstreamProviders.hostedText = newHostedTextRequests(hostedTextRequestDependencies{
 			database: journalDatabase, responses: structuredRequests, cipher: managedTenants.providerKeyCipher,
 			catalogRevision: configuration.ModelCatalog.Revision, authorize: configuration.hosted.authorizeCompletion, now: time.Now, entropy: rand.Reader,
 		})
-		if hostedError != nil {
-			return nil, fmt.Errorf("initialize hosted completion runtime: %w", hostedError)
-		}
+		application.hosted = upstreamProviders.hostedText
 	}
 
 	router.Use(gin.Recovery())

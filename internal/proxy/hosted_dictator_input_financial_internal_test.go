@@ -99,7 +99,7 @@ func TestHostedDictatorInputFinancialAcceptance(t *testing.T) {
 				summary := ratingHTTPExchange(t, management, http.MethodGet, "/billing-accounts/billing-journal/requests/"+charge["request_id"].(string)+"/charge-summary", "", http.StatusOK)
 				var providerCost any = map[string]any{"numerator": "32001", "denominator": "400000"}
 				switch mode {
-				case "success", "running", "absent":
+				case "success", "running", "absent", "cancelled":
 					assertHostedFundsBalance(t, database, 490, 490)
 					assertFundsCreditRemainder(t, database, "16013", "4000000")
 					if summary["state"] != string(requestChargeRated) || !reflect.DeepEqual(summary["customer_charge"], map[string]any{"numerator": "416013", "denominator": "4000000"}) {
@@ -111,6 +111,12 @@ func TestHostedDictatorInputFinancialAcceptance(t *testing.T) {
 					assertFundsCreditRemainder(t, database, "0", "1")
 					if summary["state"] != string(requestChargeRated) || !reflect.DeepEqual(summary["customer_charge"], providerCost) {
 						t.Fatalf("measured zero input was not settled: %v", summary)
+					}
+				case "failed":
+					assertHostedFundsBalance(t, database, 500, 500)
+					assertFundsCreditRemainder(t, database, "0", "1")
+					if summary["state"] != string(requestChargeRated) || !reflect.DeepEqual(summary["customer_charge"], map[string]any{"numerator": "0", "denominator": "1"}) {
+						t.Fatalf("failed input charged the customer: %v", summary)
 					}
 				default:
 					assertHostedFundsBalance(t, database, 500, 448)

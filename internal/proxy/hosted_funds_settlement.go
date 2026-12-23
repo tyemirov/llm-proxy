@@ -12,7 +12,10 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const fundsSettlementInsufficient = "settlement_insufficient_funds"
+const (
+	fundsSettlementInsufficient = "settlement_insufficient_funds"
+	fundsResolutionAbsorbed     = "failed_work_absorbed"
+)
 
 type managedFundsSettlementRecord struct {
 	RequestID                  string                        `gorm:"primaryKey"`
@@ -30,14 +33,14 @@ type managedFundsSettlementRecord struct {
 	CreatedAt                  time.Time                     `gorm:"not null"`
 }
 
-// The journal owns this transaction and its delivery acknowledgment. No funds
-// are released until every attempt has a final, bounded customer charge.
+// The journal owns this transaction and its delivery acknowledgment. Completed
+// work settles after every attempt has a final, bounded customer charge.
 func deliverHostedFunds(transaction *gorm.DB, observation managedJournalObservationRecord) error {
 	charge, err := rateJournalObservation(transaction, observation)
 	if err != nil {
 		return err
 	}
-	if err := recordHostedFundsExposure(transaction, charge, observation.ObservedAt); err != nil {
+	if err := recordHostedFundsExposure(transaction, charge.BillingAccountID, charge.RequestID, charge.authorizedMaximum, observation.ObservedAt); err != nil {
 		return err
 	}
 	return settleHostedFunds(transaction, charge.RequestID, observation.ObservedAt)
@@ -62,46 +65,48 @@ func settleHostedFunds(transaction *gorm.DB, requestID string, now time.Time) er
 	if reservation.State != fundsReservationHeld {
 		return fmt.Errorf("request %s has no held reservation", request.ID)
 	}
-	var charges []managedChargeRecord
-	if err := transaction.Where("request_id = ? AND billing_account_id = ?", request.ID, request.BillingAccountID).Order("id").Find(&charges).Error; err != nil {
-		return fmt.Errorf("read settlement charges %s: %w", request.ID, err)
-	}
-	for _, charge := range charges {
-		if charge.State != chargeRated {
-			return retainHostedFundsForReconciliation(transaction, reservation, charge.State, now)
-		}
-	}
+	// Provider usage can arrive before the request ends. Only the final request
+	// state selects the settlement.
 	switch request.State {
 	case journalRequestCompleted:
 		if request.ResultPublishedAt == nil {
 			return nil
 		}
 	case journalRequestFailed:
-		var quoted int64
-		if err := transaction.Model(&managedFinancialQuoteRecord{}).Where("request_id = ? AND state = ?", request.ID, quoteConsumed).Count(&quoted).Error; err != nil {
-			return fmt.Errorf("read failed quote settlement authority: %w", err)
+		if !cancelledByCustomer(request) {
+			return absorbHostedFunds(transaction, reservation, now)
 		}
-		if quoted != 1 {
+	case journalRequestUncertain:
+		if request.ExecutionKind == journalExecutionMedia {
+			// An uncertain media operation can still own a provider result.
 			return nil
 		}
-		if request.UsageState != journalUsageComplete {
-			return nil
-		}
-		var unfinished int64
-		if err := transaction.Model(&managedJournalAttemptRecord{}).Where("request_id = ? AND state <> ?", request.ID, journalAttemptObserved).Count(&unfinished).Error; err != nil {
-			return fmt.Errorf("read failed request terminal evidence: %w", err)
-		}
-		if unfinished != 0 {
-			return nil
-		}
+		return absorbHostedFunds(transaction, reservation, now)
 	default:
 		return nil
 	}
-	var attempts int64
-	if err := transaction.Model(&managedJournalAttemptRecord{}).Where("request_id = ?", request.ID).Count(&attempts).Error; err != nil {
-		return fmt.Errorf("count settlement attempts %s: %w", request.ID, err)
+	var charges []managedChargeRecord
+	if err := transaction.Where("request_id = ? AND billing_account_id = ?", request.ID, request.BillingAccountID).Order("id").Find(&charges).Error; err != nil {
+		return fmt.Errorf("read settlement charges %s: %w", request.ID, err)
 	}
-	if int64(len(charges)) != attempts || attempts == 0 {
+	dispatched, err := countDispatchedAttempts(transaction, request.ID)
+	if err != nil {
+		return err
+	}
+	if unresolved := unresolvedChargeState(charges); unresolved != "" {
+		if request.State == journalRequestFailed && unresolved != chargeLimitUnresolved {
+			previews, err := countMediaPreviews(transaction, request)
+			if err != nil {
+				return err
+			}
+			if previews == 0 {
+				// A cancellation without measured usage has no customer charge.
+				return absorbHostedFunds(transaction, reservation, now)
+			}
+		}
+		return retainHostedFundsForReconciliation(transaction, reservation, unresolved, now)
+	}
+	if int64(len(charges)) != dispatched || dispatched == 0 {
 		return nil
 	}
 	total := new(big.Rat)
@@ -127,13 +132,88 @@ func settleHostedFunds(transaction *gorm.DB, requestID string, now time.Time) er
 	}
 	// Roll back the release with the rejected charge before retaining a deficit.
 	// The outer delivery transaction still owns the usage evidence and case.
-	err := transaction.Transaction(func(settlement *gorm.DB) error {
+	err = transaction.Transaction(func(settlement *gorm.DB) error {
 		return commitHostedFundsSettlement(settlement, reservation, total, creditIDs, now)
 	})
 	if errors.Is(err, ledger.ErrInsufficientFunds) {
 		return retainHostedFundsForReconciliation(transaction, reservation, fundsSettlementInsufficient, now)
 	}
 	return err
+}
+
+// unresolvedChargeState selects a charge above its limit before other states.
+func unresolvedChargeState(charges []managedChargeRecord) string {
+	unresolved := ""
+	for _, charge := range charges {
+		if charge.State == chargeLimitUnresolved {
+			return charge.State
+		}
+		if charge.State != chargeRated {
+			unresolved = charge.State
+		}
+	}
+	return unresolved
+}
+
+// countMediaPreviews reads the partial outputs that the customer already owns.
+func countMediaPreviews(transaction *gorm.DB, request managedJournalRequestRecord) (int64, error) {
+	var previews int64
+	if request.ExecutionKind != journalExecutionMedia {
+		return previews, nil
+	}
+	if err := transaction.Model(&mediaOperationPartialReferenceRecord{}).Where("operation_id = ?", request.ExecutionID).Count(&previews).Error; err != nil {
+		return 0, fmt.Errorf("read partial outputs of request %s: %w", request.ID, err)
+	}
+	return previews, nil
+}
+
+func cancelledByCustomer(request managedJournalRequestRecord) bool {
+	return request.State == journalRequestFailed && (request.FailureCode == journalFailureCustomerCancelled || request.FailureCode == journalFailureOperationCancelled)
+}
+
+// countDispatchedAttempts excludes an attempt that never left upstream admission.
+func countDispatchedAttempts(transaction *gorm.DB, requestID string) (int64, error) {
+	var dispatched int64
+	if err := transaction.Model(&managedJournalAttemptRecord{}).Where("request_id = ? AND (state <> ? OR dispatch_at IS NOT NULL)", requestID, journalAttemptPrepared).Count(&dispatched).Error; err != nil {
+		return 0, fmt.Errorf("count dispatched attempts for request %s: %w", requestID, err)
+	}
+	return dispatched, nil
+}
+
+// absorbHostedFunds returns the complete hold of failed work and closes its
+// cases. The known provider cost becomes platform exposure.
+func absorbHostedFunds(transaction *gorm.DB, reservation managedFundsReservationRecord, now time.Time) error {
+	creditIDs, err := retainedChargeCreditIDs(transaction, reservation.RequestID)
+	if err != nil {
+		return err
+	}
+	if err := commitHostedFundsSettlement(transaction, reservation, new(big.Rat), creditIDs, now); err != nil {
+		return err
+	}
+	if err := transaction.Model(&managedJournalCaseRecord{}).Where("request_id = ? AND resolved_at IS NULL", reservation.RequestID).
+		Updates(map[string]any{"resolved_at": now, "resolution": fundsResolutionAbsorbed}).Error; err != nil {
+		return fmt.Errorf("close cases of absorbed request %s: %w", reservation.RequestID, err)
+	}
+	return recordHostedFundsExposure(transaction, reservation.BillingAccountID, reservation.RequestID, new(big.Rat), now)
+}
+
+// absorbedHostedFunds selects the automatic zero settlements of failed work.
+// An operator decision has its own retained record.
+func absorbedHostedFunds(transaction *gorm.DB) *gorm.DB {
+	failed := transaction.Model(&managedJournalRequestRecord{}).Select("id").Where("state IN ?", []journalRequestState{journalRequestFailed, journalRequestUncertain})
+	decided := transaction.Model(&managedFundsResolutionRecord{}).Select("request_id")
+	return transaction.Model(&managedFundsSettlementRecord{}).Where("charge_numerator = ? AND request_id IN (?) AND request_id NOT IN (?)", "0", failed, decided)
+}
+
+// retainedChargeCreditIDs lists the credits that a final amount includes.
+// Later credits cannot apply the same financial reduction twice.
+func retainedChargeCreditIDs(transaction *gorm.DB, requestID string) ([]string, error) {
+	creditIDs := []string{}
+	charges := transaction.Model(&managedChargeRecord{}).Select("id").Where("request_id = ?", requestID)
+	if err := transaction.Model(&managedChargeAdjustmentRecord{}).Where("charge_id IN (?)", charges).Order("id").Pluck("id", &creditIDs).Error; err != nil {
+		return nil, fmt.Errorf("read credits of request %s: %w", requestID, err)
+	}
+	return creditIDs, nil
 }
 
 func commitHostedFundsSettlement(transaction *gorm.DB, reservation managedFundsReservationRecord, total *big.Rat, creditIDs []string, now time.Time) error {

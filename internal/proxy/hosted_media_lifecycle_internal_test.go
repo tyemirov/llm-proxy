@@ -17,7 +17,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestHostedRuntimeStartupFailureDoesNotStartMedia(t *testing.T) {
+func TestHostedRuntimeFundsFailureKeepsMediaAvailable(t *testing.T) {
 	fixture := newFundedMediaRecoveryFixture(t)
 	before := fixture.state(t)
 	configuration, management := fixture.restartConfiguration(t, &HostedConfiguration{Offerings: []HostedOfferingConfiguration{{
@@ -31,9 +31,12 @@ func TestHostedRuntimeStartupFailureDoesNotStartMedia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var failures atomic.Int64
 	callback := management.database.(*gormManagedTenantDatabase).database.Callback().Query()
-	if err := callback.Before("gorm:query").Register("test:startup_failure", func(tx *gorm.DB) {
-		if tx.Statement.Table == "managed_journal_observation_records" {
+	// Fail only the paged reads of the background funds pass.
+	if err := callback.After("gorm:query").Register("test:startup_failure", func(tx *gorm.DB) {
+		if tx.Statement.Table != "managed_media_operation_records" && strings.Contains(tx.Statement.SQL.String(), "id > ?") {
+			failures.Add(1)
 			tx.AddError(errors.New("controlled_startup_reconciliation_failure"))
 		}
 	}); err != nil {
@@ -44,17 +47,30 @@ func TestHostedRuntimeStartupFailureDoesNotStartMedia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := application.serve(t.Context(), listener); err == nil || !strings.Contains(err.Error(), "controlled_startup_reconciliation_failure") {
-		t.Fatalf("startup error=%v", err)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stopped := make(chan error, 1)
+	go func() { stopped <- application.serve(ctx, listener) }()
+	waitPaymentRuntime(t, func() bool {
+		return hostedMediaWorkerStatus(t, fixture.server, fixture.operationID)["state"] == MediaOperationStateSucceeded
+	})
+	cancel()
+	if err := <-stopped; err != nil {
+		t.Fatalf("funds failure stopped the service: %v", err)
 	}
-	current := hostedMediaWorkerStatus(t, fixture.server, fixture.operationID)
-	if current["state"] != MediaOperationStateQueued || fixture.calls.Load() != 0 || !reflect.DeepEqual(before, fixture.state(t)) {
-		t.Fatalf("failed startup changed accepted media: state=%v calls=%d", current, fixture.calls.Load())
+	if fixture.calls.Load() != 1 || !reflect.DeepEqual(before, fixture.state(t)) {
+		t.Fatalf("failed reconciliation changed funds: calls=%d", fixture.calls.Load())
+	}
+	if failures.Load() == 0 {
+		t.Fatal("background funds failure was not exercised")
 	}
 	if err := callback.Remove("test:startup_failure"); err != nil {
 		t.Fatal(err)
 	}
-	fixture.recover(t, MediaOperationStateQueued)
+	if err := fixture.database.reconcileHostedFunds(t.Context(), time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	assertHostedFundsBalance(t, fixture.database, 498, 498)
 }
 
 type mediaShutdownHTTPDoer struct {

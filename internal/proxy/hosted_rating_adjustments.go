@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 	"time"
 
@@ -136,11 +137,15 @@ func (service *managementService) chargeResponses(ctx context.Context, accountID
 	if len(records) == 0 {
 		return responses, nil
 	}
-	ids := make([]string, 0, len(records))
+	ids, requestIDs := make([]string, 0, len(records)), make([]string, 0, len(records))
 	for _, record := range records {
-		ids = append(ids, record.ID)
+		ids, requestIDs = append(ids, record.ID), append(requestIDs, record.RequestID)
 	}
 	adjustments, err := service.store.database.billingChargeAdjustments(ctx, accountID, ids)
+	if err != nil {
+		return nil, err
+	}
+	absorbed, err := service.store.database.absorbedRequests(ctx, requestIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +158,20 @@ func (service *managementService) chargeResponses(ctx context.Context, accountID
 		if err != nil {
 			return nil, err
 		}
+		if response.CustomerCharge != nil && slices.Contains(absorbed, record.RequestID) {
+			// The rating keeps the calculated price. The customer pays nothing.
+			free := ratingMoney(new(big.Rat))
+			response.CustomerCharge, response.NetCustomerCharge = &free, &free
+		}
 		responses = append(responses, response)
 	}
 	return responses, nil
+}
+
+func (database *gormManagedTenantDatabase) absorbedRequests(ctx context.Context, requestIDs []string) ([]string, error) {
+	absorbed := []string{}
+	if err := absorbedHostedFunds(database.database.WithContext(ctx)).Where("request_id IN ?", requestIDs).Pluck("request_id", &absorbed).Error; err != nil {
+		return nil, fmt.Errorf("read absorbed requests: %w", err)
+	}
+	return absorbed, nil
 }

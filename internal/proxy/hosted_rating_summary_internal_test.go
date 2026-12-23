@@ -123,8 +123,8 @@ func TestHostedRatingRequestSummaryRetainsUnresolvedCosts(t *testing.T) {
 
 func publishRatingSummaryResult(t *testing.T, database *gormManagedTenantDatabase, request managedJournalRequestRecord) {
 	t.Helper()
-	service := &hostedTextRequests{hostedTextRequestDependencies: hostedTextRequestDependencies{database: database, now: func() time.Time { return request.CreatedAt.Add(time.Second) }}}
-	if err := service.publishResponse(t.Context(), request, func(managedJournalRequestRecord) error { return nil }); err != nil {
+	service := &hostedTextRequests{hostedTextRequestDependencies: hostedTextRequestDependencies{database: database, responses: &structuredRequestStore{}, now: func() time.Time { return request.CreatedAt.Add(time.Second) }}}
+	if err := service.publishResponse(t.Context(), request, func(managedJournalRequestRecord) (*stagedStructuredRequest, error) { return nil, nil }); err != nil {
 		t.Fatal(err)
 	}
 }

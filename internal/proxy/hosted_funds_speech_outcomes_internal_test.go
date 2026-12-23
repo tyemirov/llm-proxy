@@ -93,6 +93,13 @@ func TestHostedFundsSpeechCatalogRetainsUnresolvedOutcomes(t *testing.T) {
 					if balance["available_cents"] != "500" || balance["reserved_cents"] != "0" || balance["pending_cents"] != "0" {
 						t.Fatalf("zero hold not released: %v", balance)
 					}
+				} else if scenario.operationState == MediaOperationStateFailed {
+					if summary["state"] != string(requestChargeRated) || !reflect.DeepEqual(summary["customer_charge"], map[string]any{"numerator": "0", "denominator": "1"}) {
+						t.Fatalf("failed summary=%v", summary)
+					}
+					if balance["available_cents"] != "500" || balance["reserved_cents"] != "0" || balance["pending_cents"] != "0" {
+						t.Fatalf("failed hold not released: %v", balance)
+					}
 				} else {
 					if summary["state"] != string(requestChargeUnresolved) || summary["customer_charge"] != nil || summary["net_customer_charge"] != nil {
 						t.Fatalf("unresolved final charge=%v", summary)
@@ -111,6 +118,9 @@ func TestHostedFundsSpeechCatalogRetainsUnresolvedOutcomes(t *testing.T) {
 					knownCost = map[string]any{"numerator": "0", "denominator": "1"}
 				}
 				exposure := map[string]any{"numerator": "0", "denominator": "1"}
+				if scenario.operationState == MediaOperationStateFailed {
+					exposure = knownCost.(map[string]any)
+				}
 				if scenario.name == "above_bound" {
 					exposure = map[string]any{"numerator": "7", "denominator": "25"}
 				}

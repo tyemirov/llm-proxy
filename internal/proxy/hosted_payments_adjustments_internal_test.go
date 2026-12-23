@@ -211,7 +211,8 @@ func TestHostedPaymentsAdjustmentRollbackConcurrencyAndChargebackReplay(t *testi
 	if err := database.database.Exec("DROP TRIGGER reject_adjustment").Error; err != nil {
 		t.Fatal(err)
 	}
-	workers := []*paddlePaymentProcessor{worker, paymentProcessorFixture(t, checkout, openJournalTransactionInstance(t, database))}
+	worker = resumedPaymentProcessorFixture(t, checkout, database)
+	workers := []*paddlePaymentProcessor{worker, resumedPaymentProcessorFixture(t, checkout, openJournalTransactionInstance(t, database))}
 	var group sync.WaitGroup
 	for _, current := range workers {
 		group.Go(func() {

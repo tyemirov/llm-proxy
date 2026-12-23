@@ -1,7 +1,6 @@
 package proxy
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/netip"
@@ -149,16 +148,4 @@ func bindPaymentEnvironment(database *gorm.DB, environment string) error {
 		}
 		return nil
 	})
-}
-
-func (runtime *paddlePaymentRuntime) reconcile(ctx context.Context) error {
-	if runtime.checkout != nil {
-		if err := runtime.checkout.reconcile(ctx); err != nil {
-			return fmt.Errorf("deliver payment checkout: %w", err)
-		}
-	}
-	if err := runtime.processor.reconcile(ctx); err != nil {
-		return fmt.Errorf("process payment evidence: %w", err)
-	}
-	return nil
 }

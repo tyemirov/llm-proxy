@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func TestHostedDictationMalformedResponsesRetainFundsWithoutResubmission(t *testing.T) {
+func TestHostedDictationMalformedResponsesReturnFundsWithoutResubmission(t *testing.T) {
 	for _, scenario := range []struct{ name, body string }{
 		{"truncated", `{"text":"private transcript","usage":`},
 		{"array", `[]`},
@@ -75,7 +75,7 @@ func TestHostedDictationMalformedResponsesRetainFundsWithoutResubmission(t *test
 					t.Fatal(err)
 				}
 				live.Close()
-				assertHostedFundsBalance(t, restarted, 500, 422)
+				assertHostedFundsBalance(t, restarted, 500, 500)
 				state := financial.state(t)
 				charges := state["charges"].(map[string]any)["charges"].([]any)
 				if len(charges) != 1 || calls.Load() != 1 {
@@ -83,11 +83,11 @@ func TestHostedDictationMalformedResponsesRetainFundsWithoutResubmission(t *test
 				}
 				charge := charges[0].(map[string]any)
 				summary := ratingHTTPExchange(t, management, http.MethodGet, "/billing-accounts/billing-journal/requests/"+charge["request_id"].(string)+"/charge-summary", "", http.StatusOK)
-				if charge["state"] != chargeUsageUnresolved || charge["customer_charge"] != nil || summary["state"] != string(requestChargeUnresolved) || summary["provider_cost"] != nil || summary["customer_charge"] != nil {
-					t.Fatalf("malformed native JSON became a known cost or customer charge: charge=%v summary=%v", charge, summary)
+				if charge["state"] != chargeUsageUnresolved || charge["customer_charge"] != nil || summary["state"] != string(requestChargeRated) || summary["provider_cost"] != nil || !reflect.DeepEqual(summary["customer_charge"], map[string]any{"numerator": "0", "denominator": "1"}) {
+					t.Fatalf("malformed native JSON became a known cost or a customer debit: charge=%v summary=%v", charge, summary)
 				}
 				if iteration > 0 && !reflect.DeepEqual(previous, state) {
-					t.Fatal("restarted dictation changed uncertain financial resources")
+					t.Fatal("restarted dictation repeated its settlement")
 				}
 				previous = state
 			}

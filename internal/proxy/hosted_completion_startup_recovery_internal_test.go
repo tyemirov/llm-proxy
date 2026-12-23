@@ -45,11 +45,15 @@ func hostedRecoveryApplicationConfiguration(t *testing.T, fixture fundsAdmission
 	}
 }
 
-func rejectHostedRecoveryApplication(t *testing.T, configuration Configuration, openStore managedTenantStoreOpener, operation string) {
+func failHostedRecoveryApplication(t *testing.T, configuration Configuration, openStore managedTenantStoreOpener, operation string) {
 	t.Helper()
 	application, err := buildProxyApplicationForTest(t, configuration, zap.NewNop().Sugar(), openStore)
-	if err == nil || application != nil || !strings.Contains(err.Error(), operation) {
-		t.Fatalf("startup recovery application=%v error=%v want=%s", application, err, operation)
+	// The response store rejects startup. Financial recovery fails its own pass.
+	if err == nil {
+		err = application.reconcileFunds(t.Context())
+	}
+	if err == nil || !strings.Contains(err.Error(), operation) {
+		t.Fatalf("startup recovery error=%v want=%s", err, operation)
 	}
 }
 
@@ -57,6 +61,9 @@ func replayHostedRecoveryApplication(t *testing.T, configuration Configuration, 
 	t.Helper()
 	application, err := buildProxyApplicationForTest(t, configuration, zap.NewNop().Sugar(), openStore)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := application.reconcileFunds(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewServer(application.router)
@@ -84,17 +91,24 @@ func TestHostedCompletionStartupDispatchWriteFailuresPreserveEvidence(t *testing
 				if err := fixture.database.database.Exec("CREATE TRIGGER reject_startup_dispatch " + scenario.statement + " BEGIN SELECT RAISE(ABORT, 'controlled_startup_dispatch_failure'); END").Error; err != nil {
 					t.Fatal(err)
 				}
-				rejectHostedRecoveryApplication(t, configuration, openStore, scenario.operation)
+				failHostedRecoveryApplication(t, configuration, openStore, scenario.operation)
 				if err := fixture.database.database.Exec("DROP TRIGGER reject_startup_dispatch").Error; err != nil {
 					t.Fatal(err)
 				}
-				if !reflect.DeepEqual(before, fixture.resources(t)) || fixture.calls.Load() != 1 {
+				after := fixture.resources(t)
+				if checkpoint == "observed" {
+					// The independent usage delivery can rate retained usage. It
+					// cannot release the hold of an unfinished request.
+					assertHostedFundsBalance(t, fixture.database, 5, 2)
+					before, after = map[string]any{"journal": before["journal"], "observations": before["journal/observations"]}, map[string]any{"journal": after["journal"], "observations": after["journal/observations"]}
+				}
+				if !reflect.DeepEqual(before, after) || fixture.calls.Load() != 1 {
 					t.Fatal("failed startup recovery changed funds, journal evidence, or provider calls")
 				}
 				var recovered map[string]any
 				for iteration := range 2 {
 					replayHostedRecoveryApplication(t, configuration, openStore, textExecutionRecoveryKey, http.StatusConflict)
-					assertHostedFundsBalance(t, fixture.database, 5, 2)
+					assertHostedFundsBalance(t, fixture.database, 5, 5)
 					current := fixture.resources(t)
 					if iteration == 0 {
 						recovered = current
@@ -110,12 +124,11 @@ func TestHostedCompletionStartupDispatchWriteFailuresPreserveEvidence(t *testing
 	}
 }
 
-func TestHostedCompletionStartupDispatchStorageFailuresPreserveEvidence(t *testing.T) {
-	for _, operation := range []string{"lock expired journal dispatches", "read expired journal dispatches"} {
+func TestHostedCompletionStartupDispatchStorageFailuresReturnFunds(t *testing.T) {
+	for _, operation := range []string{"lock expired journal dispatch", "read expired journal dispatches"} {
 		t.Run(operation, func(t *testing.T) {
 			fixture := newJournalInterruptionFixture(t, "dispatched")
 			configuration, openStore := hostedRecoveryApplicationConfiguration(t, fixture.fundsAdmissionFixture)
-			before := fixture.resources(t)
 			var failures atomic.Int64
 			inject := func(tx *gorm.DB) {
 				if !tx.DryRun && tx.Statement.Table == "managed_journal_request_records" && strings.Contains(tx.Statement.SQL.String(), "execution_kind =") && strings.Contains(tx.Statement.SQL.String(), "claim_expires_at <=") {
@@ -128,7 +141,7 @@ func TestHostedCompletionStartupDispatchStorageFailuresPreserveEvidence(t *testi
 				}
 			}
 			var remove func() error
-			if operation == "lock expired journal dispatches" {
+			if operation == "lock expired journal dispatch" {
 				callback := fixture.database.database.Callback().Update()
 				if err := callback.After("gorm:update").Register("test:startup_dispatch_storage", inject); err != nil {
 					t.Fatal(err)
@@ -141,13 +154,15 @@ func TestHostedCompletionStartupDispatchStorageFailuresPreserveEvidence(t *testi
 				}
 				remove = func() error { return callback.Remove("test:startup_dispatch_storage") }
 			}
-			rejectHostedRecoveryApplication(t, configuration, openStore, operation)
+			failHostedRecoveryApplication(t, configuration, openStore, operation)
 			if err := remove(); err != nil {
 				t.Fatal(err)
 			}
-			if failures.Load() != 1 || !reflect.DeepEqual(before, fixture.resources(t)) || fixture.calls.Load() != 1 {
-				t.Fatalf("failed startup storage changed evidence: failures=%d calls=%d", failures.Load(), fixture.calls.Load())
+			if failures.Load() != 1 || fixture.calls.Load() != 1 {
+				t.Fatalf("failed startup storage repeated work: failures=%d calls=%d", failures.Load(), fixture.calls.Load())
 			}
+			// The independent funds recovery still closes the interrupted request.
+			assertHostedFundsBalance(t, fixture.database, 5, 5)
 			replayHostedRecoveryApplication(t, configuration, openStore, textExecutionRecoveryKey, http.StatusConflict)
 			fixture.recover(t, "dispatched")
 		})
@@ -159,7 +174,6 @@ func TestHostedCompletionStartupResultFailuresPreserveFunds(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			fixture := newPublicationRecoveryFixture(t, "receipt")
 			configuration, openStore := hostedRecoveryApplicationConfiguration(t, fixture.fundsAdmissionFixture)
-			before := fixture.state(t)
 			var failures atomic.Int64
 			callback := fixture.database.database.Callback().Query()
 			operation := "recover result receipt"
@@ -176,7 +190,7 @@ func TestHostedCompletionStartupResultFailuresPreserveFunds(t *testing.T) {
 			} else if err := fixture.database.database.Exec("CREATE TRIGGER reject_startup_result BEFORE UPDATE OF result_published_at ON managed_journal_request_records BEGIN SELECT RAISE(ABORT, 'controlled_startup_receipt_failure'); END").Error; err != nil {
 				t.Fatal(err)
 			}
-			rejectHostedRecoveryApplication(t, configuration, openStore, operation)
+			failHostedRecoveryApplication(t, configuration, openStore, operation)
 			if scenario == "candidate-read" {
 				if err := callback.Remove("test:startup_result_read"); err != nil {
 					t.Fatal(err)
@@ -187,7 +201,16 @@ func TestHostedCompletionStartupResultFailuresPreserveFunds(t *testing.T) {
 			} else if err := fixture.database.database.Exec("DROP TRIGGER reject_startup_result").Error; err != nil {
 				t.Fatal(err)
 			}
-			fixture.assertRetained(t, before)
+			// The independent usage delivery can rate retained usage. It cannot
+			// settle a request without its result receipt.
+			var request managedJournalRequestRecord
+			if err := fixture.database.database.First(&request, "id = ?", fixture.request.ID).Error; err != nil {
+				t.Fatal(err)
+			}
+			if request.State != journalRequestCompleted || request.ResultPublishedAt != nil || fixture.calls.Load() != 1 {
+				t.Fatalf("failed result recovery changed the journal: %+v calls=%d", request, fixture.calls.Load())
+			}
+			assertHostedFundsBalance(t, fixture.database, 5, 2)
 			replayHostedRecoveryApplication(t, configuration, openStore, publicationRecoveryKey, http.StatusOK)
 			fixture.recover(t, "receipt")
 		})
@@ -208,7 +231,7 @@ func TestHostedCompletionStartupFundsFailureRetainsRecoveredReceipt(t *testing.T
 	}); err != nil {
 		t.Fatal(err)
 	}
-	rejectHostedRecoveryApplication(t, configuration, openStore, "recover hosted funds: read funded usage deliveries")
+	failHostedRecoveryApplication(t, configuration, openStore, "read funded usage deliveries")
 	if err := callback.Remove("test:startup_funds_read"); err != nil {
 		t.Fatal(err)
 	}

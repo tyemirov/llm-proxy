@@ -97,11 +97,7 @@ func (fixture fundsHoldRecoveryFixture) recover(t *testing.T, before map[string]
 	after := fixture.resources(t)
 	previousEntries := before["ledger-entries"].(map[string]any)["entries"].([]any)
 	entries := after["ledger-entries"].(map[string]any)["entries"].([]any)
-	want := len(previousEntries)
-	if fixture.providerCalls == 0 {
-		want++
-	}
-	if len(entries) != want {
+	if want := len(previousEntries) + 1; len(entries) != want {
 		t.Fatalf("hold recovery ledger entries=%d want=%d", len(entries), want)
 	}
 	assertFundsCreditRemainder(t, fixture.database, "0", "1")
@@ -164,8 +160,9 @@ func TestHostedFundsHoldRecoveryWriteFailuresPreserveReservation(t *testing.T) {
 		{"ledger-release", "BEFORE UPDATE ON reservations", 0},
 		{"reverse-hold", "BEFORE INSERT ON ledger_entries", 0},
 		{"released-reservation", "BEFORE UPDATE ON managed_funds_reservation_records", 0},
-		{"reconciliation-reservation", "BEFORE UPDATE ON managed_funds_reservation_records", 1},
-		{"reconciliation-case", "BEFORE INSERT ON managed_journal_case_records", 1},
+		{"absorbed-reservation", "BEFORE UPDATE ON managed_funds_reservation_records", 1},
+		{"absorbed-settlement", "BEFORE INSERT ON managed_funds_settlement_records", 1},
+		{"absorbed-case", "BEFORE UPDATE ON managed_journal_case_records", 1},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			fixture := newFundsHoldRecoveryFixture(t, scenario.providerCalls)

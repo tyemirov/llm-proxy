@@ -136,19 +136,31 @@ func (database *gormManagedTenantDatabase) billingUsageChargeSummary(ctx context
 		if summary.ChargeCount > summary.AttemptCount {
 			return fmt.Errorf("request %s has more charges than attempts", request.ID)
 		}
+		dispatched, err := countDispatchedAttempts(transaction, request.ID)
+		if err != nil {
+			return err
+		}
+		allRated := summary.ChargeCount == dispatched
 		summary.customerAmount, summary.netCustomerAmount = customer, net
 		summary.knownProviderCost = provider
 		summary.knownCustomerQuote = quoted
 		summary.retainedCustomerCredits = new(big.Rat).Sub(customer, net)
-		summary.providerCostComplete = request.State != journalRequestAccepted && request.State != journalRequestExecuting && summary.ChargeCount == summary.AttemptCount && providerComplete
+		summary.providerCostComplete = request.State != journalRequestAccepted && request.State != journalRequestExecuting && allRated && providerComplete
 		switch request.State {
 		case journalRequestAccepted, journalRequestExecuting:
 			summary.State = requestChargePending
 		case journalRequestFailed, journalRequestUncertain:
-			summary.State = requestChargeUnresolved
+			free, err := readFailedRequestCharge(transaction, request, allRated && customerComplete, &summary)
+			if err != nil {
+				return err
+			}
+			if free {
+				customer, net = new(big.Rat), new(big.Rat)
+				summary.customerAmount, summary.netCustomerAmount = customer, net
+			}
 		case journalRequestCompleted:
 			switch {
-			case request.ResultPublishedAt == nil || summary.ChargeCount < summary.AttemptCount:
+			case request.ResultPublishedAt == nil || !allRated:
 				summary.State = requestChargePending
 			case !customerComplete:
 				summary.State = requestChargeUnresolved
@@ -158,7 +170,7 @@ func (database *gormManagedTenantDatabase) billingUsageChargeSummary(ctx context
 		default:
 			return fmt.Errorf("request %s has an invalid journal state", request.ID)
 		}
-		if summary.State != requestChargePending && summary.ChargeCount == summary.AttemptCount && providerComplete {
+		if summary.State != requestChargePending && allRated && providerComplete {
 			cost := ratingMoney(provider)
 			summary.ProviderCost = &cost
 		}
@@ -172,6 +184,33 @@ func (database *gormManagedTenantDatabase) billingUsageChargeSummary(ctx context
 		return requestChargeSummary{}, fmt.Errorf("read charge summary for request %s: %w", requestID, err)
 	}
 	return summary, nil
+}
+
+// readFailedRequestCharge selects the summary state of failed or uncertain work.
+// It reports whether the customer pays nothing.
+func readFailedRequestCharge(transaction *gorm.DB, request managedJournalRequestRecord, measured bool, summary *requestChargeSummary) (bool, error) {
+	summary.State = requestChargeUnresolved
+	var reservation managedFundsReservationRecord
+	if err := transaction.Where("request_id = ?", request.ID).Limit(1).Find(&reservation).Error; err != nil {
+		return false, fmt.Errorf("read funds of failed request %s: %w", request.ID, err)
+	}
+	switch reservation.State {
+	case fundsReservationHeld:
+		summary.State = requestChargePending
+	case fundsReservationReleased:
+		summary.State = requestChargeRated
+		return true, nil
+	case fundsReservationSettled:
+		var absorbed int64
+		if err := absorbedHostedFunds(transaction).Where("request_id = ?", request.ID).Count(&absorbed).Error; err != nil {
+			return false, fmt.Errorf("read settlement of failed request %s: %w", request.ID, err)
+		}
+		if absorbed != 0 || (measured && cancelledByCustomer(request)) {
+			summary.State = requestChargeRated
+		}
+		return absorbed != 0, nil
+	}
+	return false, nil
 }
 
 func (service *managementService) getRequestChargeSummaryHandler() gin.HandlerFunc {

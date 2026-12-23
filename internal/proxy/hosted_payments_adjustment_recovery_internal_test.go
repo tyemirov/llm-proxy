@@ -79,7 +79,7 @@ func TestHostedPaymentsAdjustmentWritesRollBackTogetherAndRecover(t *testing.T) 
 			if err := database.database.Exec("DROP TRIGGER reject_refund_write").Error; err != nil {
 				t.Fatal(err)
 			}
-			restarted := paymentProcessorFixture(t, checkout, openJournalTransactionInstance(t, database))
+			restarted := resumedPaymentProcessorFixture(t, checkout, openJournalTransactionInstance(t, database))
 			if err := restarted.reconcile(t.Context()); err != nil {
 				t.Fatal(err)
 			}

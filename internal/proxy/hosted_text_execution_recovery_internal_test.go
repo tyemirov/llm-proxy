@@ -245,9 +245,9 @@ func failHostedTextExecutionStatus(t *testing.T, fixture fundsAdmissionFixture, 
 
 func recoverHostedTextExecution(t *testing.T, fixture fundsAdmissionFixture, request managedJournalRequestRecord, calls int64) {
 	t.Helper()
-	available, status, reservationState := int64(2), http.StatusConflict, fundsReservationReconciliation
+	status, reservationState := http.StatusConflict, fundsReservationSettled
 	if calls == 0 {
-		available, status, reservationState = 5, http.StatusBadGateway, fundsReservationReleased
+		status, reservationState = http.StatusBadGateway, fundsReservationReleased
 	}
 	var recovered map[string]any
 	for iteration := 0; iteration < 2; iteration++ {
@@ -255,7 +255,7 @@ func recoverHostedTextExecution(t *testing.T, fixture fundsAdmissionFixture, req
 			dependencies.now = func() time.Time { return request.ClaimExpiresAt.Add(time.Second) }
 		})
 		hostedIdentityHTTP(t, restarted, textExecutionRecoveryKey, "funded prompt", status)
-		assertHostedFundsBalance(t, fixture.database, 5, available)
+		assertHostedFundsBalance(t, fixture.database, 5, 5)
 		current := fixture.state(t)
 		if iteration == 0 {
 			recovered = current

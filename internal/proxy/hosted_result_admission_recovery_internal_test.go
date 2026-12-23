@@ -132,12 +132,12 @@ func TestHostedResultAdmissionStorageFailuresPreventProviderDispatch(t *testing.
 				}
 				restore = func() { responses.read = read }
 			case "initial-publication":
-				publish := responses.publish
-				responses.publish = func(string, structuredRequestRecord) error {
+				stage := responses.stage
+				responses.stage = func(string, structuredRequestRecord) (*stagedStructuredRequest, error) {
 					failures.Add(1)
-					return errors.New("controlled_initial_result_publication_failure")
+					return nil, errors.New("controlled_initial_result_publication_failure")
 				}
-				restore = func() { responses.publish = publish }
+				restore = func() { responses.stage = stage }
 			}
 			request := failHostedTextExecutionStatus(t, fixture, 0, initialStatus)
 			before := fixture.state(t)

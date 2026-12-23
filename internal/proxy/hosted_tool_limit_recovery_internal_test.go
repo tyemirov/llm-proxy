@@ -119,11 +119,11 @@ func TestHostedToolLimitReadFailuresPreventUnboundedDispatch(t *testing.T) {
 					}
 					restarted.Close()
 				}
-				available, state := int64(100), fundsReservationReleased
+				state := fundsReservationReleased
 				if phase.calls != 0 {
-					available, state = 100-reservation.MaximumCents, fundsReservationReconciliation
+					state = fundsReservationSettled
 				}
-				assertHostedFundsBalance(t, database, 100, available)
+				assertHostedFundsBalance(t, database, 100, 100)
 				assertFundsCreditRemainder(t, database, "0", "1")
 				retained := ratingHTTPExchange(t, management, http.MethodGet, "/billing-accounts/billing-journal/reservations/"+accepted.ID, "", http.StatusOK)
 				if retained["state"] != string(state) || calls.Load() != phase.calls {
@@ -136,7 +136,7 @@ func TestHostedToolLimitReadFailuresPreventUnboundedDispatch(t *testing.T) {
 				if phase.calls != 0 {
 					charge := charges[0].(map[string]any)
 					rating := charge["rating"].(map[string]any)
-					if !reflect.DeepEqual(rating["provider_cost"], map[string]any{"numerator": "2509", "denominator": "250000"}) || !reflect.DeepEqual(charge["customer_charge"], map[string]any{"numerator": "32617", "denominator": "2500000"}) {
+					if !reflect.DeepEqual(rating["provider_cost"], map[string]any{"numerator": "2509", "denominator": "250000"}) || !reflect.DeepEqual(charge["customer_charge"], map[string]any{"numerator": "0", "denominator": "1"}) {
 						t.Fatalf("prior search usage lost its exact costs: %v", charge)
 					}
 				}

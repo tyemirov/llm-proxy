@@ -46,8 +46,8 @@ func newDelayedAccountingFixture(t *testing.T, quantities []journalQuantity, amo
 	if err != nil {
 		t.Fatal(err)
 	}
-	publication := &hostedTextRequests{hostedTextRequestDependencies: hostedTextRequestDependencies{database: database, now: func() time.Time { return claim.now }}}
-	if err := publication.publishResponse(t.Context(), request, func(managedJournalRequestRecord) error { return nil }); err != nil {
+	publication := &hostedTextRequests{hostedTextRequestDependencies: hostedTextRequestDependencies{database: database, responses: &structuredRequestStore{}, now: func() time.Time { return claim.now }}}
+	if err := publication.publishResponse(t.Context(), request, func(managedJournalRequestRecord) (*stagedStructuredRequest, error) { return nil, nil }); err != nil {
 		t.Fatal(err)
 	}
 	// Both observations are valid. Stop the second accounting transaction only,

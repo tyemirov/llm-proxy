@@ -267,7 +267,7 @@ func TestHostedFundsRecoveryAfterProcessInterruption(t *testing.T) {
 			restarted, _, _ := startHostedFundsProcess(t, settings)
 			wantStatus, wantAvailable, wantCalls, wantState := http.StatusBadGateway, int64(5), int64(0), fundsReservationReleased
 			if stage == "after_dispatch" {
-				wantStatus, wantAvailable, wantCalls, wantState = http.StatusConflict, 2, 1, fundsReservationReconciliation
+				wantStatus, wantAvailable, wantCalls, wantState = http.StatusConflict, 5, 1, fundsReservationSettled
 			}
 			status, body, err := fundsProcessHTTP(restarted, "process-interruption")
 			if err != nil || status != wantStatus || calls.Load() != wantCalls {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 	"gorm.io/gorm"
 )
 
@@ -88,6 +89,24 @@ func TestHostedResultReadRejectsInvalidRetainedKeyDigest(t *testing.T) {
 	fixture.recover(t, "receipt")
 }
 
+// requireRouterRecoveryFailure proves that one invalid record is reported and
+// does not prevent the router from starting.
+func requireRouterRecoveryFailure(t *testing.T, configuration Configuration, reason string) {
+	t.Helper()
+	core, reports := observer.New(zap.ErrorLevel)
+	router, err := BuildRouter(configuration, zap.New(core).Sugar())
+	if err != nil {
+		t.Fatalf("invalid retained result stopped startup: %v", err)
+	}
+	if err := router.Close(); err != nil {
+		t.Fatal(err)
+	}
+	failures := reports.FilterMessage(logEventReconciliationFailed).All()
+	if len(failures) != 1 || !strings.Contains(failures[0].ContextMap()["error"].(string), reason) {
+		t.Fatalf("recovery failure reports=%v want=%s", failures, reason)
+	}
+}
+
 func TestHostedResultStartupRejectsInvalidStoredKeyDigest(t *testing.T) {
 	fixture := newPublicationRecoveryFixture(t, "receipt")
 	configuration, _ := hostedRecoveryApplicationConfiguration(t, fixture.fundsAdmissionFixture)
@@ -121,14 +140,11 @@ func TestHostedResultRecoveryRejectsInvalidKeyDigestRead(t *testing.T) {
 		},
 	}
 	for range 2 {
-		router, err := BuildRouter(configuration, zap.NewNop().Sugar())
-		if router != nil || err == nil || !strings.Contains(err.Error(), "invalid structured request digest") {
-			t.Fatalf("invalid result digest read admitted recovery: router=%v error=%v", router, err)
-		}
+		requireRouterRecoveryFailure(t, configuration, "invalid structured request digest")
 		fixture.assertResultUnchanged(t, before)
 	}
-	if failures.Load() != 2 {
-		t.Fatalf("recovery digest failures=%d", failures.Load())
+	if failures.Load() == 0 {
+		t.Fatal("invalid digest read was not exercised")
 	}
 	fixture.recover(t, "receipt")
 }
@@ -294,14 +310,11 @@ func TestHostedResultReadStartupFailureKeepsUnpublishedReceipt(t *testing.T) {
 		change:     func(tx *gorm.DB) { tx.AddError(errors.New("controlled_result_recovery_read_failure")) },
 	}
 	for range 2 {
-		application, err := buildProxyApplicationForTest(t, configuration, zap.NewNop().Sugar(), newManagedTenantStore)
-		if application != nil || err == nil || !strings.Contains(err.Error(), "read unpublished request") || !strings.Contains(err.Error(), "controlled_result_recovery_read_failure") {
-			t.Fatalf("startup result read error=%v", err)
-		}
+		failHostedRecoveryApplication(t, configuration, newManagedTenantStore, "controlled_result_recovery_read_failure")
 		fixture.assertResultUnchanged(t, before)
 	}
-	if failures.Load() != 2 {
-		t.Fatalf("startup result read failures=%d want=2", failures.Load())
+	if failures.Load() == 0 {
+		t.Fatal("startup result read failure was not exercised")
 	}
 	configuration.Management.DatabaseDialector = dialector
 	replayHostedRecoveryApplication(t, configuration, newManagedTenantStore, publicationRecoveryKey, http.StatusOK)
@@ -439,7 +452,7 @@ func TestHostedResultStartupAuthorityFailuresPreservePublishedResult(t *testing.
 				expected = errUsageJournalConflict.Error()
 			}
 			for range 2 {
-				rejectHostedRecoveryApplication(t, configuration, newManagedTenantStore, expected)
+				failHostedRecoveryApplication(t, configuration, newManagedTenantStore, expected)
 				fixture.assertResultUnchanged(t, before)
 			}
 			if scenario == "read" && failures.Load() != 2 {

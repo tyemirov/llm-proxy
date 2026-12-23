@@ -2,7 +2,6 @@ package proxy
 
 import (
 	"context"
-	"errors"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -12,12 +11,15 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
-func TestHostedFundsRuntimeFailurePreservesSettlementAndStopsHTTP(t *testing.T) {
+func TestHostedFundsRuntimeFailurePreservesSettlementAndKeepsHTTP(t *testing.T) {
 	database, _, management, prices := newHostedRatingFixture(t)
 	seedHostedFunds(t, database, 5)
-	application := &proxyApplication{closeStore: func() error { return nil }, router: management.Config.Handler.(*gin.Engine), database: database, now: ratingTestAcceptanceTime}
+	core, reports := observer.New(zap.ErrorLevel)
+	application := &proxyApplication{logger: zap.New(core).Sugar(), closeStore: func() error { return nil }, router: management.Config.Handler.(*gin.Engine), database: database, now: ratingTestAcceptanceTime}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -26,14 +28,18 @@ func TestHostedFundsRuntimeFailurePreservesSettlementAndStopsHTTP(t *testing.T) 
 	defer cancel()
 	stopped := make(chan error, 1)
 	go func() { stopped <- application.serve(ctx, listener) }()
-	response, err := http.Get("http://" + listener.Addr().String() + managementAPIPath + fundsBalanceTestPath)
-	if err != nil {
-		t.Fatal(err)
+	requireBalance := func() {
+		t.Helper()
+		response, err := http.Get("http://" + listener.Addr().String() + managementAPIPath + fundsBalanceTestPath)
+		if err != nil {
+			t.Fatalf("financial failure stopped HTTP: %v", err)
+		}
+		response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("runtime balance status=%d", response.StatusCode)
+		}
 	}
-	response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		t.Fatalf("runtime balance status=%d", response.StatusCode)
-	}
+	requireBalance()
 	if err := database.database.Exec("CREATE TRIGGER reject_runtime_settlement BEFORE INSERT ON managed_funds_settlement_records BEGIN SELECT RAISE(ABORT, 'controlled_runtime_settlement_failure'); END").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -41,19 +47,11 @@ func TestHostedFundsRuntimeFailurePreservesSettlementAndStopsHTTP(t *testing.T) 
 	upstream := fundsUpstream(t, &calls)
 	server := newHostedIdentityHTTPServer(t, database, upstream.URL, t.TempDir(), fundsDependencies(prices))
 	hostedIdentityHTTP(t, server, "runtime-write-failure", "funded prompt", http.StatusOK)
-	select {
-	case err := <-stopped:
-		if err == nil || !strings.Contains(err.Error(), "controlled_runtime_settlement_failure") {
-			t.Fatalf("worker failure=%v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("failed worker left HTTP admission running")
-	}
-	connection, err := net.DialTimeout("tcp", listener.Addr().String(), time.Second)
-	if err == nil {
-		connection.Close()
-		t.Fatal("failed worker retained HTTP listener")
-	}
+	waitPaymentRuntime(t, func() bool {
+		failures := reports.FilterMessage(logEventReconciliationFailed).All()
+		return len(failures) > 0 && strings.Contains(failures[0].ContextMap()["error"].(string), "controlled_runtime_settlement_failure")
+	})
+	requireBalance()
 	assertHostedFundsBalance(t, database, 5, 2)
 	var charges int64
 	if err := database.database.Model(&managedChargeRecord{}).Count(&charges).Error; err != nil || charges != 0 {
@@ -62,16 +60,10 @@ func TestHostedFundsRuntimeFailurePreservesSettlementAndStopsHTTP(t *testing.T) 
 	if err := database.database.Exec("DROP TRIGGER reject_runtime_settlement").Error; err != nil {
 		t.Fatal(err)
 	}
-	restarted, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { stopped <- application.serve(ctx, restarted) }()
-	response, err = http.Get("http://" + restarted.Addr().String() + managementAPIPath + fundsBalanceTestPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	response.Body.Close()
+	waitPaymentRuntime(t, func() bool {
+		var settlements int64
+		return database.database.Model(&managedFundsSettlementRecord{}).Count(&settlements).Error == nil && settlements == 1
+	})
 	assertHostedFundsBalance(t, database, 5, 5)
 	cancel()
 	select {
@@ -87,7 +79,7 @@ func TestHostedFundsRuntimeFailurePreservesSettlementAndStopsHTTP(t *testing.T) 
 	}
 }
 
-func TestHostedFundsRuntimeStartupFailureClosesListener(t *testing.T) {
+func TestHostedFundsRuntimeStartupCancellationClosesListener(t *testing.T) {
 	database, _, management, _ := newHostedRatingFixture(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -95,14 +87,14 @@ func TestHostedFundsRuntimeStartupFailureClosesListener(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	application := &proxyApplication{closeStore: func() error { return nil }, router: management.Config.Handler.(*gin.Engine), database: database, now: ratingTestAcceptanceTime}
-	if err := application.serve(ctx, listener); !errors.Is(err, context.Canceled) {
+	application := &proxyApplication{logger: zap.NewNop().Sugar(), closeStore: func() error { return nil }, router: management.Config.Handler.(*gin.Engine), database: database, now: ratingTestAcceptanceTime}
+	if err := application.serve(ctx, listener); err != nil {
 		t.Fatalf("startup cancellation=%v", err)
 	}
 	connection, err := net.DialTimeout("tcp", listener.Addr().String(), time.Second)
 	if err == nil {
 		connection.Close()
-		t.Fatal("failed startup retained HTTP listener")
+		t.Fatal("cancelled startup retained HTTP listener")
 	}
 }
 
@@ -115,7 +107,7 @@ func TestHostedFundsRuntimeShutdownCancelsRequests(t *testing.T) {
 		<-request.Request.Context().Done()
 		request.Status(http.StatusServiceUnavailable)
 	})
-	application := &proxyApplication{closeStore: func() error { return nil }, router: router, database: database, now: ratingTestAcceptanceTime}
+	application := &proxyApplication{logger: zap.NewNop().Sugar(), closeStore: func() error { return nil }, router: router, database: database, now: ratingTestAcceptanceTime}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

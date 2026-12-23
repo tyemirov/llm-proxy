@@ -163,16 +163,18 @@ func TestHostedFundsImageGenerationAndEditing(t *testing.T) {
 					if !reflect.DeepEqual(summary["customer_charge"], map[string]any{"numerator": "0", "denominator": "1"}) {
 						t.Fatalf("zero image=%v", summary)
 					}
+				case "invalid_output":
+					assertHostedFundsBalance(t, database, 500, 500)
+					assertFundsCreditRemainder(t, database, "0", "1")
+					if summary["state"] != string(requestChargeRated) || !reflect.DeepEqual(summary["customer_charge"], map[string]any{"numerator": "0", "denominator": "1"}) || !reflect.DeepEqual(summary["provider_cost"], map[string]any{"numerator": "2", "denominator": "125"}) {
+						t.Fatalf("failed output charged the customer or lost provider cost: %v", summary)
+					}
 				default:
 					assertHostedFundsBalance(t, database, 500, 461)
 					if summary["state"] != string(requestChargeUnresolved) || summary["customer_charge"] != nil || balance["pending_cents"] != "39" {
 						t.Fatalf("unresolved image summary=%v balance=%v", summary, balance)
 					}
-					if mode == "invalid_output" {
-						if !reflect.DeepEqual(summary["provider_cost"], map[string]any{"numerator": "2", "denominator": "125"}) {
-							t.Fatalf("failed output lost provider cost: %v", summary)
-						}
-					} else if charge["state"] != chargeUsageUnresolved || summary["provider_cost"] != nil {
+					if charge["state"] != chargeUsageUnresolved || summary["provider_cost"] != nil {
 						t.Fatalf("unmeasured image charged: %v", summary)
 					}
 				}
