@@ -224,6 +224,18 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Resolution (2026-12-23): Log calls add entries to a queue of 8 MiB, and one writer sends them to standard error. The Go log package, Gin, GORM, and gRPC use the same queue. `/healthz` waits at most one second for the queued entries. It returns `503` with the reason `log_output` or `database`. The process log records a serve error, because Cobra writes errors directly to standard error. `docs/health.md` specifies the log contract.
   Validation: The process test failed before the change and passes after it. An independent review found that a serve error with a blocked log did not end the process, and that continuous entries caused a false `503`. Both have regression tests that failed first. The race, lint, OpenAPI, SDK, and Pages checks pass. The trigger in the container runtime is outside this repository and stays open.
 
+- [x] [B447] (P0) Keep the Dictator voice list available when Dictator adds a speech engine.
+  Dictator release `26.1223.84711` lists the Pocket TTS narrator in four languages. The gateway rejects the complete list when one voice has an engine that it does not know. `GET /model/v1/voices?provider=dictator` returns `502` with `media_voice_provider_error`, also for the Silero voices.
+  Evidence (2026-12-23): A gateway test with the voice list of that Dictator release returned `502`. The production route was not called.
+  Requirements:
+  - Return the voices of each engine that the gateway offers. Leave out the voices of other engines.
+  - Reject a list with a missing voice identifier or an unspecified engine.
+  Validation:
+  - The account connection test reads the voices from a local Dictator server that also lists the four narrators.
+  - Unit tests cover mixed lists, lists without an offered engine, reference voices, and malformed voices.
+  Resolution (2026-12-23): One table maps each offered speech model to its engine. Voice discovery and speech submission use this table. [F137] adds the Pocket TTS engine to it.
+  Validation: Both tests failed before the change and pass after it. The Dictator, provider voice, and hosted voice tests pass with full coverage of the changed functions. An independent review found a second engine list in speech submission, which is removed, and malformed reference voices that the gateway accepted. The new cases for these voices failed first.
+
 - [x] [B429] (P1) Report a refused voice list separately from a provider failure.
   `GET /model/v1/voices` returned `502` and `media_voice_provider_error` for every provider failure. A client could not separate a revoked ElevenLabs API key from a short outage. TellTale repeated the read for 30 minutes before it failed a narration.
   A refused read now returns `424` and `media_voice_provider_refused`. ElevenLabs refuses with a `4xx` status other than `408`, `425`, and `429`. Dictator refuses with `UNAUTHENTICATED` or `PERMISSION_DENIED`. Outages, rate limits, and invalid pages still return `502`.
@@ -6005,7 +6017,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
      - Keep the catalog price unavailable with the Dictator reason until a verified rate exists. Preserve usage accounting and the current hosted billing requirements.
 
   3. Make each narrator discoverable and stable.
-     - Update `DiscoverVoices` to handle a mixed `ListSynthesisVoices` response. Today a new engine rejects the entire list, including Silero presets.
+     - Update `DiscoverVoices` to return the Pocket TTS presets of a mixed `ListSynthesisVoices` response. After B447, it leaves out the voices of engines without an offering.
      - Validate one default Pocket TTS preset per supported language with native ID `narrator`, `requires_reference_audio = false`, and a native default rate of 24000 Hz.
      - Include the base language in the private Pocket TTS voice reference alongside connection binding, engine, and preset. All four presets share the same native ID.
      - In `media_voices.go` and `media_voice_pages.go`, return a distinct, stable tenant `voi_` ID for each language. Keep other engines' reference keys unchanged.

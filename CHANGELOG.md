@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Fixed the Dictator voice list. Dictator release `26.1223.84711` added the Pocket TTS voices, and `GET /model/v1/voices?provider=dictator` then returned `502` with `media_voice_provider_error`.
+  The gateway now leaves out voices of speech engines that it does not offer and returns the other Dictator voices.
 - Fixed an outage that a blocked log caused. When the container runtime stopped its read of the log, each request waited forever, but `/healthz` still returned `200`.
   Log calls now use a bounded queue in memory and never wait for standard error. The service reports the number of lost entries with the message `log entries lost`.
   `/healthz` now returns `503` with the reason `log_output` when the log is blocked, and with the reason `database` when the database fails. Requests continue when the log is blocked.

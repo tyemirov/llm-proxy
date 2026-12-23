@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -231,19 +232,42 @@ func TestDictatorJobAndVoiceBindingAtSDKBoundary(t *testing.T) {
 	if _, err := protocol.Submit(ctx, dictatorProtocolRequest{Capability: llmproxycontract.MediaCapabilitySubtitlesCreate, Input: json.RawMessage(`{}`), Controls: json.RawMessage(`{"granularity":"word"}`)}); err != nil {
 		t.Fatal(err)
 	}
-	for _, voices := range [][]*dictator.SynthesisVoice{{{RequiresReferenceAudio: true}}, {{VoiceId: "invalid", SynthesisEngine: 99}}} {
-		protocol = dictatorProtocolBoundary(t, func(_ string, _ any, response any) error {
-			proto.Merge(response.(proto.Message), &dictator.ListSynthesisVoicesResponse{Voices: voices})
-			return nil
-		}, nil)
-		result, err := protocol.DiscoverVoices(ctx)
-		if voices[0].RequiresReferenceAudio {
-			if err != nil || len(result) != 0 {
-				t.Fatal("reference-only engine became a preset")
+}
+
+func TestDictatorVoiceDiscoveryListsOfferedEngines(t *testing.T) {
+	const silero, qwen3, unspecified, unoffered = dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU, dictator.SynthesisEngine_SYNTHESIS_ENGINE_QWEN3, dictator.SynthesisEngine_SYNTHESIS_ENGINE_UNSPECIFIED, dictator.SynthesisEngine(99)
+	for _, scenario := range []struct {
+		name     string
+		voices   []*dictator.SynthesisVoice
+		listed   []string
+		rejected bool
+	}{
+		{name: "engines without an offering do not hide offered presets", voices: []*dictator.SynthesisVoice{{VoiceId: "baya", DisplayName: "Baya", SynthesisEngine: silero}, {VoiceId: "narrator", DisplayName: "Narrator", SynthesisEngine: unoffered}, {VoiceId: "vivian", DisplayName: "Vivian", SynthesisEngine: qwen3}}, listed: []string{"Baya", "Vivian"}},
+		{name: "only engines without an offering", voices: []*dictator.SynthesisVoice{{VoiceId: "narrator", DisplayName: "Narrator", SynthesisEngine: unoffered}}},
+		{name: "voices that require reference audio are not presets", voices: []*dictator.SynthesisVoice{{VoiceId: "clone", SynthesisEngine: qwen3, RequiresReferenceAudio: true}}},
+		{name: "an unspecified engine is malformed", voices: []*dictator.SynthesisVoice{{VoiceId: "baya", SynthesisEngine: silero}, {VoiceId: "unknown", SynthesisEngine: unspecified}}, rejected: true},
+		{name: "a missing voice identifier is malformed", voices: []*dictator.SynthesisVoice{{SynthesisEngine: silero}}, rejected: true},
+		{name: "a missing voice identifier is malformed with reference audio", voices: []*dictator.SynthesisVoice{{SynthesisEngine: qwen3, RequiresReferenceAudio: true}}, rejected: true},
+		{name: "an unspecified engine is malformed with reference audio", voices: []*dictator.SynthesisVoice{{VoiceId: "clone", SynthesisEngine: unspecified, RequiresReferenceAudio: true}}, rejected: true},
+		{name: "a missing voice identifier is malformed without an offering", voices: []*dictator.SynthesisVoice{{SynthesisEngine: unoffered}}, rejected: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			protocol := dictatorProtocolBoundary(t, func(_ string, _ any, response any) error {
+				proto.Merge(response.(proto.Message), &dictator.ListSynthesisVoicesResponse{Voices: scenario.voices})
+				return nil
+			}, nil)
+			discovered, err := protocol.DiscoverVoices(t.Context())
+			if (err != nil) != scenario.rejected {
+				t.Fatalf("discovery error=%v, rejected=%v", err, scenario.rejected)
 			}
-		} else if err == nil {
-			t.Fatal("accepted unknown engine")
-		}
+			var listed []string
+			for _, voice := range discovered {
+				listed = append(listed, voice.DisplayName)
+			}
+			if !slices.Equal(listed, scenario.listed) {
+				t.Fatalf("listed voices=%v, want %v", listed, scenario.listed)
+			}
+		})
 	}
 }
 

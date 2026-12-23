@@ -45,6 +45,7 @@ ElevenLabs refuses a read with a `4xx` status other than `408`, `425`, and `429`
 Dictator refuses a read with the gRPC code `UNAUTHENTICATED` or `PERMISSION_DENIED`.
 
 Dictator discovery includes preset voices and retained extracted voices under the current account authority.
+A Dictator server can list voices for a speech engine that the gateway does not offer. The gateway leaves these voices out of the list and returns the other voices.
 Its local pages support name search, name sorting, direction, page size, and total count.
 Dictator rejects provider-specific category, voice type, and creation-time filters.
 
