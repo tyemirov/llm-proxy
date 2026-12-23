@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
-	"gorm.io/gorm"
 )
 
 const (
@@ -30,9 +29,15 @@ const (
 	structuredRequestStateFailed        = "failed"
 	structuredRequestStateUncertain     = "uncertain"
 	structuredRequestDirectoryName      = "structured-requests"
+	structuredRequestFileExtension      = ".json"
+	// An expired asynchronous record reports its expiry for one more period.
+	structuredAsyncRetentionPeriods = 2
 )
 
-var errStructuredRequestDirectorySync = errors.New("synchronize structured request directory")
+var (
+	errStructuredRequestDirectorySync  = errors.New("synchronize structured request directory")
+	errStructuredRequestUnexpectedFile = errors.New("unexpected file in the structured request store")
+)
 
 var (
 	errStructuredRequestConflict = errors.New("structured request idempotency conflict")
@@ -80,7 +85,6 @@ type structuredRequestStore struct {
 	hosted     *hostedTextRequests
 	workers    *structuredRequestWorkers
 	journal    *gormManagedTenantDatabase
-	mu         sync.RWMutex
 	identities structuredIdentityLocks
 	root       string
 	retention  time.Duration
@@ -88,8 +92,14 @@ type structuredRequestStore struct {
 	publish    func(string, structuredRequestRecord) error
 	stage      func(string, structuredRequestRecord) (*stagedStructuredRequest, error)
 	read       func(string) (structuredRequestRecord, error)
+	// dispatched maps the path of each running execution to its request ID.
+	// Every other dispatched record belongs to an execution that ended.
+	dispatched sync.Map
 	// A terminal rename can be visible before its directory sync is confirmed.
 	pendingTerminalSync sync.Map
+	// An earlier process can leave an unconfirmed terminal rename. The first
+	// asynchronous result of each directory confirms that directory.
+	confirmedDirectories sync.Map
 }
 
 func newStructuredRequestStore(assetStorePath string, retentionSeconds int, journal *gormManagedTenantDatabase) (*structuredRequestStore, error) {
@@ -110,9 +120,6 @@ func newStructuredRequestStore(assetStorePath string, retentionSeconds int, jour
 	if directoryError := ensurePrivateDirectory(root); directoryError != nil {
 		return nil, fmt.Errorf("initialize structured request store: %w", directoryError)
 	}
-	if recoveryError := store.recoverInterrupted(); recoveryError != nil {
-		return nil, recoveryError
-	}
 	return store, nil
 }
 
@@ -129,126 +136,6 @@ func ensurePrivateDirectory(path string) error {
 		return makeError
 	}
 	return structuredRequestChmod(path, 0o700)
-}
-
-func (store *structuredRequestStore) recoverInterrupted() error {
-	if store.journal == nil {
-		return store.recoverInterruptedRecords(nil)
-	}
-	return store.journal.database.Transaction(func(transaction *gorm.DB) error {
-		// Response publication takes this writer lock before it replaces a file.
-		// Startup must not overwrite its result.
-		if err := lockManagedResponseRecovery(transaction).Error; err != nil {
-			return fmt.Errorf("lock hosted response recovery: %w", err)
-		}
-		return store.recoverInterruptedRecords(transaction)
-	})
-}
-
-func (store *structuredRequestStore) recoverInterruptedRecords(transaction *gorm.DB) error {
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	now := store.now().UTC()
-	syncedAsyncDirectories := make(map[string]struct{})
-	return structuredRequestWalkDir(store.root, func(path string, entry fs.DirEntry, walkError error) error {
-		if walkError != nil {
-			return walkError
-		}
-		if path == store.root {
-			return nil
-		}
-		if entry.Type()&os.ModeSymlink != 0 {
-			return fmt.Errorf("structured request store contains symlink: %s", path)
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		if structuredRequestTemporaryFile(store.root, path, entry) {
-			return removeInterruptedStage(path, entry)
-		}
-		if filepath.Ext(path) != ".json" {
-			return fmt.Errorf("structured request store contains unexpected file: %s", path)
-		}
-		record, readError := store.read(path)
-		if readError != nil {
-			return readError
-		}
-		if record.Asynchronous {
-			directory := filepath.Dir(path)
-			if _, synced := syncedAsyncDirectories[directory]; !synced {
-				if err := syncStructuredRequestDirectory(directory); err != nil {
-					return fmt.Errorf("recover asynchronous structured requests: %w", err)
-				}
-				syncedAsyncDirectories[directory] = struct{}{}
-			}
-		}
-		if transaction != nil {
-			var request managedJournalRequestRecord
-			err := transaction.Where(map[string]any{
-				"execution_kind": journalExecutionText, "execution_id": record.ProxyRequestID,
-			}).First(&request).Error
-			if err == nil {
-				if err := matchHostedResult(request, record); err != nil {
-					return err
-				}
-				if request.ResultPublishedAt != nil || (request.State == journalRequestFailed && !request.ClaimExpiresAt.After(now)) {
-					_, err := store.expireTerminal(path, &record)
-					return err
-				}
-				return nil
-			}
-			if !errors.Is(err, gorm.ErrRecordNotFound) {
-				return fmt.Errorf("read hosted result authority: %w", err)
-			}
-		}
-		updatedAt, timeError := time.Parse(time.RFC3339Nano, record.UpdatedAt)
-		if timeError != nil {
-			return fmt.Errorf("decode structured request updated_at: %w", timeError)
-		}
-		if record.State == structuredRequestStateUncertain {
-			return nil
-		}
-		if record.State == structuredRequestStateDispatched {
-			record.State = structuredRequestStateUncertain
-			record.UpdatedAt = now.Format(time.RFC3339Nano)
-			record.CompletedAt = record.UpdatedAt
-			record.StatusCode = http.StatusConflict
-			record.FailureCode = "structured_request_interrupted"
-			return store.publish(path, record)
-		}
-		if record.Asynchronous {
-			_, err := store.expireTerminal(path, &record)
-			return err
-		}
-		if store.retention > 0 && now.Sub(updatedAt) >= store.retention && !record.RetryAt.After(now) {
-			return structuredRequestRemove(path)
-		}
-		return nil
-	})
-}
-
-// removeInterruptedStage keeps a file that another process can still publish.
-// A publication ends within the journal persistence limit.
-func removeInterruptedStage(path string, entry fs.DirEntry) error {
-	information, err := entry.Info()
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("inspect staged structured request: %w", err)
-	}
-	if time.Since(information.ModTime()) < journalPersistenceTimeout {
-		return nil
-	}
-	return structuredRequestRemove(path)
-}
-
-func structuredRequestTemporaryFile(root string, path string, entry fs.DirEntry) bool {
-	tenantDirectory := filepath.Dir(path)
-	return entry.Type().IsRegular() &&
-		structuredRequestTempPattern.MatchString(entry.Name()) &&
-		filepath.Dir(tenantDirectory) == root &&
-		digestPattern.MatchString(filepath.Base(tenantDirectory))
 }
 
 func validIdempotencyKey(rawKey string) bool {
@@ -291,41 +178,33 @@ func (store *structuredRequestStore) beginWithMode(requestTenant tenant, idempot
 	if pathError != nil {
 		return structuredRequestRecord{}, false, pathError
 	}
-	record, readError := store.readPublishedRecord(path)
+	record, readError := store.currentRecord(path)
 	if readError == nil {
-		expired, expirationError := store.expireTerminal(path, &record)
-		if expirationError != nil {
-			return structuredRequestRecord{}, false, expirationError
+		if record.IntentSHA256 != intentSHA256 || record.Asynchronous != asynchronous {
+			return structuredRequestRecord{}, false, errStructuredRequestConflict
 		}
-		if expired {
-			readError = os.ErrNotExist
-		} else {
-			if record.IntentSHA256 != intentSHA256 || record.Asynchronous != asynchronous {
-				return structuredRequestRecord{}, false, errStructuredRequestConflict
+		if record.State == structuredRequestStateFailed && !record.Asynchronous {
+			current := store.now().UTC()
+			if record.RetryAt.After(current) {
+				return record, false, nil
 			}
-			if record.State == structuredRequestStateFailed && !record.Asynchronous {
-				current := store.now().UTC()
-				if record.RetryAt.After(current) {
-					return record, false, nil
-				}
-				now := current.Format(time.RFC3339Nano)
-				record.ProxyRequestID = proxyRequestID
-				record.State = structuredRequestStateNotDispatched
-				record.StartedAt = now
-				record.UpdatedAt = now
-				record.CompletedAt = ""
-				record.StatusCode = 0
-				record.FailureCode = ""
-				record.SubmissionRejected = false
-				record.RetryAt = time.Time{}
-				record.Result = nil
-				if publishError := store.publish(path, record); publishError != nil {
-					return structuredRequestRecord{}, false, publishError
-				}
-				return record, true, nil
+			now := current.Format(time.RFC3339Nano)
+			record.ProxyRequestID = proxyRequestID
+			record.State = structuredRequestStateNotDispatched
+			record.StartedAt = now
+			record.UpdatedAt = now
+			record.CompletedAt = ""
+			record.StatusCode = 0
+			record.FailureCode = ""
+			record.SubmissionRejected = false
+			record.RetryAt = time.Time{}
+			record.Result = nil
+			if publishError := store.publish(path, record); publishError != nil {
+				return structuredRequestRecord{}, false, publishError
 			}
-			return record, false, nil
+			return record, true, nil
 		}
+		return record, false, nil
 	}
 	if !os.IsNotExist(readError) {
 		return structuredRequestRecord{}, false, readError
@@ -349,59 +228,125 @@ func (store *structuredRequestStore) lookup(requestTenant tenant, idempotencyKey
 	unlock := store.lockRecord(tenantDigest, sha256Hex(idempotencyKey))
 	defer unlock()
 	path, _ := store.recordPath(tenantDigest, sha256Hex(idempotencyKey), false)
-	record, readError := store.readPublishedRecord(path)
+	record, readError := store.currentRecord(path)
 	if os.IsNotExist(readError) {
 		return structuredRequestRecord{}, errStructuredRequestNotFound
-	}
-	if readError == nil {
-		expired, expirationError := store.expireTerminal(path, &record)
-		if expirationError != nil {
-			return structuredRequestRecord{}, expirationError
-		}
-		if expired {
-			return structuredRequestRecord{}, errStructuredRequestNotFound
-		}
 	}
 	return record, readError
 }
 
-func (store *structuredRequestStore) expireTerminal(path string, record *structuredRequestRecord) (bool, error) {
-	if store.retention <= 0 || record.State == structuredRequestStateUncertain ||
-		(record.State != structuredRequestStateSucceeded && record.State != structuredRequestStateFailed) {
-		return false, nil
+// structuredRecordChange is the change that a saved record needs before use.
+type structuredRecordChange int
+
+const (
+	structuredRecordCurrent structuredRecordChange = iota
+	structuredRecordInterrupted
+	structuredRecordResultExpired
+	structuredRecordExpired
+)
+
+// currentRecord reads a record and applies its due change. It returns
+// os.ErrNotExist for an expired record. The caller holds the record identity.
+func (store *structuredRequestStore) currentRecord(path string) (structuredRequestRecord, error) {
+	record, err := store.readPublishedRecord(path)
+	if err != nil {
+		return structuredRequestRecord{}, err
 	}
-	updatedAt, timeError := time.Parse(time.RFC3339Nano, record.UpdatedAt)
-	if timeError != nil {
-		return false, fmt.Errorf("decode structured request updated_at: %w", timeError)
+	now := store.now().UTC()
+	change, err := store.dueChange(path, record, now)
+	if err != nil {
+		return structuredRequestRecord{}, err
 	}
-	if now := store.now().UTC(); now.Sub(updatedAt) < store.retention || record.RetryAt.After(now) {
-		return false, nil
-	}
-	if record.Asynchronous {
-		if record.State == structuredRequestStateSucceeded {
-			record.State = structuredRequestStateFailed
-			record.StatusCode = http.StatusGone
-			record.FailureCode = "structured_request_result_expired"
-			record.Result = nil
-			return false, store.publishTransition(path, *record)
+	if change != structuredRecordCurrent && store.journal != nil {
+		permitted, err := store.journalPermits(record, change, now)
+		if err != nil {
+			return structuredRequestRecord{}, err
 		}
-		return false, nil
+		if !permitted {
+			return record, nil
+		}
 	}
-	if removeError := structuredRequestRemove(path); removeError != nil {
-		return false, fmt.Errorf("expire structured request record: %w", removeError)
+	switch change {
+	case structuredRecordInterrupted:
+		retainUncertainRecord(&record, now)
+		record.UpdatedAt = record.CompletedAt
+		record.FailureCode = "structured_request_interrupted"
+	case structuredRecordResultExpired:
+		record.State = structuredRequestStateFailed
+		record.StatusCode = http.StatusGone
+		record.FailureCode = "structured_request_result_expired"
+		record.Result = nil
+	case structuredRecordExpired:
+		return structuredRequestRecord{}, removeExpiredRecord(path)
+	default:
+		return record, nil
 	}
-	return true, nil
+	if err := store.publishTransition(path, record); err != nil {
+		return structuredRequestRecord{}, err
+	}
+	return record, nil
+}
+
+func (store *structuredRequestStore) dueChange(path string, record structuredRequestRecord, now time.Time) (structuredRecordChange, error) {
+	updatedAt, err := time.Parse(time.RFC3339Nano, record.UpdatedAt)
+	if err != nil {
+		return structuredRecordCurrent, fmt.Errorf("decode structured request updated_at: %w", err)
+	}
+	if record.State == structuredRequestStateDispatched {
+		if running, _ := store.dispatched.Load(path); running == record.ProxyRequestID {
+			return structuredRecordCurrent, nil
+		}
+		return structuredRecordInterrupted, nil
+	}
+	age := now.Sub(updatedAt)
+	if record.State == structuredRequestStateUncertain || store.retention <= 0 || age < store.retention || record.RetryAt.After(now) {
+		return structuredRecordCurrent, nil
+	}
+	if !record.Asynchronous || age >= structuredAsyncRetentionPeriods*store.retention {
+		return structuredRecordExpired, nil
+	}
+	if record.State == structuredRequestStateSucceeded {
+		return structuredRecordResultExpired, nil
+	}
+	return structuredRecordCurrent, nil
+}
+
+// removeExpiredRecord reports a removed record as os.ErrNotExist.
+func removeExpiredRecord(path string) error {
+	if err := structuredRequestRemove(path); err != nil {
+		return fmt.Errorf("expire structured request record: %w", err)
+	}
+	return os.ErrNotExist
 }
 
 func (store *structuredRequestStore) readPublishedRecord(path string) (structuredRequestRecord, error) {
 	// Callers hold this record's identity lock through confirmation and read.
+	directory := filepath.Dir(path)
 	if _, pending := store.pendingTerminalSync.Load(path); pending {
-		if err := syncStructuredRequestDirectory(filepath.Dir(path)); err != nil {
+		if err := store.confirmDirectory(directory); err != nil {
 			return structuredRequestRecord{}, err
 		}
 		store.pendingTerminalSync.Delete(path)
 	}
-	return store.read(path)
+	record, err := store.read(path)
+	if err != nil || !record.Asynchronous || record.CompletedAt == "" {
+		return record, err
+	}
+	if _, confirmed := store.confirmedDirectories.Load(directory); !confirmed {
+		if err := store.confirmDirectory(directory); err != nil {
+			return structuredRequestRecord{}, err
+		}
+	}
+	return record, nil
+}
+
+// confirmDirectory makes the visible names of one tenant durable.
+func (store *structuredRequestStore) confirmDirectory(directory string) error {
+	if err := syncStructuredRequestDirectory(directory); err != nil {
+		return err
+	}
+	store.confirmedDirectories.Store(directory, struct{}{})
+	return nil
 }
 
 func (store *structuredRequestStore) publishTransition(path string, record structuredRequestRecord) error {
@@ -445,7 +390,20 @@ func (store *structuredRequestStore) transition(requestTenant tenant, idempotenc
 	if publishError := store.publishTransition(path, record); publishError != nil {
 		return structuredRequestRecord{}, publishError
 	}
+	if record.State == structuredRequestStateDispatched {
+		store.dispatched.Store(path, record.ProxyRequestID)
+	}
 	return record, nil
+}
+
+// claimedExecution returns the release of a claimed record. The caller holds the
+// claim. The release ends the ownership with or without a saved result. A later
+// attempt with the same key keeps its own claim.
+func (store *structuredRequestStore) claimedExecution(requestTenant tenant, idempotencyKey string) func() {
+	path, _ := store.recordPath(sha256Hex(requestTenant.identifier.string()), sha256Hex(idempotencyKey), false)
+	// Another attempt can replace the record between its read and this claim.
+	attempt, _ := store.dispatched.Load(path)
+	return func() { store.dispatched.CompareAndDelete(path, attempt) }
 }
 
 func (store *structuredRequestStore) claimDispatch(ctx context.Context, requestTenant tenant, idempotencyKey string, intentSHA256 string) (bool, error) {
@@ -548,7 +506,7 @@ func (store *structuredRequestStore) recordPath(tenantDigest string, keyDigest s
 			return "", directoryError
 		}
 	}
-	return filepath.Join(tenantPath, keyDigest+".json"), nil
+	return filepath.Join(tenantPath, keyDigest+structuredRequestFileExtension), nil
 }
 
 func sha256Hex(value string) string {

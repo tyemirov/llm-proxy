@@ -1153,7 +1153,8 @@ HTTP tests verify repeated replay, unchanged saved results, and stable financial
 Response publication writes and synchronizes a temporary file before it takes the database writer lock.
 The lock covers the claim check and the file rename. It protects them against worker replacement and recovery.
 The service then synchronizes the directory and records the publication receipt in a second transaction. A receipt always names a durable file.
-Startup removes a temporary response file only after ten seconds, because another process can still publish it.
+The background check removes a temporary response file only after one hour, because a worker can still publish a newer file.
+The check keeps prepaid text and dictation work that the journal owns. It deletes a published prepaid result, or the record of a failed prepaid request that lost its claim, only after the retention period.
 The response file and its database publication receipt remain separate durable effects.
 After an interruption, recovery can repair a missing receipt from the saved result.
 When no result exists, recovery records an uncertain result and preserves the known usage.
@@ -1274,7 +1275,7 @@ Configure an alert for this message.
 A payment that does not match its order or a refused processor call is not a technical failure, so the service logs no entry.
 Configure alerts for `unresolved_payment_events` and `unresolved_checkouts` in the [operational financial signals](#operational-financial-signals).
 
-Only a failed HTTP listener stops the service. The response store must also open before HTTP starts.
+Only a failed HTTP listener stops the service. The response store directory must also be valid before HTTP starts. A damaged response file does not stop the service.
 An interrupt or termination signal cancels the worker and active requests.
 HTTP shutdown has a ten-second limit.
 

@@ -286,8 +286,8 @@ The `retryable` field in the original provider error describes the upstream cond
 An identical `POST /v2` submission reuses a succeeded or active record.
 For customer-owned credentials, a failed synchronous record permits an explicit new attempt with the same request intent after any provider cooldown.
 Hosted failed records retain their execution identity and do not start another provider call.
-An uncertain record never starts provider work again. A process restart changes
-each interrupted `dispatched` record to `uncertain`.
+An uncertain record never starts provider work again. After a process restart,
+each interrupted `dispatched` record changes to `uncertain` before its first use.
 
 Customer-owned structured requests can send `Prefer: respond-async` to start
 the same operation asynchronously. Use it without
@@ -301,7 +301,9 @@ after the HTTP connection closes.
 Changing the execution preference for a retained key causes an intent conflict.
 An asynchronous key identifies one provider attempt. Replaying the submission
 returns its retained state, including a saved terminal error. The proxy retains
-the identity after the result expires and returns `410` for the expired result.
+the identity for one more retention period after the result expires and returns
+`410` during that period. The proxy then deletes the record. A status read returns
+`404`, and a submission with the same key starts new provider work.
 
 For structured OpenAI Responses requests using customer-owned credentials,
 the optional `X-LLM-Proxy-Execution-Mode` header controls one upstream call.
@@ -324,10 +326,22 @@ The proxy stores private records under
 also contains routing, timing, state, safe failure, and successful result data.
 It does not contain prompts, schemas, credentials, or raw provider bodies.
 
-Terminal records use `server.asset_retention_seconds`. Uncertain records remain
+Terminal records use `server.asset_retention_seconds`, which is 48 hours by default.
+The proxy deletes a synchronous record after one period and an asynchronous record
+after two periods. The same periods apply to a request that never started. Uncertain records remain
 available because automatic removal would erase the no-resubmit decision. A
 structured record does not contain a provider resource id and cannot restart
 uncertain provider work.
+
+HTTP starts before the proxy checks the saved records. Each request applies an
+interruption or an expiry to the record that it uses. A background check applies
+the same changes to all records at startup and every 24 hours. It keeps a damaged
+file, continues with the other files, and logs `saved structured response check failed`.
+A request for a damaged record returns `500 structured_request_store_error`.
+A dispatched record without a running execution is also interrupted, for example after a failed save of its result.
+
+One process owns the store. Do not run two processes on one store. The second process changes the running
+customer-owned work of the first process to `uncertain`, and an asynchronous result of that work is lost.
 
 See [structured persistence concurrency](structured-persistence-concurrency.md) for identity locks, durability boundaries, and measured limits.
 

@@ -38,7 +38,7 @@ type proxyApplication struct {
 	hosted     *hostedTextRequests
 	payments   *paddlePaymentRuntime
 	media      *mediaOperationService
-	structured *structuredRequestWorkers
+	responses  *structuredRequestStore
 	closeStore func() error
 	closeOnce  sync.Once
 	closeError error
@@ -46,8 +46,8 @@ type proxyApplication struct {
 
 func (application *proxyApplication) close() error {
 	application.closeOnce.Do(func() {
-		if application.structured != nil {
-			application.structured.stop()
+		if application.responses != nil {
+			application.responses.workers.stop()
 		}
 		if application.media != nil {
 			application.media.stop()
@@ -57,9 +57,13 @@ func (application *proxyApplication) close() error {
 	return application.closeError
 }
 
-func (application *proxyApplication) startMedia() {
+// startBackground starts the work that must not delay HTTP.
+func (application *proxyApplication) startBackground() {
 	if application.media != nil {
 		application.media.start()
+	}
+	if application.responses != nil {
+		application.responses.startMaintenance(application.logger)
 	}
 }
 
@@ -92,7 +96,7 @@ func (application *proxyApplication) serve(ctx context.Context, listener net.Lis
 		}
 		application.mcpIngress.trustedProxyNetwork = binding.trustedProxyNetwork
 	}
-	application.startMedia()
+	application.startBackground()
 	group, running := errgroup.WithContext(ctx)
 	serveHTTP(group, running, listener, application.router, "proxy")
 	if mcpListener != nil {

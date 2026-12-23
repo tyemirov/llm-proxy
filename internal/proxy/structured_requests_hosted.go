@@ -1,6 +1,8 @@
 package proxy
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"time"
 )
@@ -15,7 +17,7 @@ func (store *structuredRequestStore) stageAdmitted(admission managedJournalReque
 	if err != nil {
 		return nil, err
 	}
-	if record, err := store.read(path); err == nil {
+	if record, err := store.currentRecord(path); err == nil {
 		if record.ProxyRequestID != admission.ExecutionID || record.IntentSHA256 != admission.IntentDigest || admission.State != journalRequestAccepted {
 			return nil, errUsageJournalConflict
 		}
@@ -61,13 +63,37 @@ func (store *structuredRequestStore) lookupHosted(admission managedJournalReques
 	}
 	// A published file without its database receipt is still recovery evidence.
 	if admission.ResultPublishedAt != nil {
-		expired, err := store.expireTerminal(path, &record)
+		change, err := store.dueChange(path, record, store.now().UTC())
 		if err != nil {
 			return structuredRequestRecord{}, err
 		}
-		if expired {
+		if change == structuredRecordExpired {
+			if err := removeExpiredRecord(path); !errors.Is(err, os.ErrNotExist) {
+				return structuredRequestRecord{}, err
+			}
 			return structuredRequestRecord{}, errStructuredRequestNotFound
 		}
 	}
 	return record, nil
+}
+
+// journalPermits reports whether a record of the financial journal permits a
+// change. The journal owns interrupted prepaid work. A prepaid result can expire
+// only after its publication, or after its failed request lost its claim.
+func (store *structuredRequestStore) journalPermits(record structuredRequestRecord, change structuredRecordChange, now time.Time) (bool, error) {
+	var request managedJournalRequestRecord
+	found := store.journal.database.Where(map[string]any{
+		"execution_kind": []journalExecutionKind{journalExecutionText, journalExecutionDictation}, "execution_id": record.ProxyRequestID,
+	}).Limit(1).Find(&request)
+	if found.Error != nil {
+		return false, fmt.Errorf("read hosted result authority: %w", found.Error)
+	}
+	if found.RowsAffected == 0 {
+		return true, nil
+	}
+	if err := matchHostedResult(request, record); err != nil {
+		return false, err
+	}
+	return change == structuredRecordExpired &&
+		(request.ResultPublishedAt != nil || (request.State == journalRequestFailed && !request.ClaimExpiresAt.After(now))), nil
 }

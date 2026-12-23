@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Fixed a slow start that made the API unavailable. The service read each saved structured response before it opened its port, and one production start took about 11 minutes.
+  HTTP now starts first. Requests apply a restart or an expiry to the record that they use, and a background check processes the other records at startup and every 24 hours.
+  A request whose result could not be saved now becomes `uncertain` at once. Before, it stayed `dispatched` until the next restart.
+  A damaged response file no longer prevents the start. Operator note: configure an alert for the log message `saved structured response check failed`.
+- Changed the retention of asynchronous structured requests. The service now deletes each succeeded or failed record after two retention periods, which is 96 hours by default. Before, it kept the record forever. A record with an uncertain outcome still stays.
+  Between 48 and 96 hours, an expired result still returns `410`. After that, a status read returns `404`, and a submission with the same key starts new provider work.
 - Fixed prepaid funds that stayed held after failed or unfinished requests.
   Failed provider work, dropped connections, timeouts, and server stops now cost the customer nothing, and the complete reservation returns. A customer who cancels pays only the usage that the provider reports.
   A request that the full upstream queue refuses, or that expires in the queue, also returns its complete reservation.

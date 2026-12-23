@@ -44,10 +44,8 @@ func (locks *structuredIdentityLocks) lock(identity structuredRequestIdentity) f
 	}
 }
 
-// lockRecord excludes whole-store recovery while allowing unrelated records to
-// persist concurrently. Hosted callers enter with their database fence held.
+// lockRecord excludes other work on one record. Hosted callers take it before
+// the database writer.
 func (store *structuredRequestStore) lockRecord(tenantDigest, keyDigest string) func() {
-	store.mu.RLock()
-	unlock := store.identities.lock(structuredRequestIdentity{tenantDigest: tenantDigest, keyDigest: keyDigest})
-	return func() { unlock(); store.mu.RUnlock() }
+	return store.identities.lock(structuredRequestIdentity{tenantDigest: tenantDigest, keyDigest: keyDigest})
 }

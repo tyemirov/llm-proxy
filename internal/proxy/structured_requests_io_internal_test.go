@@ -43,48 +43,8 @@ func TestStructuredRequestDirectoryAndRecoveryFailures(testingInstance *testing.
 
 	structuredRequestWalkDir = func(root string, visit fs.WalkDirFunc) error { return visit(root, nil, errStructuredRequestTestIO) }
 	store := &structuredRequestStore{root: testingInstance.TempDir(), now: time.Now}
-	if recoveryError := store.recoverInterrupted(); !errors.Is(recoveryError, errStructuredRequestTestIO) {
-		testingInstance.Fatalf("walk error=%v", recoveryError)
-	}
-	reset()
-
-	symlinkRoot := testingInstance.TempDir()
-	structuredRoot := filepath.Join(symlinkRoot, structuredRequestDirectoryName)
-	if makeError := os.MkdirAll(structuredRoot, 0o700); makeError != nil {
-		testingInstance.Fatal(makeError)
-	}
-	if symlinkError := os.Symlink(symlinkRoot, filepath.Join(structuredRoot, "unsafe")); symlinkError != nil {
-		testingInstance.Fatal(symlinkError)
-	}
-	if _, storeError := newStructuredRequestStore(symlinkRoot, 10, nil); storeError == nil {
-		testingInstance.Fatal("recovery symlink must fail")
-	}
-
-	invalidRoot := testingInstance.TempDir()
-	invalidStructuredRoot := filepath.Join(invalidRoot, structuredRequestDirectoryName)
-	if makeError := os.MkdirAll(invalidStructuredRoot, 0o700); makeError != nil {
-		testingInstance.Fatal(makeError)
-	}
-	if writeError := os.WriteFile(filepath.Join(invalidStructuredRoot, "invalid.json"), []byte(`{`), 0o600); writeError != nil {
-		testingInstance.Fatal(writeError)
-	}
-	if _, storeError := newStructuredRequestStore(invalidRoot, 10, nil); storeError == nil {
-		testingInstance.Fatal("invalid recovery record must fail")
-	}
-
-	timeRoot := testingInstance.TempDir()
-	placeholder := filepath.Join(timeRoot, "record.json")
-	if writeError := os.WriteFile(placeholder, []byte(`{}`), 0o600); writeError != nil {
-		testingInstance.Fatal(writeError)
-	}
-	invalidTimeRecord := validStructuredRequestTestRecord()
-	invalidTimeRecord.UpdatedAt = "not-a-time"
-	timeStore := &structuredRequestStore{
-		root: timeRoot, now: time.Now,
-		read: func(string) (structuredRequestRecord, error) { return invalidTimeRecord, nil },
-	}
-	if recoveryError := timeStore.recoverInterrupted(); recoveryError == nil {
-		testingInstance.Fatal("invalid recovery time must fail")
+	if scanError := store.scan(testingInstance.Context()); !errors.Is(scanError, errStructuredRequestTestIO) {
+		testingInstance.Fatalf("walk error=%v", scanError)
 	}
 }
 
@@ -168,8 +128,16 @@ func TestStructuredRequestRuntimeExpirationFailures(testingInstance *testing.T) 
 	}
 
 	record.UpdatedAt = "not-a-time"
-	if _, expirationError := store.expireTerminal("ignored", &record); expirationError == nil {
-		testingInstance.Fatal("invalid expiration time must fail")
+	if _, lookupError := store.lookup(requestTenant, "lookup"); lookupError == nil || !strings.Contains(lookupError.Error(), "updated_at") {
+		testingInstance.Fatalf("invalid expiration time error=%v", lookupError)
+	}
+	admission := managedJournalRequestRecord{
+		TenantID: requestTenant.identifier.string(), KeyDigest: strings.Repeat("b", 64), IntentDigest: record.IntentSHA256,
+		ExecutionID: record.ProxyRequestID, Provider: record.Provider, Model: record.Model, ResultPublishedAt: &now,
+	}
+	record.TenantSHA256 = sha256Hex(admission.TenantID)
+	if _, lookupError := store.lookupHosted(admission); lookupError == nil || !strings.Contains(lookupError.Error(), "updated_at") {
+		testingInstance.Fatalf("invalid hosted expiration time error=%v", lookupError)
 	}
 }
 

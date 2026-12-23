@@ -193,6 +193,21 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Validation:
   - Connection tests cover loopback, private, and public targets, and a hostname that resolves to a private address.
 
+- [x] [B445] (P1) Start HTTP before LLM Proxy checks the saved structured responses.
+  Startup reads each file below `structured-requests` before the listener opens. The time grows with the number of files, and asynchronous records stay on disk forever.
+  Evidence (2026-12-22): The v1.12.42 start in production wrote one journal lookup for each saved response, at about 12 files each second. The health check passed about 11 minutes after the process start. All requests failed during this time.
+  Requirements:
+  - Open the listener without a read of the saved responses. Check them in the background.
+  - Apply an interruption or an expiry to a record before a request uses it, also when the background check did not reach the file.
+  - Keep the state of work that the running process dispatched, and of prepaid work that the journal owns.
+  - Report a damaged file and continue with the other files.
+  - Delete an asynchronous record after two retention periods. A read of a deleted record returns `404`.
+  Validation:
+  - HTTP tests answer during a blocked background check, and return the correct state for an interrupted record.
+  - Tests cover owned work, live prepaid text and dictation, a damaged file, asynchronous deletion, and a stop during the check.
+  Resolution (2026-12-22): Startup only validates the store directory. A background check starts with HTTP and repeats every 24 hours. It locks one record at a time and uses no database transaction. Requests, prepaid admission, and the check share one rule for interruption and expiry. The process records each running execution, so another dispatched record is interrupted. The journal protects prepaid work, now also dictation. Succeeded and failed asynchronous records leave the disk after two retention periods. Uncertain records stay.
+  Validation: The startup test failed before the change and passes after it. An independent review found that a prepaid request ignored an expired customer-owned record with the same key, and that a failed save kept ownership. Both have regression tests. Five code mutations confirm that the tests detect a missing lock, a missing stop, and each missing prepaid rule. With 8,000 saved records on the workstation, application construction took 28 ms, and 610 ms before the change. The production start time needs its own measurement after the next deployment.
+
 - [x] [B429] (P1) Report a refused voice list separately from a provider failure.
   `GET /model/v1/voices` returned `502` and `media_voice_provider_error` for every provider failure. A client could not separate a revoked ElevenLabs API key from a short outage. TellTale repeated the read for 30 minutes before it failed a narration.
   A refused read now returns `424` and `media_voice_provider_refused`. ElevenLabs refuses with a `4xx` status other than `408`, `425`, and `429`. Dictator refuses with `UNAUTHENTICATED` or `PERMISSION_DENIED`. Outages, rate limits, and invalid pages still return `502`.

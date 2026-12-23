@@ -26,9 +26,8 @@ The registry removes each entry after its last holder or waiter leaves.
 Registry operations do not hold locks during filesystem work or identity-lock waits.
 
 All online record operations use the same identity lock.
-The lifecycle gate retains exclusive whole-store recovery before normal service use.
-Hosted settlement retains its database transaction order before the lifecycle gate and identity lock.
-The correction does not remove that database serialization.
+B445 removed the lifecycle gate. The background check takes the identity lock of one record at a time, so it does not stop other requests.
+Hosted publication and recovery take the identity lock before the database writer.
 
 Record encoding, temporary writes, file synchronization, atomic rename, and directory synchronization remain unchanged.
 The proxy publishes validated success before it returns a successful response.
@@ -45,7 +44,7 @@ The tests use the real router, managed tenants, a local provider, and real recor
 
 The focused public race suite passed in 18.036 seconds.
 It includes duplicate requests during blocked publication, conflicting intent, tenant isolation, restart, write failures, and hosted settlement.
-The registry tests verify waiter handoff, concurrent reuse, entry retirement, and recovery exclusion.
+The registry tests verify waiter handoff, concurrent reuse, and entry retirement.
 Independent review cleared the frozen source and tests. Repository CI passed all 15 gates in 801 seconds.
 Go statement coverage is 100%. All 172 frontend cases and 11 TAuth browser cases passed.
 At this initial validation, live load qualification and the complete NameSignal search remained pending.

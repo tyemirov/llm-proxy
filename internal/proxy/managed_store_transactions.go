@@ -49,10 +49,6 @@ func lockManagedUnpublishedRequest(transaction *gorm.DB, requestID string, now t
 		Where("id = ? AND state = ? AND result_published_at IS NULL AND claim_expires_at <= ?", requestID, journalRequestCompleted, now), "state")
 }
 
-func lockManagedResponseRecovery(transaction *gorm.DB) *gorm.DB {
-	return lockManagedRows(transaction.Model(&managedJournalRequestRecord{}).Where("execution_kind = ?", journalExecutionText), "state")
-}
-
 func lockManagedJournalDelivery(transaction *gorm.DB, observationID string) *gorm.DB {
 	return lockManagedRows(transaction.Model(&managedJournalDeliveryRecord{}).Where("observation_id = ?", observationID), "observation_id")
 }

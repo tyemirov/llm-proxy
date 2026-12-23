@@ -107,20 +107,18 @@ func requireRouterRecoveryFailure(t *testing.T, configuration Configuration, rea
 	}
 }
 
-func TestHostedResultStartupRejectsInvalidStoredKeyDigest(t *testing.T) {
+func TestHostedResultStartupReportsInvalidStoredKeyDigest(t *testing.T) {
 	fixture := newPublicationRecoveryFixture(t, "receipt")
 	configuration, _ := hostedRecoveryApplicationConfiguration(t, fixture.fundsAdmissionFixture)
 	if err := fixture.database.database.Model(&managedJournalRequestRecord{}).Where(map[string]any{"id": fixture.request.ID}).Update("key_digest", "../invalid-result-digest").Error; err != nil {
 		t.Fatal(err)
 	}
+	// The first start rates the retained usage. The hold needs the saved result.
+	requireRouterRecoveryFailure(t, configuration, "invalid structured request digest")
+	assertHostedFundsBalance(t, fixture.database, 5, 2)
 	before := fixture.resultState(t)
-	for range 2 {
-		router, err := BuildRouter(configuration, zap.NewNop().Sugar())
-		if router != nil || !errors.Is(err, errUsageJournalConflict) {
-			t.Fatalf("invalid stored digest admitted startup: router=%v error=%v", router, err)
-		}
-		fixture.assertResultUnchanged(t, before)
-	}
+	requireRouterRecoveryFailure(t, configuration, "invalid structured request digest")
+	fixture.assertResultUnchanged(t, before)
 	if err := fixture.database.database.Model(&managedJournalRequestRecord{}).Where(map[string]any{"id": fixture.request.ID}).Update("key_digest", fixture.request.KeyDigest).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -215,17 +213,16 @@ func TestHostedResultReadStorageFailuresKeepFinancialEvidence(t *testing.T) {
 			}
 			before := fixture.resultState(t)
 			var failures atomic.Int64
-			fixture.responses.mu.Lock()
+			unlock := fixture.responses.lockRecord(sha256Hex(fixture.request.TenantID), fixture.request.KeyDigest)
 			read := fixture.responses.read
 			fixture.responses.read = func(string) (structuredRequestRecord, error) {
 				failures.Add(1)
 				return structuredRequestRecord{}, errors.New("controlled_result_read_failure")
 			}
-			fixture.responses.mu.Unlock()
+			unlock()
 			restore := func() {
-				fixture.responses.mu.Lock()
+				defer fixture.responses.lockRecord(sha256Hex(fixture.request.TenantID), fixture.request.KeyDigest)()
 				fixture.responses.read = read
-				fixture.responses.mu.Unlock()
 			}
 			t.Cleanup(restore)
 			for range 2 {
@@ -337,9 +334,9 @@ func TestHostedResultReadExpiryDeleteFailureKeepsSettlement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fixture.responses.mu.Lock()
+	unlock := fixture.responses.lockRecord(sha256Hex(fixture.request.TenantID), fixture.request.KeyDigest)
 	fixture.responses.now = func() time.Time { return updatedAt.Add(fixture.responses.retention + time.Second) }
-	fixture.responses.mu.Unlock()
+	unlock()
 	remove := structuredRequestRemove
 	var failures atomic.Int64
 	var armed atomic.Bool
@@ -418,7 +415,7 @@ func TestHostedResultReadAfterReceiptRecoveryPreservesPublishedResult(t *testing
 	fixture.recover(t, "receipt")
 }
 
-func TestHostedResultStartupAuthorityFailuresPreservePublishedResult(t *testing.T) {
+func TestHostedResultExpiryAuthorityFailuresPreservePublishedResult(t *testing.T) {
 	for _, scenario := range []string{"read", "identity"} {
 		t.Run(scenario, func(t *testing.T) {
 			fixture := newPublicationRecoveryFixture(t, "receipt")
@@ -451,9 +448,23 @@ func TestHostedResultStartupAuthorityFailuresPreservePublishedResult(t *testing.
 				writeHostedRecoverySignal(t, fixture.resultPath, string(encoded))
 				expected = errUsageJournalConflict.Error()
 			}
+			saved, err := os.ReadFile(fixture.resultPath)
+			if err != nil {
+				t.Fatal(err)
+			}
 			for range 2 {
-				failHostedRecoveryApplication(t, configuration, newManagedTenantStore, expected)
+				application, err := buildProxyApplicationForTest(t, configuration, zap.NewNop().Sugar(), newManagedTenantStore)
+				if err != nil {
+					t.Fatal(err)
+				}
+				application.responses.now = func() time.Time { return time.Now().Add(2 * application.responses.retention) }
+				if err := application.responses.scan(t.Context()); err == nil || !strings.Contains(err.Error(), expected) {
+					t.Fatalf("expiry error=%v want=%s", err, expected)
+				}
 				fixture.assertResultUnchanged(t, before)
+				if retained, err := os.ReadFile(fixture.resultPath); err != nil || string(retained) != string(saved) {
+					t.Fatalf("failed expiry changed the saved result: %v", err)
+				}
 			}
 			if scenario == "read" && failures.Load() != 2 {
 				t.Fatalf("authority read failures=%d", failures.Load())

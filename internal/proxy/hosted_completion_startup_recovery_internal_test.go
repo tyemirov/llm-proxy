@@ -48,10 +48,10 @@ func hostedRecoveryApplicationConfiguration(t *testing.T, fixture fundsAdmission
 func failHostedRecoveryApplication(t *testing.T, configuration Configuration, openStore managedTenantStoreOpener, operation string) {
 	t.Helper()
 	application, err := buildProxyApplicationForTest(t, configuration, zap.NewNop().Sugar(), openStore)
-	// The response store rejects startup. Financial recovery fails its own pass.
-	if err == nil {
-		err = application.reconcileFunds(t.Context())
+	if err != nil {
+		t.Fatal(err)
 	}
+	err = application.reconcileFunds(t.Context())
 	if err == nil || !strings.Contains(err.Error(), operation) {
 		t.Fatalf("startup recovery error=%v want=%s", err, operation)
 	}
@@ -76,7 +76,6 @@ func replayHostedRecoveryApplication(t *testing.T, configuration Configuration, 
 func TestHostedCompletionStartupDispatchWriteFailuresPreserveEvidence(t *testing.T) {
 	for _, checkpoint := range []string{"dispatched", "observed"} {
 		for _, scenario := range []struct{ name, statement, operation string }{
-			{"response-lock", "BEFORE UPDATE OF state ON managed_journal_request_records WHEN OLD.state = 'executing' AND NEW.state = OLD.state", "lock hosted response recovery"},
 			{"attempt", "BEFORE UPDATE OF state ON managed_journal_attempt_records WHEN NEW.state = 'uncertain'", "retain interrupted attempts"},
 			{"request", "BEFORE UPDATE OF state ON managed_journal_request_records WHEN NEW.state = 'uncertain'", "retain interrupted request"},
 			{"case", "BEFORE INSERT ON managed_journal_case_records", "create execution reconciliation"},

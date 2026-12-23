@@ -196,6 +196,7 @@ func submitStructuredChatRequest(
 		}
 		return false
 	}
+	endExecution := store.claimedExecution(requestTenant, chatRequest.idempotencyKey)
 	if chatRequest.structuredAsync {
 		requestID, endpoint := record.ProxyRequestID, requestLogPath(ginContext.Request.URL)
 		lease, leaseError := takeRequestMemoryLease(ginContext)
@@ -203,6 +204,7 @@ func submitStructuredChatRequest(
 			structuredLogger.Errorw("start structured request worker", logFieldRequestID, record.ProxyRequestID, constants.LogFieldError, leaseError)
 		}
 		transferred := leaseError == nil && store.workers.start(lease, func(ctx context.Context) {
+			defer endExecution()
 			defer chatRequest.messages.closeMedia()
 			ctx = requestContextWithIdentifier(ctx, requestID)
 			ctx = requestContextWithTelemetry(ctx, newRequestTelemetry(requestID, endpoint))
@@ -210,6 +212,7 @@ func submitStructuredChatRequest(
 			completeAsyncStructuredRequest(ctx, upstreamProviders, chatRequest, requestTenant, intentSHA256, store, managedTenants, structuredLogger, requestStart)
 		})
 		if !transferred {
+			defer endExecution()
 			if err := store.fail(requestTenant, chatRequest.idempotencyKey, intentSHA256, structuredFailure{status: http.StatusServiceUnavailable}); err != nil {
 				structuredLogger.Errorw("save rejected structured request", logFieldRequestID, record.ProxyRequestID)
 			}
@@ -225,6 +228,7 @@ func submitStructuredChatRequest(
 		return true
 	}
 
+	defer endExecution()
 	generation, requestError := upstreamProviders.generateText(ginContext.Request.Context(), chatRequest, structuredLogger)
 	if requestError != nil {
 		if requestContextEnded(ginContext) {
