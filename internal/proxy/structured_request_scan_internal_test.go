@@ -547,3 +547,38 @@ func TestStructuredRequestOwnershipEndsWithTheExecution(t *testing.T) {
 		return true
 	})
 }
+
+func TestStructuredRequestOwnershipEndsForAnAttemptThatChangedBeforeTheClaim(t *testing.T) {
+	store, err := newStructuredRequestStore(t.TempDir(), 3600, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	managed := newManagedTenantStoreWithDatabase(newFakeManagedTenantDatabase())
+	defer managed.close()
+	requestTenant := structuredTestTenant(t, "ownership-change")
+	publish, read := store.publish, store.read
+	request, providers := structuredSubmitRequest(nil, "changed", func(context.Context, *providerRouter, chatRequestParameters, *zap.SugaredLogger) (textGenerationResult, error) {
+		store.publish = func(string, structuredRequestRecord) error { return errStructuredRequestTestIO }
+		return textGenerationResult{text: `{"decision":"pass"}`}, nil
+	})
+	// Another request fails and a third request resets the record before the claim.
+	var reads atomic.Int64
+	store.read = func(path string) (structuredRequestRecord, error) {
+		record, err := read(path)
+		if reads.Add(1) == 2 && err == nil {
+			record.ProxyRequestID = "later-attempt"
+			err = publish(path, record)
+		}
+		return record, err
+	}
+	ctx, response := structuredSubmitContext(t, t.Context())
+	submitStructuredChatRequest(ctx, providers, request, requestTenant, []byte(`{"messages":[]}`), store, managed, zap.NewNop().Sugar(), time.Now())
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("unsaved result status=%d body=%s", response.Code, response.Body.String())
+	}
+	store.publish = publish
+	record, err := store.lookup(requestTenant, "changed")
+	if err != nil || record.ProxyRequestID != "later-attempt" || record.State != structuredRequestStateUncertain {
+		t.Fatalf("ended execution record=%+v error=%v", record, err)
+	}
+}

@@ -396,11 +396,14 @@ func (store *structuredRequestStore) transition(requestTenant tenant, idempotenc
 	return record, nil
 }
 
-// endExecution releases a record whose execution ended with or without a saved
-// result. A later attempt with the same key keeps its own claim.
-func (store *structuredRequestStore) endExecution(requestTenant tenant, idempotencyKey string, proxyRequestID string) {
+// claimedExecution returns the release of a claimed record. The caller holds the
+// claim. The release ends the ownership with or without a saved result. A later
+// attempt with the same key keeps its own claim.
+func (store *structuredRequestStore) claimedExecution(requestTenant tenant, idempotencyKey string) func() {
 	path, _ := store.recordPath(sha256Hex(requestTenant.identifier.string()), sha256Hex(idempotencyKey), false)
-	store.dispatched.CompareAndDelete(path, proxyRequestID)
+	// Another attempt can replace the record between its read and this claim.
+	attempt, _ := store.dispatched.Load(path)
+	return func() { store.dispatched.CompareAndDelete(path, attempt) }
 }
 
 func (store *structuredRequestStore) claimDispatch(ctx context.Context, requestTenant tenant, idempotencyKey string, intentSHA256 string) (bool, error) {

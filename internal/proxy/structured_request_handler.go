@@ -196,10 +196,9 @@ func submitStructuredChatRequest(
 		}
 		return false
 	}
-	requestID := record.ProxyRequestID
-	endExecution := func() { store.endExecution(requestTenant, chatRequest.idempotencyKey, requestID) }
+	endExecution := store.claimedExecution(requestTenant, chatRequest.idempotencyKey)
 	if chatRequest.structuredAsync {
-		endpoint := requestLogPath(ginContext.Request.URL)
+		requestID, endpoint := record.ProxyRequestID, requestLogPath(ginContext.Request.URL)
 		lease, leaseError := takeRequestMemoryLease(ginContext)
 		if leaseError != nil {
 			structuredLogger.Errorw("start structured request worker", logFieldRequestID, record.ProxyRequestID, constants.LogFieldError, leaseError)
