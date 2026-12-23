@@ -173,35 +173,30 @@ func releaseQuote(tx *gorm.DB, quote managedFinancialQuoteRecord, state string, 
 	}
 	return nil
 }
+
 func (database *gormManagedTenantDatabase) expireFinancialQuotes(ctx context.Context, now time.Time) error {
-	for {
+	return reconcileRecords(ctx, func(cursor string) ([]managedFinancialQuoteRecord, error) {
 		var quotes []managedFinancialQuoteRecord
-		if err := database.database.WithContext(ctx).Where("state = ? AND expires_at <= ?", quoteReserved, now).Order("id").Limit(fundsRecoveryBatchSize).Find(&quotes).Error; err != nil {
-			return fmt.Errorf("read expired financial quotes: %w", err)
+		if err := database.database.WithContext(ctx).Select("id", "tenant_id", "request_id").Where("state = ? AND expires_at <= ? AND id > ?", quoteReserved, now, cursor).Order("id").Limit(reconciliationBatchSize).Find(&quotes).Error; err != nil {
+			return nil, fmt.Errorf("read expired financial quotes: %w", err)
 		}
-		for _, quote := range quotes {
-			err := database.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-				lock := lockManagedReservationRequest(tx, quote.RequestID)
-				if lock.Error != nil {
-					return lock.Error
-				}
-				current, err := readOwnedQuote(tx, quote.TenantID, quote.ID, "")
-				if err != nil {
-					return err
-				}
-				if current.State != quoteReserved {
-					return nil
-				}
-				return releaseQuote(tx, current, quoteExpired, now)
-			})
-			if err != nil {
-				return fmt.Errorf("expire financial quote: %w", err)
+		return quotes, nil
+	}, func(quote managedFinancialQuoteRecord) string { return quote.ID }, func(quote managedFinancialQuoteRecord) error {
+		return database.database.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			lock := lockManagedReservationRequest(tx, quote.RequestID)
+			if lock.Error != nil {
+				return fmt.Errorf("lock expired financial quote: %w", lock.Error)
 			}
-		}
-		if len(quotes) < fundsRecoveryBatchSize {
-			return nil
-		}
-	}
+			current, err := readOwnedQuote(tx, quote.TenantID, quote.ID, "")
+			if err != nil {
+				return fmt.Errorf("read expired financial quote: %w", err)
+			}
+			if current.State != quoteReserved {
+				return nil
+			}
+			return releaseQuote(tx, current, quoteExpired, now)
+		})
+	})
 }
 
 type quotedExecutionContextKey struct{}
@@ -210,7 +205,7 @@ type quotedExecutionIdentity struct{ quote managedFinancialQuoteRecord }
 func (database *gormManagedTenantDatabase) consumeFinancialQuote(tx *gorm.DB, identity quotedExecutionIdentity, proposal managedJournalRequestRecord, now time.Time, authorize journalReservation) (managedJournalRequestRecord, error) {
 	lock := lockManagedReservationRequest(tx, identity.quote.RequestID)
 	if lock.Error != nil {
-		return managedJournalRequestRecord{}, lock.Error
+		return managedJournalRequestRecord{}, fmt.Errorf("%w: lock financial quote: %w", errFinancialAdmissionUnavailable, lock.Error)
 	}
 	quote, err := readOwnedQuote(tx, identity.quote.TenantID, identity.quote.ID, "")
 	if err != nil {

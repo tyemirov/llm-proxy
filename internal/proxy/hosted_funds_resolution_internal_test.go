@@ -38,7 +38,12 @@ func newFundsResolutionFixtureFor(t *testing.T, usage string, state journalReque
 	generation := newHostedIdentityHTTPServer(t, database, upstream.URL, t.TempDir(), fundsDependencies(prices))
 	hostedIdentityHTTP(t, generation, "unmetered-resolution", "funded prompt", http.StatusOK)
 	// Seed the retained request outcome independently of the provider's known usage.
-	if err := database.database.Model(&managedJournalRequestRecord{}).Where("billing_account_id = ?", "billing-journal").Update("state", state).Error; err != nil {
+	// Only an uncertain media operation keeps rated usage for an operator decision.
+	outcome := map[string]any{"state": state}
+	if state == journalRequestUncertain {
+		outcome["execution_kind"] = journalExecutionMedia
+	}
+	if err := database.database.Model(&managedJournalRequestRecord{}).Where("billing_account_id = ?", "billing-journal").Updates(outcome).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := deliverFundsFixture(t, database); err != nil {
@@ -82,7 +87,7 @@ func fundsManagementServiceHTTPFixture(t *testing.T, service *managementService)
 }
 
 func TestHostedFundsResolutionCapsLaterCreditsAtSettledAmount(t *testing.T) {
-	database, server, cookie, reservation := newFundsResolutionFixtureFor(t, `{"input_tokens":1000,"output_tokens":100,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}`, journalRequestFailed)
+	database, server, cookie, reservation := newFundsResolutionFixtureFor(t, `{"input_tokens":1000,"output_tokens":100,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}`, journalRequestUncertain)
 	var original managedChargeRecord
 	if err := database.database.First(&original).Error; err != nil {
 		t.Fatal(err)
@@ -117,7 +122,7 @@ func TestHostedFundsResolutionPreservesKnownPricesAndPriorCredits(t *testing.T) 
 		{"prior-credit", "91", "25000", "50000"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			database, server, cookie, reservation := newFundsResolutionFixtureFor(t, `{"input_tokens":1000,"output_tokens":100,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}`, journalRequestFailed)
+			database, server, cookie, reservation := newFundsResolutionFixtureFor(t, `{"input_tokens":1000,"output_tokens":100,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}`, journalRequestUncertain)
 			if scenario.name == "prior-credit" {
 				var charge managedChargeRecord
 				if err := database.database.First(&charge).Error; err != nil {

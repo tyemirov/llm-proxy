@@ -115,7 +115,8 @@ func (service *mediaOperationService) dispatchHostedMedia(transaction *gorm.DB, 
 	return journal.dispatchJournalAttempt(transaction.Statement.Context, claim, attempt.ID)
 }
 
-func (store *mediaOperationStore) finishHostedMedia(transaction *gorm.DB, operation mediaOperationRecord, now time.Time) error {
+// The usage applies to an attempt without an earlier observation.
+func (store *mediaOperationStore) finishHostedMedia(transaction *gorm.DB, operation mediaOperationRecord, usage journalUsageEvidenceInput, now time.Time) error {
 	request, err := store.hostedMediaRequest(transaction, operation.OperationID)
 	if err != nil || request == nil {
 		return err
@@ -125,7 +126,7 @@ func (store *mediaOperationStore) finishHostedMedia(transaction *gorm.DB, operat
 	case MediaOperationStateSucceeded:
 		state, failure = journalRequestCompleted, ""
 	case MediaOperationStateCancelled:
-		failure = "operation_cancelled"
+		failure = journalFailureOperationCancelled
 	case MediaOperationStateUncertain:
 		if err := retainInterruptedJournalExecution(transaction, request, now); err != nil {
 			return err
@@ -138,11 +139,8 @@ func (store *mediaOperationStore) finishHostedMedia(transaction *gorm.DB, operat
 			return fmt.Errorf("read media attempts for request %s: %w", request.ID, err)
 		}
 		for _, attempt := range attempts {
-			evidence, err := newJournalUsageEvidence(journalUsageEvidenceInput{
-				AttemptID: attempt.ID, AdapterRevision: "media-execution:1", ProviderRequestID: attempt.ProviderRequestID,
-				Quantities: []journalQuantity{{Dimension: "provider_usage", Unit: "units", UnknownReason: journalQuantityUnsupported}},
-				Outcome:    journalOutcomeContinue, ObservedAt: now,
-			}, rand.Reader)
+			usage.AttemptID, usage.ProviderRequestID, usage.Outcome, usage.ObservedAt = attempt.ID, attempt.ProviderRequestID, journalOutcomeContinue, now
+			evidence, err := newJournalUsageEvidence(usage, rand.Reader)
 			if err != nil {
 				return err
 			}

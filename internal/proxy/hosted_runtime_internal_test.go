@@ -40,7 +40,9 @@ func TestHostedRuntimeRejectsStoreWithoutFinancialTransaction(t *testing.T) {
 		store.routingDefaults = providers
 		return store, nil
 	}
-	rejectHostedRecoveryApplication(t, fixture.configuration, openStore, "managed financial database is required")
+	if rejected, err := buildProxyApplicationForTest(t, fixture.configuration, zap.NewNop().Sugar(), openStore); err == nil || rejected != nil || !strings.Contains(err.Error(), "managed financial database is required") {
+		t.Fatalf("unsupported financial store error=%v", err)
+	}
 	if fixture.calls.Load() != 0 || !reflect.DeepEqual(before, fixture.state(t)) {
 		t.Fatal("unsupported financial store changed funds or dispatched provider work")
 	}

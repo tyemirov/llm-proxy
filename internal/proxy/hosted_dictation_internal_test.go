@@ -412,7 +412,11 @@ func TestHostedDictationUsesEveryCatalogProvider(t *testing.T) {
 				if err := database.database.First(&observation).Error; err != nil {
 					t.Fatal(err)
 				}
-				if observation.AdapterRevision != transport.responseCodec+":1" {
+				revision := journalMeterRevision
+				if transport.responseCodec == CatalogProtocolVertexGenerateContent {
+					revision = journalOmittedCountMeterRevision
+				}
+				if observation.AdapterRevision != transport.responseCodec+":"+revision {
 					t.Fatalf("adapter=%s", observation.AdapterRevision)
 				}
 				if transport.responseCodec == CatalogProtocolMetaTranscription && !strings.Contains(string(observation.Quantities), string(journalQuantityUnsupported)) {

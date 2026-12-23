@@ -245,7 +245,7 @@ func TestHostedQuoteTransientResponseExpiryPreventsRedispatch(t *testing.T) {
 	}
 }
 
-func TestHostedQuoteKnownProcessingFailureSettlesWithoutResult(t *testing.T) {
+func TestHostedQuoteKnownProcessingFailureSettlesWithoutCharge(t *testing.T) {
 	fixture := newQuotedFixture(t)
 	fixture.output.Store(`{"id":"paid-invalid-result","status":"completed","output_text":"not structured JSON","usage":{"input_tokens":1000,"output_tokens":100,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}}`)
 	input := quoteNativeInput()
@@ -273,9 +273,14 @@ func TestHostedQuoteKnownProcessingFailureSettlesWithoutResult(t *testing.T) {
 	if err := fixture.database.database.First(&settlement, "request_id = ?", quote["request_id"]).Error; err != nil {
 		t.Fatal(err)
 	}
-	if settlement.ChargeNumerator == "0" {
-		t.Fatal("known processing failure invented zero cost")
+	if settlement.ChargeNumerator != "0" {
+		t.Fatalf("failed processing charged the customer: %+v", settlement)
 	}
+	var exposure managedFundsExposureRecord
+	if err := fixture.database.database.First(&exposure, "request_id = ?", quote["request_id"]).Error; err != nil || exposure.KnownCostNumerator == "0" || exposure.ExcessNumerator != exposure.KnownCostNumerator {
+		t.Fatalf("known processing failure invented zero cost: %+v error=%v", exposure, err)
+	}
+	assertHostedFundsBalance(t, fixture.database, 5, 5)
 	fixture.exchange(t, "GET", path+"/executions", "", nil, 502)
 	if fixture.calls.Load() == 0 {
 		t.Fatal("fixture did not execute actual provider protocol")
@@ -781,7 +786,7 @@ func TestHostedQuoteExpiryConsumeRaceAndLateReleaseProof(t *testing.T) {
 	}
 }
 
-func TestHostedQuoteUnknownFailureRetainsFinancialUncertainty(t *testing.T) {
+func TestHostedQuoteUnknownFailureReturnsFunds(t *testing.T) {
 	fixture := newQuotedFixture(t)
 	fixture.output.Store(`{"id":"unmetered-failure","status":"completed","output_text":"not structured JSON"}`)
 	input := quoteNativeInput()
@@ -795,14 +800,14 @@ func TestHostedQuoteUnknownFailureRetainsFinancialUncertainty(t *testing.T) {
 	if err := fixture.database.database.First(&reservation, "request_id = ?", quote["request_id"]).Error; err != nil {
 		t.Fatal(err)
 	}
-	if reservation.State != fundsReservationReconciliation {
-		t.Fatal("unknown cost was settled or released")
+	if reservation.State != fundsReservationSettled {
+		t.Fatalf("failed processing retained its hold: %s", reservation.State)
 	}
-	var receipts int64
-	if err := fixture.database.database.Model(&managedFundsSettlementRecord{}).Where("request_id = ?", quote["request_id"]).Count(&receipts).Error; err != nil || receipts != 0 {
-		t.Fatal("unknown failure manufactured a cost receipt")
+	var charge managedChargeRecord
+	if err := fixture.database.database.Where("request_id = ?", quote["request_id"]).First(&charge).Error; err != nil || charge.State != chargeUsageUnresolved {
+		t.Fatalf("unknown failure manufactured a known cost: %+v error=%v", charge, err)
 	}
-	assertHostedFundsBalance(t, fixture.database, 5, 2)
+	assertHostedFundsBalance(t, fixture.database, 5, 5)
 }
 
 type driftedQuotedJournalConstraint struct {

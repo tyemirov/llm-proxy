@@ -18,6 +18,7 @@ import (
 var imageResponseHandlePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,200}$`)
 
 type imageResponsesSnapshot struct {
+	Error     json.RawMessage `json:"error"`
 	ID        string          `json:"id"`
 	Status    string          `json:"status"`
 	Usage     json.RawMessage `json:"usage"`
@@ -90,14 +91,8 @@ func (adapter *imageGenerationAdapter) executeResponses(ctx context.Context, req
 		return imageSubmissionFailure(err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode == http.StatusTooManyRequests {
-		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: "provider_rate_limited"}
-	}
-	if response.StatusCode >= 400 && response.StatusCode < 500 && response.StatusCode != http.StatusRequestTimeout {
-		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: "provider_error"}
-	}
 	if response.StatusCode != http.StatusOK {
-		return imageGenerationUncertain()
+		return imageHTTPFailure(response)
 	}
 	if controls.Stream {
 		result := adapter.decodeResponsesStream(response.Body, controls, request)
@@ -214,7 +209,9 @@ func (adapter *imageGenerationAdapter) imageResponseResult(snapshot imageRespons
 		return MediaOperationExecutionResult{State: MediaOperationStateCancelled, ProviderHandle: snapshot.ID}
 	}
 	if snapshot.Status == "failed" || snapshot.Status == "incomplete" {
-		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ProviderHandle: snapshot.ID, ErrorCode: "provider_error"}
+		result := (&imageFailureEvidence{status: http.StatusOK}).failure(snapshot.Error)
+		result.ProviderHandle = snapshot.ID
+		return result
 	}
 	// The response boundary validates status; pending responses stay in the poller.
 	var outputs []MediaOperationOutput

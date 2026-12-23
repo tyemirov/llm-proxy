@@ -23,10 +23,10 @@ func TestHostedUsageSurvivesTelemetrySaturation(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	router, service, _ := newHostedIdentityHTTPHandler(t, database, upstream.URL, t.TempDir())
-	// Block the real storage boundary while HTTP fills the bounded queue.
+	// Block telemetry before it takes the writer while HTTP fills the bounded queue.
 	started, release := make(chan struct{}), make(chan struct{})
 	var blockOnce sync.Once
-	if err := database.database.Callback().Create().Before("gorm:create").Register("test:telemetry_saturation", func(tx *gorm.DB) {
+	if err := database.database.Callback().Create().Before("gorm:begin_transaction").Register("test:telemetry_saturation", func(tx *gorm.DB) {
 		if tx.Statement.Table == managedUsageEventTable {
 			blockOnce.Do(func() {
 				close(started)

@@ -41,7 +41,7 @@ func lockManagedResolutionRequest(transaction *gorm.DB, decision managedFundsRes
 
 func lockManagedPublicationRequest(transaction *gorm.DB, accepted managedJournalRequestRecord, now time.Time) *gorm.DB {
 	return lockManagedRows(transaction.Model(&managedJournalRequestRecord{}).
-		Where("id = ? AND owner_token = ? AND claim_expires_at > ?", accepted.ID, accepted.OwnerToken, now), "state")
+		Where("id = ? AND owner_token = ? AND state = ? AND claim_expires_at > ?", accepted.ID, accepted.OwnerToken, accepted.State, now), "state")
 }
 
 func lockManagedUnpublishedRequest(transaction *gorm.DB, requestID string, now time.Time) *gorm.DB {
@@ -82,17 +82,25 @@ func readManagedMediaParent(transaction *gorm.DB, record mediaOperationRecord, p
 		record.ParentOperationID, record.TenantID, record.Provider, record.Model, record.CredentialReference, MediaOperationStateSucceeded).Error
 }
 
-func readManagedExpiredDispatches(transaction *gorm.DB, kind journalExecutionKind, now time.Time) ([]managedJournalRequestRecord, error) {
-	query := transaction.Model(&managedJournalRequestRecord{}).
+func selectManagedExpiredDispatches(database *gorm.DB, kind journalExecutionKind, now time.Time) *gorm.DB {
+	return database.Model(&managedJournalRequestRecord{}).
 		Where("execution_kind = ? AND claim_expires_at <= ? AND state = ?", kind, now, journalRequestExecuting)
-	if err := lockManagedRows(query, "state").Error; err != nil {
-		return nil, fmt.Errorf("lock expired journal dispatches: %w", err)
+}
+
+// lockManagedExpiredDispatch returns nil when another worker changed the request.
+func lockManagedExpiredDispatch(transaction *gorm.DB, requestID string, kind journalExecutionKind, now time.Time) (*managedJournalRequestRecord, error) {
+	lock := lockManagedRows(selectManagedExpiredDispatches(transaction, kind, now).Where("id = ?", requestID), "state")
+	if lock.Error != nil {
+		return nil, fmt.Errorf("lock expired journal dispatch: %w", lock.Error)
 	}
-	var requests []managedJournalRequestRecord
-	if err := query.Find(&requests).Error; err != nil {
-		return nil, fmt.Errorf("read expired journal dispatches: %w", err)
+	if lock.RowsAffected == 0 {
+		return nil, nil
 	}
-	return requests, nil
+	var request managedJournalRequestRecord
+	if err := transaction.Where("id = ?", requestID).First(&request).Error; err != nil {
+		return nil, fmt.Errorf("read expired journal dispatch: %w", err)
+	}
+	return &request, nil
 }
 
 func lockProviderAssignmentTenant(transaction *gorm.DB, owner, tenantID string) (managedTenantRecord, error) {

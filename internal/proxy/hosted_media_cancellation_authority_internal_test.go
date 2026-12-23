@@ -190,7 +190,7 @@ func TestHostedMediaCancellationAuthorityFailuresPreserveFundsAndPermitRetry(t *
 				if replay["operation_id"] != id || replay["state"] != MediaOperationStateCancelled || upstream.cancellations.Load() != wantCalls+1 || upstream.submissions.Load() != 1 {
 					t.Fatal("cancellation replay repeated provider work")
 				}
-				assertHostedFundsBalance(t, restarted, 500, 448)
+				assertHostedFundsBalance(t, restarted, 500, 500)
 				financial := fixture.state(t)
 				if iteration > 0 && !reflect.DeepEqual(previous, financial) {
 					t.Fatal("cancellation replay repeated financial effects")

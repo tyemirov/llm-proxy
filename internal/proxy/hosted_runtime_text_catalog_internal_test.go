@@ -440,14 +440,17 @@ func (fixture hostedTextCatalogProtocolFixture) rates() []CatalogPriceRate {
 	}
 	return rates
 }
+
+// The Chat Completions and Vertex bodies omit zero counts, as the documented
+// Kimi response and the retained live Vertex responses do.
 func hostedTextCatalogProtocolFixtures() map[string]hostedTextCatalogProtocolFixture {
 	responses := hostedTextCatalogProtocolFixture{body: `{"id":"catalog-response","status":"completed","output_text":"catalog answer","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"catalog answer"}]}],"usage":{"input_tokens":1000,"output_tokens":100,"total_tokens":1100,"input_tokens_details":{"cached_tokens":200},"output_tokens_details":{"reasoning_tokens":40},"cost_in_usd_ticks":25000000}}`, provider: "1/400", customer: "13/4000"}
 	return map[string]hostedTextCatalogProtocolFixture{
 		CatalogProtocolOpenAIResponses: responses, CatalogProtocolDashScopeResponses: responses, CatalogProtocolXAIResponses: responses,
-		CatalogProtocolOpenAIChatCompletions: {body: `{"id":"catalog-chat","choices":[{"message":{"role":"assistant","content":"catalog answer"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1000,"completion_tokens":100,"total_tokens":1100,"prompt_tokens_details":{"cached_tokens":200},"completion_tokens_details":{"reasoning_tokens":40}}}`, provider: "1/400", customer: "13/4000"},
+		CatalogProtocolOpenAIChatCompletions: {body: `{"id":"catalog-chat","choices":[{"message":{"role":"assistant","content":"catalog answer"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1000,"completion_tokens":100,"total_tokens":1100,"prompt_tokens_details":{"cache_write_tokens":256},"completion_tokens_details":{"reasoning_tokens":40}}}`, provider: "7/2500", customer: "91/25000"},
 		CatalogProtocolAnthropicMessages:     {body: `{"id":"catalog-message","type":"message","role":"assistant","content":[{"type":"text","text":"catalog answer"}],"stop_reason":"end_turn","usage":{"input_tokens":800,"output_tokens":100,"cache_read_input_tokens":200,"cache_creation_input_tokens":30,"cache_creation":{"ephemeral_5m_input_tokens":10,"ephemeral_1h_input_tokens":20}}}`, provider: "521/200000", customer: "6773/2000000", anthropic: true},
 		CatalogProtocolGeminiInteractions:    {body: `{"id":"catalog-interaction","status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"catalog answer"}]}],"usage":{"total_input_tokens":1000,"total_output_tokens":100,"total_tokens":1140,"total_cached_tokens":200,"total_thought_tokens":40,"total_tool_use_tokens":0,"input_tokens_by_modality":[{"modality":"text","tokens":1000}],"output_tokens_by_modality":[{"modality":"text","tokens":100}],"cached_tokens_by_modality":[{"modality":"text","tokens":200}]}}`, provider: "141/50000", customer: "1833/500000"},
-		CatalogProtocolVertexGenerateContent: {body: `{"candidates":[{"content":{"parts":[{"text":"catalog answer"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":1000,"candidatesTokenCount":100,"totalTokenCount":1140,"cachedContentTokenCount":200,"thoughtsTokenCount":40,"toolUsePromptTokenCount":0,"promptTokensDetails":[{"modality":"TEXT","tokenCount":1000}],"candidatesTokensDetails":[{"modality":"TEXT","tokenCount":100}],"cacheTokensDetails":[{"modality":"TEXT","tokenCount":200}]}}`, provider: "141/50000", customer: "1833/500000"},
+		CatalogProtocolVertexGenerateContent: {body: `{"candidates":[{"content":{"parts":[{"text":"catalog answer"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":1000,"candidatesTokenCount":100,"totalTokenCount":1140,"cachedContentTokenCount":200,"thoughtsTokenCount":40,"promptTokensDetails":[{"modality":"TEXT","tokenCount":1000}],"candidatesTokensDetails":[{"modality":"TEXT","tokenCount":100}],"cacheTokensDetails":[{"modality":"TEXT","tokenCount":200}]}}`, provider: "141/50000", customer: "1833/500000"},
 	}
 }
 

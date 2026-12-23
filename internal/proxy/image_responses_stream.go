@@ -72,7 +72,9 @@ func (adapter *imageGenerationAdapter) decodeResponsesStream(body io.Reader, con
 		data.Reset()
 		eventName = ""
 		if event.Type == "error" {
-			return MediaOperationExecutionResult{State: MediaOperationStateFailed, ProviderHandle: handle, ErrorCode: "provider_error"}
+			result := imageStreamFailure(encoded)
+			result.ProviderHandle = handle
+			return result
 		}
 		if event.Sequence == nil || *event.Sequence < 0 || *event.Sequence < lastSequence {
 			return invalid

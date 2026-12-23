@@ -84,7 +84,7 @@ func TestHostedFundsCorrectionAuditFailureRollsBack(t *testing.T) {
 func TestHostedFundsCorrectionSharesLimitWithUsageCredits(t *testing.T) {
 	for _, order := range []string{"request-first", "usage-first"} {
 		t.Run(order, func(t *testing.T) {
-			database, server, cookie, reservation := newFundsResolutionFixtureFor(t, `{"input_tokens":1000,"output_tokens":100,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}`, journalRequestFailed)
+			database, server, cookie, reservation := newFundsResolutionFixtureFor(t, `{"input_tokens":1000,"output_tokens":100,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}`, journalRequestUncertain)
 			requestPath := "/billing-accounts/billing-journal/requests/" + reservation.RequestID
 			decision := fmt.Sprintf(`{"revision":%d,"customer_charge":{"numerator":"1","denominator":"1000"},"reason":"approved_partial_charge","evidence_reference":"review-partial"}`, reservation.Revision)
 			fundsResolutionHTTP(t, server, cookie("operator"), http.MethodPut, requestPath+"/funds-resolution", decision, http.StatusOK)

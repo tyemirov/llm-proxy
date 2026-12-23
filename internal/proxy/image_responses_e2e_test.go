@@ -765,6 +765,8 @@ func TestImageGenerationResponsesClassifiesProviderOutcomesWithoutResubmission(t
 	}{
 		{"rate limited", 429, `{}`, "failed", "provider_rate_limited"},
 		{"request rejected", 400, `{}`, "failed", "provider_error"},
+		{"request moderated", 400, `{"error":{"code":"moderation_blocked","moderation_details":{"moderation_stage":"input"}}}`, "failed", "image_moderation_input"},
+		{"output moderated", 200, `{"id":"resp_private","status":"failed","error":{"code":"moderation_blocked","moderation_details":{"moderation_stage":"output"}}}`, "failed", "image_moderation_output"},
 		{"timeout", 408, `{}`, "uncertain", "provider_outcome_unknown"},
 		{"server failure", 503, `{}`, "uncertain", "provider_outcome_unknown"},
 		{"invalid JSON", 200, `invalid`, "failed", "provider_result_invalid"},

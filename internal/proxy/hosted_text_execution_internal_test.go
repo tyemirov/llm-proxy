@@ -352,7 +352,7 @@ func newJournalTextHTTPServer(t *testing.T, database *gormManagedTenantDatabase,
 	providers.definitions[providerID("openai")] = definition
 	service := newInternalManagementService(t, newFakeManagedTenantDatabase(), providers)
 	service.store.database = database
-	client := http.DefaultClient
+	client := dispatchGateHTTPDoer{next: http.DefaultClient}
 	upstream := newProviderRouter(NewOpenAIClient(client, NewEndpoints()), newOpenAICompatibleChatClient(client), newGeminiInteractionsClient(client), newAnthropicMessagesClient(client))
 	router := gin.New()
 	router.Use(requestIdentifierHandler(), func(ctx *gin.Context) {

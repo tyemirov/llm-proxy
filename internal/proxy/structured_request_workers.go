@@ -9,13 +9,13 @@ import (
 // apply to admission and status reads, not to admitted model execution.
 type structuredRequestWorkers struct {
 	context context.Context
-	cancel  context.CancelFunc
+	cancel  context.CancelCauseFunc
 	mutex   sync.Mutex
 	active  sync.WaitGroup
 }
 
 func newStructuredRequestWorkers() *structuredRequestWorkers {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancelCause(context.Background())
 	return &structuredRequestWorkers{context: ctx, cancel: cancel}
 }
 
@@ -40,7 +40,7 @@ func (workers *structuredRequestWorkers) start(lease *requestMemoryLease, work f
 
 func (workers *structuredRequestWorkers) stop() {
 	workers.mutex.Lock()
-	workers.cancel()
+	workers.cancel(errApplicationStopping)
 	workers.mutex.Unlock()
 	workers.active.Wait()
 }

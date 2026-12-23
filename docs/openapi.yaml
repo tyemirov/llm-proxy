@@ -10099,7 +10099,7 @@ components:
           description: Sum of retained provider costs from fully rated attempts. Missing costs are excluded, not treated as known zero costs.
         known_platform_exposure:
           $ref: '#/components/schemas/ExactMoney'
-          description: Known provider costs above the exact request authorization. This lower bound does not change the customer charge.
+          description: Known provider costs above the exact request authorization, or the complete known provider cost of a failed request without a customer charge. This lower bound does not change the customer charge.
         provider_cost_complete:
           type: boolean
           description: True when execution is terminal and all attempts have retained known costs.
@@ -10220,7 +10220,7 @@ components:
         state:
           type: string
           enum: [pending, unresolved, rated]
-          description: Pending requests await completion, result publication, or charge delivery. Unresolved requests lack required usage or policy decisions.
+          description: Pending requests await completion, result publication, settlement, or charge delivery. Unresolved requests lack required usage or policy decisions. Failed requests are rated with a zero customer charge after their funds return. A customer-cancelled request with known usage keeps its measured charge.
         attempt_count: {type: integer, minimum: 0}
         charge_count: {type: integer, minimum: 0}
         provider_cost:
@@ -11789,7 +11789,7 @@ components:
           properties:
             code:
               type: string
-              enum: [provider_error, provider_rate_limited, operation_deadline_exceeded, operation_not_started, provider_outcome_unknown, worker_claim_lost, worker_shutdown, asset_publication_failed, provider_result_invalid, media_operation_unavailable, usage_journal_unavailable]
+              enum: [provider_error, provider_rate_limited, image_moderation_input, image_moderation_output, image_moderation_blocked, image_request_invalid, operation_deadline_exceeded, operation_not_started, provider_outcome_unknown, worker_claim_lost, worker_shutdown, asset_publication_failed, provider_result_invalid, media_operation_unavailable, usage_journal_unavailable]
         cost:
           type: object
           additionalProperties: false

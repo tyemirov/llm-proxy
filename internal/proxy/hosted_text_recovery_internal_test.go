@@ -50,19 +50,19 @@ func TestHostedTextRecoveryProcess(t *testing.T) {
 	}
 	server := newHostedRecoveryHTTPServer(t, settings.Kind, database, settings.UpstreamURL, settings.ResponseRoot, func(service *hostedTextRequestDependencies) {
 		if settings.Stage == "after_completion" || settings.Stage == "after_publication" {
-			publish := service.responses.publish
-			service.responses.publish = func(path string, record structuredRequestRecord) error {
+			stage := service.responses.stage
+			service.responses.stage = func(path string, record structuredRequestRecord) (*stagedStructuredRequest, error) {
 				if record.State != structuredRequestStateSucceeded {
-					return publish(path, record)
+					return stage(path, record)
 				}
 				if settings.Stage == "after_publication" {
-					if err := publish(path, record); err != nil {
-						return err
+					if err := service.responses.publish(path, record); err != nil {
+						return nil, err
 					}
 				}
 				writeHostedRecoverySignal(t, settings.BoundaryPath, "stopped")
 				<-t.Context().Done()
-				return t.Context().Err()
+				return nil, t.Context().Err()
 			}
 			return
 		}
@@ -379,12 +379,12 @@ func TestHostedTextRecoveryAfterResultWriteFailure(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	server := newHostedIdentityHTTPServer(t, database, upstream.URL, t.TempDir(), func(service *hostedTextRequestDependencies) {
 		service.now = func() time.Time { return time.Unix(0, now.Load()) }
-		publish := service.responses.publish
-		service.responses.publish = func(path string, record structuredRequestRecord) error {
+		stage := service.responses.stage
+		service.responses.stage = func(path string, record structuredRequestRecord) (*stagedStructuredRequest, error) {
 			if record.State == structuredRequestStateSucceeded {
-				return errors.New("injected result write failure")
+				return nil, errors.New("injected result write failure")
 			}
-			return publish(path, record)
+			return stage(path, record)
 		}
 	})
 	hostedIdentityHTTP(t, server, "write-failed", "same intent", http.StatusBadGateway)

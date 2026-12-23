@@ -6,6 +6,7 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -18,23 +19,48 @@ type journalMeterField struct {
 
 type journalTokenMeter struct {
 	codec      string
+	revision   string
 	fields     []journalMeterField
 	pollable   bool
 	modalities []journalModalityField
+	// A repeated count is a second path for a dimension. Both reports must agree.
+	repeated map[string]string
+	omitted  journalOmittedCounts
+}
+
+const (
+	journalMeterRevision             = "1"
+	journalOmittedCountMeterRevision = "2"
+)
+
+// journalOmittedCounts states which counts a protocol omits when they are zero.
+// Every other protocol leaves an absent count unknown.
+type journalOmittedCounts struct {
+	// Each dimension maps to its subdivisions. Their presence contradicts a zero
+	// count. An empty path means that the protocol has no subdivisions.
+	details map[string]string
+	// The provider total must equal the sum of these dimensions.
+	total   string
+	addends []string
 }
 
 // Profiles follow response protocols, not provider names. A missing measurement
-// remains unknown even when operational telemetry represents it as zero.
+// remains unknown unless the protocol defines its absence as zero.
 // Catalog validation admits exactly these seven text protocols. Transport
 // composition requires the same request and response codec.
 func newTextJournalMeter(codec string) journalTokenMeter {
-	profile := journalTokenMeter{codec: codec}
+	profile := journalTokenMeter{codec: codec, revision: journalMeterRevision}
 	switch codec {
 	case CatalogProtocolOpenAIResponses, CatalogProtocolDashScopeResponses, CatalogProtocolXAIResponses:
 		profile.pollable = true
 		profile.fields = []journalMeterField{{"input_tokens", "usage.input_tokens", ""}, {"output_tokens", "usage.output_tokens", ""}, {"cache_read_tokens", "usage.input_tokens_details.cached_tokens", "input_tokens"}, {"reasoning_tokens", "usage.output_tokens_details.reasoning_tokens", "output_tokens"}}
 	case CatalogProtocolOpenAIChatCompletions:
 		profile.fields = []journalMeterField{{"input_tokens", "usage.prompt_tokens", ""}, {"output_tokens", "usage.completion_tokens", ""}, {"cache_read_tokens", "usage.prompt_tokens_details.cached_tokens", "input_tokens"}, {"reasoning_tokens", "usage.completion_tokens_details.reasoning_tokens", "output_tokens"}}
+		profile.revision = journalOmittedCountMeterRevision
+		// Kimi documents the same count at the top level of usage, and a completed
+		// response without either count. OpenAI documents a zero default.
+		profile.repeated = map[string]string{"cache_read_tokens": "usage.cached_tokens"}
+		profile.omitted.details = map[string]string{"cache_read_tokens": ""}
 	case CatalogProtocolAnthropicMessages:
 		profile.fields = []journalMeterField{
 			{"input_tokens", "usage.input_tokens", ""},
@@ -63,6 +89,19 @@ func newTextJournalMeter(codec string) journalTokenMeter {
 			{"cache_read_", "cache_read_tokens", "usageMetadata.cacheTokensDetails", "tokenCount", vertexModalityNames},
 			{"tool_input_", "tool_input_tokens", "usageMetadata.toolUsePromptTokensDetails", "tokenCount", vertexModalityNames},
 		}
+		profile.revision = journalOmittedCountMeterRevision
+		// Protocol Buffers JSON omits zero integers. Google defines the total as
+		// the sum of these four counts, so an equal total proves the omission.
+		profile.omitted = journalOmittedCounts{
+			details: map[string]string{
+				"output_tokens":     "usageMetadata.candidatesTokensDetails",
+				"cache_read_tokens": "usageMetadata.cacheTokensDetails",
+				"reasoning_tokens":  "",
+				"tool_input_tokens": "usageMetadata.toolUsePromptTokensDetails",
+			},
+			total:   "usageMetadata.totalTokenCount",
+			addends: []string{"input_tokens", "output_tokens", "reasoning_tokens", "tool_input_tokens"},
+		}
 	}
 	return profile
 }
@@ -76,7 +115,7 @@ func (profile journalTokenMeter) observe(body []byte, status int, attemptID stri
 		payload = nil
 	}
 	providerID, _ := payload["id"].(string)
-	input := journalUsageEvidenceInput{AttemptID: attemptID, AdapterRevision: profile.codec + ":1", ProviderRequestID: providerID, Outcome: journalOutcomeContinue, ObservedAt: now}
+	input := journalUsageEvidenceInput{AttemptID: attemptID, AdapterRevision: profile.codec + ":" + profile.revision, ProviderRequestID: providerID, Outcome: journalOutcomeContinue, ObservedAt: now}
 	if validPayload && profile.pollable && status >= http.StatusOK && status < http.StatusMultipleChoices {
 		state, _ := payload["status"].(string)
 		switch state {
@@ -87,7 +126,9 @@ func (profile journalTokenMeter) observe(body []byte, status int, attemptID stri
 	for _, field := range profile.fields {
 		field.observeInteger(payload, validPayload, "token", &input)
 	}
+	profile.observeRepeated(payload, &input)
 	validateJournalTokenPartitions(input.Quantities)
+	profile.omitted.resolve(payload, &input)
 	for _, field := range profile.modalities {
 		field.observe(payload, &input)
 	}
@@ -97,6 +138,56 @@ func (profile journalTokenMeter) observe(body []byte, status int, attemptID stri
 		field.observeInteger(payload, validPayload, "usd_tick", &input)
 	}
 	return input, true
+}
+
+// observeRepeated reads a count from its second path and rejects two values.
+func (profile journalTokenMeter) observeRepeated(payload map[string]any, input *journalUsageEvidenceInput) {
+	for index := range input.Quantities {
+		quantity := &input.Quantities[index]
+		path := profile.repeated[quantity.Dimension]
+		if _, present := journalMeterPath(payload, path); !present {
+			continue
+		}
+		second := journalUsageEvidenceInput{}
+		journalMeterField{quantity.Dimension, path, quantity.IncludedIn}.observeInteger(payload, true, quantity.Unit, &second)
+		input.SourceFields = append(input.SourceFields, second.SourceFields...)
+		if quantity.UnknownReason == journalQuantityNotReported {
+			*quantity = second.Quantities[0]
+		} else if quantity.Value != second.Quantities[0].Value {
+			quantity.Value, quantity.UnknownReason = "", journalQuantityInvalid
+		}
+	}
+}
+
+// resolve records zero for an omitted count that the other counts support.
+func (omitted journalOmittedCounts) resolve(payload map[string]any, input *journalUsageEvidenceInput) {
+	sum := new(big.Int)
+	for _, quantity := range input.Quantities {
+		if quantity.Dimension == "input_tokens" && quantity.Value == "" {
+			return
+		}
+		if quantity.Value != "" && slices.Contains(omitted.addends, quantity.Dimension) {
+			value, _ := new(big.Int).SetString(quantity.Value, 10)
+			sum.Add(sum, value)
+		}
+	}
+	if omitted.total != "" {
+		reported, _ := journalMeterPath(payload, omitted.total)
+		if number, valid := reported.(json.Number); !valid || number.String() != sum.String() {
+			return
+		}
+		input.SourceFields = append(input.SourceFields, journalSourceField{Path: omitted.total, Value: sum.String()})
+	}
+	for index := range input.Quantities {
+		quantity := &input.Quantities[index]
+		details, defined := omitted.details[quantity.Dimension]
+		if !defined || quantity.UnknownReason != journalQuantityNotReported {
+			continue
+		}
+		if _, contradicted := journalMeterPath(payload, details); !contradicted {
+			quantity.Value, quantity.UnknownReason = "0", ""
+		}
+	}
 }
 
 func (field journalMeterField) observeInteger(payload map[string]any, validPayload bool, unit string, input *journalUsageEvidenceInput) {

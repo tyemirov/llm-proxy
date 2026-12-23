@@ -177,6 +177,14 @@ func TestStructuredRequestStoreRecoveryAndSafety(testingInstance *testing.T) {
 	if writeError := os.WriteFile(interruptedTempPath, []byte(`{"interrupted":true}`), 0o600); writeError != nil {
 		testingInstance.Fatal(writeError)
 	}
+	abandonedAt := time.Now().Add(-2 * journalPersistenceTimeout)
+	if timeError := os.Chtimes(interruptedTempPath, abandonedAt, abandonedAt); timeError != nil {
+		testingInstance.Fatal(timeError)
+	}
+	stagedPath := filepath.Join(filepath.Dir(activePath), ".structured-request-987654321.tmp")
+	if writeError := os.WriteFile(stagedPath, []byte(`{"staged":true}`), 0o600); writeError != nil {
+		testingInstance.Fatal(writeError)
+	}
 	recovered, recoveredError := newStructuredRequestStore(activeRoot, 3600, nil)
 	if recoveredError != nil {
 		testingInstance.Fatal(recoveredError)
@@ -189,6 +197,9 @@ func TestStructuredRequestStoreRecoveryAndSafety(testingInstance *testing.T) {
 	}
 	if _, statError := os.Stat(interruptedTempPath); !os.IsNotExist(statError) {
 		testingInstance.Fatalf("interrupted temporary file still exists: %v", statError)
+	}
+	if _, statError := os.Stat(stagedPath); statError != nil {
+		testingInstance.Fatalf("startup removed a file that another process can publish: %v", statError)
 	}
 
 	expiredRoot := testingInstance.TempDir()

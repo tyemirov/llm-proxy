@@ -49,8 +49,10 @@ func TestHostedFundsResponsesImageAdvertisedCombinedPrice(t *testing.T) {
 					expectedState = MediaOperationStateFailed
 				}
 				quote := remainder
-				if expectedCharge != chargeRated || expectedState == MediaOperationStateFailed {
+				if expectedCharge != chargeRated {
 					available = 494
+				}
+				if expectedCharge != chargeRated || expectedState == MediaOperationStateFailed {
 					remainder = ExactMoney{Numerator: "0", Denominator: "1"}
 				}
 				var calls, polls atomic.Int64
@@ -151,6 +153,9 @@ func TestHostedFundsResponsesImageAdvertisedCombinedPrice(t *testing.T) {
 					t.Fatalf("combined charge state=%v", charge)
 				}
 				if expectedCharge == chargeRated {
+					if expectedState == MediaOperationStateFailed {
+						quote = ExactMoney{Numerator: "0", Denominator: "1"}
+					}
 					if !reflect.DeepEqual(rating["provider_cost"], map[string]any{"numerator": cost.Numerator, "denominator": cost.Denominator}) || !reflect.DeepEqual(charge["customer_charge"], map[string]any{"numerator": quote.Numerator, "denominator": quote.Denominator}) {
 						t.Fatalf("combined advertised rating=%v", charge)
 					}
@@ -159,7 +164,11 @@ func TestHostedFundsResponsesImageAdvertisedCombinedPrice(t *testing.T) {
 				}
 
 				summary := ratingHTTPExchange(t, management, http.MethodGet, "/billing-accounts/billing-journal/requests/"+charge["request_id"].(string)+"/charge-summary", "", http.StatusOK)
-				if expectedCharge != chargeRated || expectedState == MediaOperationStateFailed {
+				if expectedState == MediaOperationStateFailed {
+					if summary["state"] != string(requestChargeRated) || !reflect.DeepEqual(summary["customer_charge"], map[string]any{"numerator": "0", "denominator": "1"}) {
+						t.Fatalf("failed request charged the customer: %v", summary)
+					}
+				} else if expectedCharge != chargeRated {
 					if summary["state"] != string(requestChargeUnresolved) || summary["customer_charge"] != nil {
 						t.Fatalf("unresolved request settled: %v", summary)
 					}

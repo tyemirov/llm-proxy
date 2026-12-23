@@ -38,13 +38,11 @@ func TestHostedFundsStartupInterruptedTextPreservesFundsAcrossWriteFailures(t *t
 			for iteration := range 2 {
 				restartFundsApplication(t, fixture.database, fixture.management, now)
 				hostedIdentityHTTP(t, fixture.generation, textExecutionRecoveryKey, "funded prompt", http.StatusConflict)
-				assertHostedFundsBalance(t, fixture.database, 5, 2)
+				assertHostedFundsBalance(t, fixture.database, 5, 5)
 				assertFundsCreditRemainder(t, fixture.database, "0", "1")
 				current := fixture.resources(t)
-				for _, resource := range []string{"ledger-entries", "charges"} {
-					if !reflect.DeepEqual(before[resource], current[resource]) {
-						t.Fatalf("uncertain execution changed %s", resource)
-					}
+				if !reflect.DeepEqual(before["charges"], current["charges"]) {
+					t.Fatal("interrupted execution changed charges")
 				}
 				var request managedJournalRequestRecord
 				if err := fixture.database.database.Where("id = ?", fixture.request.ID).First(&request).Error; err != nil {
@@ -54,7 +52,7 @@ func TestHostedFundsStartupInterruptedTextPreservesFundsAcrossWriteFailures(t *t
 				if err := fixture.database.database.Where("request_id = ?", request.ID).First(&reservation).Error; err != nil {
 					t.Fatal(err)
 				}
-				if request.State != journalRequestUncertain || request.UsageState != journalUsageUnknown || reservation.State != fundsReservationReconciliation {
+				if request.State != journalRequestUncertain || request.UsageState != journalUsageUnknown || reservation.State != fundsReservationSettled {
 					t.Fatalf("recovery lost uncertainty: request=%s usage=%s reservation=%s", request.State, request.UsageState, reservation.State)
 				}
 				if iteration == 0 {

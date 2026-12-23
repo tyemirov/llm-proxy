@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 func TestHostedFundsPaymentReversalDuringExecutionRetainsDeficit(t *testing.T) {
@@ -63,7 +64,7 @@ func TestHostedFundsPaymentReversalDuringExecutionRetainsDeficit(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(t.Context())
 			stopped := make(chan error, 1)
-			application := &proxyApplication{closeStore: func() error { return nil }, router: management.Config.Handler.(*gin.Engine), database: database, now: time.Now}
+			application := &proxyApplication{logger: zap.NewNop().Sugar(), closeStore: func() error { return nil }, router: management.Config.Handler.(*gin.Engine), database: database, now: time.Now}
 			go func() { stopped <- application.serve(ctx, listener) }()
 			t.Cleanup(func() {
 				cancel()

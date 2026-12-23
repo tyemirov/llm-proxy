@@ -200,7 +200,7 @@ func TestHostedPaymentsStateWritesRollbackTogetherAndRecover(t *testing.T) {
 			if err := database.database.Exec("DROP TRIGGER reject_payment_state").Error; err != nil {
 				t.Fatal(err)
 			}
-			if err := paymentProcessorFixture(t, checkout, openJournalTransactionInstance(t, database)).reconcile(t.Context()); err != nil {
+			if err := resumedPaymentProcessorFixture(t, checkout, openJournalTransactionInstance(t, database)).reconcile(t.Context()); err != nil {
 				t.Fatal(err)
 			}
 			read = paymentOrderHTTP(t, server, cookie("owner"), http.MethodGet, paymentOrdersTestPath+"/"+order["id"].(string), "", "", http.StatusOK)

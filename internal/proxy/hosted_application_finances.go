@@ -126,9 +126,9 @@ func applicationFinancialRequestHandler(database *gormManagedTenantDatabase) gin
 				response.State = "settled"
 				response.Receipt = &applicationSettlementReceipt{ID: settlement.RequestID, Revision: 1, ExactCustomerCharge: ExactMoney{Numerator: settlement.ChargeNumerator, Denominator: settlement.ChargeDenominator}, PostedCents: strconv.FormatInt(settlement.SettledCents, 10), SettledAt: settlement.CreatedAt.UTC().Format(time.RFC3339Nano)}
 			case fundsReservationReleased:
-				var dispatched int64
-				if err := transaction.Model(&managedJournalAttemptRecord{}).Where("request_id = ? AND (state <> ? OR dispatch_at IS NOT NULL)", request.ID, journalAttemptPrepared).Count(&dispatched).Error; err != nil {
-					return fmt.Errorf("read retained dispatch evidence: %w", err)
+				dispatched, err := countDispatchedAttempts(transaction, request.ID)
+				if err != nil {
+					return err
 				}
 				if dispatched != 0 || request.State != journalRequestFailed {
 					return fmt.Errorf("released reservation lacks final non-dispatch evidence")

@@ -227,6 +227,9 @@ func TestImageGenerationStreamingRejectsInvalidResultsAndKeepsUncertainPreviews(
 		{"mismatched event", proxy.MediaOperationStateFailed, "provider_result_invalid", 0, func(writer http.ResponseWriter) {
 			_, _ = fmt.Fprint(writer, "event: image_generation.completed\ndata: {\"type\":\"image_generation.partial_image\"}\n\n")
 		}},
+		{"moderation error", proxy.MediaOperationStateFailed, "image_moderation_output", 0, func(writer http.ResponseWriter) {
+			_, _ = fmt.Fprint(writer, "data: "+`{"type":"error","code":"moderation_blocked","moderation_details":{"moderation_stage":"output"}}`+"\n\n")
+		}},
 		{"provider error", proxy.MediaOperationStateFailed, "provider_error", 0, func(writer http.ResponseWriter) {
 			_, _ = fmt.Fprint(writer, "data: {\"type\":\"error\",\"message\":\"private provider failure\"}\n\n")
 		}},

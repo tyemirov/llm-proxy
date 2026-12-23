@@ -31,7 +31,7 @@ func (profile dictationJournalMeter) observe(body []byte, status int, attemptID 
 		payload = nil
 	}
 	providerID, _ := payload["id"].(string)
-	input := journalUsageEvidenceInput{AttemptID: attemptID, AdapterRevision: profile.codec + ":1", ProviderRequestID: providerID, Outcome: journalOutcomeContinue, ObservedAt: now}
+	input := journalUsageEvidenceInput{AttemptID: attemptID, AdapterRevision: profile.codec + ":" + journalMeterRevision, ProviderRequestID: providerID, Outcome: journalOutcomeContinue, ObservedAt: now}
 	quantity := journalQuantity{Dimension: "audio_seconds", Unit: "second", UnknownReason: journalQuantityNotReported}
 	if profile.codec == CatalogProtocolMetaTranscription {
 		quantity.UnknownReason = journalQuantityUnsupported
@@ -41,7 +41,7 @@ func (profile dictationJournalMeter) observe(body []byte, status int, attemptID 
 		kind, present := journalMeterPath(payload, "usage.type")
 		switch kind {
 		case "tokens":
-			meter := journalTokenMeter{codec: profile.codec, fields: []journalMeterField{
+			meter := journalTokenMeter{codec: profile.codec, revision: journalMeterRevision, fields: []journalMeterField{
 				{"total_tokens", "usage.total_tokens", ""},
 				{"input_tokens", "usage.input_tokens", "total_tokens"},
 				{"output_tokens", "usage.output_tokens", "total_tokens"},

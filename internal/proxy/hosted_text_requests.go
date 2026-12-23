@@ -56,23 +56,10 @@ type hostedTextRequests struct{ hostedTextRequestDependencies }
 
 // Financial admission is supplied by the funds owner. The same executor and
 // response store serve hosted work; the journal owns cross-instance dispatch.
-func newHostedTextRequests(ctx context.Context, dependencies hostedTextRequestDependencies) (*hostedTextRequests, error) {
-	startupContext, cancel := context.WithTimeout(ctx, journalPersistenceTimeout)
-	defer cancel()
-	for _, kind := range []journalExecutionKind{journalExecutionText, journalExecutionDictation} {
-		if err := dependencies.database.recoverJournalDispatches(startupContext, kind, dependencies.now().UTC()); err != nil {
-			return nil, fmt.Errorf("recover hosted completion execution: %w", err)
-		}
-	}
+func newHostedTextRequests(dependencies hostedTextRequestDependencies) *hostedTextRequests {
 	service := &hostedTextRequests{hostedTextRequestDependencies: dependencies}
-	if err := service.recoverResults(startupContext); err != nil {
-		return nil, fmt.Errorf("recover hosted text results: %w", err)
-	}
-	if err := dependencies.database.reconcileHostedFunds(startupContext, dependencies.now().UTC()); err != nil {
-		return nil, fmt.Errorf("recover hosted funds: %w", err)
-	}
 	dependencies.responses.hosted = service
-	return service, nil
+	return service
 }
 
 type hostedRequestReplay struct {
@@ -229,26 +216,23 @@ func (service *hostedTextRequests) executeCompletion(ctx context.Context, reques
 	if err != nil {
 		return completionResult{}, errors.Join(err, execution.finish(ctx, err))
 	}
-	if err := service.publishResponse(ctx, accepted, func(current managedJournalRequestRecord) error {
-		_, err := service.responses.beginAdmitted(identity.tenant, identity.key, current)
-		return err
-	}); err != nil {
+	if err := service.publishResponse(ctx, accepted, service.responses.stageAdmitted); err != nil {
 		return completionResult{}, errors.Join(err, execution.finish(ctx, err))
 	}
 	completion, executionError := run(ctx, provider)
 	if executionError != nil {
 		// The journal is authoritative if the response store is unavailable.
 		status := statusCodeForError(executionError)
-		persistError := service.publishResponse(ctx, accepted, func(current managedJournalRequestRecord) error {
+		persistError := service.publishResponse(ctx, accepted, func(current managedJournalRequestRecord) (*stagedStructuredRequest, error) {
 			// A failed terminal journal write leaves execution pending. Its
 			// response cannot claim failure before journal recovery decides it.
 			if current.State == journalRequestAccepted || current.State == journalRequestExecuting {
-				return nil
+				return nil, nil
 			}
 			if current.State == journalRequestUncertain {
-				return service.responses.uncertain(identity.tenant, identity.key, accepted.IntentDigest)
+				return service.responses.stageTransition(current, retainUncertainRecord)
 			}
-			return service.responses.fail(identity.tenant, identity.key, accepted.IntentDigest, structuredFailure{status: status})
+			return service.responses.stageTransition(current, failStructuredRecord(structuredFailure{status: status}))
 		})
 		return completion, errors.Join(executionError, persistError)
 	}
@@ -258,8 +242,10 @@ func (service *hostedTextRequests) executeCompletion(ctx context.Context, reques
 		Text: completion.content.text(), ToolCalls: completion.content.toolCalls(), Usage: completion.usage,
 		hostedCompletionDetails: hostedCompletionDetails{Blocks: completion.blocks, StopReason: completion.stopReason, StopSequence: completion.stopSequence},
 	})
-	if err := service.publishResponse(ctx, accepted, func(managedJournalRequestRecord) error {
-		return service.responses.succeed(identity.tenant, identity.key, accepted.IntentDigest, string(result))
+	if err := service.publishResponse(ctx, accepted, func(current managedJournalRequestRecord) (*stagedStructuredRequest, error) {
+		// The encoder produced this JSON.
+		canonical, _ := canonicalJSON(result)
+		return service.responses.stageTransition(current, succeedStructuredRecord(canonical))
 	}); err != nil {
 		return completion, fmt.Errorf("save result for request %s: %w", accepted.ID, err)
 	}

@@ -30,6 +30,7 @@ import (
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"gorm.io/gorm"
 )
@@ -217,10 +218,15 @@ func imageGenerationOwnerCookie(t *testing.T, configuration proxy.ManagementConf
 
 func imageGenerationTestClient(t *testing.T, upstream *httptest.Server, catalog *proxy.ProviderCatalog, provider string) llmproxyclient.Client {
 	t.Helper()
+	return imageGenerationLoggedClient(t, upstream, catalog, provider, zap.NewNop().Sugar())
+}
+
+func imageGenerationLoggedClient(t *testing.T, upstream *httptest.Server, catalog *proxy.ProviderCatalog, provider string, logger *zap.SugaredLogger) llmproxyclient.Client {
+	t.Helper()
 	endpoints := proxy.NewEndpoints()
 	endpoints.SetProviderBaseURL(proxy.ProviderNameOpenAI, upstream.URL)
 	endpoints.SetProviderBaseURL(provider, upstream.URL)
-	router, err := testfixtures.BuildManagedRouter(t, proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir(), Endpoints: endpoints}, zap.NewNop().Sugar(), testfixtures.ManagedTenant{
+	router, err := testfixtures.BuildManagedRouter(t, proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir(), Endpoints: endpoints}, logger, testfixtures.ManagedTenant{
 		Secret: "image-acceptance-tenant", Defaults: proxy.TenantDefaults{Provider: proxy.ProviderNameOpenAI, Model: "gpt-6.2-sol"},
 		ProviderKeys: map[string]string{proxy.ProviderNameOpenAI: "image-provider-secret", provider: "image-provider-secret"},
 	})
@@ -322,6 +328,68 @@ func TestImageGenerationRejectsUnsupportedControlsBeforeDispatch(t *testing.T) {
 	}
 }
 
+func TestImageGenerationModerationEvidence(t *testing.T) {
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Path != "/images/edits" || r.Method != http.MethodPost {
+			t.Errorf("expected image edit, got %s %s", r.Method, r.URL.Path)
+		}
+		if err := r.ParseMultipartForm(4 << 20); err != nil {
+			t.Error(err)
+		} else {
+			defer r.MultipartForm.RemoveAll()
+			if r.FormValue("model") != "gpt-image-2.6-sunburst" || len(r.MultipartForm.File["image[]"]) != 3 {
+				t.Errorf("model=%q files=%v", r.FormValue("model"), r.MultipartForm.File)
+			}
+		}
+		w.Header().Set("X-Request-Id", "req_0123456789abcdef0123456789abcdef")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"error":{"type":"image_generation_user_error","code":"moderation_blocked","message":"PRIVATE_PAYLOAD","moderation_details":{"moderation_stage":"output","categories":["violence","PRIVATE_LABEL","violence"]}}}`)
+	}))
+	defer upstream.Close()
+	core, logs := observer.New(zap.WarnLevel)
+	client := imageGenerationLoggedClient(t, upstream, image26Catalog(t, true), "openai", zap.New(core).Sugar())
+	input := llmproxyclient.ImageEditingInput{ImageGenerationInput: imageGenerationTestIntent()}
+	input.Model = "gpt-image-2.6-sunburst"
+	for index := range 3 {
+		var buffer bytes.Buffer
+		img := image.NewGray(image.Rect(0, 0, 1024, 1024))
+		img.SetGray(0, 0, color.Gray{Y: uint8(index)})
+		if err := png.Encode(&buffer, img); err != nil {
+			t.Fatal(err)
+		}
+		asset, err := client.UploadAsset(t.Context(), llmproxyclient.AssetUploadInput{MIMEType: "image/png", Data: buffer.Bytes()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		input.ImageAssetIDs = append(input.ImageAssetIDs, asset.AssetID)
+	}
+	op, err := client.CreateImageEditing(t.Context(), "moderated", input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	completed := waitForImageGeneration(t, client, op)
+	again, err := client.CreateImageEditing(t.Context(), "moderated", input)
+	if err != nil || again.OperationID != op.OperationID || calls.Load() != 1 {
+		t.Fatalf("replay=%+v err=%v calls=%d", again, err, calls.Load())
+	}
+	for _, got := range []llmproxyclient.MediaOperation{completed, again} {
+		if got.State != "failed" || got.Error == nil || got.Error.Code != "image_moderation_output" || len(got.Outputs) != 0 {
+			t.Fatalf("lost block on %s: %+v", got.OperationID, got.Error)
+		}
+	}
+	entries := logs.FilterMessage("image provider failure").All()
+	if len(entries) != 1 {
+		t.Fatalf("diagnostics=%v", entries)
+	}
+	fields := entries[0].ContextMap()
+	encoded, _ := json.Marshal(fields)
+	if fields["operation_id"] != op.OperationID || fields["upstream_status"] != int64(400) || fields["provider_request_id"] != "req_0123456789abcdef0123456789abcdef" || fields["provider_code"] != "moderation_blocked" || fields["moderation_stage"] != "output" || strings.Count(string(encoded), "violence") != 1 || bytes.Contains(encoded, []byte("PRIVATE")) {
+		t.Fatalf("diagnostics=%s", encoded)
+	}
+}
+
 func TestImageGenerationReportsProviderOutcomesWithoutResubmission(t *testing.T) {
 	for _, scenario := range []struct {
 		name   string
@@ -330,6 +398,9 @@ func TestImageGenerationReportsProviderOutcomesWithoutResubmission(t *testing.T)
 		state  string
 		code   string
 	}{
+		{"input moderation", 400, `{"error":{"code":"moderation_blocked","moderation_details":{"moderation_stage":"input"}}}`, "failed", "image_moderation_input"},
+		{"moderation stage unavailable", 400, `{"error":{"code":"moderation_blocked"}}`, "failed", "image_moderation_blocked"},
+		{"invalid", 400, `{"error":{"type":"invalid_request_error","message":"moderation_blocked"}}`, "failed", "image_request_invalid"},
 		{"rejected", 400, `{"error":{"message":"private upstream detail"}}`, proxy.MediaOperationStateFailed, "provider_error"},
 		{"rate limited", 429, `{"error":{"message":"private rate limit detail"}}`, proxy.MediaOperationStateFailed, "provider_rate_limited"},
 		{"server failure", 503, "", proxy.MediaOperationStateUncertain, "provider_outcome_unknown"},

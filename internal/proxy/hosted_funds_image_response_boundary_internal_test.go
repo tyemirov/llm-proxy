@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestHostedFundsImageOversizedResponsePreservesUnknownCostAndHold(t *testing.T) {
+func TestHostedFundsImageOversizedResponsePreservesUnknownCost(t *testing.T) {
 	database, _, management, _ := newHostedRatingFixture(t)
 	seedHostedFunds(t, database, 500)
 	var calls atomic.Int64
@@ -33,7 +33,7 @@ func TestHostedFundsImageOversizedResponsePreservesUnknownCostAndHold(t *testing
 	var reconciled map[string]any
 	for iteration := range 2 {
 		restartFundsApplication(t, database, management, ratingTestAcceptanceTime)
-		assertHostedFundsBalance(t, database, 500, 461)
+		assertHostedFundsBalance(t, database, 500, 500)
 		assertFundsCreditRemainder(t, database, "0", "1")
 		if replay := hostedMediaAdmissionHTTP(t, server, "oversized-image", "funded image", http.StatusOK); replay["operation_id"] != id {
 			t.Fatal("oversized image replay changed the operation identity")

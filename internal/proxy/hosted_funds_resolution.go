@@ -165,11 +165,9 @@ func applyFundsResolution(tx *gorm.DB, command fundsResolutionCommand) error {
 	if command.amount.Cmp(exposure.resolutionChargeLimit) > 0 {
 		return errBillingAccountConflict
 	}
-	// The decision is the final net amount. Retain prior credits as included so
-	// later credits cannot apply the same financial reduction twice.
-	var creditIDs []string
-	charges := tx.Model(&managedChargeRecord{}).Select("id").Where("request_id = ?", decision.RequestID)
-	if err := tx.Model(&managedChargeAdjustmentRecord{}).Where("charge_id IN (?)", charges).Order("id").Pluck("id", &creditIDs).Error; err != nil {
+	// The decision is the final net amount and includes all prior credits.
+	creditIDs, err := retainedChargeCreditIDs(tx, decision.RequestID)
+	if err != nil {
 		return err
 	}
 	if err := commitHostedFundsSettlement(tx, reservation, command.amount, creditIDs, decision.CreatedAt); err != nil {

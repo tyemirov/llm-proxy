@@ -25,6 +25,7 @@ import (
 	"github.com/tyemirov/llm-proxy/internal/constants"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"gorm.io/gorm/logger"
 )
 
 const (
@@ -241,6 +242,7 @@ type managedTenantDatabase interface {
 	billingCharges(context.Context, string, managedConnectionPage) ([]managedChargeRecord, error)
 	billingCharge(context.Context, string, string) (managedChargeRecord, error)
 	billingChargeAdjustments(context.Context, string, []string) ([]managedChargeAdjustmentRecord, error)
+	absorbedRequests(context.Context, []string) ([]string, error)
 	billingPriceSnapshot(context.Context, string, string) (managedPriceSnapshotRecord, error)
 	journalRequests(context.Context, string, managedConnectionPage) ([]managedJournalRequestRecord, error)
 	journalRequest(context.Context, string, string) (managedJournalRequestRecord, error)
@@ -658,12 +660,15 @@ func managedProviderConnectionAssociatedData(tenantID string, providerIdentifier
 }
 
 func newGORMManagedTenantDatabase(configuration ManagementConfiguration, providerKeyCipher managedProviderKeyCipher, providers *providerRegistry) (*gormManagedTenantDatabase, error) {
-	database, openError := gorm.Open(managementDatabaseDialector(configuration), &gorm.Config{TranslateError: true})
+	database, openError := gorm.Open(managementDatabaseDialector(configuration), &gorm.Config{TranslateError: true, Logger: reconciliationStatementLogger{logger.Default}})
 	if openError != nil {
 		return nil, fmt.Errorf("%w: %v", errManagedTenantStoreOpen, openError)
 	}
 	if initializeError := initializeManagedTenantSchema(database, providerKeyCipher, providers); initializeError != nil {
 		return nil, errors.Join(fmt.Errorf("%w: %w", errManagedTenantStoreOpen, initializeError), (&gormManagedTenantDatabase{database: database}).close())
+	}
+	if queueError := database.Use(&managedWriterQueue{}); queueError != nil {
+		return nil, fmt.Errorf("%w: %w", errManagedTenantStoreOpen, queueError)
 	}
 	return &gormManagedTenantDatabase{database: database}, nil
 }

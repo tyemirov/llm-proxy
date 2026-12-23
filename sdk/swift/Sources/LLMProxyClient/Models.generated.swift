@@ -1962,6 +1962,10 @@ public struct MediaOperationPartialOutputsItem: Codable, Sendable, Equatable {
 public enum MediaOperationErrorCode: String, Codable, Sendable, Equatable {
     case `providerError` = "provider_error"
     case `providerRateLimited` = "provider_rate_limited"
+    case `imageModerationInput` = "image_moderation_input"
+    case `imageModerationOutput` = "image_moderation_output"
+    case `imageModerationBlocked` = "image_moderation_blocked"
+    case `imageRequestInvalid` = "image_request_invalid"
     case `operationDeadlineExceeded` = "operation_deadline_exceeded"
     case `operationNotStarted` = "operation_not_started"
     case `providerOutcomeUnknown` = "provider_outcome_unknown"

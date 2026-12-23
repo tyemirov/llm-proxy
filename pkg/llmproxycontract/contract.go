@@ -154,6 +154,14 @@ const (
 	ErrorCodeProviderError = "provider_error"
 	// ErrorCodeProviderRateLimited identifies a sanitized upstream provider rate-limit response.
 	ErrorCodeProviderRateLimited = "provider_rate_limited"
+	// ErrorCodeImageModerationInput identifies an explicit block of the prompt or input images.
+	ErrorCodeImageModerationInput = "image_moderation_input"
+	// ErrorCodeImageModerationOutput identifies an explicit block of a generated image.
+	ErrorCodeImageModerationOutput = "image_moderation_output"
+	// ErrorCodeImageModerationBlocked identifies an explicit block without a known stage.
+	ErrorCodeImageModerationBlocked = "image_moderation_blocked"
+	// ErrorCodeImageRequestInvalid identifies a provider-confirmed invalid image request.
+	ErrorCodeImageRequestInvalid = "image_request_invalid"
 	// ErrorCodeProviderMediaLimitExceeded identifies media that exceeds the selected provider offering limit.
 	ErrorCodeProviderMediaLimitExceeded = "provider_media_limit_exceeded"
 	// ErrorCodeRequestTimeout identifies expiration of the accepted proxy work budget.

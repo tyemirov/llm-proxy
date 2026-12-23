@@ -61,7 +61,7 @@ func TestHostedPaymentsIgnoredStateWritesPreserveFundsAndRecover(t *testing.T) {
 				}
 				retained := retainedPaymentInbox(t, fixture.database)
 				if boundary.name == "account-lock" {
-					if !reflect.DeepEqual(events, retained) {
+					if !samePaymentEvents(events, retained) {
 						t.Fatal("ignored account lock changed the pending event")
 					}
 				} else if len(retained) != 1 || retained[0].ID != events[0].ID || retained[0].Payload != events[0].Payload || retained[0].State != paymentInboxReconciliation || retained[0].Reason != transition.conflictReason {

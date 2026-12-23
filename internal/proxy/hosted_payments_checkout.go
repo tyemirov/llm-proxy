@@ -71,34 +71,34 @@ func (worker *paddleCheckoutDelivery) reconcile(ctx context.Context) error {
 	var candidates []managedPaymentDeliveryRecord
 	eligible := "((state IN ? AND retry_at <= ?) OR (state = ? AND lease_expires_at <= ?))"
 	states := []string{paymentDeliveryPending, paymentDeliveryReconciliation}
-	if err := worker.database.database.WithContext(ctx).Where("order_id IN (?)", orderScope).Where(eligible, states, now, paymentDeliveryDispatching, now).Order("created_at, order_id").Limit(100).Find(&candidates).Error; err != nil {
+	if err := worker.database.database.WithContext(ctx).Where("order_id IN (?)", orderScope).Where(eligible, states, now, paymentDeliveryDispatching, now).Order("created_at, order_id").Limit(reconciliationBatchSize).Find(&candidates).Error; err != nil {
 		return fmt.Errorf("find pending checkouts: %w", err)
 	}
-	for _, candidate := range candidates {
+	var failures reconciliationFailures
+	reconcileBatch(ctx, &failures, candidates, func(candidate managedPaymentDeliveryRecord) string { return candidate.OrderID }, func(candidate managedPaymentDeliveryRecord) error {
 		token, err := newHostedResourceID("checkout-worker-", rand.Reader)
 		if err != nil {
 			return err
 		}
+		// Earlier deliveries take time. Each lease starts at its own claim.
+		now := worker.now().UTC()
 		claimed := worker.database.database.WithContext(ctx).Model(&managedPaymentDeliveryRecord{}).Where("order_id = ?", candidate.OrderID).Where(eligible, states, now, paymentDeliveryDispatching, now).Updates(map[string]any{"state": paymentDeliveryDispatching, "owner_token": token, "lease_expires_at": now.Add(paymentCheckoutLease)})
 		if claimed.Error != nil {
-			return fmt.Errorf("claim checkout %s: %w", candidate.OrderID, claimed.Error)
+			return fmt.Errorf("claim checkout: %w", claimed.Error)
 		}
 		if claimed.RowsAffected == 0 {
-			continue
+			return nil
 		}
 		candidate.OwnerToken = token
 		var order managedFundingOrderRecord
 		if err := worker.database.database.WithContext(ctx).Where("id = ?", candidate.OrderID).First(&order).Error; err != nil {
-			return fmt.Errorf("read claimed order %s: %w", candidate.OrderID, err)
+			return fmt.Errorf("read claimed order: %w", err)
 		}
 		attempt, cancel := context.WithTimeout(ctx, paymentCheckoutRetry)
-		err = worker.deliver(attempt, paymentCheckoutJob{order: order, delivery: candidate})
-		cancel()
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+		defer cancel()
+		return worker.deliver(attempt, paymentCheckoutJob{order: order, delivery: candidate})
+	})
+	return failures.join()
 }
 
 func paymentCustomerKey(order managedFundingOrderRecord) string {

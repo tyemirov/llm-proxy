@@ -24,8 +24,8 @@ func TestHostedFundsRecoveryReleasesKnownUndispatchedFailure(t *testing.T) {
 	upstream := fundsUpstream(t, &calls)
 	root := t.TempDir()
 	first := newHostedIdentityHTTPServer(t, database, upstream.URL, root, fundsDependencies(prices), func(dependencies *hostedTextRequestDependencies) {
-		dependencies.responses.publish = func(string, structuredRequestRecord) error {
-			return errors.New("controlled pre-dispatch response failure")
+		dependencies.responses.stage = func(string, structuredRequestRecord) (*stagedStructuredRequest, error) {
+			return nil, errors.New("controlled pre-dispatch response failure")
 		}
 	})
 	hostedIdentityHTTP(t, first, "undispatched", "funded prompt", http.StatusBadGateway)
@@ -71,7 +71,7 @@ func TestHostedFundsRecoveryDeliversKnownCompletionOnce(t *testing.T) {
 	}
 }
 
-func TestHostedFundsRecoveryRetainsUncertainDispatch(t *testing.T) {
+func TestHostedFundsRecoveryReturnsUncertainDispatchFunds(t *testing.T) {
 	database, _, _, prices := newHostedRatingFixture(t)
 	seedHostedFunds(t, database, 5)
 	var calls atomic.Int64
@@ -98,14 +98,14 @@ func TestHostedFundsRecoveryRetainsUncertainDispatch(t *testing.T) {
 			dependencies.now = func() time.Time { return ratingTestAcceptanceTime().Add(365 * 24 * time.Hour) }
 		})
 		hostedIdentityHTTP(t, second, "uncertain-recovery", "funded prompt", http.StatusConflict)
-		assertHostedFundsBalance(t, database, 5, 2)
+		assertHostedFundsBalance(t, database, 5, 5)
 		second.Close()
 	}
 	var reservation managedFundsReservationRecord
 	if err := database.database.First(&reservation).Error; err != nil {
 		t.Fatal(err)
 	}
-	if reservation.State != fundsReservationReconciliation || reservation.Revision != 2 || calls.Load() != 1 {
+	if reservation.State != fundsReservationSettled || reservation.Revision != 2 || calls.Load() != 1 {
 		t.Fatalf("uncertain hold=%+v calls=%d", reservation, calls.Load())
 	}
 }
@@ -210,7 +210,7 @@ func TestHostedFundsRecoveryFencesExpiredUndispatchedWorker(t *testing.T) {
 	}
 }
 
-func TestHostedFundsRecoveryWriteFailureRollsBackAndStopsStartup(t *testing.T) {
+func TestHostedFundsRecoveryWriteFailureRollsBackAndKeepsService(t *testing.T) {
 	for _, scenario := range []string{"release", "settlement"} {
 		t.Run(scenario, func(t *testing.T) {
 			database, _, _, prices := newHostedRatingFixture(t)
@@ -221,8 +221,8 @@ func TestHostedFundsRecoveryWriteFailureRollsBackAndStopsStartup(t *testing.T) {
 			root := t.TempDir()
 			first := newHostedIdentityHTTPServer(t, database, upstream.URL, root, fundsDependencies(prices), func(dependencies *hostedTextRequestDependencies) {
 				if scenario == "release" {
-					dependencies.responses.publish = func(string, structuredRequestRecord) error {
-						return errors.New("controlled pre-dispatch response failure")
+					dependencies.responses.stage = func(string, structuredRequestRecord) (*stagedStructuredRequest, error) {
+						return nil, errors.New("controlled pre-dispatch response failure")
 					}
 				}
 				saved = *dependencies
@@ -238,7 +238,7 @@ func TestHostedFundsRecoveryWriteFailureRollsBackAndStopsStartup(t *testing.T) {
 				t.Fatal(err)
 			}
 			saved.database = openJournalTransactionInstance(t, database)
-			if _, err := newHostedTextRequests(t.Context(), saved); err == nil || !strings.Contains(err.Error(), "controlled_recovery_write_failure") {
+			if err := recoverHostedTestRequests(t.Context(), newHostedTextRequests(saved)); err == nil || !strings.Contains(err.Error(), "controlled_recovery_write_failure") {
 				t.Fatalf("startup ignored financial recovery failure: %v", err)
 			}
 			assertHostedFundsBalance(t, database, 5, 2)

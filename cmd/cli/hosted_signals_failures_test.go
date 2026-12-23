@@ -100,11 +100,15 @@ func TestHostedSignalsCLIFailuresPublishNoPartialReport(t *testing.T) {
 		"managed_journal_request_records",
 		"managed_funds_reservation_records",
 		"managed_journal_case_records",
+		"managed_payment_inbox_records",
+		"managed_payment_delivery_records",
 		"managed_payment_reconciliation_run_records",
 		"managed_payment_reconciliation_item_records",
 		"managed_provider_reconciliation_run_records",
 		"managed_billing_account_records",
 		"managed_funds_exposure_records",
+		"managed_funds_settlement_records",
+		"managed_funds_resolution_records",
 	} {
 		t.Run(table, func(t *testing.T) {
 			if _, err := database.Exec("ALTER TABLE " + table + " RENAME TO unavailable_signals_table"); err != nil {

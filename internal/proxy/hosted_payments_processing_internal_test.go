@@ -49,6 +49,15 @@ func paymentProcessorFixture(t *testing.T, checkout *paddleCheckoutDelivery, dat
 	return newPaddlePaymentProcessor(database, checkout.catalog, checkout.client)
 }
 
+// resumedPaymentProcessorFixture starts after the retry delay of a failed event.
+func resumedPaymentProcessorFixture(t *testing.T, checkout *paddleCheckoutDelivery, database *gormManagedTenantDatabase) *paddlePaymentProcessor {
+	t.Helper()
+	worker := paymentProcessorFixture(t, checkout, database)
+	resumedAt := time.Now().Add(2 * paymentCheckoutRetry)
+	worker.now = func() time.Time { return resumedAt }
+	return worker
+}
+
 func TestHostedPaymentsCompletedCreditCommitsOnceAcrossEventsAndWorkers(t *testing.T) {
 	database, _, _ := newJournalTransactionFixture(t)
 	service, server, cookie := paymentOrdersFixture(t, database)
@@ -295,7 +304,7 @@ func TestHostedPaymentsCompletedRollsBackAndRecoversFinancialWrites(t *testing.T
 			if err := database.database.Exec("DROP TRIGGER reject_funding").Error; err != nil {
 				t.Fatal(err)
 			}
-			restarted := paymentProcessorFixture(t, checkout, openJournalTransactionInstance(t, database))
+			restarted := resumedPaymentProcessorFixture(t, checkout, openJournalTransactionInstance(t, database))
 			if err := restarted.reconcile(t.Context()); err != nil {
 				t.Fatal(err)
 			}

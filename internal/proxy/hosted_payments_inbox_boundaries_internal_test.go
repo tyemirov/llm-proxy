@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -38,6 +39,14 @@ func retainedPaymentInbox(t *testing.T, database *gormManagedTenantDatabase) []m
 		t.Fatal(err)
 	}
 	return records
+}
+
+// samePaymentEvents ignores the retry delay that follows a failed event.
+func samePaymentEvents(before, after []managedPaymentInboxRecord) bool {
+	return slices.EqualFunc(before, after, func(previous, current managedPaymentInboxRecord) bool {
+		current.RetryAt = previous.RetryAt
+		return reflect.DeepEqual(previous, current)
+	})
 }
 
 func TestHostedPaymentsInboxRejectsMalformedHTTPWithoutFinancialEffects(t *testing.T) {
