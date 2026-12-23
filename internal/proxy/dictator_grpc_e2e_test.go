@@ -125,7 +125,15 @@ func (fixture *dictatorGRPCFixture) ListSynthesisVoices(ctx context.Context, _ *
 		SynthesisEngine: dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU,
 		LanguageCode:    "ru", VoiceId: "baya", DisplayName: "Baya", IsDefault: true,
 		NativeSampleRateHz: []int32{24000, 48000}, DefaultSampleRateHz: 48000,
-	}}}, nil
+	}, unofferedDictatorVoice("en"), unofferedDictatorVoice("fr"), unofferedDictatorVoice("es"), unofferedDictatorVoice("ru")}}, nil
+}
+
+// Dictator F005 lists one narrator per language for an engine without a gateway offering.
+func unofferedDictatorVoice(language string) *dictator.SynthesisVoice {
+	return &dictator.SynthesisVoice{
+		SynthesisEngine: 4, LanguageCode: language, VoiceId: "narrator", DisplayName: "Narrator", IsDefault: true,
+		NativeSampleRateHz: []int32{24000}, DefaultSampleRateHz: 24000,
+	}
 }
 
 func TestDictatorAccountConnectionUsesAuthenticatedGRPC(t *testing.T) {
