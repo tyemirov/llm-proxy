@@ -146,11 +146,21 @@ func TestStructuredAsyncConfirmsTerminalDirectorySync(t *testing.T) {
 	if _, _, err := store.beginWithMode(tenant, key, intent, "openai", "gpt", "new", true); !errors.Is(err, syncFailure) {
 		t.Fatalf("replay exposed an unconfirmed result: %v", err)
 	}
-	if _, err := newStructuredRequestStore(root, 3600, nil); !errors.Is(err, syncFailure) {
-		t.Fatalf("startup exposed an unconfirmed result: %v", err)
+	restarted, err := newStructuredRequestStore(root, 3600, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := restarted.lookup(tenant, key); !errors.Is(err, syncFailure) {
+		t.Fatalf("restart exposed an unconfirmed result: %v", err)
 	}
 	failDirectorySync = false
 	previousSyncs := directorySyncs
+	for range 2 {
+		if replayed, err := restarted.lookup(tenant, key); err != nil || replayed.State != structuredRequestStateSucceeded || directorySyncs != previousSyncs+1 {
+			t.Fatalf("restart state=%q syncs=%d error=%v", replayed.State, directorySyncs-previousSyncs, err)
+		}
+	}
+	previousSyncs = directorySyncs
 	if err := store.succeed(tenant, key, intent, output); err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +224,7 @@ func TestStructuredAsyncStoreRetainsAttemptIdentity(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			now = now.Add(365 * 24 * time.Hour)
+			now = now.Add(store.retention)
 			record, err = store.lookup(tenant, "same-attempt")
 			if err != nil {
 				t.Fatal(err)
@@ -261,15 +271,31 @@ func TestStructuredAsyncStoreRetainsAttemptIdentity(t *testing.T) {
 			if _, _, err := store.beginWithMode(tenant, "same-attempt", intent, "openai", "gpt", "replacement", false); !errors.Is(err, errStructuredRequestConflict) {
 				t.Fatalf("execution preference changed on replay: %v", err)
 			}
-			if err := store.recoverInterrupted(); err != nil {
+			if err := store.scan(t.Context()); err != nil {
 				t.Fatal(err)
 			}
+			if record, err = store.lookup(tenant, "same-attempt"); err != nil || record.State != wantState {
+				t.Fatalf("scan changed the retained attempt: record=%+v error=%v", record, err)
+			}
+			restarted, err := newStructuredRequestStore(root, 1, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			restarted.now = store.now
 			if terminal == structuredRequestStateDispatched {
 				wantState = structuredRequestStateUncertain
 			}
-			record, err = store.lookup(tenant, "same-attempt")
+			record, err = restarted.lookup(tenant, "same-attempt")
 			if err != nil || record.State != wantState || record.ProxyRequestID != "original" {
 				t.Fatalf("restart record=%+v error=%v", record, err)
+			}
+			now = now.Add(365 * 24 * time.Hour)
+			if err := restarted.scan(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			_, statError := os.Stat(filepath.Join(restarted.root, sha256Hex(tenant.identifier.string()), sha256Hex("same-attempt")+".json"))
+			if retained := wantState == structuredRequestStateUncertain; retained != (statError == nil) {
+				t.Fatalf("scan retained=%t want=%t error=%v", statError == nil, retained, statError)
 			}
 		})
 	}
@@ -294,9 +320,9 @@ func TestStructuredAsyncSubmissionAndCompletion(t *testing.T) {
 		{name: "provider rate limit", providerError: ErrProviderRateLimited, state: structuredRequestStateFailed, wantStatus: http.StatusAccepted, wantFailureLogs: 1},
 		{name: "worker shutdown", cancelDuring: true, state: structuredRequestStateUncertain, wantStatus: http.StatusAccepted},
 		{name: "closed admission", stopBefore: true, state: structuredRequestStateFailed, wantStatus: http.StatusServiceUnavailable},
-		{name: "closed admission publication failure", stopBefore: true, failPublication: true, state: structuredRequestStateDispatched, wantStatus: http.StatusServiceUnavailable},
+		{name: "closed admission publication failure", stopBefore: true, failPublication: true, state: structuredRequestStateUncertain, wantStatus: http.StatusServiceUnavailable},
 		{name: "completion publication recovery", output: `{"decision":"pass"}`, failPublication: true, state: structuredRequestStateSucceeded, wantStatus: http.StatusAccepted},
-		{name: "publication shutdown", output: `{"decision":"pass"}`, failPublication: true, permanentFailure: true, state: structuredRequestStateDispatched, wantStatus: http.StatusAccepted},
+		{name: "publication shutdown", output: `{"decision":"pass"}`, failPublication: true, permanentFailure: true, state: structuredRequestStateUncertain, wantStatus: http.StatusAccepted},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			store, err := newStructuredRequestStore(t.TempDir(), 3600, nil)
@@ -320,8 +346,8 @@ func TestStructuredAsyncSubmissionAndCompletion(t *testing.T) {
 			var calls atomic.Int64
 			var publicationAttempts atomic.Int64
 			publicationFailed := make(chan struct{})
+			publish := store.publish
 			if scenario.failPublication {
-				publish := store.publish
 				store.publish = func(path string, record structuredRequestRecord) error {
 					if record.State == structuredRequestStateSucceeded || record.State == structuredRequestStateFailed || record.State == structuredRequestStateUncertain {
 						attempt := publicationAttempts.Add(1)
@@ -375,6 +401,8 @@ func TestStructuredAsyncSubmissionAndCompletion(t *testing.T) {
 					workers.stop()
 				}
 			}
+			// The execution ended, so a record without a saved result is uncertain.
+			store.publish = publish
 			record, err := store.lookup(tenant, request.idempotencyKey)
 			if err != nil || record.State != scenario.state {
 				t.Fatalf("completion record=%+v error=%v", record, err)
@@ -400,14 +428,12 @@ func TestStructuredAsyncSubmissionAndCompletion(t *testing.T) {
 					t.Fatalf("terminal publication attempts=%d want=2", publicationAttempts.Load())
 				}
 			}
-			if record.State != structuredRequestStateDispatched {
-				ctx, replay := structuredSubmitContext(t, context.Background())
-				if submitStructuredChatRequest(ctx, providers, request, tenant, body, store, managed, zap.NewNop().Sugar(), time.Now()) {
-					t.Fatal("terminal replay transferred work to another provider call")
-				}
-				if replay.Code != record.StatusCode || replay.Header().Get(llmproxycontract.HeaderPreferenceApplied) != llmproxycontract.PreferenceRespondAsync || calls.Load() != wantCalls {
-					t.Fatalf("terminal replay status=%d want=%d calls=%d", replay.Code, record.StatusCode, calls.Load())
-				}
+			ctx, replay := structuredSubmitContext(t, context.Background())
+			if submitStructuredChatRequest(ctx, providers, request, tenant, body, store, managed, zap.NewNop().Sugar(), time.Now()) {
+				t.Fatal("terminal replay transferred work to another provider call")
+			}
+			if replay.Code != record.StatusCode || replay.Header().Get(llmproxycontract.HeaderPreferenceApplied) != llmproxycontract.PreferenceRespondAsync || calls.Load() != wantCalls {
+				t.Fatalf("terminal replay status=%d want=%d calls=%d", replay.Code, record.StatusCode, calls.Load())
 			}
 			if scenario.name == "success" {
 				managed.usageWriter.close()
@@ -523,6 +549,9 @@ func TestStructuredAsyncConcurrentAdmissionObservesExistingOwner(t *testing.T) {
 						record.Result = json.RawMessage(`{"decision":"pass"}`)
 					}
 					err = publish(path, record)
+					if state == structuredRequestStateDispatched {
+						store.dispatched.Store(path, record.ProxyRequestID)
+					}
 				}
 				return record, err
 			}

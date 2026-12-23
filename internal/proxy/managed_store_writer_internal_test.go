@@ -269,10 +269,8 @@ func TestStagedResponseCleanupReportsFailures(t *testing.T) {
 	if err := staged.discard(); !errors.Is(err, failure) {
 		t.Fatalf("discard error=%v", err)
 	}
-	for _, scenario := range []struct{ information, want error }{{fs.ErrNotExist, nil}, {failure, failure}} {
-		if err := removeInterruptedStage("staged", unreadableStageEntry{err: scenario.information}); !errors.Is(err, scenario.want) {
-			t.Fatalf("inspection=%v error=%v", scenario.information, err)
-		}
+	if err := removeInterruptedStage("staged", unreadableStageEntry{err: failure}); !errors.Is(err, failure) {
+		t.Fatalf("inspection error=%v", err)
 	}
 }
 

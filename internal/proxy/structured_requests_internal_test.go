@@ -141,11 +141,16 @@ func TestStructuredRequestStoreRuntimeRetention(testingInstance *testing.T) {
 	_, _, _ = store.begin(requestTenant, "uncertain-retained", intent, "openai", "gpt", "proxy-uncertain")
 	_ = store.uncertain(requestTenant, "uncertain-retained", intent)
 	_, _, _ = store.begin(requestTenant, "active-retained", intent, "openai", "gpt", "proxy-active")
+	_, _ = store.claimDispatch(testingInstance.Context(), requestTenant, "active-retained", intent)
+	_, _, _ = store.begin(requestTenant, "abandoned-expired", intent, "openai", "gpt", "proxy-abandoned")
 	currentTime = currentTime.Add(10 * time.Second)
 	uncertain, uncertainError := store.lookup(requestTenant, "uncertain-retained")
 	active, activeError := store.lookup(requestTenant, "active-retained")
-	if uncertainError != nil || uncertain.State != structuredRequestStateUncertain || activeError != nil || active.State != structuredRequestStateNotDispatched {
+	if uncertainError != nil || uncertain.State != structuredRequestStateUncertain || activeError != nil || active.State != structuredRequestStateDispatched {
 		testingInstance.Fatalf("uncertain=%+v error=%v active=%+v error=%v", uncertain, uncertainError, active, activeError)
+	}
+	if _, lookupError := store.lookup(requestTenant, "abandoned-expired"); !errors.Is(lookupError, errStructuredRequestNotFound) {
+		testingInstance.Fatalf("expired request without a dispatch error=%v", lookupError)
 	}
 
 	store.retention = 0
@@ -177,7 +182,7 @@ func TestStructuredRequestStoreRecoveryAndSafety(testingInstance *testing.T) {
 	if writeError := os.WriteFile(interruptedTempPath, []byte(`{"interrupted":true}`), 0o600); writeError != nil {
 		testingInstance.Fatal(writeError)
 	}
-	abandonedAt := time.Now().Add(-2 * journalPersistenceTimeout)
+	abandonedAt := time.Now().Add(-2 * structuredRequestStageLifetime)
 	if timeError := os.Chtimes(interruptedTempPath, abandonedAt, abandonedAt); timeError != nil {
 		testingInstance.Fatal(timeError)
 	}
@@ -189,6 +194,9 @@ func TestStructuredRequestStoreRecoveryAndSafety(testingInstance *testing.T) {
 	if recoveredError != nil {
 		testingInstance.Fatal(recoveredError)
 	}
+	if scanError := recovered.scan(testingInstance.Context()); scanError != nil {
+		testingInstance.Fatal(scanError)
+	}
 	activeRecord, _ := recovered.lookup(requestTenant, "active")
 	notDispatchedRecord, _ := recovered.lookup(requestTenant, "not-dispatched")
 	terminalRecord, _ := recovered.lookup(requestTenant, "terminal")
@@ -199,7 +207,7 @@ func TestStructuredRequestStoreRecoveryAndSafety(testingInstance *testing.T) {
 		testingInstance.Fatalf("interrupted temporary file still exists: %v", statError)
 	}
 	if _, statError := os.Stat(stagedPath); statError != nil {
-		testingInstance.Fatalf("startup removed a file that another process can publish: %v", statError)
+		testingInstance.Fatalf("the scan removed a file that a worker can publish: %v", statError)
 	}
 
 	expiredRoot := testingInstance.TempDir()
@@ -213,6 +221,13 @@ func TestStructuredRequestStoreRecoveryAndSafety(testingInstance *testing.T) {
 	reloaded, reloadError := newStructuredRequestStore(expiredRoot, 1, nil)
 	if reloadError != nil {
 		testingInstance.Fatal(reloadError)
+	}
+	if scanError := reloaded.scan(testingInstance.Context()); scanError != nil {
+		testingInstance.Fatal(scanError)
+	}
+	expiredPath, _ := reloaded.recordPath(sha256Hex(requestTenant.identifier.string()), sha256Hex("expired"), false)
+	if _, statError := os.Stat(expiredPath); !os.IsNotExist(statError) {
+		testingInstance.Fatalf("the scan kept an expired record: %v", statError)
 	}
 	if _, lookupError := reloaded.lookup(requestTenant, "expired"); !errors.Is(lookupError, errStructuredRequestNotFound) {
 		testingInstance.Fatalf("expired lookup=%v", lookupError)
@@ -240,22 +255,6 @@ func TestStructuredRequestStoreRecoveryAndSafety(testingInstance *testing.T) {
 			}
 			if _, storeError := newStructuredRequestStore(root, 1, nil); storeError == nil {
 				subtest.Fatal("unsafe root must fail")
-			}
-		})
-	}
-
-	for _, unexpectedName := range []string{"unexpected.txt", ".structured-request-not-random.tmp"} {
-		testingInstance.Run(unexpectedName, func(subtest *testing.T) {
-			unexpectedRoot := subtest.TempDir()
-			untracked := filepath.Join(unexpectedRoot, structuredRequestDirectoryName, strings.Repeat("a", 64))
-			if makeError := os.MkdirAll(untracked, 0o700); makeError != nil {
-				subtest.Fatal(makeError)
-			}
-			if writeError := os.WriteFile(filepath.Join(untracked, unexpectedName), []byte("x"), 0o600); writeError != nil {
-				subtest.Fatal(writeError)
-			}
-			if _, storeError := newStructuredRequestStore(unexpectedRoot, 1, nil); storeError == nil {
-				subtest.Fatal("unexpected file must fail recovery")
 			}
 		})
 	}
@@ -483,7 +482,7 @@ func TestStructuredRequestRetryAfter(t *testing.T) {
 			}
 			checkRead("120")
 			now = start.Add(40*time.Second + time.Millisecond)
-			if err := store.recoverInterrupted(); err != nil {
+			if err := store.scan(t.Context()); err != nil {
 				t.Fatal(err)
 			}
 			checkRead("80")

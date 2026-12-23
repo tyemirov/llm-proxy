@@ -91,22 +91,6 @@ func TestStructuredIdentityLockConcurrentReuse(t *testing.T) {
 	}
 }
 
-func TestStructuredIdentityRecoveryGate(t *testing.T) {
-	store := &structuredRequestStore{}
-	unlock := store.lockRecord("tenant", "key")
-	recovered := make(chan struct{})
-	go func() { store.mu.Lock(); close(recovered); store.mu.Unlock() }()
-	select {
-	case <-recovered:
-		t.Fatal("recovery overlapped active identity")
-	default:
-	}
-	unlock()
-	<-recovered
-	next := store.lockRecord("tenant", "key")
-	next()
-}
-
 func TestStructuredIdentityPublicationFailureRetiresLock(t *testing.T) {
 	store, err := newStructuredRequestStore(t.TempDir(), 3600, nil)
 	if err != nil {

@@ -117,7 +117,7 @@ func buildRouter(configuration Configuration, structuredLogger *zap.SugaredLogge
 			application.logger.Errorw(logEventReconciliationFailed, "pass", reconciliationPassFunds, "error", err)
 		}
 	}
-	application.startMedia()
+	application.startBackground()
 	return &Router{Engine: application.router, stop: application.close}, nil
 }
 
@@ -199,8 +199,8 @@ func buildProxyApplication(configuration Configuration, structuredLogger *zap.Su
 	if structuredStoreError != nil {
 		return nil, structuredStoreError
 	}
-	application.structured = newStructuredRequestWorkers()
-	structuredRequests.workers = application.structured
+	structuredRequests.workers = newStructuredRequestWorkers()
+	application.responses = structuredRequests
 	if configuration.hosted != nil {
 		if journalDatabase == nil {
 			return nil, fmt.Errorf("configure hosted execution: managed financial database is required")

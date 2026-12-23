@@ -23,16 +23,26 @@ func newStructuredRequestWorkers() *structuredRequestWorkers {
 // The worker owns the lease and releases it when the work ends or cannot start,
 // so the request memory budget bounds the number and size of running workers.
 func (workers *structuredRequestWorkers) start(lease *requestMemoryLease, work func(context.Context)) bool {
+	started := workers.run(func(ctx context.Context) {
+		defer lease.release()
+		work(ctx)
+	})
+	if !started {
+		lease.release()
+	}
+	return started
+}
+
+// run starts work that holds no request memory.
+func (workers *structuredRequestWorkers) run(work func(context.Context)) bool {
 	workers.mutex.Lock()
 	defer workers.mutex.Unlock()
 	if workers.context.Err() != nil {
-		lease.release()
 		return false
 	}
 	workers.active.Add(1)
 	go func() {
 		defer workers.active.Done()
-		defer lease.release()
 		work(workers.context)
 	}()
 	return true
