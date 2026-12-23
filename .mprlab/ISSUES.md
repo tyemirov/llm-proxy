@@ -48,6 +48,151 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## BugFixes
 
+- [!] [B430] (P0) Settle prepaid Vertex requests that omit zero token counts.
+  Every ordinary prepaid request to the four `vertex-project` offerings succeeds but never settles. The maximum charge stays held until an operator records a financial resolution.
+  Evidence (2026-12-22 audit): Vertex omits `cachedContentTokenCount` and `toolUsePromptTokenCount` when they are zero. The retained live responses in `docs/evidence/vertex-gemini-2026-09-07.json` and `docs/evidence/gemini-vertex-capacity-2026-09-08-session-2.json` show this shape. The meter records the absent counts as `not_reported`, and the rating returns `unresolved` for `tool_input_tokens` and `cache_read_tokens`. An absent `thoughtsTokenCount` also leaves `output_tokens` unresolved.
+  With this response shape, `TestHostedRuntimeTextCatalogFinancialAcceptance` settles 292 of 324 catalog requests and then times out. The current fixture sends explicit zero counts, so the test passes.
+  At the current prices, one short request without an output limit holds USD 1.29 to USD 2.58. The funding amount is USD 5.
+  Requirements:
+  - Define, for each provider protocol, which absent counts mean zero. Record the provider documentation or live evidence for each rule.
+  - Keep contradictory and malformed counts unresolved.
+  Validation:
+  - The catalog acceptance test uses the recorded live response shape of each packaged protocol.
+  - A live request to each Vertex offering settles its charge and releases the unused reservation.
+  Blocked: The validation needs one paid live request to each Vertex offering. The operator must approve the calls.
+  Progress (2026-12-22): The code is complete. The Vertex meter records zero for an omitted output, cached input, reasoning, or tool input count when `totalTokenCount` equals the sum of the reported counts. Other absent counts stay unknown. `docs/hosted-billing.md` defines the rules and names their provider sources. The catalog acceptance test and the meter tests use the omitted-count shape. They failed before the change and pass after it.
+
+- [!] [B431] (P0) Settle prepaid Kimi requests that omit the cached token count.
+  The [Kimi API guide](https://platform.kimi.ai/docs/api/chat) shows a completed `kimi-k3.1-pro` response whose `prompt_tokens_details` contains only `cache_write_tokens`. The meter requires `cached_tokens`, so this shape produces `usage_unresolved` and holds the maximum charge.
+  Evidence (2026-12-22 audit): A rating test with the documented fields returns `unresolved` for `cache_read_tokens` on both Moonshot offerings. No live usage record confirms the shape yet. One short request without an output limit holds USD 1.72 for `kimi-k3.1-pro` and USD 3.44 for `kimi-k3.1-pro-highspeed`.
+  Requirements:
+  - Confirm the live response shape for a request without a cache read.
+  - Apply the rule that B430 defines for absent counts.
+  - Check the same field in live `zai` and `meta` responses. Their offerings also need `cached_tokens`.
+  Validation:
+  - Rating tests use the recorded live response shape for each provider.
+  Blocked: The validation needs recorded live responses from Moonshot, Z.AI, and Meta. The operator must approve the paid calls.
+  Progress (2026-12-22): The code is complete. The Chat Completions meter records zero cached input when the count is absent and the input count is known. It also reads the top-level `usage.cached_tokens` field of Kimi and rejects two different values. The documented Kimi shape failed before the change and settles after it. Kimi also reports `cache_write_tokens`, and the catalog has no Kimi cache-write rate. B439 covers this gap only for OpenAI.
+
+- [x] [B432] (P0) Release prepaid funds when a request never reached the provider.
+  `hostedTextExecution` marks an attempt as dispatched before the request enters the upstream queue. A full queue or a deadline in the queue returns `errUpstreamNotDispatched`, but the journal records the attempt as uncertain. The maximum charge stays held until an operator acts.
+  Evidence (2026-12-22 audit): With one active and one queued slot, the refused request received `503` and the queued request received `504`. The provider received one call in total. Both failed requests kept their reservation in `reconciliation_required`.
+  Requirements:
+  - Record provider dispatch after queue admission, or close an attempt that has `errUpstreamNotDispatched` as not dispatched.
+  - Release the complete reservation, and permit a new request with a new idempotency key.
+  Validation:
+  - HTTP tests cover a full queue and a deadline in the queue. Both return the complete balance without operator action.
+  Resolution (2026-12-22): The journal records the dispatch when a request leaves the upstream queue. A full queue or a deadline in the queue keeps a prepared attempt, and the complete reservation returns without operator action.
+  Validation: HTTP tests cover a full queue and a deadline in the queue. They failed before the change and pass after it.
+
+- [x] [B433] (P0) Keep LLM Proxy running when one background money operation fails.
+  Funds and payment reconciliation run every second in the same process group as the HTTP servers. The first returned error stops the complete service for every customer. Startup runs the same work before it listens, so a permanent error produces a restart loop. A restart also interrupts active prepaid requests and holds their funds.
+  Evidence (2026-12-22 audit):
+  - Under 16 parallel prepaid callers on a busy workstation, the service stopped in one of two runs with `lock usage delivery ...: database is locked (5) (SQLITE_BUSY)`.
+  - An injected write failure for one payment event stopped the server. The valid payment of a second customer was not credited in five passes.
+  The current tests assert that a financial failure stops HTTP, so the fix changes a documented decision.
+  Requirements:
+  - Isolate a failure to its own request, order, or event. Continue with the remaining work.
+  - Retry a transient database error. Retain and report a permanent error.
+  - Define which failures must stop new prepaid admission, and keep other traffic available.
+  Validation:
+  - Tests cover a locked database, one permanent bad record, and startup with a permanent bad record.
+  Resolution (2026-12-22): Each quote, usage delivery, reservation, interrupted execution, checkout, and payment event fails alone and keeps its state for the next pass. A payment event with a technical failure waits 30 seconds. HTTP starts before the first pass and stays available. Checkout delivery and payment credits run separately, so a slow processor call for one checkout delays no credit. Admission fails only when its own financial transaction fails, and a busy database returns `503`. Each pass logs `financial reconciliation failed` at most once per minute. The new signals `unresolved_payment_events` and `unresolved_checkouts` report payment work that needs an operator.
+  Validation: Tests cover a locked database, one permanent bad record beside valid records, startup with a permanent bad record, HTTP during the first pass, one unreadable record, a failed payment event beside a valid payment, and a checkout that waits for the processor. In two 20-second load runs with 16 parallel callers, the service stayed available. B434 owns the remaining busy-database request failures.
+
+- [x] [B434] (P1) Keep prepaid funds correct when the database is busy after a provider response.
+  With 16 parallel prepaid callers, SQLite returned `database is locked (5) (SQLITE_BUSY)` after its five-second wait. In one 20-second run, 763 requests succeeded, 14 failed, and 4 of these had already reached the provider and kept their maximum charge in `reconciliation_required`. No request failed with 4 callers. The workstation carried other load, so production limits need their own measurement.
+  Requirements:
+  - Find which transactions hold or starve the SQLite writer.
+  - Retry the usage observation of a completed provider response before the request becomes uncertain.
+  Progress (2026-12-22): After B432, B433, and I355, two 20-second runs with 16 callers completed 554 and 459 requests. They failed 29 and 25 requests with `502` or `503`. The service stayed available, and no reservation needed an operator. Four reservations in the second run were still held three seconds after the load. The platform absorbs the provider cost of a request that fails after dispatch.
+  Validation:
+  - A load test at the configured tenant capacity completes without a locked-database failure or a held reservation.
+  Resolution (2026-12-22): Response publication synchronized files while it held the SQLite writer, for 67% to 79% of the run. SQLite also does not serve waiting writers in order, so some requests waited for the complete five seconds. A queue below GORM now runs the transactions of one process in arrival order. Publication synchronizes files outside the writer and records the receipt after the directory sync. The service repeats provider usage records while another process holds the writer.
+  Evidence: On the same workstation, 10-second runs with 16 and 64 callers completed all 416 and 449 requests without a locked-database error. Settlement fell behind at this saturation, and all reservations settled within two seconds after the load. With a one-second provider delay, 24 and 48 callers completed all 205 and 303 requests. A maintained test runs 48 parallel callers and requires zero failures and zero held reservations. Production limits need their own measurement.
+
+- [ ] [B435] (P1) Prevent one customer from filling the queue of a provider.
+  The tenant and account limits (24 active, 48 admitted) are at least as large as each complete provider origin. OpenAI has 24 active and 24 queued slots. Anthropic has 4 active and 24 queued slots. One project can occupy an origin, also with its own provider API key. Other customers then receive `503`. With B432, their prepaid funds also stay held.
+  Evidence (2026-12-22 audit): With the production limits, the scheduler admitted 28 Anthropic and 48 OpenAI requests for one tenant and refused a second tenant. All prepaid customers also share one account limit for each platform connection.
+  Requirements:
+  - Reserve capacity in each origin for other tenants.
+  - Separate the capacity of customer-owned provider connections from prepaid provider access.
+  Validation:
+  - Scheduler and HTTP tests show that a second tenant completes a request while the first tenant submits its maximum load.
+
+- [ ] [B436] (P1) Prevent stalled uploads from blocking the request memory budget.
+  The request memory guard charges ten times the declared `Content-Length` before it reads the body. The HTTP server has no read timeout, and the budget has no tenant share. Four stalled connections from one account use the complete 1 GiB budget. `/v2`, `/mcp`, Anthropic Messages, and financial quotes then return `503` for every customer.
+  Evidence (2026-12-22 audit): Three requests that declared 32 MiB and one that declared 6,710,886 bytes each sent one byte. A second account received `request_memory_capacity_exceeded` on four attempts in 12 seconds. The production ingress was not tested.
+  Requirements:
+  - Limit the time to receive a request body, separately from the work deadline.
+  - Limit the budget share of one account.
+  Validation:
+  - HTTP tests show that a second account completes `/v2` requests during stalled uploads.
+
+- [ ] [B437] (P1) Limit the stored assets of each account.
+  `POST /model/v1/assets` has no count or byte limit for a project, an account, or the service. One file can have 2 GB, and retention is 48 hours. Assets and the financial database share the `/data` volume. A full volume stops admissions, settlement, and payment webhooks for every customer.
+  Evidence (2026-12-22 audit): An account without funds stored 150 of 150 uploads (600 MiB).
+  Requirements:
+  - Set byte and count limits for each account, and a free-space reserve for the financial database.
+  - Remove the metadata files of deleted assets.
+  Validation:
+  - HTTP tests cover each limit, deletion, and expiry.
+
+- [ ] [B438] (P1) Charge Qwen cached input at the provider cached rate.
+  Alibaba applies implicit caching automatically and charges cached input at a lower rate. The DashScope prices have no cached rate, so customers pay the full input rate for cached tokens. This exceeds the approved price of 1.30 times the provider price.
+  Evidence (2026-12-22 audit): For 100,000 input tokens with 90,000 cached tokens, `qwen3.7-max` charges USD 0.3250 instead of USD 0.0910, `qwen3.8-flash` USD 0.0195 instead of USD 0.0038, and `qwen3.8-27b` USD 0.0650 instead of USD 0.0182. The official cached rates are USD 0.50, USD 0.016, and USD 0.10 for each million tokens. The Alibaba console has the `qwen4-max` rate.
+  Requirements:
+  - Add the cached rate of each DashScope offering, and rate the reported `cached_tokens`.
+  - Remove prepaid access to an offering whose cached rate is not known.
+  Validation:
+  - Rating tests cover a cache hit for each DashScope offering.
+
+- [ ] [B439] (P1) Charge the cache write rate of the prepaid OpenAI offerings.
+  OpenAI charges cache writes at 1.25 times the input rate for the six prepaid OpenAI offerings. It reports them in `usage.input_tokens_details.cache_write_tokens`, which the meter ignores. Customers pay the plain input rate, so the platform margin on these tokens is 4% instead of 30%. I357 records this gap only for `gpt-6-astra` and `gpt-6-luna`.
+  Requirements:
+  - Meter and price cache writes, or disable them in each request.
+  Validation:
+  - Rating tests cover a request with a cache write, a cache read, and plain input.
+
+- [ ] [B440] (P1) Credit or prevent a changed quantity at checkout.
+  Paddle lets the payer change the quantity in overlay checkout unless the price has a maximum quantity of 1. LLM Proxy accepts only quantity 1. A paid checkout with another quantity never credits the balance.
+  Evidence (2026-12-22 audit): A controlled completed payment for quantity 2 stayed at `transaction_event_mismatch`. The order stayed `pending` with a zero balance. `docs/evidence/paddle-live-2026-11-19.md` records "quantity 1" for the live price but does not state its quantity limits.
+  Requirements:
+  - Read the live funding price, and set its minimum and maximum quantity to 1 if necessary.
+  - Reject a funding price with other quantity limits at startup or before checkout delivery.
+  Validation:
+  - A Paddle protocol test covers a price without a quantity limit. Record the live limits without credentials.
+
+- [ ] [B441] (P2) Keep assets available after one failed expiry.
+  `expireAsset` stores its first error in `cleanupError`. Every later upload and read then fails for every tenant until a restart.
+  Evidence (2026-12-22 audit): One simulated locked-database error during the expiry of tenant A made three uploads of tenant B fail.
+  Requirements:
+  - Retry the failed expiry, and keep uploads and reads of other assets available.
+  Validation:
+  - A unit test covers a transient expiry error with two tenants.
+
+- [ ] [B442] (P2) Hash stored assets without the shared asset lock.
+  `resolve` holds `referenceMutex` while it hashes a file of up to 2 GB. Asset reads and media operations of other tenants wait.
+  Evidence (2026-12-22 audit): The read of a second tenant stayed blocked until the first hash finished.
+  Requirements:
+  - Hash outside the shared lock, and keep the protection against concurrent deletion.
+  Validation:
+  - A unit test shows two concurrent reads by different tenants.
+
+- [ ] [B443] (P2) Limit management API request bodies.
+  `decodeManagementJSON` has no size limit. A signed-in user sent a 256 MiB project name, and the service read it into memory before rejection. I367 owns the blocked ingress limit.
+  Requirements:
+  - Reject a management body above a documented limit before the complete read.
+  Validation:
+  - An HTTP test covers the limit.
+
+- [ ] [B444] (P2) Restrict the network targets of customer Dictator connections.
+  A signed-in user can set any host and port as a Dictator address. The server then connects to it, including loopback and private hosts.
+  Evidence (2026-12-22 audit): A loopback listener received the HTTP/2 preface of the server. Open and closed ports return the same error, so the response does not disclose which port is open.
+  Open decision: which private targets customers can use.
+  Validation:
+  - Connection tests cover loopback, private, and public targets, and a hostname that resolves to a private address.
+
 - [x] [B429] (P1) Report a refused voice list separately from a provider failure.
   `GET /model/v1/voices` returned `502` and `media_voice_provider_error` for every provider failure. A client could not separate a revoked ElevenLabs API key from a short outage. TellTale repeated the read for 30 minutes before it failed a narration.
   A refused read now returns `424` and `media_voice_provider_refused`. ElevenLabs refuses with a `4xx` status other than `408`, `425`, and `429`. Dictator refuses with `UNAUTHENTICATED` or `PERMISSION_DENIED`. Outages, rate limits, and invalid pages still return `502`.
@@ -3120,6 +3265,87 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [ ] [I381] (P1) Alert the operator about uncredited payments and held customer funds.
+  A payment that LLM Proxy cannot credit stays in `reconciliation_required` and retries every 30 seconds without a log entry. The financial signals do not count these events or undelivered checkouts. No repository workflow or deployment resource runs `hosted-financial-signals`, `reconcile-payments`, or `reconcile-provider-costs` on a schedule. The operator learns about a paid order without credit only from the customer.
+  A credit also requires the `transaction.completed` event. Paddle stops its delivery retries after about two days.
+  Requirements:
+  - Count uncredited payment events, undelivered checkouts, and held reservations by age in the financial signals.
+  - Run the signals and the payment reconciliation on a schedule, and send an alert to the operator.
+  - Document the operator steps for a paid order without credit and for a held reservation.
+  Validation:
+  - Signal tests cover each state. A production drill shows that one alert reaches the operator.
+
+- [ ] [I382] (P1) Schedule and verify backups of customer balances.
+  The balances, payments, and charges are in one SQLite file on one host volume. `make` has a consistent snapshot command, but no repository workflow or deployment resource schedules it. The audit did not examine the production host. Balances use TAuth user IDs, so loss of the TAuth database also disconnects customers from their balances.
+  Requirements:
+  - Schedule consistent snapshots of the LLM Proxy and TAuth databases to a different host, with a retention period and a failure alert.
+  - Define the maximum acceptable data loss.
+  Validation:
+  - Restore one production snapshot in an isolated environment, and compare the balances and payment receipts.
+
+- [ ] [I383] (P2) Verify provider account settings that change the billed price.
+  The configured rates agree with the official prices of 2026-12-22, but account settings can select other rates.
+  Requirements:
+  - Verify the default service tier of the OpenAI project, the default inference region of the Anthropic workspace, the deployment scope of the Alibaba workspace, and the Cerebras account tier.
+  - Verify that automatic currency conversion stays off for the Paddle funding price.
+  - Send an explicit tier or region where the provider API supports it.
+  Validation:
+  - Record each setting and its date without credentials.
+
+- [ ] [I384] (P2) Verify the model that the provider reports.
+  LLM Proxy sends the selected model identifier, but it does not read the model in the provider response. An alias change or a provider substitution would not be visible in usage records.
+  Requirements:
+  - Retain the reported model with the usage evidence when the protocol supplies it.
+  - Define the permitted snapshot names, and report any other name.
+  Validation:
+  - Protocol tests cover an equal name, a dated snapshot name, a different name, and an absent name.
+
+- [ ] [I385] (P2) Limit the number of projects for each account.
+  One user created 120 projects in the 2026-12-22 audit. Each project adds another share of every tenant limit.
+  Requirements:
+  - Set a project limit for each account, and apply capacity limits to the account also.
+  Validation:
+  - HTTP tests cover the limit and deletion.
+
+- [ ] [I386] (P2) Bound the reasoning output of `qwen3.7-max`.
+  Alibaba documents that `max_output_tokens` limits only the answer of Qwen3.7, not its reasoning. The billed output can exceed the reserved maximum. The charge then becomes `limit_unresolved`, and the funds stay held. No test or live request reproduces this path yet.
+  Requirements:
+  - Verify the live behavior. Include the reasoning limit in the reservation, or limit the reasoning.
+  Validation:
+  - A rating test covers the documented maximum of answer and reasoning tokens.
+
+- [ ] [I387] (P2) State the storage period of model results in the privacy policy.
+  LLM Proxy stores the result of each completed prepaid text request for replay. `asset_retention_seconds` sets 48 hours. The privacy policy states that request content is processed in transit, and it does not mention stored results or assets.
+  Requirements:
+  - State what LLM Proxy stores, for how long, and why.
+  Validation:
+  - Compare the policy with the configured retention and the stored record contents.
+
+- [ ] [I388] (P2) Review provider prices on a schedule and record each change.
+  LLM Proxy calculates each customer charge from the rates in the provider catalog. An operator maintains these rates by hand. If a provider changes a price without a catalog update, customer charges and provider cost estimates stay wrong until someone notices.
+  Evidence (2026-12-22 web search, not tested against live accounts):
+  - xAI documents [model prices](https://docs.x.ai/developers/rest-api-reference/inference/models) and the [cost of each response](https://docs.x.ai/developers/cost-tracking) in its API. The xAI Responses meter already retains that cost.
+  - Google documents a [price list API](https://docs.cloud.google.com/billing/v1/how-tos/catalog-api) for public Google Cloud SKUs. Its coverage of the Gemini offerings is not verified.
+  - OpenAI documents [costs by line item](https://developers.openai.com/api/reference/resources/organization/subresources/audit_logs/methods/get_costs), and Anthropic documents [cost reports](https://platform.claude.com/docs/en/api/usage-cost-api). The search found no price API for either provider.
+  - The search found no price or cost API for Moonshot, Z.AI, Alibaba, or Cerebras. It did not cover Meta.
+  Most providers therefore need an agent to read the official price page.
+  Requirements:
+  - Review the rates of all enabled offerings each week. An agent reads the official price page of each provider, compares it with the provider catalog, and gives the operator only the differences and the pages that it could not read.
+  - Keep a price change table in the repository. Each row records the provider, model, price component, old rate, new rate, effective time, official source, review date, and reviewer.
+  - Record each completed review of a provider, including a review that finds no change.
+  - Keep the provider catalog as the only source of rates for charges. The table records history and does not set a charge.
+  - Update the catalog and the table in the same change. An operator approves each change before it takes effect.
+  - Report a provider without a completed review in the last seven days, and report a rate that ends without a successor at least 30 days before its end time.
+  - Use provider APIs as an aid where they exist: xAI for prices, and OpenAI, Anthropic, and xAI for reported costs. Use `reconcile-provider-costs` for the cost comparison.
+  - Coordinate with F036, which specifies the price review command and the verification dates.
+  Open decisions:
+  - Where the weekly agent runs, and how it notifies the operator.
+  - Whether to store the organization-level credentials that the OpenAI and Anthropic cost APIs require.
+  Validation:
+  - A repository check fails when a catalog rate changes without a matching table row.
+  - Tests cover an overdue review and a rate without a successor.
+  - One complete review of all enabled offerings is recorded in the table.
+
 - [x] [I380] (P1) Run only the Go unit suite in GitHub Actions, in parallel jobs.
   The workflow ran all of `make test` in one job: Go coverage, client protocol, Python, browser, and management authentication checks in sequence. Recent runs took 24 to 31 minutes.
   GitHub Actions now runs only the Go unit suite and requires 100% coverage. Each of the nine passes has its own job. The `100% unit coverage` job combines their profiles and fails if a profile is missing, so each run has one final result.
@@ -3288,15 +3514,20 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Validation:
   - Unit tests with a competing writer that uses no busy wait pass for each path.
 
-- [ ] [I355] (P1) Settle failed provider work without a customer charge.
+- [x] [I355] (P1) Settle failed provider work without a customer charge.
   Failed provider work with a known provider cost produces a `policy_unresolved` charge. The customer's reservation stays held until an operator records an audited financial resolution.
   On 2026-12-07, the operator decided that the platform absorbs the provider cost of failed provider work, and that a customer cancellation is charged for measured usage. Absorbed cost has no per-account limit.
+  Audit evidence (2026-12-22): The hold also applies when the provider reports no usage. Controlled `gpt-6.2-sol` requests with provider status 400, 401, 429, and 500, an empty completed output, an output-limit stop, a dropped connection, and a client disconnect all kept the maximum charge in `reconciliation_required`. One short request without an output limit holds USD 1.68 of a USD 5 balance, so two failures leave too little for a third request.
   Requirements:
+  - Release the reservation when the provider definitively rejects a request without reported usage.
+  - Define an automatic outcome and a time limit for a dropped connection and a client disconnect.
   - Settle failed provider work with a zero customer charge. Release its reservation and retain the provider cost as platform exposure.
   - Charge the measured usage of a customer-cancelled request under its accepted price snapshot.
   - Report absorbed cost through the operational financial signals.
   Validation:
   - HTTP tests cover a provider failure with a known cost, a customer cancellation with measured usage, and balance conservation.
+  Resolution (2026-12-22): Failed work settles at zero and returns the complete reservation. This includes interrupted text and dictation work and quoted work. A customer cancellation with complete measured usage pays that usage. The known provider cost becomes platform exposure, and the signals report `absorbed_requests`. An uncertain media result, a cancelled media operation with partial outputs and unknown usage, and completed work with unknown usage still need an operator decision. `docs/hosted-billing.md` defines each outcome.
+  Validation: Independent review found four settlement gaps, which are fixed with tests. HTTP tests cover provider status 400, 401, 429, and 500, empty output, a dropped connection, a disconnect, a server stop, a known provider cost, late usage, and a cancellation with measured usage. Each test checks the balance, the charges, the summary, and the signals.
 
 - [x] [I356] (P1) Size text funds reservations from each request.
   Text admission reserves the cost of the full catalog input ceiling and the model output limit for each attempt.
@@ -3322,6 +3553,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 - [ ] [I359] (P2) Select Anthropic input-token price tiers from the total prompt input.
   Settlement selects an input-token tier from the metered `input_tokens` quantity. Anthropic Messages reports cache reads and cache writes apart from `input_tokens`, so a request with mostly cached input can select the short-context tier.
   On 2026-12-07, `anthropic` `claude-haiku-5-5` has an input-token tier boundary at 100,001 tokens. The I356 architect review found this path; no test reproduces it yet.
+  Audit answer (2026-12-22): The [Anthropic pricing page](https://platform.claude.com/docs/en/about-claude/pricing) counts all input tokens, including cache reads and cache writes. The adapter sends no `cache_control`, so current requests cannot reach this path.
   Requirements:
   - Confirm from the provider pricing source which input quantity selects the tier.
   - Select the tier from that quantity at admission and at settlement.
