@@ -68,14 +68,12 @@ func TestOperationalRepositoryOwnsVersionlessLifecycle(testingInstance *testing.
 command: [make, ci]`)
 	defaults := currentContractMap(testingInstance, lifecycle["defaults"])
 	timeouts := currentContractMap(testingInstance, defaults["timeouts"])
-	if len(defaults) != 1 || len(timeouts) != 5 {
+	if len(defaults) != 1 || len(timeouts) != 1 {
 		testingInstance.Fatalf("unexpected timeouts: %#v", defaults)
 	}
-	for _, name := range []string{"startup", "completion", "readiness", "request", "shutdown"} {
-		value, err := time.ParseDuration(lifecycleStringField(testingInstance, timeouts, name))
-		if err != nil || value <= 0 {
-			testingInstance.Fatalf("%s requires a positive finite duration", name)
-		}
+	requestTimeout, err := time.ParseDuration(lifecycleStringField(testingInstance, timeouts, "request"))
+	if err != nil || requestTimeout <= 0 {
+		testingInstance.Fatal("request requires a positive finite duration")
 	}
 	operations := currentContractIndex(testingInstance, lifecycle["operations"], "name")
 	if len(operations) != 4 {
@@ -167,7 +165,7 @@ repositories:
 		testingInstance.Fatal("API route must retain the deployed llm-proxy-public-api identity")
 	}
 	apiRoute := routes["llm-proxy-public-api"]
-	requireCurrentContractYAML(testingInstance, "API route configuration policy", apiRoute["operations"], `[{name: app-deploy, timeouts: {startup: 1m, completion: 30m, readiness: 5m, request: 30s, shutdown: 30s}, polling: {initial: 1s, maximum: 10s, increment: 1s, multiplier: 2, attempt_limit: 200}}]`)
+	requireCurrentContractYAML(testingInstance, "API route configuration policy", apiRoute["operations"], `[{name: app-deploy, timeouts: {request: 30s}, polling: {initial: 1s, maximum: 10s, increment: 1s, multiplier: 2, attempt_limit: 200}}]`)
 	requireCurrentContractValue(testingInstance, "API route shared access policy", apiRoute["access"], nil)
 	handlers := currentContractIndex(testingInstance, apiRoute["handlers"], "id")
 	expectedHandlers := []struct {
