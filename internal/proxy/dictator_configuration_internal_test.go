@@ -65,7 +65,7 @@ func TestDictatorConfiguredSelectors(t *testing.T) {
 	renamed := map[string]string{
 		proxy.ModelNameDictatorWhisperBase: "transcription-replacement",
 		proxy.ModelNameDictatorHiggsTTS3:   "extracted-speech-replacement",
-		proxy.ModelNameDictatorSileroRU:    "preset-speech-replacement",
+		proxy.ModelNameDictatorPocketTTS:   "preset-speech-replacement",
 	}
 	for index := range schema.Models {
 		model := &schema.Models[index]
@@ -126,14 +126,11 @@ func TestDictatorConfiguredSelectors(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, voice := range voices.Voices {
-		if voice.Mode != "preset" {
+		if voice.Mode != "preset" || *voice.Language != "ru" {
 			continue
 		}
-		preset := llmproxyclient.MediaOperationInput{
-			Provider: proxy.ProviderNameDictator, Model: renamed[proxy.ModelNameDictatorSileroRU], Capability: "audio.speech.generate",
-			Input:    json.RawMessage(`{"text":"<speak>Привет</speak>","voice_id":"` + voice.VoiceID + `"}`),
-			Controls: json.RawMessage(`{"language":"ru","text_format":"ssml","sample_rate_hz":48000,"include_timeline":true,"max_duration_seconds":5}`),
-		}
+		preset := pocketSpeech(voice.VoiceID, pocketTexts["ru"], "ru")
+		preset.Model = renamed[proxy.ModelNameDictatorPocketTTS]
 		operation, err := client.CreateMediaOperation(t.Context(), "renamed-preset", preset)
 		if err != nil {
 			t.Fatal(err)
@@ -151,7 +148,7 @@ func TestDictatorConfiguredEngines(t *testing.T) {
 	for _, test := range []struct{ model, engine string }{
 		{proxy.ModelNameDictatorWhisperBase, "whisper-unknown"},
 		{proxy.ModelNameDictatorHiggsTTS3, "unknown-synthesis"},
-		{proxy.ModelNameDictatorWhisperBase, proxy.ModelNameDictatorSileroRU},
+		{proxy.ModelNameDictatorWhisperBase, proxy.ModelNameDictatorPocketTTS},
 		{proxy.ModelNameDictatorHiggsTTS3, proxy.ModelNameDictatorWhisperBase},
 	} {
 		t.Run(test.model+"/"+test.engine, func(t *testing.T) {

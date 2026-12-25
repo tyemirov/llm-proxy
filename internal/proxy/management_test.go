@@ -617,7 +617,7 @@ func TestManagementTranscriptionSpeechDefaults(t *testing.T) {
 		t.Fatalf("openai transcription models missing gpt-transcribe body=%s", profileResponse.Body.String())
 	}
 	dictator, found := providerModels[proxy.ProviderNameDictator]
-	if !found || !slices.Contains(dictator.transcription, "whisper-base") || !slices.Contains(dictator.speech, "higgs-tts-3") || !slices.Contains(dictator.speech, "silero-ru") {
+	if !found || !slices.Contains(dictator.transcription, "whisper-base") || !slices.Contains(dictator.speech, "higgs-tts-3") || !slices.Contains(dictator.speech, "pocket-tts") {
 		t.Fatalf("dictator domain models missing body=%s", profileResponse.Body.String())
 	}
 }

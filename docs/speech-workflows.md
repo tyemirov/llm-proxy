@@ -57,8 +57,8 @@ The [OpenAPI contract](openapi.yaml) defines all six operation requests.
 Extraction returns a tenant voice resource through an output asset.
 Use its `voice_id` for subsequent synthesis.
 Use `higgs-tts-3` with an [extracted reference voice](#voice-cloning-with-higgs-tts-3).
-Use `silero-ru` with a Silero preset voice.
-Use `pocket-tts` with a [Pocket TTS narrator](#pocket-tts-narration).
+Use `pocket-tts` with a [Pocket TTS narrator](#pocket-tts-narration). It is the default Dictator speech model.
+The only `text_format` is `plain`. The gateway rejects text with a `<speak>` root.
 The service rejects a voice from an incompatible synthesis engine before upstream submission.
 The selected Whisper model sets the model size for transcription, diarization, subtitles, and voice extraction.
 For example, `whisper-large-v3` selects `large-v3` without a separate size control.
@@ -135,13 +135,8 @@ Before you connect a tenant to a Dictator service:
 
 The hosted scope does not contain this offering. For hosted access, add the offering to the scope.
 
-If a voice or a recording fails, disable the offering:
-
-1. Change each saved speech default that selects `pocket-tts`.
-2. Wait until the accepted `pocket-tts` operations finish.
-3. Set `enabled: false` on the offering in `configs/providers.yml` and deploy the change.
-
-The gateway then rejects this model and leaves its narrators out of the voice list.
+If a voice or a recording fails, correct the Dictator service or go back to its previous release.
+Do not disable the offering in `configs/providers.yml`. It is the default speech offering and the target of a model replacement, so the catalog does not load without it.
 
 The gateway does not start when a saved default, or a queued or running operation, has no enabled offering.
 Status and asset reads of finished operations continue to work.
@@ -212,6 +207,23 @@ An earlier gateway release cannot use the changed database.
 4. Deploy the gateway release.
 
 To go back to the earlier releases, restore the database backup.
+
+## Removal Of Silero
+
+The gateway does not offer `silero-ru` or the text format `ssml`.
+At its first start, the new gateway release changes each saved speech default from `silero-ru` to `pocket-tts`.
+It rejects a new request for `silero-ru` with HTTP 422, and a request with `ssml` or a Silero voice with HTTP 400, before it submits a job.
+Finished operations and their assets stay available.
+The voice list does not contain Silero voices, also when Dictator returns them.
+
+1. Make sure that the Dictator service has Pocket TTS.
+2. Stop new speech requests. Wait until all accepted media operations finish, or cancel them.
+3. To keep the option to go back, stop the gateway and make a backup of its database. An earlier gateway release cannot use the changed database.
+4. Deploy the gateway release.
+5. Deploy a Dictator release without Silero only after this gateway release operates.
+
+The gateway does not start while a `silero-ru` operation is queued or running. It reports `pending_media_operation` and the operation ID, and the database does not change.
+In that case, start the earlier release, finish or cancel the operation, and deploy again.
 
 ## MCP
 

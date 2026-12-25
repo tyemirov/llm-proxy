@@ -71,7 +71,7 @@ Versions, reasoning levels, and capabilities do not receive separate brand artwo
 | `muse-ember`, `muse-spark`, `muse-voice`, `muse-wonder` | Meta infinity symbol | `meta-color.svg` |
 | `grok`, `grok-imagine` | Grok symbol | `grok.svg` |
 | `xai-stt` | xAI symbol | `xai.svg` |
-| `silero`, `pocket-tts`, `higgs` | Explicit text-only presentation | No verified small logo |
+| `pocket-tts`, `higgs` | Explicit text-only presentation | No verified small logo |
 | `reve` | Explicit text-only presentation | No reviewed logo asset |
 | `jev` | Explicit text-only presentation | No reviewed logo asset |
 

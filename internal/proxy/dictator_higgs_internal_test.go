@@ -57,7 +57,7 @@ func TestDictatorHiggsSpeechRules(t *testing.T) {
 func TestDictatorQwen3RetirementMatchesOneReplacement(t *testing.T) {
 	retired := managedModelReplacementRecord{Provider: ProviderNameDictator, Operation: ModelOperationSpeechGeneration, SourceModel: retiredDictatorQwen3Model}
 	otherProvider, otherOperation, otherModel := retired, retired, retired
-	otherProvider.Provider, otherOperation.Operation, otherModel.SourceModel = ProviderNameOpenAI, ModelOperationDictation, ModelNameDictatorSileroRU
+	otherProvider.Provider, otherOperation.Operation, otherModel.SourceModel = ProviderNameOpenAI, ModelOperationDictation, ModelNameDictatorPocketTTS
 	if !retiresDictatorQwen3(retired) || retiresDictatorQwen3(otherProvider) || retiresDictatorQwen3(otherOperation) || retiresDictatorQwen3(otherModel) {
 		t.Fatal("the voice migration follows the wrong replacement")
 	}

@@ -128,7 +128,7 @@ Native identifiers below are source evidence, not permission to add runtime alia
 | ElevenLabs speech | `eleven_multilingual_v2`, `eleven_flash_v2_5`, `eleven_turbo_v2_5`, `eleven_v3`, `eleven_v4`, `eleven_v4_turbo` |
 | ElevenLabs conversion | `eleven_voice_changer_v2`, `eleven_english_sts_v2`, `eleven_multilingual_sts_v2` |
 | ElevenLabs music | `music_v1` |
-| Dictator speech | Source `silero_ru` maps to canonical `silero-ru`. I391 replaces the model of source `qwen3` with `higgs-tts-3`. F137 adds `pocket-tts`, which has no MediaOps source model. |
+| Dictator speech | I392 removes the model of source `silero_ru`. I391 replaces the model of source `qwen3` with `higgs-tts-3`. F137 adds `pocket-tts`, which has no MediaOps source model. |
 | Dictator transcription | `whisper-tiny`, `whisper-base`, `whisper-small`, `whisper-medium`, `whisper-large-v3` |
 
 The source marks `gpt-image-1` as deprecated.

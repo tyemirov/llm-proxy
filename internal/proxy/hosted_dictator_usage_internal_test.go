@@ -56,7 +56,7 @@ func TestHostedDictatorUsagePrecedesArtifactTransfer(t *testing.T) {
 		reason   journalUnknownReason
 	}{
 		{"exact", 1.125, "1.125", ""},
-		{"silero", 1.125, "1.125", ""},
+		{"pocket", 1.125, "1.125", ""},
 		{"running", 1.125, "1.125", ""}, {"failed", 1.125, "1.125", ""}, {"cancelled", 1.125, "1.125", ""}, {"precision", 0.12345678901234567, "0.12345678901234566", ""},
 		{"absent", 0, "", journalQuantityNotReported}, {"negative", -1, "", journalQuantityInvalid},
 		{"nan", math.NaN(), "", journalQuantityInvalid}, {"infinity", math.Inf(1), "", journalQuantityInvalid},
@@ -65,8 +65,8 @@ func TestHostedDictatorUsagePrecedesArtifactTransfer(t *testing.T) {
 		t.Run(scenario.name, func(t *testing.T) {
 			database, _, management, _ := newHostedRatingFixture(t)
 			model := ModelNameDictatorHiggsTTS3
-			if scenario.name == "silero" {
-				model = "silero-ru"
+			if scenario.name == "pocket" {
+				model = ModelNameDictatorPocketTTS
 			}
 			upstream := &hostedDictatorUsageUpstream{mode: scenario.name, duration: scenario.duration, failDownload: scenario.name == "artifact_loss"}
 			if scenario.name == "cancelled" {
@@ -189,7 +189,7 @@ func newHostedDictatorUsageFixture(t *testing.T, database *gormManagedTenantData
 	service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, model)] = &accountDictatorAdapter{provider: ProviderNameDictator, upstreamModel: offering.ProviderModel, model: model, transport: provider.transports[offering.Transport], tenants: imageAdapter.tenants, store: service.store, assets: service.assets}
 	engine, _ := dictatorSynthesisEngineForModel(offering.ProviderModel)
 	authority := "platform-voices:" + mediaSHA256Hex([]byte(endpoint+"\x00hosted-duration-secret\x00false"))
-	native, record := dictatorVoiceReference{Binding: authority, Engine: engine, Preset: "native-preset"}, MediaVoiceProviderRecord{Mode: MediaVoiceModePreset}
+	native, record := dictatorVoiceReference{Binding: authority, Engine: engine, Language: "en", Preset: dictatorPocketNarrator}, MediaVoiceProviderRecord{Mode: MediaVoiceModePreset, Language: "en"}
 	if engine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3 {
 		native, record = dictatorVoiceReference{Binding: authority, Engine: engine, Artifact: "native-sample", Transcript: "Sample words."}, MediaVoiceProviderRecord{Mode: MediaVoiceModeExtracted, Model: ModelNameDictatorWhisperBase, Language: "en"}
 	}
@@ -250,7 +250,7 @@ func assertDictatorFinancialOutcome(t *testing.T, database *gormManagedTenantDat
 	summary := ratingHTTPExchange(t, management, http.MethodGet, "/billing-accounts/billing-journal/requests/"+charge["request_id"].(string)+"/charge-summary", "", http.StatusOK)
 	var providerCost any = map[string]any{"numerator": "9", "denominator": "200"}
 	switch name {
-	case "exact", "silero", "running", "cancelled":
+	case "exact", "pocket", "running", "cancelled":
 		assertHostedFundsBalance(t, database, 495, 495)
 		assertFundsCreditRemainder(t, database, "17", "2000")
 		if summary["state"] != string(requestChargeRated) || !reflect.DeepEqual(summary["customer_charge"], map[string]any{"numerator": "117", "denominator": "2000"}) {

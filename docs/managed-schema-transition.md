@@ -44,6 +44,7 @@ The transaction moves saved text defaults, provider text profiles, transcription
 Dictation, audio transcription, diarization, alignment and subtitle creation share one transcription selection.
 When the transaction first records the replacement of Dictator `qwen3-tts`, it also changes the private engine of each extracted Dictator voice to Higgs TTS 3. The voice ID, reference recording and transcript do not change.
 If an extracted voice has a different engine, startup stops with `unexpected_voice_engine` and the voice ID. If its private reference is not valid, startup stops with `decode extracted Dictator voice` and the voice ID. In each case the database does not change.
+The replacement of Dictator `silero-ru` with `pocket-tts` changes only saved speech defaults. A retained Silero voice has no compatible model, so the gateway does not return it or accept speech with it.
 Earlier schema transfers resolve their original targets through the same replacement history in memory.
 The database retains its previous schema receipts.
 A model retired only in a predecessor schema can return after qualification. If it retires again, both declarations must resolve to the same current model. Version 18 and 19 cutovers reject a saved source after their marker has been applied. A source in `model_replacements` cannot return while that immutable receipt exists.

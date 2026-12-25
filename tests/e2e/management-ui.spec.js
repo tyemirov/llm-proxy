@@ -1333,7 +1333,7 @@ test("the route explorer exposes all capabilities and filters media through labe
   await expect(routingTree.getByRole("button", { name: "All capabilities", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(routingTree.locator('[data-route-weight-access][aria-pressed="true"]')).toHaveCount(2);
   await expect(routingTree.locator('.routing-tree__filters [data-task]')).toHaveCount(0);
-  for (const family of ['gpt-image','reve','whisper','higgs','silero','grok-imagine','eleven-voice-conversion','eleven-speech','claude-fable']) {
+  for (const family of ['gpt-image','reve','whisper','higgs','pocket-tts','grok-imagine','eleven-voice-conversion','eleven-speech','claude-fable']) {
     await expect(routingTree.locator(`[data-route-family="${family}"]`)).toBeVisible();
   }
   await selectRouteFilters(routingTree,'audio','audio','audio');
@@ -1354,7 +1354,7 @@ test("the route explorer exposes all capabilities and filters media through labe
   await selectRouteFilters(routingTree,'audio','text','audio');
   await expect(routingTree.locator('[data-route-family="gpt-image"]')).toBeHidden();
   await expect(routingTree.locator('[data-route-family="higgs"]')).toBeVisible();
-  await expect(routingTree.locator('[data-route-family="silero"]')).toBeVisible();
+  await expect(routingTree.locator('[data-route-family="pocket-tts"]')).toBeVisible();
   await expect(routingTree.locator('[data-route-family="eleven-speech"]')).toBeVisible();
   await routingTree.locator('[data-route-family="eleven-speech"]').click();
   for (const model of ["eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_turbo_v2_5", "eleven_v3"]) {
@@ -6576,13 +6576,13 @@ test("model previews require an explicit save and preserve the other capability 
   const profile = managementProfile();
   profile.providers.push({
     id: "dictator", label: "Dictator", api_service_label: "Dictator API", key_acquisition_url: "https://dictator.example/setup",
-    aliases: [], configured: true, capabilities: ["speech_generation"], resources: ["voices"], services: [], model_families: [{id:"silero",label:"Silero"}],
+    aliases: [], configured: true, capabilities: ["speech_generation"], resources: ["voices"], services: [], model_families: [{id:"pocket-tts",label:"Pocket TTS"}],
     fields: [{id:"grpc_address",label:"gRPC address",kind:"setting",type:"grpc_target",required:true,default:"",secret:false,validation:{},configured:true,value:"localhost:50051"}],
     text_model: "", system_prompt: "", text_default_model: "", text_models: [], supports_dictation: false, transcription_models: [],
-    supports_speech: true, speech_default_model: "silero-ru", speech_models: ["silero-ru"], prepaid_offerings: [],
+    supports_speech: true, speech_default_model: "pocket-tts", speech_models: ["pocket-tts"], prepaid_offerings: [],
   });
   profile.tenant.defaults.speech_provider = "dictator";
-  profile.tenant.defaults.speech_model = "silero-ru";
+  profile.tenant.defaults.speech_model = "pocket-tts";
   page.on("request", request => { if(request.url().endsWith("/defaults"))mutations.push(request.postDataJSON()); });
   await installAssetRoutes(page);
   await installManagementRoutes(page,{profile,savedProviderIDs:["openai","deepseek","xai","dictator"]});
@@ -6605,13 +6605,13 @@ test("model previews require an explicit save and preserve the other capability 
   await expect(dashboard.locator('[data-model="xai-stt"]')).toContainText("★ Transcription default");
   expect(mutations[1]).toMatchObject({provider:"deepseek",model:"deepseek-flash",transcription_provider:"xai",transcription_model:"xai-stt",system_prompt:"Use tenant guidance."});
   for (const mutation of mutations) {
-    expect(mutation).toMatchObject({speech_provider:"dictator",speech_model:"silero-ru"});
+    expect(mutation).toMatchObject({speech_provider:"dictator",speech_model:"pocket-tts"});
     expect(mutation).not.toHaveProperty("dictation_provider");
     expect(mutation).not.toHaveProperty("dictation_model");
   }
   await dashboard.getByRole('button', {name:'Default Dictator', exact:true}).click();
-  await expect(dashboard.locator('[data-model="silero-ru"]')).toContainText('Provider speech default');
-  await dashboard.locator('[data-model="silero-ru"]').click();
+  await expect(dashboard.locator('[data-model="pocket-tts"]')).toContainText('Provider speech default');
+  await dashboard.locator('[data-model="pocket-tts"]').click();
   await expect(dashboard.getByRole('button', {name:'Use as default', exact:true})).toBeVisible();
   await expect(dashboard.locator('[data-default-form]')).toContainText('speech default');
   await page.reload();

@@ -362,7 +362,7 @@ func validateDictatorOperation(upstreamModel string, capability string, rawInput
 			return input, controls, errMediaOperationInvalid
 		}
 	case llmproxycontract.MediaCapabilityAudioSpeechGenerate:
-		if input.AudioAssetID != "" || input.Transcript != "" || input.Text == "" || !mediaVoiceIdentifierPattern.MatchString(input.VoiceID) || input.DisplayName != "" || input.Language != "" || (controls.TextFormat != "plain" && controls.TextFormat != "ssml") || (controls.SampleRateHz != 24000 && controls.SampleRateHz != 48000) || controls.MaxDurationSeconds < 0 || controls.Language == "" || controls.DetectLanguage || controls.RemovePunctuation || controls.Granularity != "" || controls.GroupSize != 0 || controls.ModelSize != "" || controls.UtteranceGapSeconds != nil {
+		if input.AudioAssetID != "" || input.Transcript != "" || input.Text == "" || !mediaVoiceIdentifierPattern.MatchString(input.VoiceID) || input.DisplayName != "" || input.Language != "" || controls.TextFormat != "plain" || (controls.SampleRateHz != 24000 && controls.SampleRateHz != 48000) || controls.MaxDurationSeconds < 0 || controls.Language == "" || controls.DetectLanguage || controls.RemovePunctuation || controls.Granularity != "" || controls.GroupSize != 0 || controls.ModelSize != "" || controls.UtteranceGapSeconds != nil {
 			return input, controls, errMediaOperationInvalid
 		}
 	case llmproxycontract.MediaCapabilityAudioVoiceExtract:

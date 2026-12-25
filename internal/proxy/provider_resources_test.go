@@ -164,7 +164,7 @@ func TestProviderCatalogResourcesWithoutModelOfferings(t *testing.T) {
 				t.Fatalf("official client resources=%v error=%v", capabilities.Resources, err)
 			}
 			voices := read(llmproxycontract.MediaVoicesPath+"?provider="+providerID, secret, http.StatusOK)["voices"].([]any)
-			if len(voices) != 5 {
+			if len(voices) != 4 {
 				t.Fatalf("voices=%v", voices)
 			}
 			for _, item := range voices {
@@ -183,7 +183,7 @@ func TestProviderCatalogResourcesWithoutModelOfferings(t *testing.T) {
 			current := accountConnectionExchange(t, router, owner, http.MethodGet, connectionPath, nil, http.StatusOK)
 			accountConnectionExchange(t, router, owner, http.MethodPut, connectionPath, map[string]any{"name": "Resource account", "provider": providerID, "version": current["version"], "fields": map[string]string{"voice_address": replacementListener.Addr().String(), "voice_token": replacement.token, "grpc_tls": "false"}}, http.StatusOK)
 			updatedVoices := read(llmproxycontract.MediaVoicesPath+"?provider="+providerID, secret, http.StatusOK)["voices"].([]any)
-			if len(updatedVoices) != 5 || updatedVoices[0].(map[string]any)["voice_id"] == voiceID {
+			if len(updatedVoices) != 4 || updatedVoices[0].(map[string]any)["voice_id"] == voiceID {
 				t.Fatal("resource discovery retained the replaced connection")
 			}
 			assertResources(secret, 1)

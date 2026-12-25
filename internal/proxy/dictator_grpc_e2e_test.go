@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -68,6 +69,7 @@ type dictatorGRPCFixture struct {
 	invalidDiarization   atomic.Bool
 	diarizationRequest   atomic.Pointer[dictator.DiarizeAudioRequest]
 	transcriptionRequest atomic.Pointer[dictator.TranscribeRequest]
+	referenceSpeech      atomic.Pointer[dictator.SynthesizeSpeechRequest]
 	subtitleRequest      atomic.Pointer[dictator.RenderSubtitlesRequest]
 	extractionRequest    atomic.Pointer[dictator.ExtractReferenceSampleRequest]
 	timelineOverride     atomic.Value
@@ -129,7 +131,8 @@ func (fixture *dictatorGRPCFixture) ListSynthesisVoices(ctx context.Context, _ *
 	return &dictator.ListSynthesisVoicesResponse{Voices: listedDictatorVoices("en", "fr", "es", "ru")}, nil
 }
 
-// Dictator F005 lists the Silero presets and one Pocket TTS narrator per language.
+// Dictator lists one Pocket TTS narrator per language. Until Dictator I013 it also
+// lists its Silero presets, which the gateway does not offer.
 func listedDictatorVoices(languages ...string) []*dictator.SynthesisVoice {
 	voices := []*dictator.SynthesisVoice{{
 		SynthesisEngine: dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU,
@@ -143,6 +146,17 @@ func listedDictatorVoices(languages ...string) []*dictator.SynthesisVoice {
 		})
 	}
 	return voices
+}
+
+func presetVoice(t *testing.T, voices []llmproxyclient.MediaVoice, language string) llmproxyclient.MediaVoice {
+	t.Helper()
+	index := slices.IndexFunc(voices, func(voice llmproxyclient.MediaVoice) bool {
+		return voice.Mode == proxy.MediaVoiceModePreset && voice.Language != nil && *voice.Language == language
+	})
+	if index < 0 {
+		t.Fatalf("no %s preset in %+v", language, voices)
+	}
+	return voices[index]
 }
 
 func TestDictatorAccountConnectionUsesAuthenticatedGRPC(t *testing.T) {
@@ -267,9 +281,10 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 	ctx := t.Context()
 	voicesPage, err := client.GetMediaVoices(ctx, llmproxyclient.MediaVoiceQuery{Provider: provider})
 	voices := voicesPage.Voices
-	if err != nil || len(voices) != 1 {
+	if err != nil || len(voices) != 4 {
 		t.Fatalf("Dictator voices=%v error=%v", voices, err)
 	}
+	narrator := presetVoice(t, voices, "ru")
 	asset, err := client.UploadAsset(ctx, llmproxyclient.AssetUploadInput{MIMEType: "audio/wav", Data: []byte("fixture audio")})
 	if err != nil {
 		t.Fatal(err)
@@ -279,7 +294,7 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 		t.Fatal(err)
 	}
 	advertised := 0
-	advertisedSilero := 0
+	advertisedPocket := 0
 	advertisedHiggs := 0
 	for _, route := range capabilities.Routes {
 		if route.Provider != provider {
@@ -288,8 +303,8 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 		switch route.Model {
 		case model:
 			advertised++
-		case proxy.ModelNameDictatorSileroRU:
-			advertisedSilero++
+		case proxy.ModelNameDictatorPocketTTS:
+			advertisedPocket++
 		case proxy.ModelNameDictatorHiggsTTS3:
 			advertisedHiggs++
 		}
@@ -297,8 +312,8 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 	if advertised != 5 {
 		t.Fatalf("advertised transcription capabilities=%d", advertised)
 	}
-	if advertisedSilero != 1 || advertisedHiggs != 1 {
-		t.Fatalf("advertised speech capabilities silero=%d higgs=%d", advertisedSilero, advertisedHiggs)
+	if advertisedPocket != 1 || advertisedHiggs != 1 {
+		t.Fatalf("advertised speech capabilities pocket=%d higgs=%d", advertisedPocket, advertisedHiggs)
 	}
 	_, rejectedError := client.CreateMediaOperation(ctx, "unsupported-controls", llmproxyclient.MediaOperationInput{Provider: provider, Model: model, Capability: "audio.transcribe", Input: json.RawMessage(`{"audio_asset_id":"` + asset.AssetID + `"}`), Controls: json.RawMessage(`{"unknown_control":true}`)})
 	if httpFailureStatus(rejectedError) != http.StatusBadRequest || fixture.submissions.Load() != 0 {
@@ -338,7 +353,7 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 		{"audio.diarize", `{"audio_asset_id":"` + asset.AssetID + `"}`, `{"language":"en","model_size":"base","utterance_gap_seconds":0.5}`, model, 1},
 		{"audio.align", `{"audio_asset_id":"` + asset.AssetID + `","transcript":"A clear transcript."}`, `{"language":"en","remove_punctuation":true}`, model, 2},
 		{"subtitles.create", `{"audio_asset_id":"` + asset.AssetID + `","transcript":"A clear transcript."}`, `{"language":"en","granularity":"sentence","group_size":2}`, model, 1},
-		{"audio.speech.generate", `{"text":"<speak>Привет</speak>","voice_id":"` + voices[0].VoiceID + `"}`, `{"language":"ru","text_format":"ssml","sample_rate_hz":48000,"include_timeline":true,"max_duration_seconds":5}`, proxy.ModelNameDictatorSileroRU, 2},
+		{"audio.speech.generate", string(pocketSpeech(narrator.VoiceID, pocketTexts["ru"], "ru").Input), `{"language":"ru","text_format":"plain","sample_rate_hz":24000,"include_timeline":true,"max_duration_seconds":5}`, proxy.ModelNameDictatorPocketTTS, 2},
 		{"audio.voice.extract", `{"audio_asset_id":"` + asset.AssetID + `","transcript":"A clear transcript.","display_name":"My voice","language":"en"}`, `{"model_size":"base","duration_seconds":0.5}`, model, 1},
 	}
 	for _, scenario := range scenarios {
@@ -433,17 +448,20 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 	if extractedID == "" {
 		t.Fatal("extracted voice absent")
 	}
-	_, err = client.CreateMediaOperation(ctx, "extracted-voice-wrong-engine", llmproxyclient.MediaOperationInput{Provider: provider, Model: proxy.ModelNameDictatorSileroRU, Capability: "audio.speech.generate", Input: json.RawMessage(`{"text":"Hello","voice_id":"` + extractedID + `"}`), Controls: json.RawMessage(`{"language":"ru","text_format":"plain","sample_rate_hz":48000}`)})
+	_, err = client.CreateMediaOperation(ctx, "extracted-voice-wrong-engine", llmproxyclient.MediaOperationInput{Provider: provider, Model: proxy.ModelNameDictatorPocketTTS, Capability: "audio.speech.generate", Input: json.RawMessage(`{"text":"Hello","voice_id":"` + extractedID + `"}`), Controls: json.RawMessage(`{"language":"en","text_format":"plain","sample_rate_hz":24000}`)})
 	if httpFailureStatus(err) != http.StatusBadRequest {
-		t.Fatalf("Silero accepted an extracted voice: %v", err)
+		t.Fatalf("Pocket TTS accepted an extracted voice: %v", err)
 	}
-	generated, err := client.CreateMediaOperation(ctx, "extracted-synthesis", llmproxyclient.MediaOperationInput{Provider: provider, Model: proxy.ModelNameDictatorHiggsTTS3, Capability: "audio.speech.generate", Input: json.RawMessage(`{"text":"Hello","voice_id":"` + extractedID + `"}`), Controls: json.RawMessage(`{"language":"en","text_format":"plain","sample_rate_hz":24000}`)})
+	generated, err := client.CreateMediaOperation(ctx, "extracted-synthesis", llmproxyclient.MediaOperationInput{Provider: provider, Model: proxy.ModelNameDictatorHiggsTTS3, Capability: "audio.speech.generate", Input: json.RawMessage(`{"text":"Hello","voice_id":"` + extractedID + `"}`), Controls: json.RawMessage(`{"language":"en","text_format":"plain","sample_rate_hz":48000}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	generated, err = waitForDictatorAcceptanceOperation(t, client, generated.OperationID)
 	if err != nil || generated.State != "succeeded" {
 		t.Fatalf("extracted synthesis=%+v error=%v", generated, err)
+	}
+	if rate := fixture.referenceSpeech.Load().GetAudioFormat().GetSampleRateHz(); rate != 48000 {
+		t.Fatalf("native sample rate=%d", rate)
 	}
 
 	// Restore the durable dispatch state left by a stopped process. The real
@@ -561,7 +579,7 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 	}
 	otherVoicesPage, err := otherClient.GetMediaVoices(ctx, llmproxyclient.MediaVoiceQuery{Provider: provider})
 	otherVoices := otherVoicesPage.Voices
-	if err != nil || len(otherVoices) != 1 || otherVoices[0].VoiceID == voices[0].VoiceID {
+	if err != nil || len(otherVoices) != 4 || presetVoice(t, otherVoices, "ru").VoiceID == narrator.VoiceID {
 		t.Fatalf("other voices=%+v error=%v", otherVoices, err)
 	}
 	if _, err := otherClient.GetMediaVoice(ctx, extractedID); httpFailureStatus(err) != http.StatusNotFound {
@@ -600,7 +618,6 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 	if err != nil || invalidResult.State != "uncertain" || len(invalidResult.Outputs) != 0 {
 		t.Fatalf("invalid provider result=%+v error=%v", invalidResult, err)
 	}
-	fixture.stopped.Delete("private-synthesis")
 	for index, document := range []string{`{`, `null`, `[]`, `{"textSegments":[]}`, `{"textSegments":[{"content":"Hello","end":1}]}`, `{"textSegments":[{"content":"Hello","start":-1,"end":1}]}`, `{"textSegments":[{"content":"Hello","start":2,"end":1}]}`, `{"textSegments":[{"content":"Hello","start":0,"end":1,"file":"/private/path"}]}`} {
 		fixture.timelineOverride.Store(document)
 		invalid, err := client.CreateMediaOperation(ctx, fmt.Sprintf("invalid-timeline-%d", index), llmproxyclient.MediaOperationInput{Provider: provider, Model: scenarios[3].scenarioModel, Capability: scenarios[3].capability, Input: json.RawMessage(scenarios[3].input), Controls: json.RawMessage(scenarios[3].controls)})
@@ -620,8 +637,11 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 		otherFixture.rotatedToken.Store(fields[tokenField])
 		current := accountConnectionExchange(t, router, owner, http.MethodGet, "/connections/"+connection.ID, nil, http.StatusOK)
 		accountConnectionExchange(t, router, owner, http.MethodPut, "/connections/"+connection.ID, map[string]any{"name": "Changed speech server", "provider": provider, "version": current["version"], "fields": fields}, http.StatusOK)
-		for _, staleID := range []string{voices[0].VoiceID, extractedID} {
-			stale, err := client.CreateMediaOperation(ctx, fmt.Sprintf("stale-voice-%d-%s", index, staleID), llmproxyclient.MediaOperationInput{Provider: provider, Model: proxy.ModelNameDictatorSileroRU, Capability: "audio.speech.generate", Input: json.RawMessage(`{"text":"Hello","voice_id":"` + staleID + `"}`), Controls: json.RawMessage(`{"language":"en","text_format":"plain","sample_rate_hz":24000}`)})
+		for name, request := range map[string]llmproxyclient.MediaOperationInput{
+			"narrator": pocketSpeech(narrator.VoiceID, pocketTexts["ru"], "ru"), "extracted": higgsSpeech(extractedID, "Hello", "en"),
+		} {
+			request.Provider = provider
+			stale, err := client.CreateMediaOperation(ctx, fmt.Sprintf("stale-voice-%d-%s", index, name), request)
 			var failure *llmproxyclient.HTTPFailure
 			if !errors.As(err, &failure) || failure.StatusCode() != http.StatusBadRequest {
 				t.Errorf("obsolete voice was not rejected before discovery: operation=%+v error=%v", stale, err)
@@ -629,10 +649,11 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 		}
 		currentVoicesPage, err := client.GetMediaVoices(ctx, llmproxyclient.MediaVoiceQuery{Provider: provider})
 		currentVoices := currentVoicesPage.Voices
-		if err != nil || len(currentVoices) != 1 || currentVoices[0].VoiceID == voices[0].VoiceID {
+		if err != nil || len(currentVoices) != 4 || presetVoice(t, currentVoices, "ru").VoiceID == narrator.VoiceID {
 			t.Fatalf("voices after connection change: %+v error=%v", currentVoices, err)
 		}
-		currentInput := llmproxyclient.MediaOperationInput{Provider: provider, Model: scenarios[3].scenarioModel, Capability: scenarios[3].capability, Input: json.RawMessage(`{"text":"<speak>Привет</speak>","voice_id":"` + currentVoices[0].VoiceID + `"}`), Controls: json.RawMessage(scenarios[3].controls)}
+		narrator = presetVoice(t, currentVoices, "ru")
+		currentInput := llmproxyclient.MediaOperationInput{Provider: provider, Model: scenarios[3].scenarioModel, Capability: scenarios[3].capability, Input: pocketSpeech(narrator.VoiceID, pocketTexts["ru"], "ru").Input, Controls: json.RawMessage(scenarios[3].controls)}
 		currentOperation, err := client.CreateMediaOperation(ctx, fmt.Sprintf("current-voice-%d", index), currentInput)
 		if err != nil {
 			t.Fatal(err)
@@ -641,10 +662,9 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 		if err != nil || currentOperation.State != "succeeded" {
 			t.Fatalf("current voice execution: %+v error=%v", currentOperation, err)
 		}
-		voices = currentVoices
 	}
 
-	validSpeech := llmproxyclient.MediaOperationInput{Provider: provider, Model: scenarios[3].scenarioModel, Capability: scenarios[3].capability, Input: json.RawMessage(`{"text":"<speak>Привет</speak>","voice_id":"` + voices[0].VoiceID + `"}`), Controls: json.RawMessage(scenarios[3].controls)}
+	validSpeech := llmproxyclient.MediaOperationInput{Provider: provider, Model: scenarios[3].scenarioModel, Capability: scenarios[3].capability, Input: pocketSpeech(narrator.VoiceID, pocketTexts["ru"], "ru").Input, Controls: json.RawMessage(scenarios[3].controls)}
 	admissionFailure.Store(true)
 	_, err = client.CreateMediaOperation(ctx, "lost-admission-assignment", validSpeech)
 	admissionFailure.Store(false)
@@ -652,7 +672,7 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 	if !errors.As(err, &failure) || failure.StatusCode() != http.StatusBadRequest {
 		t.Fatalf("lost admission assignment: %v", err)
 	}
-	if err := database.Table("media_voice_records").Where("voice_id = ?", voices[0].VoiceID).Update("provider_voice_reference", `{`).Error; err != nil {
+	if err := database.Table("media_voice_records").Where("voice_id = ?", narrator.VoiceID).Update("provider_voice_reference", `{`).Error; err != nil {
 		t.Fatal(err)
 	}
 	_, err = client.CreateMediaOperation(ctx, "malformed-admission-voice", validSpeech)
@@ -709,17 +729,13 @@ func (fixture *dictatorGRPCFixture) GetRenderSubtitlesJob(_ context.Context, req
 	return &dictator.GetRenderSubtitlesJobResponse{JobId: request.JobId, State: dictator.SubtitleJobState(fixture.jobState(request.JobId)), SrtArtifactId: "private-subtitle-artifact"}, nil
 }
 func (fixture *dictatorGRPCFixture) SubmitSynthesizeSpeechJob(_ context.Context, request *dictator.SynthesizeSpeechRequest) (*dictator.SubmitSynthesizeSpeechJobResponse, error) {
-	if request.SynthesisEngine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU {
-		if request.PresetSpeaker != "baya" || request.TextFormat != dictator.SynthesisTextFormat_SYNTHESIS_TEXT_FORMAT_SSML || request.GetText() != "<speak>Привет</speak>" || request.AudioFormat.SampleRateHz != 48000 || !request.IncludeTimeline || request.MaxDurationSeconds != 5 {
-			return nil, status.Error(codes.InvalidArgument, "wrong preset synthesis controls")
-		}
-	} else if request.SynthesisEngine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3 {
-		if request.SpeakerArtifactId != "private-extracted-sample" || request.SpeakerTranscriptText != "A clear transcript." || request.TextFormat != dictator.SynthesisTextFormat_SYNTHESIS_TEXT_FORMAT_PLAIN_TEXT {
-			return nil, status.Error(codes.InvalidArgument, "wrong extracted synthesis controls")
-		}
-	} else {
+	if request.SynthesisEngine != dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3 {
 		return fixture.narrator.submit(request)
 	}
+	if request.SpeakerArtifactId != "private-extracted-sample" || request.SpeakerTranscriptText != "A clear transcript." || request.TextFormat != dictator.SynthesisTextFormat_SYNTHESIS_TEXT_FORMAT_PLAIN_TEXT {
+		return nil, status.Error(codes.InvalidArgument, "wrong extracted synthesis controls")
+	}
+	fixture.referenceSpeech.Store(request)
 	return &dictator.SubmitSynthesizeSpeechJobResponse{JobId: "private-synthesis", State: dictator.SynthesisJobState_SYNTHESIS_JOB_STATE_QUEUED}, nil
 }
 func (fixture *dictatorGRPCFixture) GetSynthesizeSpeechJob(_ context.Context, request *dictator.GetSynthesizeSpeechJobRequest) (*dictator.GetSynthesizeSpeechJobResponse, error) {
@@ -874,10 +890,10 @@ func TestDictatorRejectsVoiceFromAnotherSynthesisEngine(t *testing.T) {
 	client := newDictatorGatewayAcceptanceClient(t, testfixtures.ProviderCatalog(t), listener.Addr().String(), fixture.token, "false")
 	voicesPage, err := client.GetMediaVoices(t.Context(), llmproxyclient.MediaVoiceQuery{Provider: proxy.ProviderNameDictator})
 	voices := voicesPage.Voices
-	if err != nil || len(voices) != 1 {
+	if err != nil || len(voices) != 4 {
 		t.Fatalf("voices=%v error=%v", voices, err)
 	}
-	_, err = client.CreateMediaOperation(t.Context(), "incompatible-voice", llmproxyclient.MediaOperationInput{Provider: proxy.ProviderNameDictator, Model: proxy.ModelNameDictatorHiggsTTS3, Capability: "audio.speech.generate", Input: json.RawMessage(`{"text":"Hello","voice_id":"` + voices[0].VoiceID + `"}`), Controls: json.RawMessage(`{"language":"ru","text_format":"plain","sample_rate_hz":48000}`)})
+	_, err = client.CreateMediaOperation(t.Context(), "incompatible-voice", llmproxyclient.MediaOperationInput{Provider: proxy.ProviderNameDictator, Model: proxy.ModelNameDictatorHiggsTTS3, Capability: "audio.speech.generate", Input: json.RawMessage(`{"text":"Hello","voice_id":"` + presetVoice(t, voices, "ru").VoiceID + `"}`), Controls: json.RawMessage(`{"language":"ru","text_format":"plain","sample_rate_hz":48000}`)})
 	if httpFailureStatus(err) != http.StatusBadRequest || fixture.submissions.Load() != 0 {
 		t.Fatalf("incompatible voice error=%v submissions=%d", err, fixture.submissions.Load())
 	}
