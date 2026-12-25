@@ -376,6 +376,10 @@ require_fwd = command -v "$(FWD_EXECUTABLE)" >/dev/null 2>&1 || { \
 
 .PHONY: release publish deploy
 
+.PHONY: validate
+validate:
+	@"$(FWD_EXECUTABLE)" app-validate --app-root "$(CURDIR)" </dev/null
+
 release publish deploy:
 	@$(require_fwd)
 	@application_root="$$(git rev-parse --show-toplevel)" || exit $$?; \
