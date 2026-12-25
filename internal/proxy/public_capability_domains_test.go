@@ -50,7 +50,7 @@ func TestPublicCapabilityCatalogProjectsGranularDictatorDomains(t *testing.T) {
 	expectedModels := map[string][]string{
 		"whisper-base":     {"speech", "transcription"},
 		"whisper-large-v3": {"speech", "transcription"},
-		"qwen3-tts":        {"speech"},
+		"higgs-tts-3":      {"speech"},
 		"silero-ru":        {"speech"},
 		"gpt-transcribe":   {"transcription"},
 		"gpt-6.2-sol":      {"image", "text"},

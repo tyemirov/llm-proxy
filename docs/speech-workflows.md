@@ -51,12 +51,12 @@ This extraction request preserves the MediaOps duration control:
 }
 ```
 
-`duration_seconds` must be positive. Omission selects 20 seconds.
+`duration_seconds` must be positive and not more than 28. Omission selects 20 seconds.
 Other speech capabilities reject this control.
 The [OpenAPI contract](openapi.yaml) defines all six operation requests.
 Extraction returns a tenant voice resource through an output asset.
 Use its `voice_id` for subsequent synthesis.
-Use `qwen3-tts` with an extracted reference voice.
+Use `higgs-tts-3` with an [extracted reference voice](#voice-cloning-with-higgs-tts-3).
 Use `silero-ru` with a Silero preset voice.
 Use `pocket-tts` with a [Pocket TTS narrator](#pocket-tts-narration).
 The service rejects a voice from an incompatible synthesis engine before upstream submission.
@@ -147,6 +147,71 @@ The gateway does not start when a saved default, or a queued or running operatio
 Status and asset reads of finished operations continue to work.
 
 `server.dictator_media_operation_workers` sets the number of Dictator operations that run at the same time for all tenants. The shipped value is 1, so the four languages run one after the other.
+
+## Voice Cloning With Higgs TTS 3
+
+The model `higgs-tts-3` reads text with an extracted reference voice. It has no preset voices.
+It replaces `qwen3-tts`. The gateway rejects a new request for `qwen3-tts` with HTTP 422 before it submits a job. A repeated request with the key of a finished operation still returns that operation.
+
+First make a voice with `audio.voice.extract`. Then use its `voice_id`:
+
+```json
+{
+  "capability": "audio.speech.generate",
+  "provider": "dictator",
+  "model": "higgs-tts-3",
+  "input": {
+    "voice_id": "voi_0123456789abcdef0123456789abcdef",
+    "text": "The river was quiet before the storm."
+  },
+  "controls": {
+    "language": "en",
+    "text_format": "plain",
+    "sample_rate_hz": 24000
+  }
+}
+```
+
+The language of the text can differ from the language of the reference recording.
+The gateway rejects these requests with HTTP 400 before it submits a job:
+
+- The voice is not an extracted voice.
+- Dictator does not support `controls.language` for this model. A region is permitted, for example `en-US`.
+- `text_format` is not `plain`, or the text has a `<speak>` root.
+- The text has no letter and no digit.
+- The text contains the control sequence `<|`.
+
+An extraction rejects a transcript that contains `<|`.
+Dictator accepts a reference recording of not more than 30 seconds. An extraction completes the last word and adds a short margin, so the recording can be longer than `duration_seconds`.
+When the recording is longer than 30 seconds, the extraction fails with `provider_error` and makes no voice. Use a smaller `duration_seconds`.
+A voice from an earlier release can have a longer recording. Its speech operations fail with `provider_error`. Extract the voice again.
+
+Dictator loads the model for the first request and unloads it when a different job needs the GPU.
+In the Dictator tests, a short text took approximately 7 seconds with a loaded model and 60 to 95 seconds with a model start.
+`server.media_operation_lifetime_seconds` starts at acceptance and includes the time in the queue. The shipped value is 900 seconds.
+
+### Permitted Use
+
+The [Higgs license](https://huggingface.co/bosonai/higgs-tts-3-4b/blob/main/LICENSE) permits personal experiments and creative works of the service owner.
+It does not permit service operation for other persons. Do not add this model to `hosted.offerings`. A test of the packaged configuration enforces this rule.
+Get explicit consent from each real person before you clone the voice.
+Give this credit with each published work:
+
+> This audio was created with Boson AI's Higgs Audio — https://www.boson.ai/higgs-audio
+
+### Replacement Of Qwen3
+
+At its first start, the new gateway release changes each saved speech default from `qwen3-tts` to `higgs-tts-3`.
+In the same transaction, it changes each extracted Dictator voice to Higgs. The voice ID, reference recording, and transcript do not change.
+The gateway does not start while a `qwen3-tts` operation is queued or running. It never sends such an operation to Higgs.
+An earlier gateway release cannot use the changed database.
+
+1. Wait until the accepted `qwen3-tts` operations finish, or cancel them.
+2. Stop the gateway and make a backup of its database.
+3. Deploy the Dictator release with Higgs TTS 3.
+4. Deploy the gateway release.
+
+To go back to the earlier releases, restore the database backup.
 
 ## MCP
 

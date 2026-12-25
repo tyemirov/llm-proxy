@@ -642,6 +642,7 @@ It also rejects a kind and codec pair without an implemented adapter.
 The current `voices` binding uses `dictator_speech_v1` and the existing tenant voice API.
 Each Dictator voice names its [compatible speech models](provider-voices.md#dictator-voice-models). An offering that is not enabled removes its preset voices from the list.
 The shipped `pocket-tts` offering is enabled. See its [activation order](speech-workflows.md#activation-order). It has no default operation, so `silero-ru` stays the default speech model.
+The `higgs-tts-3` offering accepts only extracted voices and must stay out of `hosted.offerings`. See its [permitted use](speech-workflows.md#permitted-use).
 The `metadata` binding uses `elevenlabs_models`.
 The `quotas` binding uses `elevenlabs_subscription`.
 Both resources use authenticated HTTP GET requests through the same provider connection.

@@ -12,7 +12,7 @@ The test covers these results:
 - Rejection of an invalid upstream credential.
 - Provider capabilities and voice discovery.
 - Transcription, diarization, alignment, and SRT subtitles.
-- Voice extraction and synthesis with the extracted voice.
+- Voice extraction and `higgs-tts-3` synthesis with the extracted voice.
 - Audio, timeline, and result downloads through tenant assets.
 - The same operation identity after a duplicate request.
 - An explicit unavailable-cost reason.

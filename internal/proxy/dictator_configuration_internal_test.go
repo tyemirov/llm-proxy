@@ -64,7 +64,7 @@ func TestDictatorConfiguredSelectors(t *testing.T) {
 	schema := testfixtures.ProviderCatalog(t).Schema()
 	renamed := map[string]string{
 		proxy.ModelNameDictatorWhisperBase: "transcription-replacement",
-		proxy.ModelNameDictatorQwen3TTS:    "extracted-speech-replacement",
+		proxy.ModelNameDictatorHiggsTTS3:   "extracted-speech-replacement",
 		proxy.ModelNameDictatorSileroRU:    "preset-speech-replacement",
 	}
 	for index := range schema.Models {
@@ -150,9 +150,9 @@ func TestDictatorConfiguredSelectors(t *testing.T) {
 func TestDictatorConfiguredEngines(t *testing.T) {
 	for _, test := range []struct{ model, engine string }{
 		{proxy.ModelNameDictatorWhisperBase, "whisper-unknown"},
-		{proxy.ModelNameDictatorQwen3TTS, "unknown-synthesis"},
+		{proxy.ModelNameDictatorHiggsTTS3, "unknown-synthesis"},
 		{proxy.ModelNameDictatorWhisperBase, proxy.ModelNameDictatorSileroRU},
-		{proxy.ModelNameDictatorQwen3TTS, proxy.ModelNameDictatorWhisperBase},
+		{proxy.ModelNameDictatorHiggsTTS3, proxy.ModelNameDictatorWhisperBase},
 	} {
 		t.Run(test.model+"/"+test.engine, func(t *testing.T) {
 			schema := testfixtures.ProviderCatalog(t).Schema()

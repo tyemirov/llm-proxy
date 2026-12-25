@@ -61,8 +61,8 @@ func TestHostedMediaCancellationAuthorityFailuresPreserveFundsAndPermitRetry(t *
 				}
 			}()
 			t.Cleanup(grpcServer.Stop)
-			server, worker, intent := newHostedDictatorUsageFixture(t, database, ModelNameDictatorQwen3TTS, listener.Addr().String())
-			adapterKey := mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorQwen3TTS)
+			server, worker, intent := newHostedDictatorUsageFixture(t, database, ModelNameDictatorHiggsTTS3, listener.Addr().String())
+			adapterKey := mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorHiggsTTS3)
 			adapter := worker.adapters[adapterKey].(*accountDictatorAdapter)
 			var probes atomic.Int64
 			worker.adapters[adapterKey] = hostedMediaCancellationProbe{MediaOperationAdapter: adapter, probe: func(ctx context.Context, request MediaOperationExecutionRequest) {

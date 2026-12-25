@@ -124,7 +124,7 @@ func TestProviderCatalogNumberControlsReachTenantClient(t *testing.T) {
 			continue
 		}
 		for index := range provider.Offerings {
-			if provider.Offerings[index].Model == "qwen3-tts" {
+			if provider.Offerings[index].Model == "higgs-tts-3" {
 				provider.Offerings[index].Controls = append(provider.Offerings[index].Controls, proxy.CatalogControl{ID: "test-decimal", Kind: "number", Minimum: &minimum, Maximum: &maximum})
 			}
 		}
@@ -160,7 +160,7 @@ func TestProviderCatalogNumberControlsReachTenantClient(t *testing.T) {
 	}
 	found := false
 	for _, route := range capabilities.Routes {
-		if route.Provider != "dictator" || route.Model != "qwen3-tts" {
+		if route.Provider != "dictator" || route.Model != "higgs-tts-3" {
 			continue
 		}
 		for _, data := range route.Controls {

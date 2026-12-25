@@ -3,7 +3,7 @@
 These seven files are the Speech v1 contract of [Dictator](https://github.com/tyemirov/dictator).
 
 - Source path: `proto/dictator/speech/v1`
-- Source revision: `c3c05a912e289a1c8fba32d7999d3ebc9bfecaf7`, the value of `SCHEMA_COMMIT` in Dictator's `scripts/generate_grpc_stubs.py`
+- Source revision: `2f45786665c30c039be084ce57df7136a6545625`, the value of `SCHEMA_COMMIT` in Dictator's `scripts/generate_grpc_stubs.py`
 - Generated Go package: `internal/dictatorspeech`
 
 Dictator owns these files. Do not edit them here.

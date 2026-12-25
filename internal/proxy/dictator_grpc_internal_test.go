@@ -243,19 +243,20 @@ func TestDictatorVoiceDiscoveryListsOfferedEngines(t *testing.T) {
 		}
 		return voice
 	}
-	const silero, qwen3, unspecified, unoffered = dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU, dictator.SynthesisEngine_SYNTHESIS_ENGINE_QWEN3, dictator.SynthesisEngine_SYNTHESIS_ENGINE_UNSPECIFIED, dictator.SynthesisEngine(99)
+	const silero, higgs, unspecified, unoffered = dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU, dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3, dictator.SynthesisEngine_SYNTHESIS_ENGINE_UNSPECIFIED, dictator.SynthesisEngine(99)
 	for _, scenario := range []struct {
 		name     string
 		voices   []*dictator.SynthesisVoice
 		listed   []string
 		rejected bool
 	}{
-		{name: "engines without an offering do not hide offered presets", voices: []*dictator.SynthesisVoice{{VoiceId: "baya", DisplayName: "Baya", SynthesisEngine: silero}, {VoiceId: "narrator", DisplayName: "Narrator", SynthesisEngine: unoffered}, {VoiceId: "vivian", DisplayName: "Vivian", SynthesisEngine: qwen3}}, listed: []string{"Baya", "Vivian"}},
+		{name: "engines without an offering do not hide offered presets", voices: []*dictator.SynthesisVoice{{VoiceId: "baya", DisplayName: "Baya", SynthesisEngine: silero}, {VoiceId: "narrator", DisplayName: "Narrator", SynthesisEngine: unoffered}, {VoiceId: "xenia", DisplayName: "Xenia", SynthesisEngine: silero}}, listed: []string{"Baya", "Xenia"}},
+		{name: "Higgs TTS 3 has no presets", voices: []*dictator.SynthesisVoice{{VoiceId: "clone", DisplayName: "Clone", SynthesisEngine: higgs}, {VoiceId: "baya", DisplayName: "Baya", SynthesisEngine: silero}}, listed: []string{"Baya"}},
 		{name: "only engines without an offering", voices: []*dictator.SynthesisVoice{{VoiceId: "narrator", DisplayName: "Narrator", SynthesisEngine: unoffered}}},
-		{name: "voices that require reference audio are not presets", voices: []*dictator.SynthesisVoice{{VoiceId: "clone", SynthesisEngine: qwen3, RequiresReferenceAudio: true}}},
+		{name: "voices that require reference audio are not presets", voices: []*dictator.SynthesisVoice{{VoiceId: "clone", SynthesisEngine: higgs, RequiresReferenceAudio: true}}},
 		{name: "an unspecified engine is malformed", voices: []*dictator.SynthesisVoice{{VoiceId: "baya", SynthesisEngine: silero}, {VoiceId: "unknown", SynthesisEngine: unspecified}}, rejected: true},
 		{name: "a missing voice identifier is malformed", voices: []*dictator.SynthesisVoice{{SynthesisEngine: silero}}, rejected: true},
-		{name: "a missing voice identifier is malformed with reference audio", voices: []*dictator.SynthesisVoice{{SynthesisEngine: qwen3, RequiresReferenceAudio: true}}, rejected: true},
+		{name: "a missing voice identifier is malformed with reference audio", voices: []*dictator.SynthesisVoice{{SynthesisEngine: higgs, RequiresReferenceAudio: true}}, rejected: true},
 		{name: "an unspecified engine is malformed with reference audio", voices: []*dictator.SynthesisVoice{{VoiceId: "clone", SynthesisEngine: unspecified, RequiresReferenceAudio: true}}, rejected: true},
 		{name: "one narrator per language", voices: []*dictator.SynthesisVoice{narrator("en", nil), narrator("fr", nil), narrator("es", nil), narrator("ru", nil)}, listed: []string{"Narrator en", "Narrator fr", "Narrator es", "Narrator ru"}},
 		{name: "other narrators and languages are not offered", voices: []*dictator.SynthesisVoice{narrator("en", nil), narrator("de", nil), narrator("fr", func(voice *dictator.SynthesisVoice) { voice.VoiceId = "storyteller" })}, listed: []string{"Narrator en"}},

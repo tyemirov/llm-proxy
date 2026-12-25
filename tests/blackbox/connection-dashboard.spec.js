@@ -120,10 +120,10 @@ test('account connection dashboard verifies provider connections, links Social T
   expect((await (await transcriptionSave).json()).tenant.defaults).toMatchObject({transcription_provider:'dictator',transcription_model:'whisper-base'});
   await expect(dashboard).toHaveAttribute('aria-busy','false');
   await selectModelTask(dashboard,'speech_generation');
-  await dashboard.locator('[data-model="qwen3-tts"]').click();
+  await dashboard.locator('[data-model="higgs-tts-3"]').click();
   const speechSave=page.waitForResponse(defaultsSaved);
   await dashboard.getByRole('button',{name:'Use as default',exact:true}).click();
-  expect((await (await speechSave).json()).tenant.defaults).toMatchObject({speech_provider:'dictator',speech_model:'qwen3-tts',transcription_provider:'dictator',transcription_model:'whisper-base'});
+  expect((await (await speechSave).json()).tenant.defaults).toMatchObject({speech_provider:'dictator',speech_model:'higgs-tts-3',transcription_provider:'dictator',transcription_model:'whisper-base'});
   await expect(dashboard).toHaveAttribute('aria-busy','false');
 
   await dashboard.locator('[data-tenant]').filter({hasText:'Default'}).click();

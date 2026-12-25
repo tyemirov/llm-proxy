@@ -58,7 +58,7 @@ The field lists the speech models that the tenant can use with the voice:
 | --- | --- | --- |
 | Pocket TTS narrator | `en`, `es`, `fr`, or `ru` | `["pocket-tts"]` |
 | Silero preset | `ru` | `["silero-ru"]` |
-| Extracted voice | The language of the recording | `["qwen3-tts"]` |
+| Extracted voice | The language of the recording | `["higgs-tts-3"]` |
 
 The gateway uses only enabled provider offerings. A hosted tenant sees only the models of its grant.
 A preset without a compatible model is not in the list, and its detail read returns `404`.

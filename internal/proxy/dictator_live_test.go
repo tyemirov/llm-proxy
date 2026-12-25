@@ -113,14 +113,14 @@ func dictatorAcceptanceRoutes(t *testing.T, catalog *proxy.ProviderCatalog, adve
 		for _, operation := range offering.DefaultOperations {
 			defaults[operation] = offering.Model
 		}
-		// The extracted English reference requires Qwen even when preset
+		// The extracted English reference requires Higgs TTS 3 even when preset
 		// synthesis is the provider's default.
-		if offering.ProviderModel == proxy.ModelNameDictatorQwen3TTS {
+		if offering.ProviderModel == proxy.ModelNameDictatorHiggsTTS3 {
 			synthesis = offering.Model
 		}
 	}
 	if synthesis == "" {
-		t.Fatal("English reference voice acceptance requires a configured Dictator Qwen synthesis offering")
+		t.Fatal("English reference voice acceptance requires a configured Dictator Higgs TTS 3 synthesis offering")
 	}
 	routes := map[string]string{
 		llmproxycontract.MediaCapabilityAudioTranscribe:     defaults[proxy.ModelOperationAudioTranscription],

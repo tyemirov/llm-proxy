@@ -44,8 +44,8 @@ func TestHostedDictatorRecoveryRejectsUploadWithoutRepeatingPaidWork(t *testing.
 		}
 	}()
 	t.Cleanup(native.Stop)
-	server, worker, intent := newHostedDictatorUsageFixture(t, database, ModelNameDictatorQwen3TTS, listener.Addr().String())
-	key := mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorQwen3TTS)
+	server, worker, intent := newHostedDictatorUsageFixture(t, database, ModelNameDictatorHiggsTTS3, listener.Addr().String())
+	key := mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorHiggsTTS3)
 	adapter := worker.adapters[key].(*accountDictatorAdapter)
 	var probes atomic.Int64
 	worker.adapters[key] = hostedMediaRecoveryProbe{MediaOperationAdapter: adapter, probe: func(ctx context.Context, request MediaOperationExecutionRequest) {

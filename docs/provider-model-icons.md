@@ -61,7 +61,7 @@ Versions, reasoning levels, and capabilities do not receive separate brand artwo
 | `gpt-6`, `gpt-5`, `gpt-oss`, `gpt-transcribe`, `whisper` | OpenAI Blossom | `openai.svg` |
 | `ernie-5` | Baidu paw | `baidu-color.svg` |
 | `deepseek-v3`, `deepseek-v4`, `deepseek-r1` | DeepSeek whale | `deepseek-color.svg` |
-| `qwen`, `qwen3-8`, `qwen3` | Qwen symbol | `qwen-color.svg` |
+| `qwen`, `qwen3-8` | Qwen symbol | `qwen-color.svg` |
 | `kimi-k3`, `kimi-k3-1` | Kimi symbol | `kimi-color.svg` |
 | `minimax-m2`, `minimax-m3`, `minimax-m3-1` | MiniMax symbol | `minimax-color.svg` |
 | `sensevoice` | Explicit text-only presentation | No verified small logo |
@@ -71,7 +71,7 @@ Versions, reasoning levels, and capabilities do not receive separate brand artwo
 | `muse-ember`, `muse-spark`, `muse-voice`, `muse-wonder` | Meta infinity symbol | `meta-color.svg` |
 | `grok`, `grok-imagine` | Grok symbol | `grok.svg` |
 | `xai-stt` | xAI symbol | `xai.svg` |
-| `silero`, `pocket-tts` | Explicit text-only presentation | No verified small logo |
+| `silero`, `pocket-tts`, `higgs` | Explicit text-only presentation | No verified small logo |
 | `reve` | Explicit text-only presentation | No reviewed logo asset |
 | `jev` | Explicit text-only presentation | No reviewed logo asset |
 
