@@ -440,9 +440,9 @@ families:
       publisher: openai
       label: Whisper
       weight_access: open_weights
-    - id: qwen3
+    - id: higgs
       publisher: mprlab
-      label: Qwen3 TTS
+      label: Higgs TTS 3
       weight_access: open_weights
     - id: silero
       publisher: mprlab
@@ -1292,11 +1292,11 @@ models:
         - subtitle_creation
         - voice_extraction
       media_inputs: []
-    - id: qwen3-tts
+    - id: higgs-tts-3
       enabled: true
       publisher: mprlab
-      family: qwen3
-      version: qwen3-tts
+      family: higgs
+      version: higgs-tts-3
       operations:
         - speech_generation
       media_inputs: []
@@ -8946,9 +8946,9 @@ providers:
               unavailable_reason: Dictator server prices are not available from the provider contract.
               source: https://github.com/tyemirov/dictator
               last_verified: '2026-09-10'
-        - model: qwen3-tts
-          created: 1788998400
-          upstream_model: qwen3-tts
+        - model: higgs-tts-3
+          created: 1798156800
+          upstream_model: higgs-tts-3
           transport: speech
           operations:
             - speech_generation
@@ -8958,7 +8958,7 @@ providers:
               available: false
               unavailable_reason: Dictator server prices are not available from the provider contract.
               source: https://github.com/tyemirov/dictator
-              last_verified: '2026-09-10'
+              last_verified: '2026-12-25'
         - model: silero-ru
           created: 1788998400
           upstream_model: silero-ru

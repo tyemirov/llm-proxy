@@ -82,7 +82,14 @@ type dictatorCanonicalInput struct {
 	Language     string `json:"language,omitempty"`
 }
 
-const dictatorExtractionDurationSeconds = 20
+const (
+	dictatorExtractionDurationSeconds = 20
+	// Dictator completes the last word and adds a short margin, so the sample can
+	// be longer than the requested duration.
+	dictatorExtractionMaximumSeconds = 28
+	// Higgs TTS 3 rejects a longer reference recording.
+	dictatorReferenceMaximumSeconds = 30
+)
 
 type dictatorCanonicalControls struct {
 	DurationSeconds     *float64 `json:"duration_seconds,omitempty"`
@@ -359,7 +366,7 @@ func validateDictatorOperation(upstreamModel string, capability string, rawInput
 			return input, controls, errMediaOperationInvalid
 		}
 	case llmproxycontract.MediaCapabilityAudioVoiceExtract:
-		if controls.DurationSeconds == nil || *controls.DurationSeconds <= 0 || !validAudio || input.Transcript == "" || input.Text != "" || input.VoiceID != "" || input.DisplayName == "" || input.Language == "" || controls.Language != "" || controls.DetectLanguage || controls.RemovePunctuation || controls.Granularity != "" || controls.GroupSize != 0 || controls.UtteranceGapSeconds != nil || controls.TextFormat != "" || controls.SampleRateHz != 0 || controls.MaxDurationSeconds != 0 || controls.IncludeTimeline {
+		if controls.DurationSeconds == nil || *controls.DurationSeconds <= 0 || *controls.DurationSeconds > dictatorExtractionMaximumSeconds || !validAudio || input.Transcript == "" || hasDictatorControlToken(input.Transcript) || input.Text != "" || input.VoiceID != "" || input.DisplayName == "" || input.Language == "" || controls.Language != "" || controls.DetectLanguage || controls.RemovePunctuation || controls.Granularity != "" || controls.GroupSize != 0 || controls.UtteranceGapSeconds != nil || controls.TextFormat != "" || controls.SampleRateHz != 0 || controls.MaxDurationSeconds != 0 || controls.IncludeTimeline {
 			return input, controls, errMediaOperationInvalid
 		}
 	}

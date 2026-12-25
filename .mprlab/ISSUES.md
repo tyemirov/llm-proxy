@@ -3308,6 +3308,41 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [x] [I391] (P1) {I011@Dictator} Replace the Dictator model `qwen3-tts` with Higgs TTS 3.
+  Goal:
+  The owner can use Higgs for voice cloning through the gateway after Dictator removes Qwen3.
+  Dictator F007 is the umbrella for this work. Dictator I012 releases and deploys the two services.
+  Context:
+  - Dictator F006 adds `SYNTHESIS_ENGINE_HIGGS_TTS3 = 3`. Dictator I011 removes `SYNTHESIS_ENGINE_QWEN3 = 1`.
+  - Each extracted voice has a private reference that contains the Qwen3 engine value.
+  - The Higgs license does not permit service operation for other persons. The owner confirmed that only the owner uses voice cloning.
+  Requirements:
+  - Pin the Speech v1 schemas at the `SCHEMA_COMMIT` revision that Dictator I011 records. Generate the Go bindings again.
+  - Add the model `higgs-tts-3` under provider `dictator` for `speech_generation`. Remove `qwen3-tts` from the catalog, code, tests, and documents.
+  - Keep `silero-ru` as the default speech model.
+  - Keep the offering out of `hosted.offerings`. Add a test that fails if a hosted scope contains it. Apply this limit to F132 also.
+  - Migrate the engine value in each stored extracted voice. Keep each public `voi_` ID, reference artifact, and transcript.
+  - Migrate each saved tenant default from `qwen3-tts` to `higgs-tts-3`.
+  - Return `["higgs-tts-3"]` in `compatible_models` for extracted voices.
+  - Accept only the languages and text format that Dictator F006 accepts.
+  - Confirm that the operation deadline permits a Higgs start of 95 seconds and the time in the Dictator queue.
+  - Finish or cancel each accepted Qwen3 operation before the deployment. Do not send it to Higgs.
+  - Add the credit text from the Dictator file `.mprlab/HIGGS_TTS3_ADOPTION.md` to the speech guide.
+  Deliverables:
+  - Catalog, adapter, bindings, migration, tests, OpenAPI, and document updates.
+  Validation:
+  - Run `make test-dictator` and the hosted voice tests.
+  - Verify the migration with a database that contains extracted voices and saved defaults from the current release.
+  - Verify that a request for `qwen3-tts` fails before provider dispatch.
+  - Verify that the Pocket TTS and Silero tests pass without changes to their expected results.
+  Resolution (2026-12-25):
+  - The catalog, adapter, bindings, OpenAPI, SDK profiles, and documents use `higgs-tts-3`. The `model_replacements` record moves saved defaults and stops the start while a `qwen3-tts` operation is queued or running.
+  - The same startup transaction changes the engine of each extracted voice. A database that release `v1.12.46` created kept its voice ID, reference recording, and transcript. Only the engine, the saved default, and the replacement record changed.
+  - The gateway limits `duration_seconds` to 28 and rejects a sample longer than 30 seconds, because Higgs does not accept a longer reference.
+  - The operation lifetime of 900 seconds permits a start of 95 seconds. It includes the queue time, and the shipped configuration runs one Dictator operation at a time.
+  - An earlier release cannot use the changed database. Dictator I012 makes a backup before the deployment.
+  Validation: `make test-dictator`, the hosted voice, speech, and usage tests, the catalog, management, OpenAPI, and client contract tests, and the affected browser tests pass. The live service was not part of these tests.
+
 - [x] [I390] (P1) {F137} Enable the Pocket TTS offering in the shipped provider catalog.
   Evidence (2026-12-23): Gateway `v1.12.44` and a Dictator release with Pocket TTS run in production. `make test-dictator-pocket-live` passed in the four languages against the production Dictator service.
   Requirements:
@@ -6119,6 +6154,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Keep customer-owned provider connections separate from prepaid provider access.
   - Keep access in force across catalog revisions. Each hosted access grant now authorizes requests only under the catalog revision that created it.
   - Let the tenant choose the default text model of a prepaid connection from the enabled offerings. Do not preselect a catalog default that is not an enabled offering; the `anthropic`, `dashscope`, `moonshot`, and `meta` catalog defaults are not enabled offerings.
+  - Keep `dictator/higgs-tts-3` out of the enabled offerings (I391). Its license does not permit service operation for other persons.
   - Update the pricing page, the Terms of Service, and `docs/hosted-billing.md`.
   Review: This change moves an authorization boundary. Obtain an independent architect review of the design before implementation.
   Validation:

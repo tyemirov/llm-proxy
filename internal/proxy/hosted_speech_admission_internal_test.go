@@ -33,7 +33,11 @@ type hostedSpeechUpstream struct {
 
 func (upstream *hostedSpeechUpstream) SubmitSynthesizeSpeechJob(_ context.Context, request *dictator.SynthesizeSpeechRequest) (*dictator.SubmitSynthesizeSpeechJobResponse, error) {
 	upstream.submissions.Add(1)
-	if request.GetText() != "A short message." || request.PresetSpeaker != "native-preset" {
+	voiced := request.PresetSpeaker == "native-preset" && request.SpeakerArtifactId == ""
+	if request.SynthesisEngine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3 {
+		voiced = request.PresetSpeaker == "" && request.SpeakerArtifactId == "native-sample" && request.SpeakerTranscriptText == "Sample words."
+	}
+	if request.GetText() != "A short message." || !voiced {
 		return nil, fmt.Errorf("unexpected speech request")
 	}
 	return &dictator.SubmitSynthesizeSpeechJobResponse{JobId: "native-speech-job", State: dictator.SynthesisJobState_SYNTHESIS_JOB_STATE_QUEUED}, nil
@@ -120,12 +124,12 @@ func testHostedSpeechAuthority(t *testing.T, transition string) {
 	server, service := newHostedMediaAdmissionHTTPServer(t, database)
 	imageAdapter := service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, "openai", "gpt-image-2")].(*imageGenerationAdapter)
 	provider := service.providers.definitions[ProviderNameDictator]
-	offering, err := service.catalog.ResolveOffering(ProviderNameDictator, ModelNameDictatorQwen3TTS)
+	offering, err := service.catalog.ResolveOffering(ProviderNameDictator, ModelNameDictatorHiggsTTS3)
 	if err != nil {
 		t.Fatal(err)
 	}
-	imageAdapter.tenants.prepaid[ProviderNameDictator] = []prepaidOffering{{Model: ModelNameDictatorQwen3TTS, Operations: []string{ModelOperationSpeechGeneration}}}
-	service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorQwen3TTS)] = &accountDictatorAdapter{provider: ProviderNameDictator, upstreamModel: offering.ProviderModel, model: ModelNameDictatorQwen3TTS, transport: provider.transports[offering.Transport], tenants: imageAdapter.tenants, store: service.store, assets: service.assets}
+	imageAdapter.tenants.prepaid[ProviderNameDictator] = []prepaidOffering{{Model: ModelNameDictatorHiggsTTS3, Operations: []string{ModelOperationSpeechGeneration}}}
+	service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorHiggsTTS3)] = &accountDictatorAdapter{provider: ProviderNameDictator, upstreamModel: offering.ProviderModel, model: ModelNameDictatorHiggsTTS3, transport: provider.transports[offering.Transport], tenants: imageAdapter.tenants, store: service.store, assets: service.assets}
 	fields := map[string]string{dictatorAddressField: listener.Addr().String(), dictatorTokenField: "hosted-speech-secret", dictatorTLSField: "false"}
 	encrypted, err := imageAdapter.tenants.providerKeyCipher.encryptConnection(rand.Reader, platformCredentialReference("platform-speech", 1), ProviderNameDictator, dictatorTokenField, fields[dictatorTokenField])
 	if err != nil {
@@ -150,11 +154,11 @@ func testHostedSpeechAuthority(t *testing.T, transition string) {
 		}
 	}
 	authority := "platform-speech:" + mediaSHA256Hex([]byte(listener.Addr().String()+"\x00hosted-speech-secret\x00false"))
-	reference, err := json.Marshal(dictatorVoiceReference{Binding: authority, Engine: dictator.SynthesisEngine_SYNTHESIS_ENGINE_QWEN3, Preset: "native-preset"})
+	reference, err := json.Marshal(dictatorVoiceReference{Binding: authority, Engine: dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3, Artifact: "native-sample", Transcript: "Sample words."})
 	if err != nil {
 		t.Fatal(err)
 	}
-	voice, err := persistMediaVoice(database.database, "managed-first", ProviderNameDictator, MediaVoiceProviderRecord{Authority: authority, Provider: ProviderNameDictator, Mode: MediaVoiceModePreset, DisplayName: "Speech voice", SampleRates: []int{24000}, DefaultSampleRate: 24000, ProviderVoiceReference: string(reference)}, now)
+	voice, err := persistMediaVoice(database.database, "managed-first", ProviderNameDictator, MediaVoiceProviderRecord{Authority: authority, Provider: ProviderNameDictator, Model: ModelNameDictatorWhisperBase, Mode: MediaVoiceModeExtracted, Language: "en", DisplayName: "Speech voice", SampleRates: []int{24000}, DefaultSampleRate: 24000, ProviderVoiceReference: string(reference)}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +170,7 @@ func testHostedSpeechAuthority(t *testing.T, transition string) {
 		reservations.Add(1)
 		return nil
 	}
-	intent := fmt.Sprintf(`{"capability":"audio.speech.generate","provider":"dictator","model":"qwen3-tts","input":{"text":"A short message.","voice_id":%q},"controls":{"language":"en","text_format":"plain","sample_rate_hz":24000}}`, voice.VoiceID)
+	intent := fmt.Sprintf(`{"capability":"audio.speech.generate","provider":"dictator","model":"higgs-tts-3","input":{"text":"A short message.","voice_id":%q},"controls":{"language":"en","text_format":"plain","sample_rate_hz":24000}}`, voice.VoiceID)
 	for _, invalid := range []struct{ field, value string }{
 		{"tenant_id", "managed-second"}, {"provider", "elevenlabs"}, {"authority", "other-platform"},
 	} {
@@ -218,7 +222,7 @@ func testHostedSpeechAuthority(t *testing.T, transition string) {
 				t.Fatal(err)
 			}
 			if transition == "resubmit" {
-				key := mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorQwen3TTS)
+				key := mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorHiggsTTS3)
 				service.adapters[key] = hostedSpeechInvalidRecovery{MediaOperationAdapter: service.adapters[key]}
 				wantState, wantJournal = MediaOperationStateUncertain, string(journalRequestUncertain)
 			}
@@ -253,7 +257,7 @@ func testHostedSpeechAuthority(t *testing.T, transition string) {
 		return
 	}
 	if transition != "" {
-		key := mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorQwen3TTS)
+		key := mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorHiggsTTS3)
 		service.adapters[key] = hostedSpeechExecutionHook{MediaOperationAdapter: service.adapters[key], before: func(request MediaOperationExecutionRequest) {
 			var err error
 			if transition == "revoked" {
@@ -320,7 +324,7 @@ func testHostedSpeechAuthority(t *testing.T, transition string) {
 	}
 	hostedSpeechHTTP(t, server, "speech-intent", strings.Replace(intent, "A short message.", "Changed.", 1), http.StatusConflict)
 	hostedSpeechHTTP(t, server, "rotated-voice", intent, http.StatusBadRequest)
-	adapterKey := mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorQwen3TTS)
+	adapterKey := mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, ModelNameDictatorHiggsTTS3)
 	adapter := service.adapters[adapterKey]
 	for _, change := range []string{"rotate", "revoke"} {
 		if err := database.database.Model(&managedPlatformConnectionRecord{}).Where("id = ?", "platform-speech").Update("version", 1).Error; err != nil {

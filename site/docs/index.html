@@ -11,7 +11,7 @@
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/docs/">
     <meta name="twitter:card" content="summary">
-    <meta name="openapi-source-sha256" content="50c5eb448cd58f7d422fd3218ca5d17b1d3597fe884784b65e0e78ef943ed61e">
+    <meta name="openapi-source-sha256" content="621be2d39756d00356d215b6cc1a5a81a0de24b6dcf6a86b792e8b8507cd5436">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css?v=20261204referencefixes">
     <script type="module" src="/assets/llm-proxy/js/ui/apiReference.js?v=20261204referencefixes"></script>
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="50c5eb448cd58f7d422fd3218ca5d17b1d3597fe884784b65e0e78ef943ed61e">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="621be2d39756d00356d215b6cc1a5a81a0de24b6dcf6a86b792e8b8507cd5436">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -4727,7 +4727,7 @@ repeated values and unsupported routes return HTTP 400 before dispatch.
         <section id="openapi-yaml" aria-labelledby="openapi-yaml-title">
           <h2 id="openapi-yaml-title">Canonical OpenAPI source</h2>
           <p>The sole canonical wire contract for llm-proxy-owned proxy, browser configuration, and management endpoints. Each configured text model owns one explicit upstream wire contract and execution lifecycle. GET /v1/models?operation=text returns the capabilities, reasoning efforts, and output token limit for each eligible route in llm_proxy_text_offering. GET /v1/models?operation=dictation lists the available transcription routes. Gemini processes file dictation through synchronous Interactions. The filename extension selects a supported audio MIME type. An unsupported extension returns HTTP 400 with invalid_audio_input. The upload byte limit applies. Gemini enforces its one-hour audio duration limit. Background OpenAI Responses and background Gemini Interactions use pollable resources. OpenAI-compatible Chat Completions and Anthropic Messages complete synchronously. Generation responses are synchronous by default. A hosted duplicate can return an active receipt. The proxy does not expose provider resource identifiers. For customer-owned credentials, OpenAI resource ids remain in memory only. The adapter does not cancel or delete stored Responses. The OpenAI account retention policy applies. For hosted work, the journal keeps private provider resource identifiers. For customer-owned credentials, background Gemini interaction ids are request-local. The adapter cancels active resources and deletes every stored interaction on exit. Each Gemini Interactions route rejects assistant history before provider dispatch. An incomplete Gemini response returns a provider error without replay. TAuth-owned endpoints are outside this contract. Contributors must update this document in the same change as any owned handler or bundled-client wire change.</p>
-          <p>Source SHA-256 <code>50c5eb448cd58f7d422fd3218ca5d17b1d3597fe884784b65e0e78ef943ed61e</code></p>
+          <p>Source SHA-256 <code>621be2d39756d00356d215b6cc1a5a81a0de24b6dcf6a86b792e8b8507cd5436</code></p>
           <pre class="api-schema-source" tabindex="0"><code>openapi: 3.1.0
 info:
   title: LLM Proxy HTTP API
@@ -16365,9 +16365,13 @@ components:
               properties:
                 text:
                   type: string
+                  description: &gt;-
+                    The models `pocket-tts` and `higgs-tts-3` require at least one letter or digit.
+                    The model `higgs-tts-3` rejects text that contains `&lt;|`.
                   minLength: 1
                 voice_id:
                   type: string
+                  description: The `compatible_models` field of the voice must contain the selected model.
                   pattern: ^voi_[0-9a-f]{32}$
             controls:
               type: object
@@ -16376,11 +16380,13 @@ components:
               properties:
                 language:
                   type: string
-                  description: The model `pocket-tts` requires the language of the selected voice.
+                  description: &gt;-
+                    The model `pocket-tts` requires the language of the selected voice.
+                    The model `higgs-tts-3` requires a language that Dictator supports, for example `en` or `pt-BR`.
                   minLength: 1
                 text_format:
                   type: string
-                  description: The model `pocket-tts` accepts only `plain`.
+                  description: The models `pocket-tts` and `higgs-tts-3` accept only `plain`.
                   enum: [plain, ssml]
                 sample_rate_hz:
                   type: integer
@@ -16410,6 +16416,7 @@ components:
                   pattern: ^ast_[0-9a-f]{32}$
                 transcript:
                   type: string
+                  description: The exact words of the recording. Text that contains `&lt;|` is rejected.
                   minLength: 1
                 display_name:
                   type: string
@@ -16424,6 +16431,7 @@ components:
                 duration_seconds:
                   type: number
                   exclusiveMinimum: 0
+                  maximum: 28
                   default: 20
                 model_size:
                   type: string

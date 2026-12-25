@@ -64,7 +64,7 @@ func TestHostedDictatorUsagePrecedesArtifactTransfer(t *testing.T) {
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			database, _, management, _ := newHostedRatingFixture(t)
-			model := ModelNameDictatorQwen3TTS
+			model := ModelNameDictatorHiggsTTS3
 			if scenario.name == "silero" {
 				model = "silero-ru"
 			}
@@ -189,8 +189,14 @@ func newHostedDictatorUsageFixture(t *testing.T, database *gormManagedTenantData
 	service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityAudioSpeechGenerate, ProviderNameDictator, model)] = &accountDictatorAdapter{provider: ProviderNameDictator, upstreamModel: offering.ProviderModel, model: model, transport: provider.transports[offering.Transport], tenants: imageAdapter.tenants, store: service.store, assets: service.assets}
 	engine, _ := dictatorSynthesisEngineForModel(offering.ProviderModel)
 	authority := "platform-voices:" + mediaSHA256Hex([]byte(endpoint+"\x00hosted-duration-secret\x00false"))
-	reference, _ := json.Marshal(dictatorVoiceReference{Binding: authority, Engine: engine, Preset: "native-preset"})
-	voice, err := persistMediaVoice(database.database, "managed-first", ProviderNameDictator, MediaVoiceProviderRecord{Authority: authority, Provider: ProviderNameDictator, Mode: MediaVoiceModePreset, DisplayName: "Duration", SampleRates: []int{24000}, DefaultSampleRate: 24000, ProviderVoiceReference: string(reference)}, service.store.now())
+	native, record := dictatorVoiceReference{Binding: authority, Engine: engine, Preset: "native-preset"}, MediaVoiceProviderRecord{Mode: MediaVoiceModePreset}
+	if engine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3 {
+		native, record = dictatorVoiceReference{Binding: authority, Engine: engine, Artifact: "native-sample", Transcript: "Sample words."}, MediaVoiceProviderRecord{Mode: MediaVoiceModeExtracted, Model: ModelNameDictatorWhisperBase, Language: "en"}
+	}
+	reference, _ := json.Marshal(native)
+	record.Authority, record.Provider, record.DisplayName, record.ProviderVoiceReference = authority, ProviderNameDictator, "Duration", string(reference)
+	record.SampleRates, record.DefaultSampleRate = []int{24000}, 24000
+	voice, err := persistMediaVoice(database.database, "managed-first", ProviderNameDictator, record, service.store.now())
 	if err != nil {
 		t.Fatal(err)
 	}

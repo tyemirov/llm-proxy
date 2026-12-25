@@ -11635,9 +11635,13 @@ components:
               properties:
                 text:
                   type: string
+                  description: >-
+                    The models `pocket-tts` and `higgs-tts-3` require at least one letter or digit.
+                    The model `higgs-tts-3` rejects text that contains `<|`.
                   minLength: 1
                 voice_id:
                   type: string
+                  description: The `compatible_models` field of the voice must contain the selected model.
                   pattern: ^voi_[0-9a-f]{32}$
             controls:
               type: object
@@ -11646,11 +11650,13 @@ components:
               properties:
                 language:
                   type: string
-                  description: The model `pocket-tts` requires the language of the selected voice.
+                  description: >-
+                    The model `pocket-tts` requires the language of the selected voice.
+                    The model `higgs-tts-3` requires a language that Dictator supports, for example `en` or `pt-BR`.
                   minLength: 1
                 text_format:
                   type: string
-                  description: The model `pocket-tts` accepts only `plain`.
+                  description: The models `pocket-tts` and `higgs-tts-3` accept only `plain`.
                   enum: [plain, ssml]
                 sample_rate_hz:
                   type: integer
@@ -11680,6 +11686,7 @@ components:
                   pattern: ^ast_[0-9a-f]{32}$
                 transcript:
                   type: string
+                  description: The exact words of the recording. Text that contains `<|` is rejected.
                   minLength: 1
                 display_name:
                   type: string
@@ -11694,6 +11701,7 @@ components:
                 duration_seconds:
                   type: number
                   exclusiveMinimum: 0
+                  maximum: 28
                   default: 20
                 model_size:
                   type: string

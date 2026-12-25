@@ -25,24 +25,23 @@ type SynthesisEngine int32
 
 const (
 	SynthesisEngine_SYNTHESIS_ENGINE_UNSPECIFIED SynthesisEngine = 0
-	SynthesisEngine_SYNTHESIS_ENGINE_QWEN3       SynthesisEngine = 1
 	SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU   SynthesisEngine = 2
-	// Value 3 is kept for Higgs TTS 3.
-	SynthesisEngine_SYNTHESIS_ENGINE_POCKET_TTS SynthesisEngine = 4
+	SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3  SynthesisEngine = 3
+	SynthesisEngine_SYNTHESIS_ENGINE_POCKET_TTS  SynthesisEngine = 4
 )
 
 // Enum value maps for SynthesisEngine.
 var (
 	SynthesisEngine_name = map[int32]string{
 		0: "SYNTHESIS_ENGINE_UNSPECIFIED",
-		1: "SYNTHESIS_ENGINE_QWEN3",
 		2: "SYNTHESIS_ENGINE_SILERO_RU",
+		3: "SYNTHESIS_ENGINE_HIGGS_TTS3",
 		4: "SYNTHESIS_ENGINE_POCKET_TTS",
 	}
 	SynthesisEngine_value = map[string]int32{
 		"SYNTHESIS_ENGINE_UNSPECIFIED": 0,
-		"SYNTHESIS_ENGINE_QWEN3":       1,
 		"SYNTHESIS_ENGINE_SILERO_RU":   2,
+		"SYNTHESIS_ENGINE_HIGGS_TTS3":  3,
 		"SYNTHESIS_ENGINE_POCKET_TTS":  4,
 	}
 )
@@ -1660,12 +1659,12 @@ const file_dictator_speech_v1_voice_proto_rawDesc = "" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\"w\n" +
 	"!CancelSynthesizeSpeechJobResponse\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12;\n" +
-	"\x05state\x18\x02 \x01(\x0e2%.dictator.speech.v1.SynthesisJobStateR\x05state*\x90\x01\n" +
+	"\x05state\x18\x02 \x01(\x0e2%.dictator.speech.v1.SynthesisJobStateR\x05state*\xb3\x01\n" +
 	"\x0fSynthesisEngine\x12 \n" +
-	"\x1cSYNTHESIS_ENGINE_UNSPECIFIED\x10\x00\x12\x1a\n" +
-	"\x16SYNTHESIS_ENGINE_QWEN3\x10\x01\x12\x1e\n" +
+	"\x1cSYNTHESIS_ENGINE_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aSYNTHESIS_ENGINE_SILERO_RU\x10\x02\x12\x1f\n" +
-	"\x1bSYNTHESIS_ENGINE_POCKET_TTS\x10\x04*\x82\x01\n" +
+	"\x1bSYNTHESIS_ENGINE_HIGGS_TTS3\x10\x03\x12\x1f\n" +
+	"\x1bSYNTHESIS_ENGINE_POCKET_TTS\x10\x04\"\x04\b\x01\x10\x01*\x16SYNTHESIS_ENGINE_QWEN3*\x82\x01\n" +
 	"\x13SynthesisTextFormat\x12%\n" +
 	"!SYNTHESIS_TEXT_FORMAT_UNSPECIFIED\x10\x00\x12$\n" +
 	" SYNTHESIS_TEXT_FORMAT_PLAIN_TEXT\x10\x01\x12\x1e\n" +

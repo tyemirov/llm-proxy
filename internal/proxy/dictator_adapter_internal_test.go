@@ -63,7 +63,7 @@ func TestDictatorAdapterValidatesEveryRetainedCapability(t *testing.T) {
 	if transcriptionError != nil {
 		t.Fatal(transcriptionError)
 	}
-	speechAdapter, speechError := newDictatorMediaOperationAdapter(ProviderNameDictator, ModelNameDictatorQwen3TTS, &controlledDictatorProtocol{}, fixture.service.assets, fixture.service.store, time.Millisecond)
+	speechAdapter, speechError := newDictatorMediaOperationAdapter(ProviderNameDictator, ModelNameDictatorHiggsTTS3, &controlledDictatorProtocol{}, fixture.service.assets, fixture.service.store, time.Millisecond)
 	if speechError != nil {
 		t.Fatal(speechError)
 	}
@@ -83,13 +83,13 @@ func TestDictatorAdapterValidatesEveryRetainedCapability(t *testing.T) {
 		{llmproxycontract.MediaCapabilityAudioDiarize, ModelNameDictatorWhisperMedium, `{"audio_asset_id":"` + assetID + `"}`, `{"language":"en","utterance_gap_seconds":0.5}`},
 		{llmproxycontract.MediaCapabilityAudioAlign, ModelNameDictatorWhisperMedium, `{"audio_asset_id":"` + assetID + `","transcript":"Hello world."}`, `{"language":"en","remove_punctuation":true}`},
 		{llmproxycontract.MediaCapabilitySubtitlesCreate, ModelNameDictatorWhisperMedium, `{"audio_asset_id":"` + assetID + `"}`, `{"detect_language":true,"granularity":"word","group_size":2}`},
-		{llmproxycontract.MediaCapabilityAudioSpeechGenerate, ModelNameDictatorQwen3TTS, `{"text":"Hello world.","voice_id":"` + voiceID + `"}`, `{"language":"en","text_format":"plain","sample_rate_hz":24000,"include_timeline":true}`},
+		{llmproxycontract.MediaCapabilityAudioSpeechGenerate, ModelNameDictatorHiggsTTS3, `{"text":"Hello world.","voice_id":"` + voiceID + `"}`, `{"language":"en","text_format":"plain","sample_rate_hz":24000,"include_timeline":true}`},
 		{llmproxycontract.MediaCapabilityAudioVoiceExtract, ModelNameDictatorWhisperMedium, `{"audio_asset_id":"` + assetID + `","transcript":"Hello world.","display_name":"Narrator","language":"en"}`, `{}`},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.capability, func(t *testing.T) {
 			adapter := transcriptionAdapter
-			if testCase.model == ModelNameDictatorQwen3TTS {
+			if testCase.model == ModelNameDictatorHiggsTTS3 {
 				adapter = speechAdapter
 			}
 			validated, validationError := adapter.Validate(context.Background(), MediaOperationAdapterRequest{TenantID: fixture.tenant.identifier.string(), Capability: testCase.capability, Provider: ProviderNameDictator, Model: testCase.model, Input: json.RawMessage(testCase.input), Controls: json.RawMessage(testCase.controls)})
@@ -107,23 +107,23 @@ func TestDictatorAdapterValidatesEveryRetainedCapability(t *testing.T) {
 	}
 
 	invalidRequests := []MediaOperationAdapterRequest{
-		{Capability: llmproxycontract.MediaCapabilityAudioDiarize, Provider: ProviderNameDictator, Model: ModelNameDictatorQwen3TTS, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `"}`), Controls: json.RawMessage(`{"language":"en"}`)},
+		{Capability: llmproxycontract.MediaCapabilityAudioDiarize, Provider: ProviderNameDictator, Model: ModelNameDictatorHiggsTTS3, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `"}`), Controls: json.RawMessage(`{"language":"en"}`)},
 		{Capability: llmproxycontract.MediaCapabilityAudioDiarize, Provider: ProviderNameDictator, Model: ModelNameDictatorWhisperMedium, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `"}`), Controls: json.RawMessage(`{"language":"en","utterance_gap_seconds":-1}`)},
-		{Capability: llmproxycontract.MediaCapabilityAudioAlign, Provider: ProviderNameDictator, Model: ModelNameDictatorQwen3TTS, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `","transcript":"hello"}`), Controls: json.RawMessage(`{"language":"en"}`)},
-		{Capability: llmproxycontract.MediaCapabilitySubtitlesCreate, Provider: ProviderNameDictator, Model: ModelNameDictatorQwen3TTS, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `"}`), Controls: json.RawMessage(`{"language":"en","granularity":"word","group_size":2}`)},
-		{Capability: llmproxycontract.MediaCapabilityAudioVoiceExtract, Provider: ProviderNameDictator, Model: ModelNameDictatorQwen3TTS, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `","transcript":"hello","display_name":"Narrator","language":"en"}`), Controls: json.RawMessage(`{}`)},
+		{Capability: llmproxycontract.MediaCapabilityAudioAlign, Provider: ProviderNameDictator, Model: ModelNameDictatorHiggsTTS3, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `","transcript":"hello"}`), Controls: json.RawMessage(`{"language":"en"}`)},
+		{Capability: llmproxycontract.MediaCapabilitySubtitlesCreate, Provider: ProviderNameDictator, Model: ModelNameDictatorHiggsTTS3, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `"}`), Controls: json.RawMessage(`{"language":"en","granularity":"word","group_size":2}`)},
+		{Capability: llmproxycontract.MediaCapabilityAudioVoiceExtract, Provider: ProviderNameDictator, Model: ModelNameDictatorHiggsTTS3, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `","transcript":"hello","display_name":"Narrator","language":"en"}`), Controls: json.RawMessage(`{}`)},
 		{Capability: llmproxycontract.MediaCapabilityAudioTranscribe, Provider: ProviderNameDictator, Model: ModelNameDictatorWhisperMedium, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `"}`), Controls: json.RawMessage(`{`)},
 		{Capability: "future", Provider: ProviderNameDictator, Model: ModelNameDictatorWhisperMedium, Input: json.RawMessage(`{}`), Controls: json.RawMessage(`{}`)},
 		{Capability: llmproxycontract.MediaCapabilityAudioTranscribe, Provider: ProviderNameOpenAI, Model: ModelNameDictatorWhisperMedium, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `"}`), Controls: json.RawMessage(`{"detect_language":true}`)},
 		{Capability: llmproxycontract.MediaCapabilityAudioTranscribe, Provider: ProviderNameDictator, Model: ModelNameDictatorWhisperMedium, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `","future":true}`), Controls: json.RawMessage(`{"detect_language":true}`)},
 		{Capability: llmproxycontract.MediaCapabilityAudioTranscribe, Provider: ProviderNameDictator, Model: ModelNameDictatorWhisperMedium, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `"}`), Controls: json.RawMessage(`{"detect_language":true,"text_format":"plain"}`)},
-		{Capability: llmproxycontract.MediaCapabilityAudioSpeechGenerate, Provider: ProviderNameDictator, Model: ModelNameDictatorQwen3TTS, Input: json.RawMessage(`{"text":"hello","voice_id":"` + voiceID + `"}`), Controls: json.RawMessage(`{"language":"en","text_format":"ssml","sample_rate_hz":16000}`)},
+		{Capability: llmproxycontract.MediaCapabilityAudioSpeechGenerate, Provider: ProviderNameDictator, Model: ModelNameDictatorHiggsTTS3, Input: json.RawMessage(`{"text":"hello","voice_id":"` + voiceID + `"}`), Controls: json.RawMessage(`{"language":"en","text_format":"ssml","sample_rate_hz":16000}`)},
 		{Capability: llmproxycontract.MediaCapabilityAudioDiarize, Provider: ProviderNameDictator, Model: ModelNameDictatorWhisperMedium, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `"}`), Controls: json.RawMessage(`{"language":"en","model_size":"base"}`)},
 		{Capability: llmproxycontract.MediaCapabilityAudioSpeechGenerate, Provider: ProviderNameDictator, Model: ModelNameDictatorWhisperMedium, Input: json.RawMessage(`{"text":"hello","voice_id":"` + voiceID + `"}`), Controls: json.RawMessage(`{"language":"en","text_format":"plain","sample_rate_hz":24000}`)},
 	}
 	for invalidIndex, request := range invalidRequests {
 		adapter := transcriptionAdapter
-		if request.Model == ModelNameDictatorQwen3TTS {
+		if request.Model == ModelNameDictatorHiggsTTS3 {
 			adapter = speechAdapter
 		}
 		if _, validationError := adapter.Validate(context.Background(), request); !errors.Is(validationError, errMediaOperationInvalid) {
@@ -205,7 +205,7 @@ func TestDictatorVoiceExtractionPublishesOnlyGatewayVoiceIdentity(t *testing.T) 
 	fixture.service.finish(record.OperationID, 1, MediaOperationExecutionResult{
 		State: MediaOperationStateSucceeded,
 		Voice: &MediaVoiceProviderRecord{
-			Provider: ProviderNameDictator, Model: "qwen3", Mode: MediaVoiceModeExtracted, Language: "en", DisplayName: "Narrator",
+			Provider: ProviderNameDictator, Model: ModelNameDictatorWhisperBase, Mode: MediaVoiceModeExtracted, Language: "en", DisplayName: "Narrator",
 			SampleRates: []int{48000, 24000}, DefaultSampleRate: 24000, ProviderVoiceReference: "native-speaker-artifact",
 		},
 	})
@@ -350,20 +350,20 @@ func TestDictatorCanonicalRequestAndHandleEdges(t *testing.T) {
 		{Capability: llmproxycontract.MediaCapabilitySubtitlesCreate, Provider: ProviderNameDictator, Model: ModelNameDictatorWhisperMedium, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `"}`), Controls: json.RawMessage(`{"language":"en","granularity":"paragraph","group_size":1}`)},
 		{Capability: llmproxycontract.MediaCapabilityAudioSpeechGenerate, Provider: ProviderNameDictator, Model: ModelNameDictatorWhisperMedium, Input: json.RawMessage(`{"text":"hello","voice_id":"` + voiceID + `"}`), Controls: json.RawMessage(`{"language":"en","text_format":"plain","sample_rate_hz":24000,"detect_language":true}`)},
 		{Capability: llmproxycontract.MediaCapabilityAudioVoiceExtract, Provider: ProviderNameDictator, Model: ModelNameDictatorWhisperMedium, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `","transcript":"hello","display_name":"Narrator","language":"en"}`), Controls: json.RawMessage(`{"model_size":"base"}`)},
-		{Capability: llmproxycontract.MediaCapabilityAudioTranscribe, Provider: ProviderNameDictator, Model: ModelNameDictatorQwen3TTS, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `"}`), Controls: json.RawMessage(`{"detect_language":true}`)},
+		{Capability: llmproxycontract.MediaCapabilityAudioTranscribe, Provider: ProviderNameDictator, Model: ModelNameDictatorHiggsTTS3, Input: json.RawMessage(`{"audio_asset_id":"` + assetID + `"}`), Controls: json.RawMessage(`{"detect_language":true}`)},
 	}
 	fixture := newMediaOperationInternalFixture(t)
 	transcriptionAdapter, transcriptionError := newDictatorMediaOperationAdapter(ProviderNameDictator, ModelNameDictatorWhisperMedium, &controlledDictatorProtocol{}, fixture.service.assets, fixture.service.store, time.Millisecond)
 	if transcriptionError != nil {
 		t.Fatal(transcriptionError)
 	}
-	speechAdapter, speechError := newDictatorMediaOperationAdapter(ProviderNameDictator, ModelNameDictatorQwen3TTS, &controlledDictatorProtocol{}, fixture.service.assets, fixture.service.store, time.Millisecond)
+	speechAdapter, speechError := newDictatorMediaOperationAdapter(ProviderNameDictator, ModelNameDictatorHiggsTTS3, &controlledDictatorProtocol{}, fixture.service.assets, fixture.service.store, time.Millisecond)
 	if speechError != nil {
 		t.Fatal(speechError)
 	}
 	for index, request := range invalidRequests {
 		adapter := transcriptionAdapter
-		if request.Model == ModelNameDictatorQwen3TTS {
+		if request.Model == ModelNameDictatorHiggsTTS3 {
 			adapter = speechAdapter
 		}
 		if _, validationError := adapter.Validate(context.Background(), request); !errors.Is(validationError, errMediaOperationInvalid) {
@@ -393,7 +393,7 @@ func TestDictatorCanonicalRequestAndHandleEdges(t *testing.T) {
 
 func TestDictatorSpeechVoiceResolutionIsTenantAndProviderBound(t *testing.T) {
 	fixture := newMediaOperationInternalFixture(t)
-	adapter, adapterError := newDictatorMediaOperationAdapter(ProviderNameDictator, ModelNameDictatorQwen3TTS, &controlledDictatorProtocol{}, fixture.service.assets, fixture.service.store, time.Millisecond)
+	adapter, adapterError := newDictatorMediaOperationAdapter(ProviderNameDictator, ModelNameDictatorHiggsTTS3, &controlledDictatorProtocol{}, fixture.service.assets, fixture.service.store, time.Millisecond)
 	if adapterError != nil {
 		t.Fatal(adapterError)
 	}
@@ -404,7 +404,7 @@ func TestDictatorSpeechVoiceResolutionIsTenantAndProviderBound(t *testing.T) {
 		t.Fatal("missing voice accepted")
 	}
 	for _, provider := range []string{ProviderNameXAI, ProviderNameDictator} {
-		voice := MediaVoiceProviderRecord{Provider: provider, Model: ModelNameDictatorQwen3TTS, Mode: MediaVoiceModePreset, Language: "en", DisplayName: provider, SampleRates: []int{24000}, DefaultSampleRate: 24000, ProviderVoiceReference: "native-" + provider}
+		voice := MediaVoiceProviderRecord{Provider: provider, Model: ModelNameDictatorHiggsTTS3, Mode: MediaVoiceModePreset, Language: "en", DisplayName: provider, SampleRates: []int{24000}, DefaultSampleRate: 24000, ProviderVoiceReference: "native-" + provider}
 		if persistError := fixture.service.store.persistMediaVoices(context.Background(), fixture.tenant.identifier.string(), provider, MediaVoiceDiscovery{Voices: []MediaVoiceProviderRecord{voice}}); persistError != nil {
 			t.Fatal(persistError)
 		}

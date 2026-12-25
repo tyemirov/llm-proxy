@@ -192,6 +192,11 @@ func (plan managedReplacementPlan) apply(db *gorm.DB, providers *providerRegistr
 	if len(plan.receipts) == 0 {
 		return nil
 	}
+	if slices.ContainsFunc(plan.receipts, retiresDictatorQwen3) {
+		if err := migrateDictatorHiggsVoices(db); err != nil {
+			return err
+		}
+	}
 	if err := db.AutoMigrate(&managedModelReplacementRecord{}); err != nil {
 		return fmt.Errorf("%w: create replacement history: %w", errManagedTenantSchemaMigration, err)
 	}

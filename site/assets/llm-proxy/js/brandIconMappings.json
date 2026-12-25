@@ -58,7 +58,7 @@
     "grok-imagine": "grok",
     "xai-stt": "xai",
     "whisper": "openai",
-    "qwen3": "qwen-color",
+    "higgs": null,
     "silero": null,
     "pocket-tts": null
   }

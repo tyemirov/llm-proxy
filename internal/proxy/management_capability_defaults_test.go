@@ -154,7 +154,7 @@ func TestManagementCapabilityDefaultsSurviveRestartAndConnectionRemoval(t *testi
 					provider := item.(map[string]any)
 					if provider["id"] == proxy.ProviderNameDictator {
 						models, err := json.Marshal(provider["speech_models"])
-						if err != nil || string(models) != `["qwen3-tts","silero-ru"]` {
+						if err != nil || string(models) != `["higgs-tts-3","silero-ru"]` {
 							t.Fatalf("speech default model list=%s error=%v", models, err)
 						}
 					}

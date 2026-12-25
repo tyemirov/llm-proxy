@@ -13,6 +13,7 @@ import (
 
 	dictator "github.com/tyemirov/llm-proxy/internal/dictatorspeech"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
+	"golang.org/x/text/unicode/norm"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 )
@@ -63,7 +64,8 @@ func (protocol *dictatorGRPCProtocol) DiscoverVoices(ctx context.Context) ([]Med
 		}
 		// Dictator can release an engine before the gateway offers a model for it.
 		pocket := voice.SynthesisEngine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_POCKET_TTS
-		if !dictatorEngineOffered(voice.SynthesisEngine) || (voice.RequiresReferenceAudio && !pocket) {
+		// Higgs TTS 3 speaks only with an extracted voice, so it has no presets.
+		if !dictatorEngineOffered(voice.SynthesisEngine) || voice.SynthesisEngine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3 || (voice.RequiresReferenceAudio && !pocket) {
 			continue
 		}
 		native := dictatorVoiceReference{Binding: protocol.binding, Engine: voice.SynthesisEngine, Preset: voice.VoiceId}
@@ -241,29 +243,62 @@ func (protocol *dictatorGRPCProtocol) Submit(ctx context.Context, request dictat
 }
 
 var dictatorSynthesisEngines = map[string]dictator.SynthesisEngine{
+	ModelNameDictatorHiggsTTS3: dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3,
 	ModelNameDictatorPocketTTS: dictator.SynthesisEngine_SYNTHESIS_ENGINE_POCKET_TTS,
-	ModelNameDictatorQwen3TTS:  dictator.SynthesisEngine_SYNTHESIS_ENGINE_QWEN3,
 	ModelNameDictatorSileroRU:  dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU,
 }
 
 const (
 	dictatorPocketNarrator     = "narrator"
 	dictatorPocketSampleRateHz = 24000
+	// The Higgs model reads this sequence as the start of a control token.
+	dictatorHiggsControlToken = "<|"
 )
 
 var (
 	dictatorPocketLanguages = []string{"en", "es", "fr", "ru"}
+	// Dictator accepts these base languages for Higgs TTS 3.
+	dictatorHiggsLanguages = strings.Fields(
+		"af ar as ast az ba be bg bn bs ca ceb ckb cs cy da de el en eo es et eu fa fi fr ga gl gu ha he hi hr ht hu hy " +
+			"id is it ja jv ka kab kam kea kk kn ko ky la lb lg ln lt luo lv mhr mi mk ml mn mr ms mt ne nl no nso ny oc om " +
+			"pa pl ps pt ro ru rw sd sk sl sn so sq sr sv sw ta te tg th tl tr ug uk umb ur uz vi xh zh zu")
 	// Dictator applies this rule to text that is declared as plain. Its white
 	// space and word characters are Unicode characters.
-	dictatorPocketSSML = regexp.MustCompile(`(?i)^\x{FEFF}?[\s\x0B\x1C-\x1F\x{85}\p{Z}]*(?:<[?!][^>]*>[\s\x0B\x1C-\x1F\x{85}\p{Z}]*)*<speak(?:[^\p{L}\p{N}_]|$)`)
+	dictatorSSML = regexp.MustCompile(`(?i)^\x{FEFF}?[\s\x0B\x1C-\x1F\x{85}\p{Z}]*(?:<[?!][^>]*>[\s\x0B\x1C-\x1F\x{85}\p{Z}]*)*<speak(?:[^\p{L}\p{N}_]|$)`)
 )
 
 // validDictatorPocketSpeech applies the Pocket TTS request rules of Dictator
 // before a job is accepted or submitted.
 func validDictatorPocketSpeech(input dictatorCanonicalInput, controls dictatorCanonicalControls, voice dictatorVoiceReference) bool {
 	return controls.Language == voice.Language && controls.TextFormat == "plain" && controls.SampleRateHz == dictatorPocketSampleRateHz &&
-		!dictatorPocketSSML.MatchString(input.Text) &&
-		strings.ContainsFunc(input.Text, func(character rune) bool { return unicode.IsLetter(character) || unicode.IsNumber(character) })
+		dictatorPlainSpeech(input.Text)
+}
+
+// validDictatorHiggsSpeech applies the Higgs TTS 3 request rules of Dictator
+// before a job is accepted or submitted.
+func validDictatorHiggsSpeech(input dictatorCanonicalInput, controls dictatorCanonicalControls, voice dictatorVoiceReference) bool {
+	language, _, _ := strings.Cut(strings.ReplaceAll(strings.ToLower(controls.Language), "_", "-"), "-")
+	return slices.Contains(dictatorHiggsLanguages, language) && controls.TextFormat == "plain" &&
+		voice.Artifact != "" && voice.Preset == "" && voice.Transcript != "" && !hasDictatorControlToken(voice.Transcript) &&
+		dictatorPlainSpeech(input.Text) && !hasDictatorControlToken(input.Text)
+}
+
+// dictatorPlainSpeech reports whether plain text contains something to speak.
+func dictatorPlainSpeech(text string) bool {
+	return !dictatorSSML.MatchString(text) &&
+		strings.ContainsFunc(text, func(character rune) bool { return unicode.IsLetter(character) || unicode.IsNumber(character) })
+}
+
+// hasDictatorControlToken reads the text as Dictator does: without control
+// characters and in compatibility form.
+func hasDictatorControlToken(text string) bool {
+	visible := strings.Map(func(character rune) rune {
+		if character == 0x7F || (character < 0x20 && character != '\n' && character != '\r') {
+			return -1
+		}
+		return character
+	}, text)
+	return strings.Contains(norm.NFKC.String(visible), dictatorHiggsControlToken)
 }
 
 func dictatorSynthesisEngineForModel(model string) (dictator.SynthesisEngine, bool) {
@@ -297,6 +332,9 @@ func (protocol *dictatorGRPCProtocol) synthesisRequest(input dictatorCanonicalIn
 	}
 	if engine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_POCKET_TTS && !validDictatorPocketSpeech(input, controls, reference) {
 		return nil, errors.New("unsupported Pocket TTS speech")
+	}
+	if engine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3 && !validDictatorHiggsSpeech(input, controls, reference) {
+		return nil, errors.New("unsupported Higgs TTS 3 speech")
 	}
 	native := &dictator.SynthesizeSpeechRequest{TextSource: &dictator.SynthesizeSpeechRequest_Text{Text: input.Text}, LanguageCode: controls.Language, SynthesisEngine: engine, SpeakerArtifactId: reference.Artifact, PresetSpeaker: reference.Preset, SpeakerTranscriptText: reference.Transcript, MaxDurationSeconds: controls.MaxDurationSeconds, IncludeTimeline: controls.IncludeTimeline, AudioFormat: &dictator.AudioFormat{Container: dictator.AudioContainer_AUDIO_CONTAINER_WAV, Codec: dictator.AudioCodec_AUDIO_CODEC_PCM_S16LE, SampleRateHz: int32(controls.SampleRateHz), ChannelCount: 1, BitDepth: 16}}
 	switch controls.TextFormat {
@@ -472,7 +510,12 @@ func (protocol *dictatorGRPCProtocol) Observe(ctx context.Context, capability st
 				if handle.Extraction == nil || response.GetSampleArtifact().GetArtifactId() == "" {
 					return dictatorProtocolObservation{}, errors.New("invalid Dictator extracted voice")
 				}
-				reference, _ := json.Marshal(dictatorVoiceReference{Binding: protocol.binding, Engine: dictator.SynthesisEngine_SYNTHESIS_ENGINE_QWEN3, Artifact: response.SampleArtifact.ArtifactId, Transcript: handle.Extraction.Transcript})
+				// A long last word can make the sample too long to be a voice.
+				if response.TrimEndSeconds-response.TrimStartSeconds > dictatorReferenceMaximumSeconds {
+					state = int32(dictator.ExtractReferenceSampleJobState_EXTRACT_REFERENCE_SAMPLE_JOB_STATE_FAILED)
+					break
+				}
+				reference, _ := json.Marshal(dictatorVoiceReference{Binding: protocol.binding, Engine: dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3, Artifact: response.SampleArtifact.ArtifactId, Transcript: handle.Extraction.Transcript})
 				observation.Voice = &MediaVoiceProviderRecord{Authority: protocol.binding, Provider: protocol.provider, Model: protocol.model, Mode: MediaVoiceModeExtracted, Language: handle.Extraction.Language, DisplayName: handle.Extraction.DisplayName, SampleRates: []int{24000}, DefaultSampleRate: 24000, ProviderVoiceReference: string(reference)}
 				observation.Handle.ResultArtifactIDs = []string{response.SampleArtifact.ArtifactId}
 			}

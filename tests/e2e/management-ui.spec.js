@@ -1333,7 +1333,7 @@ test("the route explorer exposes all capabilities and filters media through labe
   await expect(routingTree.getByRole("button", { name: "All capabilities", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(routingTree.locator('[data-route-weight-access][aria-pressed="true"]')).toHaveCount(2);
   await expect(routingTree.locator('.routing-tree__filters [data-task]')).toHaveCount(0);
-  for (const family of ['gpt-image','reve','whisper','qwen3','silero','grok-imagine','eleven-voice-conversion','eleven-speech','claude-fable']) {
+  for (const family of ['gpt-image','reve','whisper','higgs','silero','grok-imagine','eleven-voice-conversion','eleven-speech','claude-fable']) {
     await expect(routingTree.locator(`[data-route-family="${family}"]`)).toBeVisible();
   }
   await selectRouteFilters(routingTree,'audio','audio','audio');
@@ -1353,7 +1353,7 @@ test("the route explorer exposes all capabilities and filters media through labe
   await expect(routingTree.getByRole('button',{name:'Images',exact:true})).toHaveAttribute('aria-pressed','true');
   await selectRouteFilters(routingTree,'audio','text','audio');
   await expect(routingTree.locator('[data-route-family="gpt-image"]')).toBeHidden();
-  await expect(routingTree.locator('[data-route-family="qwen3"]')).toBeVisible();
+  await expect(routingTree.locator('[data-route-family="higgs"]')).toBeVisible();
   await expect(routingTree.locator('[data-route-family="silero"]')).toBeVisible();
   await expect(routingTree.locator('[data-route-family="eleven-speech"]')).toBeVisible();
   await routingTree.locator('[data-route-family="eleven-speech"]').click();
@@ -4250,9 +4250,9 @@ for (const scenario of [
     selections: [
       { task: "transcription", capability: "audio_transcription", model: "whisper-base", state: /preview/, details: ["Transcription", "Voice extraction"], absent: ["Speech synthesis"], saves: true },
       { task: "voice_extraction", capability: "voice_extraction", model: "whisper-base", state: /selected/, details: ["Voice extraction"], absent: ["Speech synthesis"], saves: false },
-      { task: "speech_generation", capability: "speech_generation", model: "qwen3-tts", state: /preview/, details: ["Speech synthesis"], absent: ["Voice extraction"], saves: true },
+      { task: "speech_generation", capability: "speech_generation", model: "higgs-tts-3", state: /preview/, details: ["Speech synthesis"], absent: ["Voice extraction"], saves: true },
     ],
-    defaults: { provider: "openai", model: "gpt-6.2-sol", transcription_provider: "dictator", transcription_model: "whisper-base", speech_provider: "dictator", speech_model: "qwen3-tts" },
+    defaults: { provider: "openai", model: "gpt-6.2-sol", transcription_provider: "dictator", transcription_model: "whisper-base", speech_provider: "dictator", speech_model: "higgs-tts-3" },
   },
   {
     provider: "elevenlabs", connection: "Default ElevenLabs", credentialControls: 1,

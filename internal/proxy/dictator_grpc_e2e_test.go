@@ -52,6 +52,7 @@ func (dialector dictatorAdmissionFailureDialector) Initialize(database *gorm.DB)
 }
 
 type dictatorGRPCFixture struct {
+	sampleSeconds atomic.Int64
 	dictator.UnimplementedVoiceServiceServer
 	dictator.UnimplementedTranscriptionServiceServer
 	dictator.UnimplementedArtifactServiceServer
@@ -279,7 +280,7 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 	}
 	advertised := 0
 	advertisedSilero := 0
-	advertisedQwen := 0
+	advertisedHiggs := 0
 	for _, route := range capabilities.Routes {
 		if route.Provider != provider {
 			continue
@@ -289,15 +290,15 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 			advertised++
 		case proxy.ModelNameDictatorSileroRU:
 			advertisedSilero++
-		case proxy.ModelNameDictatorQwen3TTS:
-			advertisedQwen++
+		case proxy.ModelNameDictatorHiggsTTS3:
+			advertisedHiggs++
 		}
 	}
 	if advertised != 5 {
 		t.Fatalf("advertised transcription capabilities=%d", advertised)
 	}
-	if advertisedSilero != 1 || advertisedQwen != 1 {
-		t.Fatalf("advertised speech capabilities silero=%d qwen=%d", advertisedSilero, advertisedQwen)
+	if advertisedSilero != 1 || advertisedHiggs != 1 {
+		t.Fatalf("advertised speech capabilities silero=%d higgs=%d", advertisedSilero, advertisedHiggs)
 	}
 	_, rejectedError := client.CreateMediaOperation(ctx, "unsupported-controls", llmproxyclient.MediaOperationInput{Provider: provider, Model: model, Capability: "audio.transcribe", Input: json.RawMessage(`{"audio_asset_id":"` + asset.AssetID + `"}`), Controls: json.RawMessage(`{"unknown_control":true}`)})
 	if httpFailureStatus(rejectedError) != http.StatusBadRequest || fixture.submissions.Load() != 0 {
@@ -434,9 +435,9 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 	}
 	_, err = client.CreateMediaOperation(ctx, "extracted-voice-wrong-engine", llmproxyclient.MediaOperationInput{Provider: provider, Model: proxy.ModelNameDictatorSileroRU, Capability: "audio.speech.generate", Input: json.RawMessage(`{"text":"Hello","voice_id":"` + extractedID + `"}`), Controls: json.RawMessage(`{"language":"ru","text_format":"plain","sample_rate_hz":48000}`)})
 	if httpFailureStatus(err) != http.StatusBadRequest {
-		t.Fatalf("Silero accepted an extracted Qwen3 voice: %v", err)
+		t.Fatalf("Silero accepted an extracted voice: %v", err)
 	}
-	generated, err := client.CreateMediaOperation(ctx, "extracted-synthesis", llmproxyclient.MediaOperationInput{Provider: provider, Model: proxy.ModelNameDictatorQwen3TTS, Capability: "audio.speech.generate", Input: json.RawMessage(`{"text":"Hello","voice_id":"` + extractedID + `"}`), Controls: json.RawMessage(`{"language":"en","text_format":"plain","sample_rate_hz":24000}`)})
+	generated, err := client.CreateMediaOperation(ctx, "extracted-synthesis", llmproxyclient.MediaOperationInput{Provider: provider, Model: proxy.ModelNameDictatorHiggsTTS3, Capability: "audio.speech.generate", Input: json.RawMessage(`{"text":"Hello","voice_id":"` + extractedID + `"}`), Controls: json.RawMessage(`{"language":"en","text_format":"plain","sample_rate_hz":24000}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -712,7 +713,7 @@ func (fixture *dictatorGRPCFixture) SubmitSynthesizeSpeechJob(_ context.Context,
 		if request.PresetSpeaker != "baya" || request.TextFormat != dictator.SynthesisTextFormat_SYNTHESIS_TEXT_FORMAT_SSML || request.GetText() != "<speak>Привет</speak>" || request.AudioFormat.SampleRateHz != 48000 || !request.IncludeTimeline || request.MaxDurationSeconds != 5 {
 			return nil, status.Error(codes.InvalidArgument, "wrong preset synthesis controls")
 		}
-	} else if request.SynthesisEngine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_QWEN3 {
+	} else if request.SynthesisEngine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3 {
 		if request.SpeakerArtifactId != "private-extracted-sample" || request.SpeakerTranscriptText != "A clear transcript." || request.TextFormat != dictator.SynthesisTextFormat_SYNTHESIS_TEXT_FORMAT_PLAIN_TEXT {
 			return nil, status.Error(codes.InvalidArgument, "wrong extracted synthesis controls")
 		}
@@ -735,14 +736,14 @@ func (fixture *dictatorGRPCFixture) SubmitExtractReferenceSampleJob(_ context.Co
 	return &dictator.SubmitExtractReferenceSampleJobResponse{JobId: "private-extraction", State: dictator.ExtractReferenceSampleJobState_EXTRACT_REFERENCE_SAMPLE_JOB_STATE_QUEUED}, nil
 }
 func (fixture *dictatorGRPCFixture) GetExtractReferenceSampleJob(_ context.Context, request *dictator.GetExtractReferenceSampleJobRequest) (*dictator.GetExtractReferenceSampleJobResponse, error) {
-	return &dictator.GetExtractReferenceSampleJobResponse{JobId: request.JobId, State: dictator.ExtractReferenceSampleJobState(fixture.jobState(request.JobId)), SampleArtifact: &dictator.ArtifactRef{ArtifactId: "private-extracted-sample", MediaType: "audio/wav"}}, nil
+	return &dictator.GetExtractReferenceSampleJobResponse{JobId: request.JobId, State: dictator.ExtractReferenceSampleJobState(fixture.jobState(request.JobId)), SampleArtifact: &dictator.ArtifactRef{ArtifactId: "private-extracted-sample", MediaType: "audio/wav"}, TrimStartSeconds: 1, TrimEndSeconds: 1 + float64(fixture.sampleSeconds.Load())}, nil
 }
 func (fixture *dictatorGRPCFixture) DownloadArtifact(request *dictator.DownloadArtifactRequest, stream grpc.ServerStreamingServer[dictator.DownloadArtifactChunk]) error {
 	outputs := map[string]struct{ mime, data string }{
 		"private-aligned-subtitles": {"application/x-subrip", "1\n00:00:00,000 --> 00:00:00,200\nA\n"},
 		"private-subtitle-artifact": {"application/x-subrip", "1\n00:00:00,000 --> 00:00:01,000\nA clear transcript.\n"},
 		"private-audio":             {"audio/wav", "synthesized audio"},
-		"private-timeline":          {"application/json", `{"textSegments":[{"content":"Hello","start":0,"end":1}],"imageCues":[],"voices":[{"id":"private-extracted-sample","label":"private-voice","engine":"qwen3","file":"/srv/private-voices/sample.wav","speaker":"baya"}]}`},
+		"private-timeline":          {"application/json", `{"textSegments":[{"content":"Hello","start":0,"end":1}],"imageCues":[],"voices":[{"id":"private-extracted-sample","label":"private-voice","engine":"higgs_tts3","file":"/srv/private-voices/sample.wav","speaker":"baya"}]}`},
 	}
 	output, ok := outputs[request.ArtifactId]
 	if audio := fixture.narrator.audio(request.ArtifactId); audio != "" {
@@ -876,7 +877,7 @@ func TestDictatorRejectsVoiceFromAnotherSynthesisEngine(t *testing.T) {
 	if err != nil || len(voices) != 1 {
 		t.Fatalf("voices=%v error=%v", voices, err)
 	}
-	_, err = client.CreateMediaOperation(t.Context(), "incompatible-voice", llmproxyclient.MediaOperationInput{Provider: proxy.ProviderNameDictator, Model: proxy.ModelNameDictatorQwen3TTS, Capability: "audio.speech.generate", Input: json.RawMessage(`{"text":"Hello","voice_id":"` + voices[0].VoiceID + `"}`), Controls: json.RawMessage(`{"language":"ru","text_format":"plain","sample_rate_hz":48000}`)})
+	_, err = client.CreateMediaOperation(t.Context(), "incompatible-voice", llmproxyclient.MediaOperationInput{Provider: proxy.ProviderNameDictator, Model: proxy.ModelNameDictatorHiggsTTS3, Capability: "audio.speech.generate", Input: json.RawMessage(`{"text":"Hello","voice_id":"` + voices[0].VoiceID + `"}`), Controls: json.RawMessage(`{"language":"ru","text_format":"plain","sample_rate_hz":48000}`)})
 	if httpFailureStatus(err) != http.StatusBadRequest || fixture.submissions.Load() != 0 {
 		t.Fatalf("incompatible voice error=%v submissions=%d", err, fixture.submissions.Load())
 	}

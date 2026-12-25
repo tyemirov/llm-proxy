@@ -219,7 +219,7 @@ Enter the server address and bearer token. Select the required TLS setting.
 Connection creation checks the token through voice discovery without a speech job.
 The token remains encrypted in the backend credential store.
 Assign the saved connection to the required tenant.
-Select Transcribe to inspect `whisper-base`. Select Speech to inspect `qwen3-tts` and `silero-ru`.
+Select Transcribe to inspect `whisper-base`. Select Speech to inspect `higgs-tts-3`, `silero-ru`, and `pocket-tts`.
 Transcription and speech models use their own capability defaults.
 Select Voice extraction to inspect voice extraction models.
 Only synthesis models have a speech default save action.

@@ -38,8 +38,8 @@ const (
 )
 
 const (
-	// ModelNameDictatorQwen3TTS selects the Qwen3 native gRPC engine.
-	ModelNameDictatorQwen3TTS = "qwen3-tts"
+	// ModelNameDictatorHiggsTTS3 selects the Higgs TTS 3 native gRPC engine.
+	ModelNameDictatorHiggsTTS3 = "higgs-tts-3"
 	// ModelNameDictatorSileroRU selects the Silero native gRPC engine.
 	ModelNameDictatorSileroRU = "silero-ru"
 	// ModelNameDictatorPocketTTS selects the Pocket TTS native gRPC engine.

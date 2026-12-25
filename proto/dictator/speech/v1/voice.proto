@@ -34,10 +34,11 @@ service VoiceService {
 }
 
 enum SynthesisEngine {
+  reserved 1;
+  reserved "SYNTHESIS_ENGINE_QWEN3";
   SYNTHESIS_ENGINE_UNSPECIFIED = 0;
-  SYNTHESIS_ENGINE_QWEN3 = 1;
   SYNTHESIS_ENGINE_SILERO_RU = 2;
-  // Value 3 is kept for Higgs TTS 3.
+  SYNTHESIS_ENGINE_HIGGS_TTS3 = 3;
   SYNTHESIS_ENGINE_POCKET_TTS = 4;
 }
 
