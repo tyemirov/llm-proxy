@@ -444,9 +444,9 @@ families:
       publisher: mprlab
       label: Higgs TTS 3
       weight_access: open_weights
-    - id: silero
+    - id: pocket-tts
       publisher: mprlab
-      label: Silero
+      label: Pocket TTS
       weight_access: open_weights
     - id: gpt-image
       publisher: openai
@@ -1300,11 +1300,11 @@ models:
       operations:
         - speech_generation
       media_inputs: []
-    - id: silero-ru
+    - id: pocket-tts
       enabled: true
       publisher: mprlab
-      family: silero
-      version: silero-ru
+      family: pocket-tts
+      version: pocket-tts
       operations:
         - speech_generation
       media_inputs: []
@@ -8959,9 +8959,9 @@ providers:
               unavailable_reason: Dictator server prices are not available from the provider contract.
               source: https://github.com/tyemirov/dictator
               last_verified: '2026-12-25'
-        - model: silero-ru
-          created: 1788998400
-          upstream_model: silero-ru
+        - model: pocket-tts
+          created: 1797984000
+          upstream_model: pocket-tts
           transport: speech
           operations:
             - speech_generation

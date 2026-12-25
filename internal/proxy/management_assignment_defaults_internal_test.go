@@ -46,7 +46,7 @@ func TestAssignmentManagedRoutingDefaults(t *testing.T) {
 		},
 		{
 			name: "provider without text sets transcription and speech", provider: ProviderNameDictator, settings: readyDictator,
-			want: TenantDefaults{TranscriptionProvider: ProviderNameDictator, TranscriptionModel: "whisper-base", SpeechProvider: ProviderNameDictator, SpeechModel: "silero-ru"},
+			want: TenantDefaults{TranscriptionProvider: ProviderNameDictator, TranscriptionModel: "whisper-base", SpeechProvider: ProviderNameDictator, SpeechModel: "pocket-tts"},
 		},
 		{
 			name: "provider without transcription or speech sets only text", provider: ProviderNameAnthropic,

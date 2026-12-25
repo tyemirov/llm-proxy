@@ -912,7 +912,7 @@ No duration measurement establishes a provider price or customer charge.
 ### Dictator Financial Acceptance
 
 The synthesis duration tests use real gRPC responses, runtime financial admission, and Ledger settlement.
-They cover Higgs TTS 3 and Silero with a controlled scope through the existing HTTP media interface.
+They cover Higgs TTS 3 and Pocket TTS with a controlled scope through the existing HTTP media interface.
 Unfunded requests cause no synthesis submission.
 A controlled rate of USD 0.04 per output second requires a 52-cent reservation for a ten-second bound.
 A 1.125-second response produces a USD 0.045 provider cost and a USD 0.0585 customer charge.

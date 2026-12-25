@@ -936,7 +936,6 @@ public struct DictatorSpeechGenerationOperationRequestInput: Codable, Sendable, 
 
 public enum DictatorSpeechGenerationOperationRequestControlsTextFormat: String, Codable, Sendable, Equatable {
     case `plain` = "plain"
-    case `ssml` = "ssml"
 }
 
 public struct DictatorSpeechGenerationOperationRequestControls: Codable, Sendable, Equatable {

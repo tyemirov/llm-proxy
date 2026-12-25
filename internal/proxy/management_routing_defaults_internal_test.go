@@ -7,7 +7,7 @@ import (
 
 func TestManagedRoutingDefaultsRejectNonCanonicalSpeechPair(t *testing.T) {
 	providers := newProviderRegistry(Configuration{ProviderCatalog: internalCanonicalProviderCatalog(), Endpoints: NewEndpoints()})
-	if _, err := validateCanonicalManagedRoutingDefaults(providers, TenantDefaults{SpeechProvider: "DICTATOR", SpeechModel: "silero-ru"}); !errors.Is(err, errManagedRoutingDefaultsInvalid) {
+	if _, err := validateCanonicalManagedRoutingDefaults(providers, TenantDefaults{SpeechProvider: "DICTATOR", SpeechModel: "pocket-tts"}); !errors.Is(err, errManagedRoutingDefaultsInvalid) {
 		t.Fatalf("non-canonical speech default: %v", err)
 	}
 }

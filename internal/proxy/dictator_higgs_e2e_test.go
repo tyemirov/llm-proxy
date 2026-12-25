@@ -7,12 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/internal/testfixtures"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
 	"go.uber.org/zap"
-	"gorm.io/gorm"
 )
 
 const retiredQwen3Model = "qwen3-tts"
@@ -83,15 +81,7 @@ func TestDictatorHiggsReplacesStoredQwen3Selections(t *testing.T) {
 	if _, err := waitForDictatorAcceptanceOperation(t, client, accepted.OperationID); err != nil {
 		t.Fatal(err)
 	}
-	database, err := gorm.Open(sqlite.Open(gateway.database), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	connection, err := database.DB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = connection.Close() })
+	database := openGatewayDatabase(t, gateway.database)
 	read := func(table, column, where string, value any) string {
 		t.Helper()
 		var result string
@@ -176,15 +166,14 @@ func TestDictatorHiggsExtractionRejectsLongSample(t *testing.T) {
 func TestDictatorHiggsRejectsUnsupportedSpeechBeforeDispatch(t *testing.T) {
 	gateway, client := newPocketGateway(t)
 	voice := extractHiggsVoice(t, client).VoiceID
-	_, all := narrators(t, client)
-	silero := all[slices.IndexFunc(all, func(voice llmproxyclient.MediaVoice) bool { return voice.DisplayName == "Baya" })].VoiceID
+	found, _ := narrators(t, client)
 	submitted := gateway.fixture.submissions.Load()
 	for name, request := range map[string]llmproxyclient.MediaOperationInput{
 		"unsupported language": higgsSpeech(voice, "Hello", "tlh"),
 		"SSML text":            higgsSpeech(voice, "<speak>Hello</speak>", "en"),
 		"control token":        higgsSpeech(voice, "<|emotion:anger|>Hello", "en"),
 		"text without speech":  higgsSpeech(voice, "… — !", "en"),
-		"preset voice":         higgsSpeech(silero, "Привет", "ru"),
+		"preset voice":         higgsSpeech(found["ru"].VoiceID, "Привет", "ru"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := client.CreateMediaOperation(t.Context(), strings.ReplaceAll(name, " ", "-"), request); err == nil || !strings.HasSuffix(err.Error(), "status=400 code=media_operation_invalid") {

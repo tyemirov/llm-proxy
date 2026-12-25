@@ -43,7 +43,7 @@ func (upstream *hostedVoiceGRPCFixture) ListSynthesisVoices(ctx context.Context,
 		return &dictator.ListSynthesisVoicesResponse{Voices: upstream.voices}, nil
 	}
 	return &dictator.ListSynthesisVoicesResponse{Voices: []*dictator.SynthesisVoice{
-		{VoiceId: "private-native-preset", DisplayName: "Preset voice", SynthesisEngine: dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU, NativeSampleRateHz: []int32{24000}, DefaultSampleRateHz: 24000},
+		{VoiceId: dictatorPocketNarrator, DisplayName: "Preset voice", LanguageCode: "en", IsDefault: true, SynthesisEngine: dictator.SynthesisEngine_SYNTHESIS_ENGINE_POCKET_TTS, NativeSampleRateHz: []int32{24000}, DefaultSampleRateHz: 24000},
 		{VoiceId: "private-native-reference", DisplayName: "Private reference", SynthesisEngine: dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3, RequiresReferenceAudio: true},
 	}}, nil
 }
@@ -86,7 +86,7 @@ func TestHostedVoicesGRPCPreservesTenantResourcesAndMetadataAuthority(t *testing
 		}
 	}()
 	t.Cleanup(grpcServer.Stop)
-	server, service := newHostedVoiceHTTPFixture(t, database, ProviderNameDictator, ModelNameDictatorSileroRU, map[string]string{dictatorAddressField: listener.Addr().String(), dictatorTokenField: "hosted-voice-secret", dictatorTLSField: "false"})
+	server, service := newHostedVoiceHTTPFixture(t, database, ProviderNameDictator, ModelNameDictatorPocketTTS, map[string]string{dictatorAddressField: listener.Addr().String(), dictatorTokenField: "hosted-voice-secret", dictatorTLSField: "false"})
 	imageAdapter := service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, "openai", "gpt-image-2")].(*imageGenerationAdapter)
 	provider := service.providers.definitions[ProviderNameDictator]
 	adapter := &accountDictatorAdapter{provider: ProviderNameDictator, transport: provider.transports["speech"], tenants: imageAdapter.tenants, store: service.store, assets: service.assets}
@@ -193,7 +193,7 @@ func TestHostedVoicesBindingReadFailurePreservesPrivateResources(t *testing.T) {
 				}
 			}()
 			t.Cleanup(grpcServer.Stop)
-			server, service := newHostedVoiceHTTPFixture(t, database, ProviderNameDictator, ModelNameDictatorSileroRU, map[string]string{dictatorAddressField: listener.Addr().String(), dictatorTokenField: "hosted-voice-secret", dictatorTLSField: "false"})
+			server, service := newHostedVoiceHTTPFixture(t, database, ProviderNameDictator, ModelNameDictatorPocketTTS, map[string]string{dictatorAddressField: listener.Addr().String(), dictatorTokenField: "hosted-voice-secret", dictatorTLSField: "false"})
 			imageAdapter := service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, "openai", "gpt-image-2")].(*imageGenerationAdapter)
 			definition := service.providers.definitions[ProviderNameDictator]
 			service.voiceProviders = map[string]MediaVoiceProvider{ProviderNameDictator: &accountDictatorAdapter{provider: ProviderNameDictator, transport: definition.transports["speech"], tenants: imageAdapter.tenants, store: service.store, assets: service.assets}}

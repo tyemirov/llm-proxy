@@ -11656,8 +11656,8 @@ components:
                   minLength: 1
                 text_format:
                   type: string
-                  description: The models `pocket-tts` and `higgs-tts-3` accept only `plain`.
-                  enum: [plain, ssml]
+                  description: The gateway rejects text with a `<speak>` root.
+                  enum: [plain]
                 sample_rate_hz:
                   type: integer
                   description: The model `pocket-tts` accepts only `24000`.

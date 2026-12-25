@@ -4,7 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-- Replaced the Dictator speech model `qwen3-tts` with `higgs-tts-3`. It reads text with an extracted reference voice. `silero-ru` stays the default speech model.
+- Removed the Dictator speech model `silero-ru` and the text format `ssml`. The default Dictator speech model is now `pocket-tts`.
+  Saved `silero-ru` defaults change to `pocket-tts` at the first start. A new request for `silero-ru` now returns `422`, and a request with `ssml` or with a Silero voice returns `400`. The voice list does not contain Silero voices.
+  Upgrade note: finish or cancel all `silero-ru` operations before the deployment. The gateway does not start with a queued or running `silero-ru` operation, and an earlier release cannot use the changed database. See the [procedure](docs/speech-workflows.md#removal-of-silero).
+- Replaced the Dictator speech model `qwen3-tts` with `higgs-tts-3`. It reads text with an extracted reference voice.
   Extracted voices keep their IDs, and saved `qwen3-tts` defaults change to `higgs-tts-3` at the first start. A new request for `qwen3-tts` now returns `422`.
   The Higgs license permits only the use of the service owner, so prepaid access does not include this model. See [permitted use](docs/speech-workflows.md#permitted-use).
   Upgrade note: finish or cancel all `qwen3-tts` operations, make a database backup, and deploy the Dictator release with Higgs TTS 3 first. The gateway does not start with a queued or running `qwen3-tts` operation, and an earlier release cannot use the changed database. See the [procedure](docs/speech-workflows.md#replacement-of-qwen3).
@@ -12,7 +15,7 @@ All notable changes to this project will be documented in this file.
   An extraction that produces a recording longer than 30 seconds now fails with `provider_error`.
 - Fixed the Dictator voice list. Dictator release `26.1223.84711` added the Pocket TTS voices, and `GET /model/v1/voices?provider=dictator` then returned `502` with `media_voice_provider_error`.
   The gateway now leaves out voices of speech engines that it does not offer and returns the other Dictator voices.
-- Added the speech model `pocket-tts` through Dictator. One female narrator reads English, French, Spanish, and Russian without a reference recording. `silero-ru` stays the default speech model.
+- Added the speech model `pocket-tts` through Dictator. One female narrator reads English, French, Spanish, and Russian without a reference recording.
   See the [activation order](docs/speech-workflows.md#activation-order).
 - Added `compatible_models` to each Dictator voice in `GET /model/v1/voices` and `GET /model/v1/voices/{voice_id}`. It lists the speech models that the tenant can use with the voice. Voices of other providers do not change.
   Upgrade note: earlier Go and Python client releases reject this field. Update clients that read Dictator voices before you deploy the gateway.

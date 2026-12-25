@@ -51,7 +51,7 @@ func TestPublicCapabilityCatalogProjectsGranularDictatorDomains(t *testing.T) {
 		"whisper-base":     {"speech", "transcription"},
 		"whisper-large-v3": {"speech", "transcription"},
 		"higgs-tts-3":      {"speech"},
-		"silero-ru":        {"speech"},
+		"pocket-tts":       {"speech"},
 		"gpt-transcribe":   {"transcription"},
 		"gpt-6.2-sol":      {"image", "text"},
 	}

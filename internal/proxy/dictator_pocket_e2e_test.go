@@ -20,7 +20,6 @@ import (
 	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"gopkg.in/yaml.v3"
 )
 
 const pocketModel = "pocket-tts"
@@ -126,33 +125,6 @@ func (gateway *pocketGateway) client(t *testing.T, router http.Handler) llmproxy
 	return client
 }
 
-// catalogWithoutPocket returns the shipped catalog with Pocket TTS disabled.
-func catalogWithoutPocket(t *testing.T) *proxy.ProviderCatalog {
-	t.Helper()
-	schema := testfixtures.ShippedProviderCatalog(t).Schema()
-	changed := 0
-	for _, provider := range schema.Providers {
-		for index := range provider.Offerings {
-			if provider.Offerings[index].Model == pocketModel {
-				provider.Offerings[index].Enabled = proxy.ModelDisabled
-				changed++
-			}
-		}
-	}
-	if changed != 1 {
-		t.Fatalf("Pocket TTS offerings=%d", changed)
-	}
-	document, err := yaml.Marshal(schema)
-	if err != nil {
-		t.Fatal(err)
-	}
-	catalog, err := proxy.ParseProviderCatalog(document)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return catalog
-}
-
 // narrators reads every voice page with one voice per page.
 func narrators(t *testing.T, client llmproxyclient.Client) (map[string]llmproxyclient.MediaVoice, []llmproxyclient.MediaVoice) {
 	t.Helper()
@@ -192,7 +164,7 @@ func pocketSpeech(voice, text, language string) llmproxyclient.MediaOperationInp
 func TestDictatorPocketNarratorsAreDistinctAndStable(t *testing.T) {
 	gateway, client := newPocketGateway(t)
 	found, all := narrators(t, client)
-	if len(found) != 4 || len(all) != 5 {
+	if len(found) != 4 || len(all) != 4 {
 		t.Fatalf("narrators=%+v voices=%d", found, len(all))
 	}
 	identifiers := map[string]bool{}
@@ -206,13 +178,9 @@ func TestDictatorPocketNarratorsAreDistinctAndStable(t *testing.T) {
 	if len(identifiers) != 4 {
 		t.Fatalf("narrator identifiers=%v", identifiers)
 	}
-	silero := slices.IndexFunc(all, func(voice llmproxyclient.MediaVoice) bool { return voice.DisplayName == "Baya" })
-	if silero < 0 || !slices.Equal(all[silero].CompatibleModels, []string{proxy.ModelNameDictatorSileroRU}) {
-		t.Fatalf("Silero voice=%+v", all)
-	}
 
 	// A preset that Dictator stops listing cannot be read or used. It keeps its identifier.
-	first, err := client.GetMediaVoices(t.Context(), llmproxyclient.MediaVoiceQuery{Provider: proxy.ProviderNameDictator, PageSize: 4})
+	first, err := client.GetMediaVoices(t.Context(), llmproxyclient.MediaVoiceQuery{Provider: proxy.ProviderNameDictator, PageSize: 3})
 	if err != nil || first.NextCursor == nil {
 		t.Fatalf("first page=%+v error=%v", first, err)
 	}
@@ -235,16 +203,6 @@ func TestDictatorPocketNarratorsAreDistinctAndStable(t *testing.T) {
 	restarted := gateway.client(t, gateway.router(t, testfixtures.ShippedProviderCatalog(t)))
 	if again, _ := narrators(t, restarted); !reflect.DeepEqual(again, found) {
 		t.Fatalf("narrators after a restart=%+v, want %+v", again, found)
-	}
-	disabled := gateway.client(t, gateway.router(t, catalogWithoutPocket(t)))
-	if hidden, remaining := narrators(t, disabled); len(hidden) != 0 || len(remaining) != 1 || remaining[0].VoiceID != all[silero].VoiceID {
-		t.Fatalf("voices without the offering=%+v", remaining)
-	}
-	if _, err := disabled.GetMediaVoice(t.Context(), found["en"].VoiceID); httpFailureStatus(err) != http.StatusNotFound {
-		t.Fatalf("narrator without an offering: %v", err)
-	}
-	if _, err := disabled.CreateMediaOperation(t.Context(), "disabled", pocketSpeech(found["en"].VoiceID, pocketTexts["en"], "en")); httpFailureStatus(err) != http.StatusUnprocessableEntity {
-		t.Fatalf("speech without an offering: %v", err)
 	}
 	if gateway.fixture.submissions.Load() != 0 {
 		t.Fatalf("voice reads submitted %d jobs", gateway.fixture.submissions.Load())
@@ -351,8 +309,9 @@ func TestDictatorPocketSpeechKeepsTextAndLanguage(t *testing.T) {
 
 func TestDictatorPocketRejectsUnsupportedSpeechBeforeDispatch(t *testing.T) {
 	gateway, client := newPocketGateway(t)
-	found, all := narrators(t, client)
-	silero := all[slices.IndexFunc(all, func(voice llmproxyclient.MediaVoice) bool { return voice.DisplayName == "Baya" })].VoiceID
+	extracted := extractHiggsVoice(t, client).VoiceID
+	submitted := gateway.fixture.submissions.Load()
+	found, _ := narrators(t, client)
 	english := found["en"].VoiceID
 	for name, change := range map[string]func(*llmproxyclient.MediaOperationInput){
 		"language of another narrator": func(request *llmproxyclient.MediaOperationInput) {
@@ -361,12 +320,12 @@ func TestDictatorPocketRejectsUnsupportedSpeechBeforeDispatch(t *testing.T) {
 		"unsupported language": func(request *llmproxyclient.MediaOperationInput) { *request = pocketSpeech(english, "Hallo", "de") },
 		"regional language":    func(request *llmproxyclient.MediaOperationInput) { *request = pocketSpeech(english, "Hello", "en-US") },
 		"voice of another model": func(request *llmproxyclient.MediaOperationInput) {
-			*request = pocketSpeech(silero, "Привет", "ru")
+			*request = pocketSpeech(extracted, "Hello", "en")
 		},
 		"native voice identifier": func(request *llmproxyclient.MediaOperationInput) {
 			*request = pocketSpeech("narrator", "Hello", "en")
 		},
-		"model of another voice": func(request *llmproxyclient.MediaOperationInput) { request.Model = proxy.ModelNameDictatorSileroRU },
+		"model of another voice": func(request *llmproxyclient.MediaOperationInput) { request.Model = proxy.ModelNameDictatorHiggsTTS3 },
 		"SSML format": func(request *llmproxyclient.MediaOperationInput) {
 			request.Controls = json.RawMessage(`{"language":"en","text_format":"ssml","sample_rate_hz":24000}`)
 		},
@@ -395,8 +354,8 @@ func TestDictatorPocketRejectsUnsupportedSpeechBeforeDispatch(t *testing.T) {
 			}
 		})
 	}
-	if gateway.fixture.submissions.Load() != 0 {
-		t.Fatalf("submitted jobs=%d", gateway.fixture.submissions.Load())
+	if gateway.fixture.submissions.Load() != submitted {
+		t.Fatalf("submitted jobs=%d want=%d", gateway.fixture.submissions.Load(), submitted)
 	}
 	// The same request without a change is valid.
 	if _, err := client.CreateMediaOperation(t.Context(), "accepted-request", pocketSpeech(english, pocketTexts["en"], "en")); err != nil {

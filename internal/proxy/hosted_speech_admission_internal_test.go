@@ -33,7 +33,7 @@ type hostedSpeechUpstream struct {
 
 func (upstream *hostedSpeechUpstream) SubmitSynthesizeSpeechJob(_ context.Context, request *dictator.SynthesizeSpeechRequest) (*dictator.SubmitSynthesizeSpeechJobResponse, error) {
 	upstream.submissions.Add(1)
-	voiced := request.PresetSpeaker == "native-preset" && request.SpeakerArtifactId == ""
+	voiced := request.PresetSpeaker == dictatorPocketNarrator && request.SpeakerArtifactId == ""
 	if request.SynthesisEngine == dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3 {
 		voiced = request.PresetSpeaker == "" && request.SpeakerArtifactId == "native-sample" && request.SpeakerTranscriptText == "Sample words."
 	}

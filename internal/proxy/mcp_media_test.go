@@ -13,6 +13,7 @@ import (
 
 	"github.com/glebarez/sqlite"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	dictator "github.com/tyemirov/llm-proxy/internal/dictatorspeech"
 	"github.com/tyemirov/llm-proxy/internal/proxy"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxyclient"
 	"gorm.io/gorm"
@@ -91,16 +92,7 @@ func TestMCPDictatorWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var presetVoice llmproxyclient.MediaVoice
-	for _, voice := range voices {
-		if voice.Mode == proxy.MediaVoiceModePreset {
-			presetVoice = voice
-			break
-		}
-	}
-	if presetVoice.VoiceID == "" {
-		t.Fatal("preset synthesis voice missing")
-	}
+	narrator := presetVoice(t, voices, "ru")
 	for index, scenario := range []struct {
 		capability      string
 		model           string
@@ -110,7 +102,7 @@ func TestMCPDictatorWorkflow(t *testing.T) {
 		{"audio.diarize", "whisper-base", map[string]any{"audio_asset_id": asset.AssetID}, map[string]any{"language": "en", "utterance_gap_seconds": 0.0}},
 		{"audio.align", "whisper-base", map[string]any{"audio_asset_id": asset.AssetID, "transcript": "A clear transcript."}, map[string]any{"language": "en", "remove_punctuation": true}},
 		{"subtitles.create", "whisper-base", map[string]any{"audio_asset_id": asset.AssetID, "transcript": "A clear transcript."}, map[string]any{"language": "en", "granularity": "sentence", "group_size": 2}},
-		{"audio.speech.generate", "silero-ru", map[string]any{"text": "<speak>Привет</speak>", "voice_id": presetVoice.VoiceID}, map[string]any{"language": presetVoice.Language, "text_format": "ssml", "sample_rate_hz": 48000, "include_timeline": true, "max_duration_seconds": 5}},
+		{"audio.speech.generate", "pocket-tts", map[string]any{"text": pocketTexts["ru"], "voice_id": narrator.VoiceID}, map[string]any{"language": "ru", "text_format": "plain", "sample_rate_hz": 24000, "include_timeline": true, "max_duration_seconds": 5}},
 	} {
 		operation := call("llm_proxy.create_media_operation", map[string]any{"tenant_id": tenantID, "idempotency_key": fmt.Sprintf("speech-%d", index), "capability": scenario.capability, "provider": "dictator", "model": scenario.model, "input": scenario.input, "controls": scenario.controls})
 		completed, err := httpClient.WaitMediaOperation(t.Context(), operation.OperationID, 10*time.Millisecond)
@@ -130,6 +122,9 @@ func TestMCPDictatorWorkflow(t *testing.T) {
 				t.Fatal("private output")
 			}
 		}
+	}
+	if stored, found := native.narrator.jobs.Load("private-narrator-1"); !found || !stored.(*dictator.SynthesizeSpeechRequest).IncludeTimeline || stored.(*dictator.SynthesizeSpeechRequest).MaxDurationSeconds != 5 {
+		t.Fatalf("native speech request=%v", stored)
 	}
 	for _, name := range []string{"llm_proxy.get_media_operation", "llm_proxy.cancel_media_operation"} {
 		foreign := mcpCall(t, fixture.client(t, "other-owner"), name, statusArgs)

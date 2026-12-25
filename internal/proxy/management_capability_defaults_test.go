@@ -143,7 +143,7 @@ func TestManagementCapabilityDefaultsSurviveRestartAndConnectionRemoval(t *testi
 			defaults := map[string]string{
 				"provider": proxy.ProviderNameOpenAI, "model": "gpt-6.2-sol",
 				"transcription_provider": proxy.ProviderNameDictator, "transcription_model": "whisper-base",
-				"speech_provider": proxy.ProviderNameDictator, "speech_model": "silero-ru",
+				"speech_provider": proxy.ProviderNameDictator, "speech_model": "pocket-tts",
 				"system_prompt": "Keep the project prompt.", "reasoning_effort": "",
 			}
 			exchange(http.MethodPut, tenantPath+"/defaults", defaults, "", http.StatusOK)
@@ -154,7 +154,7 @@ func TestManagementCapabilityDefaultsSurviveRestartAndConnectionRemoval(t *testi
 					provider := item.(map[string]any)
 					if provider["id"] == proxy.ProviderNameDictator {
 						models, err := json.Marshal(provider["speech_models"])
-						if err != nil || string(models) != `["higgs-tts-3","silero-ru"]` {
+						if err != nil || string(models) != `["higgs-tts-3","pocket-tts"]` {
 							t.Fatalf("speech default model list=%s error=%v", models, err)
 						}
 					}
@@ -226,7 +226,7 @@ func TestManagementCapabilityDefaultsRejectInvalidSpeechPairs(t *testing.T) {
 	owner := managementSessionCookie(t, "invalid-speech-default-owner")
 	tenantID := managementDefaultTenantTestID(t, router, owner)
 	for _, pair := range []struct{ provider, model string }{
-		{"dictator", ""}, {"", "silero-ru"}, {"unknown-provider", "silero-ru"},
+		{"dictator", ""}, {"", "pocket-tts"}, {"unknown-provider", "pocket-tts"},
 		{"openai", "gpt-6.2-sol"}, {"dictator", "unknown-model"},
 		{"dictator", "whisper-base"},
 	} {

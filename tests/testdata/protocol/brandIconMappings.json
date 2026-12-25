@@ -59,6 +59,6 @@
     "xai-stt": "xai",
     "whisper": "openai",
     "higgs": null,
-    "silero": null
+    "pocket-tts": null
   }
 }

@@ -3308,6 +3308,49 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [ ] [I393] (P2) {I392,I013@Dictator} Use the Dictator Speech v1 schema without Silero.
+  Goal:
+  The gateway bindings contain only the speech engines and text formats that Dictator accepts.
+  Dictator I013 is the coordinating issue for this work.
+  Requirements:
+  - Pin the Speech v1 schemas at the `SCHEMA_COMMIT` revision that Dictator I013 records. Generate the Go bindings again.
+  - Remove each test and fixture that uses `SYNTHESIS_ENGINE_SILERO_RU` or `SYNTHESIS_TEXT_FORMAT_SSML`.
+  Deliverables:
+  - Schema copy, Go bindings, and test updates.
+  Validation:
+  - Run `make test-dictator`.
+  - Search the schema copy and the bindings for the two removed values. Confirm that only the reserved names stay.
+
+- [x] [I392] (P2) Remove the Dictator model `silero-ru`.
+  Goal:
+  The gateway does not offer Silero, so that Dictator I013 can remove the engine.
+  Dictator I013 is the coordinating issue and depends on this issue.
+  Context:
+  - On 2026-12-25, the owner decided to remove Silero from Dictator and to keep Pocket TTS.
+  - `silero-ru` is the default Dictator model for `speech_generation`. Only this model accepts the text format `ssml`.
+  - TellTale selects `pocket-tts` by name. Thus, this change does not affect it.
+  Decision (2026-12-25):
+  - The owner selected `pocket-tts` as the new default and as the target for saved defaults.
+  - `higgs-tts-3` needs an extracted voice, and its license does not permit service operation for other persons.
+  Requirements:
+  - Remove `silero-ru` and the family `silero` from the catalog, code, tests, icon mappings, and documents.
+  - Set `pocket-tts` as the default for `speech_generation` under provider `dictator`.
+  - Append one `model_replacements` record from `silero-ru` to `pocket-tts`. Keep all previous records.
+  - Remove the value `ssml` from the Dictator `text_format` control, the OpenAPI schema, and the SDK profiles. Continue to reject SSML in plain text.
+  - Remove the Silero presets from voice discovery. Reject speech with a retained Silero voice ID before provider dispatch.
+  - Remove Silero from the requirements of F072.
+  - Keep the current Speech v1 schema pin. The gateway must operate with the Dictator release before I013 and with the release after it. I393 changes the pin.
+  - Finish or cancel each accepted `silero-ru` operation before the deployment.
+  Deliverables:
+  - Catalog, adapter, replacement record, tests, OpenAPI, SDK, and document updates.
+  Validation:
+  - Run `make test-provider-catalog`, `make test-dictator`, and the affected voice, management, and browser tests.
+  - Verify the replacement with a database from the current release that contains a saved `silero-ru` default.
+  - Verify that a request for `silero-ru` or for the text format `ssml` fails before provider dispatch.
+  - Verify that voice discovery operates when Dictator still returns Silero voices.
+  - Verify that the Pocket TTS and Higgs tests pass. Change only the expected results that depend on a Silero voice.
+  Resolution (2026-12-25): The gateway does not offer `silero-ru` or `ssml`. `pocket-tts` is the default Dictator speech model and the target of saved `silero-ru` defaults. A database from the current release started with the change: its saved default moved to `pocket-tts`, and its retained Silero voice returned `404` on a read and `400` on speech. Startup stops while a `silero-ru` operation is queued or running. Discovery operates with and without the Silero voices of Dictator. Because `pocket-tts` is now the default, the catalog does not load when that offering is disabled. The [procedure](../docs/speech-workflows.md#removal-of-silero) gives the deployment order.
+
 - [x] [I391] (P1) {I011@Dictator} Replace the Dictator model `qwen3-tts` with Higgs TTS 3.
   Goal:
   The owner can use Higgs for voice cloning through the gateway after Dictator removes Qwen3.
@@ -7256,20 +7299,20 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Require each future provider to satisfy the same public TypeSafe contract.
   - Keep future provider implementation outside the first TypeSafe implementation.
 
-- [ ] [F072] (P1) Expose granular Dictator models for Whisper transcription and Qwen3 and Silero synthesis.
+- [ ] [F072] (P1) Expose granular Dictator models for Whisper transcription and speech synthesis.
   Current handoff:
   - Supply exact model and capability evidence to F042 and MediaOps I087.
   - Keep engine routing in the gateway. MediaOps and TelePrompter use the declared public capability contract.
   - Verify existing source before implementing missing work.
   Goal:
-  Replace the monolithic `dictator-speech-v1` catalog entry with distinct, purpose-built models for Dictator's underlying Whisper transcription and Qwen3/Silero speech synthesis engines.
+  Replace the monolithic `dictator-speech-v1` catalog entry with distinct, purpose-built models for Dictator's underlying Whisper transcription and speech synthesis engines.
   Requirements:
   - Remove the umbrella `dictator-speech-v1` model definition from `configs/providers.yml` under forward-only contract discipline.
   - Register distinct Whisper transcription models by size: `whisper-tiny`, `whisper-base`, `whisper-small`, `whisper-medium`, and `whisper-large-v3` under publisher `openai` and family `whisper`.
   - Bind each Whisper model offering to Dictator's speech transport supporting operations `audio_transcription`, `audio_diarization`, `audio_alignment`, `subtitle_creation`, and `voice_extraction`.
-  - Register distinct speech synthesis models: `qwen3-tts` (family `qwen3`) and `silero-ru` (family `silero`) under Dictator's speech transport supporting `speech_generation`.
+  - Register distinct speech synthesis models: `higgs-tts-3` (family `higgs`) and `pocket-tts` (family `pocket-tts`) under Dictator's speech transport supporting `speech_generation`.
   - Update `internal/proxy/dictator_grpc_protocol.go` and `dictator_adapter.go` to derive `model_size` directly from the selected Whisper model identifier without requiring out-of-band control parameters.
-  - Update synthesis requests in the Dictator gRPC protocol to automatically set `SynthesisEngine_SYNTHESIS_ENGINE_QWEN3` for `qwen3-tts` and `SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU` for `silero-ru`.
+  - Update synthesis requests in the Dictator gRPC protocol to automatically set the engine of the selected speech model.
   - Update official Go and Python client tests and contract fixtures to exercise the granular models.
   - Coordinate downstream caller migration in `CreativeDirector` to pass the canonical granular model (e.g. `whisper-large-v3` or `whisper-base`) instead of `dictator-speech-v1`.
   Deliverables:
@@ -7293,7 +7336,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Requirements:
   - Split the umbrella `media` capability group into explicit, domain-specific capability buckets: `text`, `transcription` (unifying `dictation`, `audio_transcription`, `audio_diarization`, `audio_alignment`, and `subtitle_creation`), `speech` (unifying `speech_generation` and `voice_extraction`), `image`, and `video`.
   - Unify transcription models across all providers (`whisper-*`, `gpt-transcribe`, `gemini-3.5-transcribe`, `xai-stt`, `sensevoice-small`) under the `Transcription` capability tab in `connectionDashboard.js`.
-  - Surface speech synthesis models (`qwen3-tts`, `silero-ru`) under a dedicated `Speech` (TTS) capability tab.
+  - Surface speech synthesis models (`higgs-tts-3`, `pocket-tts`) under a dedicated `Speech` (TTS) capability tab.
   - Implement dynamic capability tab fallback: when a tenant or connection is selected, if the currently active tab has no models for that connection, automatically select the first capability tab that contains available models.
   - Document and enforce canonical model card visual states:
     - Default state: `.cw-node.selected` with solid teal border, teal background (`#18302d`), `★ Default model` badge (`.cw-connected`), and solid teal SVG Bezier wire from the active connection card.
@@ -7308,7 +7351,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   - Implement domain-specific configuration forms (`[data-default-form]`) upon model card selection:
     - Text: system prompt textarea, reasoning effort selector (when supported by model), and `Save text default` button.
     - Transcription: language selection and timestamp controls (when supported), and `Save transcription default` button persisting `defaults.transcription_provider` and `defaults.transcription_model`.
-    - Speech (TTS): voice preset selection (Silero presets vs Qwen3 reference voices), sample rate / format controls, and `Save speech default` button persisting `defaults.speech_provider` and `defaults.speech_model`.
+    - Speech (TTS): voice preset selection (Pocket TTS narrators vs Higgs TTS 3 reference voices), sample rate / format controls, and `Save speech default` button persisting `defaults.speech_provider` and `defaults.speech_model`.
     - Visual media (Image / Video): model offering details and capability badges.
   - Enforce model column empty states:
     - `"Connect to choose models. Use a Connect button in the middle column."` when connection is unattached.

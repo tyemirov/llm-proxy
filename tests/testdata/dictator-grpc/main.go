@@ -23,7 +23,7 @@ func (*fixture) ListSynthesisVoices(ctx context.Context, _ *dictator.ListSynthes
 	if len(tokens) != 1 || tokens[0] != "Bearer browser-dictator-token" {
 		return nil, status.Error(codes.Unauthenticated, "invalid fixture token")
 	}
-	return &dictator.ListSynthesisVoicesResponse{Voices: []*dictator.SynthesisVoice{{VoiceId: "baya", DisplayName: "Baya", LanguageCode: "ru", SynthesisEngine: dictator.SynthesisEngine_SYNTHESIS_ENGINE_SILERO_RU, NativeSampleRateHz: []int32{48000}, DefaultSampleRateHz: 48000}}}, nil
+	return &dictator.ListSynthesisVoicesResponse{Voices: []*dictator.SynthesisVoice{{VoiceId: "narrator", DisplayName: "Narrator", LanguageCode: "ru", SynthesisEngine: dictator.SynthesisEngine_SYNTHESIS_ENGINE_POCKET_TTS, IsDefault: true, NativeSampleRateHz: []int32{24000}, DefaultSampleRateHz: 24000}}}, nil
 }
 func main() {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

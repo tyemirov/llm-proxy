@@ -16,6 +16,10 @@ model_replacements:
       operation: speech_generation
       source_model: qwen3-tts
       target_model: higgs-tts-3
+    - provider: dictator
+      operation: speech_generation
+      source_model: silero-ru
+      target_model: pocket-tts
 model_migrations:
     - managed_schema_version: 19
       provider: anthropic
@@ -460,10 +464,6 @@ families:
     - id: higgs
       publisher: mprlab
       label: Higgs TTS 3
-      weight_access: open_weights
-    - id: silero
-      publisher: mprlab
-      label: Silero
       weight_access: open_weights
     - id: pocket-tts
       publisher: mprlab
@@ -1342,14 +1342,6 @@ models:
       publisher: mprlab
       family: higgs
       version: higgs-tts-3
-      operations:
-        - speech_generation
-      media_inputs: []
-    - id: silero-ru
-      enabled: true
-      publisher: mprlab
-      family: silero
-      version: silero-ru
       operations:
         - speech_generation
       media_inputs: []
@@ -9913,19 +9905,6 @@ providers:
           transport: speech
           operations:
             - speech_generation
-          default_operations: []
-          prices:
-            - operation: speech_generation
-              available: false
-              unavailable_reason: Dictator server prices are not available from the provider contract.
-              source: https://github.com/tyemirov/dictator
-              last_verified: '2026-12-23'
-        - model: silero-ru
-          created: 1788998400
-          upstream_model: silero-ru
-          transport: speech
-          operations:
-            - speech_generation
           default_operations:
             - speech_generation
           prices:
@@ -9933,7 +9912,7 @@ providers:
               available: false
               unavailable_reason: Dictator server prices are not available from the provider contract.
               source: https://github.com/tyemirov/dictator
-              last_verified: '2026-09-10'
+              last_verified: '2026-12-23'
     - id: fal
       label: FAL
       api_service_label: FAL API
