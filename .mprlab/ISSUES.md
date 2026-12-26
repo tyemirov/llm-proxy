@@ -236,6 +236,12 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Resolution (2026-12-23): One table maps each offered speech model to its engine. Voice discovery and speech submission use this table. [F137] adds the Pocket TTS engine to it.
   Validation: Both tests failed before the change and pass after it. The Dictator, provider voice, and hosted voice tests pass with full coverage of the changed functions. An independent review found a second engine list in speech submission, which is removed, and malformed reference voices that the gateway accepted. The new cases for these voices failed first.
 
+- [x] [B448] (P1) Keep the packaged Go SDK check independent of the user's Go configuration.
+  The check publishes the SDK module to a temporary module proxy. When the user's Go configuration sets `GONOPROXY=github.com/tyemirov/*`, Go skips that proxy and reads GitHub. The temporary version is not on GitHub, so the check fails with `unknown revision`.
+  Evidence (2026-12-25): `make deploy` stopped in the stage "Packaged SDK conformance". `make test-go-sdk-package` failed with the same error.
+  Resolution (2026-12-25): The check sets `GONOPROXY` to `none` for its Go commands. The user's configuration does not change.
+  Validation: `make test-go-sdk-package` failed before the change. It passes after the change with this user configuration, and with `GONOPROXY` and `GOPRIVATE` set in the environment.
+
 - [x] [B429] (P1) Report a refused voice list separately from a provider failure.
   `GET /model/v1/voices` returned `502` and `media_voice_provider_error` for every provider failure. A client could not separate a revoked ElevenLabs API key from a short outage. TellTale repeated the read for 30 minutes before it failed a narration.
   A refused read now returns `424` and `media_voice_provider_refused`. ElevenLabs refuses with a `4xx` status other than `408`, `425`, and `429`. Dictator refuses with `UNAUTHENTICATED` or `PERMISSION_DENIED`. Outages, rate limits, and invalid pages still return `502`.
