@@ -67,6 +67,8 @@ try {
   const environment = {
     ...process.env,
     GOPROXY: `${pathToFileURL(moduleProxy).href},https://proxy.golang.org`,
+    // Go reads an empty value from the user configuration, so "none" selects the prepared proxy.
+    GONOPROXY: "none",
     GONOSUMDB: moduleName,
     GOWORK: "off",
     GOFLAGS: "-mod=mod",
