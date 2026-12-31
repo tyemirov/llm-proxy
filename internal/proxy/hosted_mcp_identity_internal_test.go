@@ -241,7 +241,7 @@ func newHostedMCPIdentityServer(t *testing.T, database *gormManagedTenantDatabas
 	t.Cleanup(server.Close)
 	clientFor := func(subject string) *mcp.ClientSession {
 		t.Helper()
-		claims := oauthvalidator.Claims{ClientID: "hosted-fixture", Scope: mcpUseScope, TenantID: configuration.Management.TAuthTenantID, GrantID: "hosted-fixture-grant", RegisteredClaims: jwt.RegisteredClaims{Issuer: issuer.URL, Subject: subject, Audience: jwt.ClaimStrings{server.URL}, IssuedAt: jwt.NewNumericDate(time.Now().Add(-time.Second)), ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Minute))}}
+		claims := oauthvalidator.Claims{ClientID: "hosted-fixture", Scope: mcpUseScope, TenantID: configuration.Management.TAuthTenantID, GrantID: "hosted-fixture-grant", RegisteredClaims: jwt.RegisteredClaims{Issuer: issuer.URL, Subject: subject, Audience: jwt.ClaimStrings{server.URL + mcpPath}, IssuedAt: jwt.NewNumericDate(time.Now().Add(-time.Second)), ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Minute))}}
 		token := jwt.NewWithClaims(jwt.SigningMethodES256, claims)
 		token.Header["kid"], token.Header["typ"] = "hosted-fixture", "at+jwt"
 		signed, err := token.SignedString(key)
