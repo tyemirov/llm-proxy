@@ -346,6 +346,7 @@ func TestIntegrationUpstreamRateLimitReservesAtCallAdmissionAfterWorkerWait(test
 
 func TestIntegrationCanceledWorkerAcquisitionsDoNotReserveRateSlots(testingInstance *testing.T) {
 	gin.SetMode(gin.TestMode)
+	clock := newRateLimitControlledClock()
 	firstUpstreamStarted := make(chan struct{})
 	releaseFirstUpstream := make(chan struct{})
 	var releaseFirstUpstreamOnce sync.Once
@@ -373,9 +374,11 @@ func TestIntegrationCanceledWorkerAcquisitionsDoNotReserveRateSlots(testingInsta
 
 	configuration := rateLimitIntegrationConfiguration(upstreamServer.URL)
 	configuration.UpstreamCapacity = testfixtures.UpstreamCapacity(1, 1)
+	configuration.UpstreamAdmissionClock = clock
+	// The frozen window has slots for the first and the valid request only.
 	configuration.UpstreamRateLimits = []proxy.UpstreamRateLimitConfiguration{{
 		Origin:      upstreamServer.URL,
-		MaxRequests: 32,
+		MaxRequests: 2,
 		Interval:    "2s",
 	}}
 	router := buildRateLimitIntegrationRouter(testingInstance, configuration, zap.NewNop().Sugar())
@@ -401,7 +404,14 @@ func TestIntegrationCanceledWorkerAcquisitionsDoNotReserveRateSlots(testingInsta
 		router.ServeHTTP(responseRecorder, httpRequest)
 		close(canceledRequestDone)
 	}()
-	time.Sleep(rateLimitCancellationTimeout)
+	select {
+	case duration := <-clock.waiting:
+		if duration != 0 {
+			testingInstance.Fatalf("worker acquisition waited %s for a rate slot", duration)
+		}
+	case <-canceledRequestDone:
+		testingInstance.Fatalf("request completed before worker acquisition: status=%d", responseRecorder.Code)
+	}
 	cancelRequest()
 	select {
 	case <-canceledRequestDone:
@@ -421,10 +431,22 @@ func TestIntegrationCanceledWorkerAcquisitionsDoNotReserveRateSlots(testingInsta
 	case <-time.After(rateLimitAssertionTimeout):
 		testingInstance.Fatal("first request did not complete")
 	}
-	validClient := &http.Client{Timeout: 250 * time.Millisecond}
-	statusCode, requestError := performRateLimitTextRequest(validClient, applicationServer.URL, proxy.ProviderNameDeepSeek)
-	if requestError != nil || statusCode != http.StatusOK {
-		testingInstance.Fatalf("valid request after canceled worker acquisitions status=%d error=%v", statusCode, requestError)
+	go func() {
+		statusCode, requestError := performRateLimitTextRequest(applicationServer.Client(), applicationServer.URL, proxy.ProviderNameDeepSeek)
+		results <- rateLimitRequestResult{statusCode: statusCode, requestError: requestError}
+	}()
+	for validRequestDone := false; !validRequestDone; {
+		select {
+		case duration := <-clock.waiting:
+			if duration > 0 {
+				testingInstance.Fatalf("canceled worker acquisition reserved a rate slot: valid request waits %s", duration)
+			}
+		case result := <-results:
+			if result.requestError != nil || result.statusCode != http.StatusOK {
+				testingInstance.Fatalf("valid request after canceled worker acquisitions status=%d error=%v", result.statusCode, result.requestError)
+			}
+			validRequestDone = true
+		}
 	}
 	upstreamCallMutex.Lock()
 	actualUpstreamCallCount := upstreamCallCount
