@@ -37,9 +37,7 @@ func TestClientProtocolsAnthropicEnabledRoutes(t *testing.T) {
 		probe.respond(writer, request)
 	}))
 	t.Cleanup(upstream.Close)
-	previousClient := proxy.HTTPClient
-	proxy.HTTPClient = anthropicSweepHTTPClient{client: upstream.Client(), origin: strings.TrimPrefix(upstream.URL, "http://")}
-	t.Cleanup(func() { proxy.HTTPClient = previousClient })
+	upstreamClient := anthropicSweepHTTPClient{client: upstream.Client(), origin: strings.TrimPrefix(upstream.URL, "http://")}
 
 	endpoints := proxy.NewEndpoints()
 	credentials := make(map[string]string)
@@ -50,7 +48,7 @@ func TestClientProtocolsAnthropicEnabledRoutes(t *testing.T) {
 			credentials[provider] = route.credential
 		}
 	}
-	configuration := proxy.Configuration{ProviderCatalog: catalog, Endpoints: endpoints, RequestTimeoutSeconds: TestTimeout, AssetStorePath: t.TempDir()}
+	configuration := proxy.Configuration{UpstreamHTTPClient: upstreamClient, ProviderCatalog: catalog, Endpoints: endpoints, RequestTimeoutSeconds: TestTimeout, AssetStorePath: t.TempDir()}
 	tenant := proxy.ManagedTenantTestConfiguration{ID: "anthropic-route-sweep", Secret: TestSecret, ProviderKeys: credentials}
 	router, err := buildRouterWithManagedTenant(t, configuration, zap.NewNop().Sugar(), tenant)
 	if err != nil {

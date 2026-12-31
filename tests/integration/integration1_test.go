@@ -46,12 +46,11 @@ func newIntegrationServerWithTimeout(testingInstance *testing.T, openAIServer *h
 	endpoints := proxy.NewEndpoints()
 	endpoints.SetModelsURL(openAIServer.URL + integrationModelsPath)
 	endpoints.SetResponsesURL(openAIServer.URL + integrationResponsesPath)
-	originalClient := proxy.HTTPClient
-	proxy.HTTPClient = openAIServer.Client()
-	testingInstance.Cleanup(func() { proxy.HTTPClient = originalClient })
+	upstreamClient := openAIServer.Client()
 	logger, _ := zap.NewDevelopment()
 	testingInstance.Cleanup(func() { _ = logger.Sync() })
 	router, buildRouterError := buildIntegrationRouter(testingInstance, proxy.Configuration{
+		UpstreamHTTPClient:    upstreamClient,
 		LogLevel:              logLevelDebug,
 		UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 4),
 		RequestTimeoutSeconds: requestTimeoutSeconds,

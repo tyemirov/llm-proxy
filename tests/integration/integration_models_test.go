@@ -27,11 +27,12 @@ func TestIntegrationModelSpecSuppression(testingInstance *testing.T) {
 		testingInstance.Run(testCase.name, func(subTest *testing.T) {
 			endpoints := proxy.NewEndpoints()
 			client, captured := makeHTTPClient(subTest, true, endpoints)
-			configureProxy(subTest, client, endpoints)
+			configureMockEndpoints(subTest, endpoints)
 			router, buildRouterError := buildIntegrationRouter(subTest, proxy.Configuration{
-				LogLevel:         logLevelDebug,
-				UpstreamCapacity: testfixtures.UpstreamCapacity(1, 8),
-				Endpoints:        endpoints,
+				UpstreamHTTPClient: client,
+				LogLevel:           logLevelDebug,
+				UpstreamCapacity:   testfixtures.UpstreamCapacity(1, 8),
+				Endpoints:          endpoints,
 			}, newLogger(subTest))
 			if buildRouterError != nil {
 				subTest.Fatalf(buildRouterFailedFormat, buildRouterError)
@@ -81,10 +82,11 @@ func TestIntegrationModelSpecSuppression(testingInstance *testing.T) {
 func TestIntegrationModelCatalogRejectsUnsupportedWebSearch(testingInstance *testing.T) {
 	gin.SetMode(gin.TestMode)
 	endpoints := proxy.NewEndpoints()
-	configureProxy(testingInstance, &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+	client := &http.Client{Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
 		testingInstance.Error("unsupported web search dispatched upstream")
 		return &http.Response{StatusCode: http.StatusTeapot, Body: io.NopCloser(strings.NewReader("unexpected upstream")), Header: make(http.Header)}, nil
-	})}, endpoints)
+	})}
+	configureMockEndpoints(testingInstance, endpoints)
 	schema := testfixtures.ProviderCatalog(testingInstance).Schema()
 	for providerIndex := range schema.Providers {
 		for index := range schema.Providers[providerIndex].Offerings {
@@ -100,10 +102,11 @@ func TestIntegrationModelCatalogRejectsUnsupportedWebSearch(testingInstance *tes
 		testingInstance.Fatal(err)
 	}
 	router, buildRouterError := buildIntegrationRouter(testingInstance, proxy.Configuration{
-		LogLevel:         logLevelDebug,
-		UpstreamCapacity: testfixtures.UpstreamCapacity(1, 8),
-		ProviderCatalog:  catalog,
-		Endpoints:        endpoints,
+		UpstreamHTTPClient: client,
+		LogLevel:           logLevelDebug,
+		UpstreamCapacity:   testfixtures.UpstreamCapacity(1, 8),
+		ProviderCatalog:    catalog,
+		Endpoints:          endpoints,
 	}, newLogger(testingInstance))
 	if buildRouterError != nil {
 		testingInstance.Fatalf(buildRouterFailedFormat, buildRouterError)
@@ -141,11 +144,12 @@ func TestIntegrationGPT56TemperatureSuppression(testingInstance *testing.T) {
 	gin.SetMode(gin.TestMode)
 	endpoints := proxy.NewEndpoints()
 	client, captured := makeHTTPClient(testingInstance, true, endpoints)
-	configureProxy(testingInstance, client, endpoints)
+	configureMockEndpoints(testingInstance, endpoints)
 	router, buildRouterError := buildIntegrationRouter(testingInstance, proxy.Configuration{
-		LogLevel:         logLevelDebug,
-		UpstreamCapacity: testfixtures.UpstreamCapacity(1, 8),
-		Endpoints:        endpoints,
+		UpstreamHTTPClient: client,
+		LogLevel:           logLevelDebug,
+		UpstreamCapacity:   testfixtures.UpstreamCapacity(1, 8),
+		Endpoints:          endpoints,
 	}, newLogger(testingInstance))
 	if buildRouterError != nil {
 		testingInstance.Fatalf(buildRouterFailedFormat, buildRouterError)

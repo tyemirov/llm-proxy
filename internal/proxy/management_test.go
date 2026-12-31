@@ -2393,16 +2393,22 @@ func newManagementRouter(t *testing.T, configuration proxy.Configuration) http.H
 
 func newManagementRouterWithDatabasePath(t *testing.T, configuration proxy.Configuration, databasePath string) http.Handler {
 	t.Helper()
-	previousHTTPClient := proxy.HTTPClient
-	proxy.HTTPClient = managementProviderKeyVerificationHTTPDoer{next: previousHTTPClient}
-	defer func() {
-		proxy.HTTPClient = previousHTTPClient
-	}()
-	router, buildError := buildRouterWithCatalogs(t, managementConfigurationWithDatabasePath(configuration, databasePath), zap.NewNop().Sugar())
+	configuration = withManagementProviderKeyVerification(managementConfigurationWithDatabasePath(configuration, databasePath))
+	router, buildError := buildRouterWithCatalogs(t, configuration, zap.NewNop().Sugar())
 	if buildError != nil {
 		t.Fatalf(messageBuildRouterError, buildError)
 	}
 	return router
+}
+
+// withManagementProviderKeyVerification answers provider key verification and sends other requests to the configured upstream client.
+func withManagementProviderKeyVerification(configuration proxy.Configuration) proxy.Configuration {
+	next := configuration.UpstreamHTTPClient
+	if next == nil {
+		next = proxy.NewUpstreamHTTPClient()
+	}
+	configuration.UpstreamHTTPClient = managementProviderKeyVerificationHTTPDoer{next: next}
+	return configuration
 }
 
 func managementConfigurationWithDatabasePath(configuration proxy.Configuration, databasePath string) proxy.Configuration {

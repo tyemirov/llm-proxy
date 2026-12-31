@@ -86,17 +86,16 @@ func TestIntegration_OmitsDisallowedParameters(testingInstance *testing.T) {
 
 			endpoints := proxy.NewEndpoints()
 			endpoints.SetResponsesURL(openAIServer.URL + openAIResponsesPath)
-			originalClient := proxy.HTTPClient
-			proxy.HTTPClient = openAIServer.Client()
-			subTestInstance.Cleanup(func() { proxy.HTTPClient = originalClient })
+			upstreamClient := openAIServer.Client()
 
 			logger, _ := zap.NewDevelopment()
 			defer logger.Sync()
 
 			router, buildRouterError := testfixtures.BuildManagedRouter(subTestInstance, proxy.Configuration{
-				LogLevel:         logLevel,
-				UpstreamCapacity: testfixtures.UpstreamCapacity(1, 4),
-				Endpoints:        endpoints,
+				UpstreamHTTPClient: upstreamClient,
+				LogLevel:           logLevel,
+				UpstreamCapacity:   testfixtures.UpstreamCapacity(1, 4),
+				Endpoints:          endpoints,
 			}, logger.Sugar(), testfixtures.StandardManagedTenant(serviceSecret))
 			if buildRouterError != nil {
 				subTestInstance.Fatalf("BuildRouter error: %v", buildRouterError)

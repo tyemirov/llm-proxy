@@ -117,15 +117,14 @@ func newIntegrationServer(testingInstance *testing.T, openAIServer *httptest.Ser
 	endpoints := proxy.NewEndpoints()
 	endpoints.SetModelsURL(openAIServer.URL + integrationModelsPath)
 	endpoints.SetResponsesURL(openAIServer.URL + integrationResponsesPath)
-	originalClient := proxy.HTTPClient
-	proxy.HTTPClient = openAIServer.Client()
-	testingInstance.Cleanup(func() { proxy.HTTPClient = originalClient })
+	upstreamClient := openAIServer.Client()
 	loggerInstance, _ := zap.NewDevelopment()
 	testingInstance.Cleanup(func() { _ = loggerInstance.Sync() })
 	router, buildRouterError := buildIntegrationRouter(testingInstance, proxy.Configuration{
-		LogLevel:         logLevelDebug,
-		UpstreamCapacity: testfixtures.UpstreamCapacity(1, 4),
-		Endpoints:        endpoints,
+		UpstreamHTTPClient: upstreamClient,
+		LogLevel:           logLevelDebug,
+		UpstreamCapacity:   testfixtures.UpstreamCapacity(1, 4),
+		Endpoints:          endpoints,
 	}, loggerInstance.Sugar())
 	if buildRouterError != nil {
 		testingInstance.Fatalf(buildRouterErrorFormat, buildRouterError)
@@ -144,18 +143,17 @@ func newIntegrationServerWithDefaultsAndCatalog(testingInstance *testing.T, open
 	endpoints := proxy.NewEndpoints()
 	endpoints.SetModelsURL(openAIServer.URL + integrationModelsPath)
 	endpoints.SetResponsesURL(openAIServer.URL + integrationResponsesPath)
-	originalClient := proxy.HTTPClient
-	proxy.HTTPClient = openAIServer.Client()
-	testingInstance.Cleanup(func() { proxy.HTTPClient = originalClient })
+	upstreamClient := openAIServer.Client()
 	loggerInstance, _ := zap.NewDevelopment()
 	testingInstance.Cleanup(func() { _ = loggerInstance.Sync() })
 	tenant := testfixtures.StandardManagedTenant(integrationServiceSecret)
 	tenant.Defaults = defaults
 	router, buildRouterError := testfixtures.BuildManagedRouter(testingInstance, integrationConfiguration(testingInstance, proxy.Configuration{
-		LogLevel:         logLevelDebug,
-		UpstreamCapacity: testfixtures.UpstreamCapacity(1, 4),
-		ProviderCatalog:  catalog,
-		Endpoints:        endpoints,
+		UpstreamHTTPClient: upstreamClient,
+		LogLevel:           logLevelDebug,
+		UpstreamCapacity:   testfixtures.UpstreamCapacity(1, 4),
+		ProviderCatalog:    catalog,
+		Endpoints:          endpoints,
 	}), loggerInstance.Sugar(), tenant)
 	if buildRouterError != nil {
 		testingInstance.Fatalf(buildRouterErrorFormat, buildRouterError)
@@ -231,12 +229,9 @@ func newLogger(testingInstance *testing.T) *zap.SugaredLogger {
 	return loggerInstance.Sugar()
 }
 
-// configureProxy sets URLs and the HTTP client for proxy operations.
-func configureProxy(testingInstance *testing.T, client *http.Client, endpoints *proxy.Endpoints) {
+// configureMockEndpoints points the OpenAI endpoints at the mock URLs.
+func configureMockEndpoints(testingInstance *testing.T, endpoints *proxy.Endpoints) {
 	testingInstance.Helper()
-	previousClient := proxy.HTTPClient
-	proxy.HTTPClient = client
-	testingInstance.Cleanup(func() { proxy.HTTPClient = previousClient })
 	endpoints.SetModelsURL(mockModelsURL)
 	endpoints.SetResponsesURL(mockResponsesURL)
 	testingInstance.Cleanup(func() { endpoints.ResetModelsURL() })

@@ -135,16 +135,13 @@ func TestQwenCurrentAlibaba27BRepresentative(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			original := proxy.HTTPClient
 			capturePath := filepath.Join(paths["RECEIPT_DIR"], mode+"-"+effort+"-"+scenario.name+".native.private.json")
 			observer := &qwen27BProbeHTTPDoer{next: &http.Client{Timeout: 240 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}, t: t, key: key, maxTokens: 8192, effort: effort, bodyLimit: 32768, expectedWire: expectedWire, privateCapturePath: capturePath}
-			proxy.HTTPClient = observer
-			t.Cleanup(func() { proxy.HTTPClient = original })
 			tenant := proxy.StandardManagedTenantTestConfiguration(TestSecret)
 			tenant.ProviderKeys = map[string]string{proxy.ProviderNameDashScope: key}
 			tenant.ProviderTextModels = map[string]string{proxy.ProviderNameDashScope: currentQwenSharedModel}
 			tenant.Defaults = proxy.TenantDefaults{Provider: proxy.ProviderNameDashScope, Model: currentQwenSharedModel}
-			router, err := buildRouterWithManagedTenant(t, proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: 240, MaxRequestTimeoutSeconds: 240, Endpoints: providerEndpointOverrides(map[string]string{proxy.ProviderNameDashScope: baseURL}, nil)}, zap.NewNop().Sugar(), tenant)
+			router, err := buildRouterWithManagedTenant(t, proxy.Configuration{UpstreamHTTPClient: observer, ProviderCatalog: catalog, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: 240, MaxRequestTimeoutSeconds: 240, Endpoints: providerEndpointOverrides(map[string]string{proxy.ProviderNameDashScope: baseURL}, nil)}, zap.NewNop().Sugar(), tenant)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -609,7 +606,6 @@ func qwen27BFullStoryGuarded(t *testing.T, live bool) {
 		next = upstream.Client()
 		baseURL = upstream.URL
 	}
-	original := proxy.HTTPClient
 	allowance := qwen27BConfiguredAllowance(t, catalog, provider, effort, budgets, allocation, 1253271780, filepath.Join(privateDirectory, "workflow-allowance.private.json"))
 	var observer proxy.HTTPDoer
 	var nativeCalls func() int64
@@ -622,13 +618,11 @@ func qwen27BFullStoryGuarded(t *testing.T, live bool) {
 		observer = value
 		nativeCalls = value.calls.Load
 	}
-	proxy.HTTPClient = observer
-	t.Cleanup(func() { proxy.HTTPClient = original })
 	tenant := proxy.StandardManagedTenantTestConfiguration(tenantSecret)
 	tenant.ProviderKeys = map[string]string{provider: key}
 	tenant.ProviderTextModels = map[string]string{provider: currentQwenSharedModel}
 	tenant.Defaults = proxy.TenantDefaults{Provider: provider, Model: currentQwenSharedModel}
-	configuration := proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: 1800, MaxRequestTimeoutSeconds: 1800}
+	configuration := proxy.Configuration{UpstreamHTTPClient: observer, ProviderCatalog: catalog, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: 1800, MaxRequestTimeoutSeconds: 1800}
 	if !live || provider == "dashscope" {
 		configuration.Endpoints = providerEndpointOverrides(map[string]string{provider: baseURL}, nil)
 	}

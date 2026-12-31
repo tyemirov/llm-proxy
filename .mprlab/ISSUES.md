@@ -3314,6 +3314,24 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
+- [x] [I394] (P2) Pass the upstream HTTP client to each router explicitly.
+  Goal:
+  Tests control upstream HTTP for one router without shared package state.
+  Evidence (2026-12-31): The admission clock was a `Configuration` field, but the upstream client was the mutable package variable `proxy.HTTPClient`. Tests in 34 files and the managed router fixture replaced this variable. Thus, tests that replaced it could not run in parallel.
+  Requirements:
+  - Add `Configuration.UpstreamHTTPClient` with the `HTTPDoer` interface. Set the production client when the configuration is prepared.
+  - Keep the refusal of redirects in the production client.
+  - Delete the package variable without an alias.
+  - Supply the client for each router in the tests and fixtures.
+  - Keep product behavior unchanged.
+  Deliverables:
+  - Configuration field, production constructor, fixture, and test updates.
+  Validation:
+  - Verify through a router with the default client that a redirect does not reach the second origin.
+  - Verify that two routers in one process use their own clients.
+  - Run the affected Go test passes and `make lint`.
+  Resolution (2026-12-31): `Configuration.UpstreamHTTPClient` supplies the client that upstream admission uses. `ApplyTunables` sets the production client from `NewUpstreamHTTPClient` when the field is empty. Each test and the managed router fixture supply the client for their own router. A test fails when the production client follows a redirect.
+
 - [ ] [I393] (P2) {I392,I013@Dictator} Use the Dictator Speech v1 schema without Silero.
   Goal:
   The gateway bindings contain only the speech engines and text formats that Dictator accepts.

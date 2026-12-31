@@ -60,9 +60,7 @@ func TestIntegrationCanonicalOpenAIUpstreamCapacityStructuredBackground(t *testi
 	releasePoll := func() { pollOnce.Do(func() { close(transport.pollRelease) }) }
 	release := func() { releaseCreate(); releasePoll() }
 	defer release()
-	original := proxy.HTTPClient
-	proxy.HTTPClient = &http.Client{Transport: transport}
-	t.Cleanup(func() { proxy.HTTPClient = original })
+	upstreamClient := &http.Client{Transport: transport}
 	core, logs := observer.New(zap.InfoLevel)
 	signals := make(chan struct{}, 4096)
 	logger := zap.New(core, zap.Hooks(func(entry zapcore.Entry) error {
@@ -76,7 +74,7 @@ func TestIntegrationCanonicalOpenAIUpstreamCapacityStructuredBackground(t *testi
 		Defaults:     proxy.TenantDefaults{Provider: proxy.ProviderNameOpenAI, Model: model},
 		ProviderKeys: map[string]string{proxy.ProviderNameOpenAI: openAIKeyValue},
 	}
-	configuration := proxy.Configuration{ProviderCatalog: catalog, UpstreamCapacity: canonical.Server.Capacity, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: 15}
+	configuration := proxy.Configuration{UpstreamHTTPClient: upstreamClient, ProviderCatalog: catalog, UpstreamCapacity: canonical.Server.Capacity, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: 15}
 	router, err := testfixtures.BuildManagedRouter(t, configuration, logger.Sugar(), tenant)
 	if err != nil {
 		t.Fatalf("canonical capacity validation: %v", err)

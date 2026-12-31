@@ -227,14 +227,11 @@ func TestCerebrasPaidNativeOutputReleasedSDKQualification(t *testing.T) {
 			}
 			capture := filepath.Join(directory, fixture.name+".native.private.json")
 			observer := &cerebrasPaidNativeOutputObserver{next: next, key: key, path: capture}
-			original := proxy.HTTPClient
-			proxy.HTTPClient = observer
-			t.Cleanup(func() { proxy.HTTPClient = original })
 			tenant := proxy.StandardManagedTenantTestConfiguration(secret)
 			tenant.ProviderKeys = map[string]string{"cerebras": key}
 			tenant.ProviderTextModels = map[string]string{"cerebras": cerebrasQualifiedModel}
 			tenant.Defaults = proxy.TenantDefaults{Provider: "cerebras", Model: cerebrasQualifiedModel}
-			configuration := proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir(), RequestTimeoutSeconds: 1800, MaxRequestTimeoutSeconds: 1800}
+			configuration := proxy.Configuration{UpstreamHTTPClient: observer, ProviderCatalog: catalog, AssetStorePath: t.TempDir(), RequestTimeoutSeconds: 1800, MaxRequestTimeoutSeconds: 1800}
 			if mode == "local" {
 				configuration.Endpoints = providerEndpointOverrides(map[string]string{"cerebras": endpoint}, nil)
 			}

@@ -43,9 +43,7 @@ func TestAccountConnectionResponseStorageLive(t *testing.T) {
 		Timeout:       30 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	original := proxy.HTTPClient
-	t.Cleanup(func() { proxy.HTTPClient = original })
-	proxy.HTTPClient = coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
+	upstreamClient := coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
 		if request.URL.Scheme != "https" || request.URL.Host != "api.openai.com" || !strings.HasPrefix(request.URL.Path, "/v1/responses") {
 			return nil, errors.New("unexpected OpenAI qualification destination")
 		}
@@ -69,7 +67,7 @@ func TestAccountConnectionResponseStorageLive(t *testing.T) {
 	})
 	catalog := testfixtures.ShippedProviderCatalog(t)
 	offering := proxy.OpenAIResponseQualificationOffering(t, catalog, "none")
-	configuration := managementConfigurationWithDatabasePath(proxy.Configuration{ProviderCatalog: catalog}, filepath.Join(t.TempDir(), "qualification.db"))
+	configuration := managementConfigurationWithDatabasePath(proxy.Configuration{UpstreamHTTPClient: upstreamClient, ProviderCatalog: catalog}, filepath.Join(t.TempDir(), "qualification.db"))
 	configuration.RequestTimeoutSeconds = 120
 	configuration.MaxRequestTimeoutSeconds = 120
 	router, err := buildRouterWithCatalogs(t, configuration, zap.NewNop().Sugar())

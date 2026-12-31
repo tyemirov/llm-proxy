@@ -62,8 +62,9 @@ func TestIntegrationResponseDeliveredAfterUpstreamRelease(testingInstance *testi
 			responseReturned := make(chan *http.Response, 1)
 			requestErrors := make(chan error, 1)
 			endpoints := proxy.NewEndpoints()
-			configureProxy(subTest, makeControlledResponseHTTPClient(subTest, endpoints, upstreamRequestStarted, releaseResponse), endpoints)
-			router, buildError := buildIntegrationRouter(subTest, proxy.Configuration{LogLevel: logLevelDebug, UpstreamCapacity: testfixtures.UpstreamCapacity(1, 8), RequestTimeoutSeconds: requestTimeoutSecondsDefault, Endpoints: endpoints}, newLogger(subTest))
+			client := makeControlledResponseHTTPClient(subTest, endpoints, upstreamRequestStarted, releaseResponse)
+			configureMockEndpoints(subTest, endpoints)
+			router, buildError := buildIntegrationRouter(subTest, proxy.Configuration{UpstreamHTTPClient: client, LogLevel: logLevelDebug, UpstreamCapacity: testfixtures.UpstreamCapacity(1, 8), RequestTimeoutSeconds: requestTimeoutSecondsDefault, Endpoints: endpoints}, newLogger(subTest))
 			if buildError != nil {
 				subTest.Fatalf(buildRouterFailedFormat, buildError)
 			}

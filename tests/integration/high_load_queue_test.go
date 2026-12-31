@@ -76,11 +76,12 @@ func TestIntegrationHighLoadQueue(testingInstance *testing.T) {
 		return nil
 	})).Sugar()
 	client := makeBlockingHTTPClient(testingInstance, endpoints, upstreamRequestStarted, releaseResponses)
-	configureProxy(testingInstance, client, endpoints)
+	configureMockEndpoints(testingInstance, endpoints)
 	router, buildRouterError := buildIntegrationRouter(testingInstance, proxy.Configuration{
-		LogLevel:         logLevelDebug,
-		UpstreamCapacity: testfixtures.UpstreamCapacity(singleWorkerCount, singleQueueSlot),
-		Endpoints:        endpoints,
+		UpstreamHTTPClient: client,
+		LogLevel:           logLevelDebug,
+		UpstreamCapacity:   testfixtures.UpstreamCapacity(singleWorkerCount, singleQueueSlot),
+		Endpoints:          endpoints,
 	}, logger)
 	if buildRouterError != nil {
 		testingInstance.Fatalf(buildRouterFailedFormat, buildRouterError)

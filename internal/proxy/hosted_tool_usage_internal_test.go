@@ -47,7 +47,7 @@ func TestHostedToolUsageRejectsRedirectWithoutRepeatedPaidWork(t *testing.T) {
 				}
 			}
 			router, _, providers := newHostedIdentityHTTPHandler(t, database, upstream.URL, root, authorize)
-			providers.openAIClient = NewOpenAIClient(HTTPClient, NewEndpoints())
+			providers.openAIClient = NewOpenAIClient(NewUpstreamHTTPClient(), NewEndpoints())
 			server := httptest.NewServer(router)
 			t.Cleanup(server.Close)
 			server.Client().Transport = hostedIdentityTransport{next: server.Client().Transport}

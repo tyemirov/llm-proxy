@@ -45,7 +45,7 @@ func TestOpenAITransientContinuationLive(t *testing.T) {
 	if !ok || !model.supportsResponseStorage() {
 		t.Fatal("expected the qualified OpenAI Responses route")
 	}
-	client := newPollableOpenAIClient(HTTPClient, NewEndpoints(), provider.activeTransport.resourceVisibility)
+	client := newPollableOpenAIClient(NewUpstreamHTTPClient(), NewEndpoints(), provider.activeTransport.resourceVisibility)
 	client.storeResponses = false
 	logger := zap.NewNop().Sugar()
 	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)

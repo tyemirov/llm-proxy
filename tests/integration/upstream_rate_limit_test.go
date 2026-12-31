@@ -679,9 +679,7 @@ func rateLimitIntegrationConfiguration(upstreamURL string) proxy.Configuration {
 
 func buildRateLimitIntegrationRouter(testingInstance *testing.T, configuration proxy.Configuration, structuredLogger *zap.SugaredLogger) http.Handler {
 	testingInstance.Helper()
-	previousHTTPClient := proxy.HTTPClient
-	proxy.HTTPClient = &http.Client{Timeout: time.Duration(rateLimitRequestTimeoutSeconds) * time.Second}
-	testingInstance.Cleanup(func() { proxy.HTTPClient = previousHTTPClient })
+	configuration.UpstreamHTTPClient = &http.Client{Timeout: time.Duration(rateLimitRequestTimeoutSeconds) * time.Second}
 	router, buildError := buildIntegrationRouter(testingInstance, configuration, structuredLogger)
 	if buildError != nil {
 		testingInstance.Fatalf(buildRouterFailedFormat, buildError)

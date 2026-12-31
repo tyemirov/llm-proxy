@@ -51,8 +51,7 @@ func TestHeyGenCanonicalAvatarVideoOutputOrigins(t *testing.T) {
 		t.Run(origin, func(t *testing.T) {
 			allowed := origin == "https://files2.heygen.ai" || origin == "https://resource2.heygen.ai"
 			var downloads, videoCreates atomic.Int32
-			previous := proxy.HTTPClient
-			proxy.HTTPClient = coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
+			upstreamClient := coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
 				respond := func(mime, body string) (*http.Response, error) {
 					return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{mime}}, ContentLength: int64(len(body)), Body: io.NopCloser(strings.NewReader(body)), Request: request}, nil
 				}
@@ -105,8 +104,8 @@ func TestHeyGenCanonicalAvatarVideoOutputOrigins(t *testing.T) {
 					return nil, fmt.Errorf("unexpected native protocol route")
 				}
 			})
-			t.Cleanup(func() { proxy.HTTPClient = previous })
 			configuration := checkedInOriginConfiguration(t)
+			configuration.UpstreamHTTPClient = upstreamClient
 			router := newManagementRouterWithDatabasePath(t, configuration, filepath.Join(t.TempDir(), "canonical-avatar.sqlite"))
 			application := httptest.NewServer(router)
 			defer application.Close()

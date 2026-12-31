@@ -406,9 +406,7 @@ func TestGeminiInteractionsAlreadyCancelledContextSkipsPollingAndCleansUp(testin
 	requestContext, cancelRequest := context.WithCancel(context.Background())
 	defer cancelRequest()
 	var observedRequests []string
-	previousHTTPClient := proxy.HTTPClient
-	testingInstance.Cleanup(func() { proxy.HTTPClient = previousHTTPClient })
-	proxy.HTTPClient = coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
+	upstreamClient := coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
 		observedRequests = append(observedRequests, request.Method+" "+request.URL.Path)
 		assertGeminiInteractionHeaders(testingInstance, request, testGeminiKey)
 		switch {
@@ -424,8 +422,7 @@ func TestGeminiInteractionsAlreadyCancelledContextSkipsPollingAndCleansUp(testin
 			return nil, nil
 		}
 	})
-	router := geminiInteractionsTestRouter(testingInstance, "https://gemini.invalid")
-	proxy.HTTPClient = previousHTTPClient
+	router := geminiInteractionsTestRouterWithClient(testingInstance, "https://gemini.invalid", upstreamClient)
 
 	response := performGeminiInteractionsRequest(testingInstance, router, requestContext)
 	if response.Code != 499 {
@@ -466,9 +463,7 @@ func TestGeminiInteractionsPollFailureStillDeletesWhenCancellationFails(testingI
 		}
 	}))
 	testingInstance.Cleanup(upstreamServer.Close)
-	previousHTTPClient := proxy.HTTPClient
-	testingInstance.Cleanup(func() { proxy.HTTPClient = previousHTTPClient })
-	proxy.HTTPClient = coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
+	upstreamClient := coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
 		switch {
 		case request.Method == http.MethodPost && strings.HasSuffix(request.URL.Path, "/cancel"):
 			cancelRequestContext = request.Context()
@@ -478,8 +473,7 @@ func TestGeminiInteractionsPollFailureStillDeletesWhenCancellationFails(testingI
 		}
 		return upstreamServer.Client().Do(request)
 	})
-	router := geminiInteractionsTestRouter(testingInstance, upstreamServer.URL)
-	proxy.HTTPClient = previousHTTPClient
+	router := geminiInteractionsTestRouterWithClient(testingInstance, upstreamServer.URL, upstreamClient)
 
 	response := performGeminiInteractionsRequest(testingInstance, router, context.Background())
 	upstreamStatus := http.StatusInternalServerError
@@ -519,6 +513,15 @@ func geminiInteractionsTestRouter(testingInstance testing.TB, baseURL string) ht
 	return geminiInteractionsTestRouterWithLogger(testingInstance, baseURL, zap.NewNop().Sugar())
 }
 
+func geminiInteractionsTestRouterWithClient(testingInstance testing.TB, baseURL string, upstreamClient proxy.HTTPDoer) http.Handler {
+	testingInstance.Helper()
+	return geminiInteractionsTestRouterFromConfiguration(testingInstance, proxy.Configuration{
+		UpstreamHTTPClient: upstreamClient,
+		Endpoints:          providerEndpoints(baseURL, proxy.ProviderNameGemini),
+		ProviderCatalog:    testfixtures.ProviderCatalog(testingInstance),
+	}, zap.NewNop().Sugar())
+}
+
 func geminiInteractionsTestRouterWithLogger(testingInstance testing.TB, baseURL string, structuredLogger *zap.SugaredLogger) http.Handler {
 	testingInstance.Helper()
 	return geminiInteractionsTestRouterWithCatalogAndLogger(testingInstance, baseURL, testfixtures.ProviderCatalog(testingInstance), structuredLogger)
@@ -540,13 +543,18 @@ func geminiInteractionsTestRouterWithCatalog(testingInstance testing.TB, baseURL
 
 func geminiInteractionsTestRouterWithCatalogAndLogger(testingInstance testing.TB, baseURL string, providerCatalog *proxy.ProviderCatalog, structuredLogger *zap.SugaredLogger) http.Handler {
 	testingInstance.Helper()
-	router, buildError := buildRouterWithCatalogs(testingInstance, proxy.Configuration{
-		Endpoints:             providerEndpoints(baseURL, proxy.ProviderNameGemini),
-		ProviderCatalog:       providerCatalog,
-		LogLevel:              proxy.LogLevelInfo,
-		UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
-		RequestTimeoutSeconds: TestTimeout,
+	return geminiInteractionsTestRouterFromConfiguration(testingInstance, proxy.Configuration{
+		Endpoints:       providerEndpoints(baseURL, proxy.ProviderNameGemini),
+		ProviderCatalog: providerCatalog,
 	}, structuredLogger)
+}
+
+func geminiInteractionsTestRouterFromConfiguration(testingInstance testing.TB, configuration proxy.Configuration, structuredLogger *zap.SugaredLogger) http.Handler {
+	testingInstance.Helper()
+	configuration.LogLevel = proxy.LogLevelInfo
+	configuration.UpstreamCapacity = testfixtures.UpstreamCapacity(1, 1)
+	configuration.RequestTimeoutSeconds = TestTimeout
+	router, buildError := buildRouterWithCatalogs(testingInstance, configuration, structuredLogger)
 	if buildError != nil {
 		testingInstance.Fatalf(messageBuildRouterError, buildError)
 	}
