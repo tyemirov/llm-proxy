@@ -455,7 +455,7 @@ tenants:
   const local = yaml.load(template.replace(/\$\{([^}]+)\}/g, (match, key) => replacements[key] ?? match));
   config.oauth = local.oauth;
   config.tenants[0].oauth = local.tenants[0].oauth;
-  config.tenants[0].oauth.clients = [{ id: "local-mcp-client", display_name: "Local MCP Client", application_type: "native", redirect_uris: [`${frontendOrigin}/oauth/callback`], grants: [{resource: llmProxyOrigin, scopes: ["llm-proxy:use"]}] }];
+  config.tenants[0].oauth.clients = [{ id: "local-mcp-client", display_name: "Local MCP Client", application_type: "native", redirect_uris: [`${frontendOrigin}/oauth/callback`], grants: [{resource: config.tenants[0].oauth.resources[0].identifier, scopes: ["llm-proxy:use"]}] }];
   return yaml.dump(config);
 }
 
