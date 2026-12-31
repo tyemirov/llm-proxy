@@ -238,4 +238,4 @@ Required hosted values are profile-specific:
 | `management.usage_queue_size` | Positive capacity of the process-local FIFO for asynchronous managed usage persistence. Defaults to `1024`. This queue is independent from upstream network admission. |
 | `management.provider_key_encryption_key` | Required base64-encoded 32-byte key used for AES-GCM encryption of account connection credentials at rest. Generate with `openssl rand -base64 32` and store it with backend deployment secrets. |
 | `management.management_api_origin` | Browser-facing management API origin served from `/config-ui.yaml` under `llmProxy.managementApiOrigin`. |
-| `management.proxy_origin` | Browser-facing public proxy origin served from `/config-ui.yaml` under `llmProxy.proxyOrigin` for generated examples. |
+| `management.proxy_origin` | Browser-facing public proxy origin served from `/config-ui.yaml` under `llmProxy.proxyOrigin` for generated examples. Use the HTTP or HTTPS origin as the browser serializes it, with a lowercase host and only a nondefault port. Omit the path, trailing slash, query, and fragment. The service appends `/mcp` for the OAuth resource. |

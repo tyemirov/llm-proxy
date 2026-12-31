@@ -43,6 +43,13 @@ Configure TAuth for tenant `llm-proxy` with:
 - cookie domain `.mprlab.com`
 - HTTPS-only cookies
 - JWT signing key matching `management.jwt_signing_key`
+- OAuth resource and corresponding client grants set to `https://llm-proxy-api.mprlab.com/mcp`
+- scope `llm-proxy:use` and `allow_client_metadata_documents` enabled for native MCP clients
+
+For the pending production change, deploy TAuth with native `localhost` callback support first.
+Stage the new tenant revision and coordinate its activation with the LLM Proxy deployment.
+Verify [MCP discovery](mcp.md#authorization), fresh consent, tenant discovery, and refresh.
+Clients with grants for the bare origin must reconnect.
 
 TAuth owns tenant configuration and session issuance.
 LLM Proxy declares its TAuth URL, tenant ID, session paths, and signing input in the runtime environment.

@@ -20,6 +20,13 @@ Each proposed support change requires a connection test and a tool test with the
 
 ## Client evidence
 
+On December 31, 2026, a Claude Code reconnect sent the API origin with a trailing slash.
+TAuth returned `invalid_target`. The client also selected a port for its declared
+`http://localhost/callback` URI. Local TAuth tests cover that native callback and
+reconnect with the full MCP resource. The local browser test uses a registered
+client and checks discovery, login, tool calls, refresh, and revocation.
+Live Claude Code reconnection and tool execution remain pending.
+
 | Agent or client | Build or scope checked | Protocol evidence | Streamable HTTP and OAuth | LLM Proxy acceptance |
 | --- | --- | --- | --- | --- |
 | Codex CLI | 0.153.4 | Measured `initialize` offer: `2025-06-18`. The initial request omits the version header. | Both supported. Live TAuth login passed. | Local tenant discovery, route reads, and generation passed with a TAuth-issued token. |
