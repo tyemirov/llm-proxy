@@ -1976,20 +1976,33 @@ public enum MediaOperationErrorCode: String, Codable, Sendable, Equatable {
     case `usageJournalUnavailable` = "usage_journal_unavailable"
 }
 
+public enum MediaOperationErrorModerationCategoriesItem: String, Codable, Sendable, Equatable {
+    case `violence` = "violence"
+    case `sexual` = "sexual"
+    case `selfHarm` = "self-harm"
+    case `hate` = "hate"
+    case `harassment` = "harassment"
+    case `illicit` = "illicit"
+}
+
 public struct MediaOperationError: Codable, Sendable, Equatable {
     public var `code`: MediaOperationErrorCode
-    public init(`code`: MediaOperationErrorCode) {
+    public var `moderationCategories`: Presence<[MediaOperationErrorModerationCategoriesItem]>
+    public init(`code`: MediaOperationErrorCode, `moderationCategories`: Presence<[MediaOperationErrorModerationCategoriesItem]> = .omitted) {
         self.`code` = `code`
+        self.`moderationCategories` = `moderationCategories`
     }
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: WireKey.self)
         self.`code` = try container.decode(MediaOperationErrorCode.self, forKey: WireKey("code"))
-        let known = Set(["code"])
+        self.`moderationCategories` = try container.presence([MediaOperationErrorModerationCategoriesItem].self, "moderation_categories", nullable: false)
+        let known = Set(["code","moderation_categories"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("MediaOperationError: undeclared property") }
     }
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`code`, forKey: WireKey("code"))
+        try container.encodePresence(`moderationCategories`, "moderation_categories", nullable: false)
     }
 }
 

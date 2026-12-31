@@ -11812,6 +11812,14 @@ components:
             code:
               type: string
               enum: [provider_error, provider_rate_limited, image_moderation_input, image_moderation_output, image_moderation_blocked, image_request_invalid, operation_deadline_exceeded, operation_not_started, provider_outcome_unknown, worker_claim_lost, worker_shutdown, asset_publication_failed, provider_result_invalid, media_operation_unavailable, usage_journal_unavailable]
+            moderation_categories:
+              type: array
+              description: Content categories that the provider reported for an image moderation block.
+              minItems: 1
+              uniqueItems: true
+              items:
+                type: string
+                enum: [violence, sexual, self-harm, hate, harassment, illicit]
         cost:
           type: object
           additionalProperties: false

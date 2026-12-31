@@ -226,6 +226,7 @@ type mediaOperationRecord struct {
 	ProviderHandle         string
 	DispatchToken          string
 	PublicErrorCode        string
+	ModerationCategories   []string  `gorm:"serializer:json"`
 	CancellationState      string    `gorm:"not null"`
 	AcceptedAt             time.Time `gorm:"not null"`
 	UpdatedAt              time.Time `gorm:"not null"`
@@ -299,7 +300,8 @@ type mediaOperationResponse struct {
 }
 
 type mediaOperationErrorResponse struct {
-	Code string `json:"code"`
+	Code                 string   `json:"code"`
+	ModerationCategories []string `json:"moderation_categories,omitempty"`
 }
 
 type mediaOperationErrorEnvelope struct {
@@ -959,7 +961,7 @@ func (store *mediaOperationStore) publicResponse(requestContext context.Context,
 	}
 	response.PartialOutputs = partials
 	if record.PublicErrorCode != "" {
-		response.Error = &mediaOperationErrorResponse{Code: record.PublicErrorCode}
+		response.Error = &mediaOperationErrorResponse{Code: record.PublicErrorCode, ModerationCategories: record.ModerationCategories}
 	}
 	return response, nil
 }
@@ -1534,6 +1536,7 @@ func (service *mediaOperationService) finish(operationID string, generation uint
 			record.ProviderHandle = providerHandle
 		}
 		record.PublicErrorCode = publicError
+		record.ModerationCategories = result.imageFailure.publicCategories(publicError)
 		record.TerminalAt = &now
 		record.UpdatedAt = now
 		if saveError := transaction.Save(&record).Error; saveError != nil {

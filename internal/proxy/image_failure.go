@@ -127,6 +127,18 @@ func (evidence *imageFailureEvidence) moderation(raw []byte) string {
 	return llmproxycontract.ErrorCodeImageModerationBlocked
 }
 
+// publicCategories returns the reported categories of a confirmed content block.
+func (evidence *imageFailureEvidence) publicCategories(publicError string) []string {
+	if evidence == nil {
+		return nil
+	}
+	switch publicError {
+	case llmproxycontract.ErrorCodeImageModerationInput, llmproxycontract.ErrorCodeImageModerationOutput, llmproxycontract.ErrorCodeImageModerationBlocked:
+		return evidence.categories
+	}
+	return nil
+}
+
 func geminiImageFailure(errors []geminiInteractionError) MediaOperationExecutionResult {
 	result := MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: llmproxycontract.ErrorCodeProviderError}
 	for _, item := range errors {

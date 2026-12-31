@@ -922,6 +922,7 @@ class ClientMediaOperation:
     partial_outputs: tuple[ClientMediaOperationPartialOutput, ...]
     previous_operation_id: str | None
     error_code: str | None
+    moderation_categories: tuple[str, ...]
     cost_available: bool
     cost_reason: str | None
     accepted_at: str
@@ -1693,11 +1694,19 @@ def _decode_media_operation(response: dict[str, Any]) -> ClientMediaOperation:
     if cost_reason is not None and (not isinstance(cost_reason, str) or not cost_reason):
         raise LLMProxyTransportError("llm_proxy_client_transport_failure: invalid media operation response")
     error_code = None
+    moderation_categories: list[str] = []
     if "error" in response:
         error_value = response["error"]
-        if not isinstance(error_value, dict) or set(error_value) != {"code"} or not isinstance(error_value["code"], str):
+        if (
+            not isinstance(error_value, dict)
+            or set(error_value) not in ({"code"}, {"code", "moderation_categories"})
+            or not isinstance(error_value["code"], str)
+        ):
             raise LLMProxyTransportError("llm_proxy_client_transport_failure: invalid media operation response")
         error_code = error_value["code"]
+        moderation_categories = error_value.get("moderation_categories", [])
+        if not isinstance(moderation_categories, list) or not all(isinstance(item, str) for item in moderation_categories):
+            raise LLMProxyTransportError("llm_proxy_client_transport_failure: invalid media operation response")
     accepted_at = _media_timestamp(response["accepted_at"])
     updated_at = _media_timestamp(response["updated_at"])
     deadline_at = _media_timestamp(response["deadline_at"])
@@ -1715,6 +1724,7 @@ def _decode_media_operation(response: dict[str, Any]) -> ClientMediaOperation:
         partial_outputs=partial_outputs,
         previous_operation_id=previous_operation_id,
         error_code=error_code,
+        moderation_categories=tuple(moderation_categories),
         cost_available=cost["available"],
         cost_reason=cost_reason,
         accepted_at=response["accepted_at"],

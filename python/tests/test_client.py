@@ -299,6 +299,18 @@ def test_image_preview_resources_over_http() -> None:
         response["partial_outputs"] = "invalid"
         with pytest.raises(LLMProxyTransportError):
             client.get_media_operation(response["operation_id"])
+        response["partial_outputs"], response["state"] = [], "failed"
+        for error, categories in (
+            ({"code": "provider_error"}, ()),
+            ({"code": "image_moderation_output", "moderation_categories": ["violence", "sexual"]}, ("violence", "sexual")),
+        ):
+            response["error"] = error
+            failed = client.get_media_operation(response["operation_id"])
+            assert (failed.error_code, failed.moderation_categories) == (error["code"], categories)
+        for categories in ("violence", [1], None):
+            response["error"] = {"code": "image_moderation_output", "moderation_categories": categories}
+            with pytest.raises(LLMProxyTransportError):
+                client.get_media_operation(response["operation_id"])
     finally:
         server.shutdown()
         server.server_close()

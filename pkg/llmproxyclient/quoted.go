@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -284,6 +285,7 @@ func (execution QuotedExecution) MediaResult() (MediaOperation, bool) {
 	}
 	if execution.media.Error != nil {
 		failure := *execution.media.Error
+		failure.ModerationCategories = slices.Clone(failure.ModerationCategories)
 		result.Error = &failure
 	}
 

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -375,7 +376,7 @@ func TestImageGenerationModerationEvidence(t *testing.T) {
 		t.Fatalf("replay=%+v err=%v calls=%d", again, err, calls.Load())
 	}
 	for _, got := range []llmproxyclient.MediaOperation{completed, again} {
-		if got.State != "failed" || got.Error == nil || got.Error.Code != "image_moderation_output" || len(got.Outputs) != 0 {
+		if got.State != "failed" || got.Error == nil || got.Error.Code != "image_moderation_output" || !slices.Equal(got.Error.ModerationCategories, []string{"violence"}) || len(got.Outputs) != 0 {
 			t.Fatalf("lost block on %s: %+v", got.OperationID, got.Error)
 		}
 	}
@@ -403,6 +404,7 @@ func TestImageGenerationReportsProviderOutcomesWithoutResubmission(t *testing.T)
 		{"invalid", 400, `{"error":{"type":"invalid_request_error","message":"moderation_blocked"}}`, "failed", "image_request_invalid"},
 		{"rejected", 400, `{"error":{"message":"private upstream detail"}}`, proxy.MediaOperationStateFailed, "provider_error"},
 		{"rate limited", 429, `{"error":{"message":"private rate limit detail"}}`, proxy.MediaOperationStateFailed, "provider_rate_limited"},
+		{"rate limited with moderation details", 429, `{"error":{"code":"moderation_blocked","moderation_details":{"categories":["violence"]}}}`, "failed", "provider_rate_limited"},
 		{"server failure", 503, "", proxy.MediaOperationStateUncertain, "provider_outcome_unknown"},
 		{"timeout", 408, "", proxy.MediaOperationStateUncertain, "provider_outcome_unknown"},
 		{"lost response", 0, "", proxy.MediaOperationStateUncertain, "provider_outcome_unknown"},
@@ -440,7 +442,7 @@ func TestImageGenerationReportsProviderOutcomesWithoutResubmission(t *testing.T)
 				t.Fatal(err)
 			}
 			completed := waitForImageGeneration(t, client, accepted)
-			if completed.State != scenario.state || completed.Error == nil || completed.Error.Code != scenario.code || len(completed.Outputs) != 0 {
+			if completed.State != scenario.state || completed.Error == nil || completed.Error.Code != scenario.code || completed.Error.ModerationCategories != nil || len(completed.Outputs) != 0 {
 				t.Fatalf("outcome=%+v", completed)
 			}
 			duplicate, err := client.CreateImageGeneration(t.Context(), "provider-outcome", input)
