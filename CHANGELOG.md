@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 - Added `error.moderation_categories` to media operations that an image provider blocked. It lists the reported content categories, such as `violence` or `sexual`.
-  Upgrade note: earlier Go and Python client releases reject this field. Update clients that read media operations before you deploy the gateway.
+  Upgrade note: earlier Go and Python clients and earlier Swift and Android SDKs reject this field. Update clients that read media operations before you deploy the gateway.
 - Removed the Dictator speech model `silero-ru` and the text format `ssml`. The default Dictator speech model is now `pocket-tts`.
   Saved `silero-ru` defaults change to `pocket-tts` at the first start. A new request for `silero-ru` now returns `422`, and a request with `ssml` or with a Silero voice returns `400`. The voice list does not contain Silero voices.
   Upgrade note: finish or cancel all `silero-ru` operations before the deployment. The gateway does not start with a queued or running `silero-ru` operation, and an earlier release cannot use the changed database. See the [procedure](docs/speech-workflows.md#removal-of-silero).

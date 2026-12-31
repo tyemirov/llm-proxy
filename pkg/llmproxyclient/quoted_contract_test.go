@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -178,7 +179,7 @@ func TestQuotedNativeExecutionRejectsInvalidPendingIdentityAndJSON(t *testing.T)
 }
 
 func quotedMediaPayload() map[string]interface{} {
-	return map[string]interface{}{"operation_id": "mop_" + strings.Repeat("4", 32), "capability": "image.edit", "provider": "openai", "model": "exact-image", "catalog_revision": "catalog-v1", "state": "failed", "cancellation_state": "not_requested", "outputs": []interface{}{map[string]interface{}{"asset_id": "ast_" + strings.Repeat("a", 32), "mime_type": "image/png", "size_bytes": 10, "ordinal": 0}}, "partial_outputs": []interface{}{map[string]interface{}{"asset_id": "ast_" + strings.Repeat("b", 32), "mime_type": "image/png", "size_bytes": 5, "output_ordinal": 0, "partial_ordinal": 0}}, "error": map[string]interface{}{"code": "provider_error"}, "cost": map[string]interface{}{"available": false, "reason": "provider_error"}, "accepted_at": "2026-11-09T19:00:00Z", "updated_at": "2026-11-09T19:00:00Z", "deadline_at": "2026-11-09T20:00:00Z"}
+	return map[string]interface{}{"operation_id": "mop_" + strings.Repeat("4", 32), "capability": "image.edit", "provider": "openai", "model": "exact-image", "catalog_revision": "catalog-v1", "state": "failed", "cancellation_state": "not_requested", "outputs": []interface{}{map[string]interface{}{"asset_id": "ast_" + strings.Repeat("a", 32), "mime_type": "image/png", "size_bytes": 10, "ordinal": 0}}, "partial_outputs": []interface{}{map[string]interface{}{"asset_id": "ast_" + strings.Repeat("b", 32), "mime_type": "image/png", "size_bytes": 5, "output_ordinal": 0, "partial_ordinal": 0}}, "error": map[string]interface{}{"code": "image_moderation_output", "moderation_categories": []interface{}{"violence", "sexual"}}, "cost": map[string]interface{}{"available": false, "reason": "provider_error"}, "accepted_at": "2026-11-09T19:00:00Z", "updated_at": "2026-11-09T19:00:00Z", "deadline_at": "2026-11-09T20:00:00Z"}
 }
 func TestQuotedDetachedMediaIntentReplayAndVariantCopies(t *testing.T) {
 	quoteID := "quote-" + strings.Repeat("4", 32)
@@ -241,14 +242,15 @@ func TestQuotedDetachedMediaIntentReplayAndVariantCopies(t *testing.T) {
 		t.Fatal("media execution exposed native variant")
 	}
 	media, ok := result.MediaResult()
-	if !ok || media.Error == nil || len(media.Outputs) != 1 || len(media.PartialOutputs) != 1 {
+	if !ok || media.Error == nil || len(media.Error.ModerationCategories) != 2 || len(media.Outputs) != 1 || len(media.PartialOutputs) != 1 {
 		t.Fatal("media result omitted retained error or outputs")
 	}
 	media.Error.Code = "mutated"
+	media.Error.ModerationCategories[0] = "mutated"
 	media.Outputs[0].AssetID = "mutated"
 	media.PartialOutputs[0].AssetID = "mutated"
 	again, ok := result.MediaResult()
-	if !ok || again.Error.Code != "provider_error" || again.Outputs[0].AssetID != "ast_"+strings.Repeat("a", 32) || again.PartialOutputs[0].AssetID != "ast_"+strings.Repeat("b", 32) {
+	if !ok || again.Error.Code != "image_moderation_output" || !slices.Equal(again.Error.ModerationCategories, []string{"violence", "sexual"}) || again.Outputs[0].AssetID != "ast_"+strings.Repeat("a", 32) || again.PartialOutputs[0].AssetID != "ast_"+strings.Repeat("b", 32) {
 		t.Fatal("media accessor retained caller mutable storage")
 	}
 }

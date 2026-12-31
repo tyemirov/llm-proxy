@@ -380,8 +380,8 @@ For an image moderation code, `error.moderation_categories` lists the content
 that the provider reported: `violence`, `sexual`, `self-harm`, `hate`,
 `harassment` or `illicit`. The field is absent when the provider reports no
 recognized category. Use it to change only the blocked content.
-Earlier Go and Python clients reject this field. Update clients that read media
-operations before you deploy the gateway.
+Earlier Go and Python clients and earlier Swift and Android SDKs reject this
+field. Update clients that read media operations before you deploy the gateway.
 
 Use the operation ID to find the private `image provider failure` log entry.
 It records the HTTP status, recognized provider code, validated request ID,
