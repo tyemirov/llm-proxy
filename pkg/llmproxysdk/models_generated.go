@@ -399,7 +399,8 @@ type MediaOperation struct {
 		PartialOrdinal int64  `json:"partial_ordinal"`
 	}] `json:"partial_outputs,omitzero"`
 	Error Field[struct {
-		Code string `json:"code"`
+		Code                 string          `json:"code"`
+		ModerationCategories Field[[]string] `json:"moderation_categories,omitzero"`
 	}] `json:"error,omitzero"`
 	Cost struct {
 		Available bool          `json:"available"`

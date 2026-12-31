@@ -69,8 +69,10 @@ type MediaOperationPartialOutput struct {
 }
 
 // MediaOperationError is caller-safe terminal error evidence.
+// ModerationCategories names the blocked content when the provider reports it.
 type MediaOperationError struct {
-	Code string `json:"code"`
+	Code                 string   `json:"code"`
+	ModerationCategories []string `json:"moderation_categories,omitempty"`
 }
 
 // MediaOperationCost reports exact evidence or an explicit unavailable reason.

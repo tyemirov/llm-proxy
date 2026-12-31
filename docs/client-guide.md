@@ -376,6 +376,13 @@ serving these codes. Older enums cannot decode the four new image values.
 | `image_request_invalid` | The provider identified an invalid request. Check the parameters and assets. |
 | `provider_error` | The provider failed without a more specific public classification. The cause can be unrelated to content. |
 
+For an image moderation code, `error.moderation_categories` lists the content
+that the provider reported: `violence`, `sexual`, `self-harm`, `hate`,
+`harassment` or `illicit`. The field is absent when the provider reports no
+recognized category. Use it to change only the blocked content.
+Earlier Go and Python clients reject this field. Update clients that read media
+operations before you deploy the gateway.
+
 Use the operation ID to find the private `image provider failure` log entry.
 It records the HTTP status, recognized provider code, validated request ID,
 moderation stage and recognized categories when available. It omits the
