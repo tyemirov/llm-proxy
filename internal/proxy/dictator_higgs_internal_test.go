@@ -47,7 +47,15 @@ func TestDictatorHiggsSpeechRules(t *testing.T) {
 		t.Run(scenario.name, func(t *testing.T) {
 			candidate := request{dictatorCanonicalInput{Text: "Hello"}, dictatorCanonicalControls{Language: "en", TextFormat: "plain", SampleRateHz: 24000}, dictatorVoiceReference{Artifact: "sample", Transcript: "Sample words."}}
 			scenario.change(&candidate)
-			if valid := validDictatorHiggsSpeech(candidate.input, candidate.controls, candidate.voice); valid != scenario.valid {
+			protocol := dictatorGRPCProtocol{provider: ProviderNameDictator, model: ModelNameDictatorHiggsTTS3, upstreamModel: ModelNameDictatorHiggsTTS3, binding: "controlled"}
+			candidate.voice.Engine = dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3
+			candidate.voice.Binding = protocol.binding
+			reference, err := json.Marshal(candidate.voice)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = protocol.synthesisRequest(candidate.input, candidate.controls, &mediaVoiceRecord{Mode: MediaVoiceModeExtracted, ProviderVoiceReference: string(reference)})
+			if valid := err == nil; valid != scenario.valid {
 				t.Fatalf("valid=%t want=%t", valid, scenario.valid)
 			}
 		})

@@ -11,7 +11,7 @@
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://llm-proxy.mprlab.com/docs/">
     <meta name="twitter:card" content="summary">
-    <meta name="openapi-source-sha256" content="dc49aab716c2db3d35166522a7b8bc394a08bbbe4f24bdff075168d923bef2ad">
+    <meta name="openapi-source-sha256" content="cae837ce5d8126dc32ec79b2396cdd5e8c5cefd1749efd55c2450278b6f173f8">
     <link rel="icon" type="image/svg+xml" href="/assets/llm-proxy/img/favicon.svg">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/MarcoPoloResearchLab/mpr-ui@latest/mpr-ui.css">
     <link rel="stylesheet" href="/assets/llm-proxy/public-shell.css">
@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="/assets/llm-proxy/resources.css?v=20261204referencefixes">
     <script type="module" src="/assets/llm-proxy/js/ui/apiReference.js?v=20261204referencefixes"></script>
   </head>
-  <body class="resource-page api-reference-page" data-openapi-source-sha256="dc49aab716c2db3d35166522a7b8bc394a08bbbe4f24bdff075168d923bef2ad">
+  <body class="resource-page api-reference-page" data-openapi-source-sha256="cae837ce5d8126dc32ec79b2396cdd5e8c5cefd1749efd55c2450278b6f173f8">
     <mpr-header
       class="public-site-header"
       data-config-url="/config-ui.yaml"
@@ -4727,7 +4727,7 @@ repeated values and unsupported routes return HTTP 400 before dispatch.
         <section id="openapi-yaml" aria-labelledby="openapi-yaml-title">
           <h2 id="openapi-yaml-title">Canonical OpenAPI source</h2>
           <p>The sole canonical wire contract for llm-proxy-owned proxy, browser configuration, and management endpoints. Each configured text model owns one explicit upstream wire contract and execution lifecycle. GET /v1/models?operation=text returns the capabilities, reasoning efforts, and output token limit for each eligible route in llm_proxy_text_offering. GET /v1/models?operation=dictation lists the available transcription routes. Gemini processes file dictation through synchronous Interactions. The filename extension selects a supported audio MIME type. An unsupported extension returns HTTP 400 with invalid_audio_input. The upload byte limit applies. Gemini enforces its one-hour audio duration limit. Background OpenAI Responses and background Gemini Interactions use pollable resources. OpenAI-compatible Chat Completions and Anthropic Messages complete synchronously. Generation responses are synchronous by default. A hosted duplicate can return an active receipt. The proxy does not expose provider resource identifiers. For customer-owned credentials, OpenAI resource ids remain in memory only. The adapter does not cancel or delete stored Responses. The OpenAI account retention policy applies. For hosted work, the journal keeps private provider resource identifiers. For customer-owned credentials, background Gemini interaction ids are request-local. The adapter cancels active resources and deletes every stored interaction on exit. Each Gemini Interactions route rejects assistant history before provider dispatch. An incomplete Gemini response returns a provider error without replay. TAuth-owned endpoints are outside this contract. Contributors must update this document in the same change as any owned handler or bundled-client wire change.</p>
-          <p>Source SHA-256 <code>dc49aab716c2db3d35166522a7b8bc394a08bbbe4f24bdff075168d923bef2ad</code></p>
+          <p>Source SHA-256 <code>cae837ce5d8126dc32ec79b2396cdd5e8c5cefd1749efd55c2450278b6f173f8</code></p>
           <pre class="api-schema-source" tabindex="0"><code>openapi: 3.1.0
 info:
   title: LLM Proxy HTTP API
@@ -15863,10 +15863,18 @@ components:
               additionalProperties: false
               required: [text, voice_id]
               properties:
-                text: {type: string, pattern: &#39;\S&#39;}
+                text:
+                  type: string
+                  pattern: &#39;\S&#39;
+                  description: Higgs control delimiters are reserved in speech and continuity text.
+                  not: {pattern: &#39;&lt;\||\|&gt;&#39;}
                 voice_id: {type: string, pattern: &#39;^voi_[0-9a-f]{32}$&#39;}
-                previous_text: {type: [string, &#39;null&#39;]}
-                next_text: {type: [string, &#39;null&#39;]}
+                previous_text:
+                  type: [string, &#39;null&#39;]
+                  not: {type: string, pattern: &#39;&lt;\||\|&gt;&#39;}
+                next_text:
+                  type: [string, &#39;null&#39;]
+                  not: {type: string, pattern: &#39;&lt;\||\|&gt;&#39;}
                 previous_operation_ids:
                   type: [array, &#39;null&#39;]
                   maxItems: 3
@@ -16352,6 +16360,28 @@ components:
                   not:
                     required: [language]
     DictatorSpeechGenerationOperationRequest:
+      description: &gt;-
+        Select an exact tenant model and voice. Only dictator/higgs-tts-3 accepts
+        higgs_control_tokens. Higgs speech requires an operator-authorized owner
+        tenant and a self-managed Dictator connection for both text formats.
+        Pocket TTS requires plain text and its own narrator.
+      if:
+        properties:
+          controls:
+            properties:
+              text_format:
+                const: higgs_control_tokens
+      then:
+        properties:
+          model:
+            const: higgs-tts-3
+      else:
+        properties:
+          input:
+            properties:
+              text:
+                not:
+                  pattern: &#39;&lt;\||\|&gt;&#39;
       allOf:
         - $ref: &#39;#/components/schemas/MediaOperationRequestBase&#39;
         - type: object
@@ -16368,12 +16398,19 @@ components:
                 text:
                   type: string
                   description: &gt;-
-                    The models `pocket-tts` and `higgs-tts-3` require at least one letter or digit.
-                    The model `higgs-tts-3` rejects text that contains `&lt;|`.
+                    Supply the exact target text, including at least one letter or digit.
+                    Plain text rejects reserved delimiters `&lt;|` and `|&gt;`. Both formats reject SSML.
+                    In controlled text, attach each delivery stack directly to the start of its sentence.
+                    A pause joins two spoken phrases. Attach a sound to its written cue.
+                    The limit on an indivisible sound or pause phrase is 400 Unicode code points
+                    after control removal and space folding, or 130 for ja, ko and zh.
+                    Longer stories use multiple chunks.
                   minLength: 1
                 voice_id:
                   type: string
-                  description: The `compatible_models` field of the voice must contain the selected model.
+                  description: &gt;-
+                    The tenant voice must list the selected model in compatible_models.
+                    Higgs requires an extracted voice with a plain transcript and a reference of at most 30 seconds.
                   pattern: ^voi_[0-9a-f]{32}$
             controls:
               type: object
@@ -16388,8 +16425,10 @@ components:
                   minLength: 1
                 text_format:
                   type: string
-                  description: The gateway rejects text with a `&lt;speak&gt;` root.
-                  enum: [plain]
+                  description: &gt;-
+                    Select plain for speech without control syntax. The explicit Higgs format follows
+                    the pinned Dictator control grammar in the speech workflow guide.
+                  enum: [plain, higgs_control_tokens]
                 sample_rate_hz:
                   type: integer
                   description: The model `pocket-tts` accepts only `24000`.
@@ -16400,6 +16439,9 @@ components:
                 include_timeline:
                   type: boolean
     DictatorVoiceExtractionOperationRequest:
+      description: &gt;-
+        Extract a Higgs reference with an operator-authorized owner tenant and
+        a self-managed Dictator connection. Check tenant capabilities first.
       allOf:
         - $ref: &#39;#/components/schemas/MediaOperationRequestBase&#39;
         - type: object
@@ -16418,7 +16460,9 @@ components:
                   pattern: ^ast_[0-9a-f]{32}$
                 transcript:
                   type: string
-                  description: The exact words of the recording. Text that contains `&lt;|` is rejected.
+                  description: The exact spoken words. SSML and the two reserved Higgs delimiters are invalid.
+                  not:
+                    pattern: &#39;&lt;\||\|&gt;&#39;
                   minLength: 1
                 display_name:
                   type: string
@@ -16543,7 +16587,7 @@ components:
           properties:
             code:
               type: string
-              enum: [provider_error, provider_rate_limited, image_moderation_input, image_moderation_output, image_moderation_blocked, image_request_invalid, operation_deadline_exceeded, operation_not_started, provider_outcome_unknown, worker_claim_lost, worker_shutdown, asset_publication_failed, provider_result_invalid, media_operation_unavailable, usage_journal_unavailable]
+              enum: [provider_error, provider_rate_limited, image_moderation_input, image_moderation_output, image_moderation_blocked, image_request_invalid, operation_deadline_exceeded, operation_not_started, provider_outcome_unknown, worker_claim_lost, worker_shutdown, asset_publication_failed, provider_result_invalid, media_operation_unavailable, usage_journal_unavailable, dictator.synthesis.higgs_tts3.control_malformed, dictator.synthesis.higgs_tts3.control_unknown, dictator.synthesis.higgs_tts3.control_conflict, dictator.synthesis.higgs_tts3.control_placement, dictator.synthesis.higgs_tts3.control_span_too_long, dictator.synthesis.higgs_tts3.control_token_unsupported, dictator.synthesis.higgs_tts3.control_format_unsupported, dictator.synthesis.higgs_tts3.ssml_unsupported, dictator.synthesis.higgs_tts3.language_unsupported, dictator.synthesis.higgs_tts3.reference_text_required, dictator.grpc.voice.missing_text]
             moderation_categories:
               type: array
               description: Content categories that the provider reported for an image moderation block.
@@ -16584,6 +16628,21 @@ components:
             code:
               type: string
               enum: [media_operation_invalid, media_operation_unavailable, media_operation_not_found, media_operation_intent_conflict, media_operation_capacity_exceeded, media_operation_store_error, insufficient_funds, financial_admission_unavailable, hosted_authority_denied]
+            provider_code:
+              type: string
+              description: Public Dictator validation code for a malformed media request. Provider messages stay private.
+              enum:
+                - dictator.synthesis.higgs_tts3.control_malformed
+                - dictator.synthesis.higgs_tts3.control_unknown
+                - dictator.synthesis.higgs_tts3.control_conflict
+                - dictator.synthesis.higgs_tts3.control_placement
+                - dictator.synthesis.higgs_tts3.control_span_too_long
+                - dictator.synthesis.higgs_tts3.control_token_unsupported
+                - dictator.synthesis.higgs_tts3.control_format_unsupported
+                - dictator.synthesis.higgs_tts3.ssml_unsupported
+                - dictator.synthesis.higgs_tts3.language_unsupported
+                - dictator.synthesis.higgs_tts3.reference_text_required
+                - dictator.grpc.voice.missing_text
     MediaOperationExpired:
       type: object
       additionalProperties: false

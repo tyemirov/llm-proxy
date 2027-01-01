@@ -129,7 +129,7 @@ func TestDictatorSileroRetirementReplacesSavedDefault(t *testing.T) {
 
 // Dictator returns its Silero voices until Dictator I013.
 func TestDictatorSileroRetirementRejectsSpeechBeforeDispatch(t *testing.T) {
-	gateway, client := newPocketGateway(t)
+	gateway, client := newHiggsEvaluationGateway(t)
 	found, _ := narrators(t, client)
 	retainSileroVoice(t, openGatewayDatabase(t, gateway.database), found["ru"].VoiceID)
 	rejectRetired := func(stage string) {

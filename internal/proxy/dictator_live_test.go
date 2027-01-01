@@ -63,7 +63,9 @@ func TestDictatorGatewayLiveAcceptance(t *testing.T) {
 func newDictatorGatewayAcceptanceClient(t *testing.T, catalog *proxy.ProviderCatalog, address, token, tls string) llmproxyclient.Client {
 	t.Helper()
 	configuration := proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir(), UpstreamCapacity: testfixtures.UpstreamCapacity(4, 32), DictatorMediaOperationWorkers: 4, MaxAssetBytes: 64 * 1024 * 1024, MediaOperationLifetimeSeconds: 900}
-	router := newManagementRouterWithDatabasePath(t, configuration, filepath.Join(t.TempDir(), "acceptance.sqlite"))
+	databasePath := filepath.Join(t.TempDir(), "acceptance.sqlite")
+	configuration = grantHiggsEvaluation(t, configuration, databasePath, "dictator-live-owner")
+	router := newManagementRouterWithDatabasePath(t, configuration, databasePath)
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 	owner := managementSessionCookie(t, "dictator-live-owner")

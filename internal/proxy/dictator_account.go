@@ -69,7 +69,7 @@ func (adapter *accountDictatorAdapter) Validate(ctx context.Context, request Med
 	if err != nil || voice.Provider != request.Provider || voice.Authority != protocol.binding {
 		return MediaOperationValidatedRequest{}, errMediaOperationInvalid
 	}
-	if _, err := protocol.synthesisRequest(input, controls, &voice); err != nil {
+	if _, err := protocol.speechReference(controls, &voice); err != nil {
 		return MediaOperationValidatedRequest{}, err
 	}
 	return validated, nil
@@ -92,7 +92,21 @@ func (adapter *accountDictatorAdapter) Execute(ctx context.Context, request Medi
 	return bound.Execute(ctx, request)
 }
 
+// Retain a dispatched Higgs job only after its provider receipt is durable.
+// Recovery binds the tenant again and Observe checks the receipt's connection
+// before polling the job. Neither step submits another synthesis request.
+func (adapter *accountDictatorAdapter) canRecoverAfterShutdown(binding, handle string) bool {
+	if !exactHiggsRoute(adapter.provider, adapter.model) || adapter.upstreamModel != ModelNameDictatorHiggsTTS3 || binding != dictatorExecutionBinding(adapter.upstreamModel) {
+		return false
+	}
+	receipt, err := decodeDictatorProviderHandle(handle)
+	return err == nil && receipt.Binding != "" && receipt.Extraction == nil && len(receipt.SourceArtifactIDs) == 0
+}
+
 func (adapter *accountDictatorAdapter) Recover(ctx context.Context, request MediaOperationExecutionRequest) MediaOperationExecutionResult {
+	if request.ExecutionBinding != dictatorExecutionBinding(adapter.upstreamModel) {
+		return MediaOperationExecutionResult{State: MediaOperationStateUncertain, ProviderHandle: request.ProviderHandle, ErrorCode: errMediaOperationUnavailable.Error()}
+	}
 	bound, closeConnection, err := adapter.bind(ctx, request.TenantID, request.CredentialReference)
 	if err != nil {
 		return MediaOperationExecutionResult{State: MediaOperationStateUncertain, ProviderHandle: request.ProviderHandle, ErrorCode: errMediaOperationUnavailable.Error()}

@@ -93,7 +93,8 @@ func TestManagementCapabilityDefaultsSurviveRestartAndConnectionRemoval(t *testi
 		t.Run(removedProvider, func(t *testing.T) {
 			fixture, listener := newDictatorAcceptanceUpstream(t, proxy.ProviderNameDictator)
 			databasePath := filepath.Join(t.TempDir(), "management.sqlite")
-			router := newManagementRouterWithDatabasePath(t, proxy.Configuration{}, databasePath)
+			configuration := grantHiggsEvaluation(t, proxy.Configuration{}, databasePath, "capability-default-owner")
+			router := newManagementRouterWithDatabasePath(t, configuration, databasePath)
 			owner := managementSessionCookie(t, "capability-default-owner")
 			tenantID := managementDefaultTenantTestID(t, router, owner)
 			tenantPath := "/api/management/tenants/" + tenantID
@@ -176,7 +177,7 @@ func TestManagementCapabilityDefaultsSurviveRestartAndConnectionRemoval(t *testi
 			exchange(http.MethodPut, tenantPath+"/defaults", defaults, "", http.StatusOK)
 			assertDefaults()
 			server.Close()
-			router = newManagementRouterWithDatabasePath(t, proxy.Configuration{}, databasePath)
+			router = newManagementRouterWithDatabasePath(t, configuration, databasePath)
 			server = httptest.NewServer(router)
 			defer server.Close()
 			assertDefaults()

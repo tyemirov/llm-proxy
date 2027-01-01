@@ -128,6 +128,7 @@ var managedModelSelectionSchemaVersions = [...]int{
 }
 
 type managedTenantStore struct {
+	higgs             higgsEvaluation
 	mutex             *managedTenantStoreMutex
 	database          managedTenantDatabase
 	providerKeyCipher managedProviderKeyCipher
@@ -3562,6 +3563,11 @@ func (store *managedTenantStore) updateDefaults(principal managementPrincipal, t
 	}
 	if _, validationError := validatePersistedManagedRoutingDefaults(store.routingDefaults, providerSettings, defaults.value()); validationError != nil {
 		return managedTenantSnapshot{}, fmt.Errorf("%w: tenant=%s: %w", errManagementDefaults, tenantIdentifier.string(), validationError)
+	}
+	requested := defaults.value()
+	identity := tenant{identifier: tenantID(tenantIdentifier.string()), providerSettings: providerSettings}
+	if !store.higgs.offers(identity, requested.SpeechProvider, requested.SpeechModel, mediaCapabilityForCatalogOperation(ModelOperationSpeechGeneration)) {
+		return managedTenantSnapshot{}, errManagementDefaults
 	}
 	if scopeError := validatePrepaidRoutingScope(providerSettings, defaults.value()); scopeError != nil {
 		return managedTenantSnapshot{}, fmt.Errorf("%w: tenant=%s: %w", errManagementDefaults, tenantIdentifier.string(), scopeError)

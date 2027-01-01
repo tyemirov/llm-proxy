@@ -174,6 +174,7 @@ func TestHostedDictatorUsagePrecedesArtifactTransfer(t *testing.T) {
 func newHostedDictatorUsageFixture(t *testing.T, database *gormManagedTenantDatabase, model, endpoint string) (*httptest.Server, *mediaOperationService, string) {
 	t.Helper()
 	server, service := newHostedVoiceHTTPFixture(t, database, ProviderNameDictator, model, map[string]string{dictatorAddressField: endpoint, dictatorTokenField: "hosted-duration-secret", dictatorTLSField: "false"})
+	allowSyntheticHostedHiggs(t, service)
 	settings := hostedDictatorFinancialSettings(t, model)
 	service.catalog = settings.catalog
 	service.hostedAdmission = settings.mediaAdmission(service.providers)

@@ -70,6 +70,7 @@ type dictatorGRPCFixture struct {
 	diarizationRequest   atomic.Pointer[dictator.DiarizeAudioRequest]
 	transcriptionRequest atomic.Pointer[dictator.TranscribeRequest]
 	referenceSpeech      atomic.Pointer[dictator.SynthesizeSpeechRequest]
+	controlSpeech        atomic.Pointer[func(context.Context, *dictator.SynthesizeSpeechRequest) (*dictator.SubmitSynthesizeSpeechJobResponse, error)]
 	subtitleRequest      atomic.Pointer[dictator.RenderSubtitlesRequest]
 	extractionRequest    atomic.Pointer[dictator.ExtractReferenceSampleRequest]
 	timelineOverride     atomic.Value
@@ -193,6 +194,10 @@ func TestDictatorSecondProviderUsesCatalogRegistration(t *testing.T) {
 			provider.Transports[0].Components.Authentication.Field = "speech_bearer"
 			provider.Offerings = append([]proxy.ProviderCatalogOffering(nil), provider.Offerings...)
 			for index := range provider.Offerings {
+				if provider.Offerings[index].Model == proxy.ModelNameDictatorHiggsTTS3 {
+					// The alternate provider supports the plain protocol only.
+					provider.Offerings[index].Controls = []proxy.CatalogControl{{ID: "text_format", Kind: proxy.CatalogControlEnum, Values: []string{"plain"}}}
+				}
 				if provider.Offerings[index].Model == proxy.ModelNameDictatorWhisperBase {
 					provider.Offerings[index].Model = modelID
 					provider.Offerings[index].UpstreamModel = proxy.ModelNameDictatorWhisperBase
@@ -237,6 +242,7 @@ func exerciseDictatorAccountConnection(t *testing.T, provider, model string, cat
 	var err error
 	databasePath := filepath.Join(t.TempDir(), "management.sqlite")
 	configuration := proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir(), MediaOperationClaimSeconds: 7200, MediaOperationClaimRenewalSeconds: 3600}
+	configuration = grantHiggsEvaluation(t, configuration, databasePath, "dictator-account-owner")
 	router := newManagementRouterWithDatabasePath(t, configuration, databasePath)
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
@@ -728,9 +734,12 @@ func (fixture *dictatorGRPCFixture) SubmitRenderSubtitlesJob(_ context.Context, 
 func (fixture *dictatorGRPCFixture) GetRenderSubtitlesJob(_ context.Context, request *dictator.GetRenderSubtitlesJobRequest) (*dictator.GetRenderSubtitlesJobResponse, error) {
 	return &dictator.GetRenderSubtitlesJobResponse{JobId: request.JobId, State: dictator.SubtitleJobState(fixture.jobState(request.JobId)), SrtArtifactId: "private-subtitle-artifact"}, nil
 }
-func (fixture *dictatorGRPCFixture) SubmitSynthesizeSpeechJob(_ context.Context, request *dictator.SynthesizeSpeechRequest) (*dictator.SubmitSynthesizeSpeechJobResponse, error) {
+func (fixture *dictatorGRPCFixture) SubmitSynthesizeSpeechJob(ctx context.Context, request *dictator.SynthesizeSpeechRequest) (*dictator.SubmitSynthesizeSpeechJobResponse, error) {
 	if request.SynthesisEngine != dictator.SynthesisEngine_SYNTHESIS_ENGINE_HIGGS_TTS3 {
 		return fixture.narrator.submit(request)
+	}
+	if control := fixture.controlSpeech.Load(); control != nil {
+		return (*control)(ctx, request)
 	}
 	if request.SpeakerArtifactId != "private-extracted-sample" || request.SpeakerTranscriptText != "A clear transcript." || request.TextFormat != dictator.SynthesisTextFormat_SYNTHESIS_TEXT_FORMAT_PLAIN_TEXT {
 		return nil, status.Error(codes.InvalidArgument, "wrong extracted synthesis controls")

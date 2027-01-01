@@ -47,6 +47,10 @@ func (service *mediaOperationService) mediaVoicePreviewHandler() gin.HandlerFunc
 			writeMediaVoiceError(c, err)
 			return
 		}
+		if !service.voicePlaybackAllowed(requestTenant, record) {
+			writeMediaVoiceError(c, errors.New(llmproxycontract.ErrorCodeMediaVoiceNotFound))
+			return
+		}
 		index, err := strconv.Atoi(c.Param("preview"))
 		var previews []string
 		if json.Unmarshal(record.PreviewURLs, &previews) != nil {

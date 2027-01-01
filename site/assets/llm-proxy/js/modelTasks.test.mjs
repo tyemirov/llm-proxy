@@ -8,6 +8,7 @@ import {
   offeringMatchesTasksWithModalities,
   reconcileSelectedTasks,
   tasksForOffering,
+  tenantDashboardOfferings,
   toggleSelectedTask,
 } from "./modelTasks.js";
 
@@ -99,5 +100,22 @@ describe("typed decision tasks", () => {
     assert.equal(offeringMatchesTasks(offering,['text']),false);
     assert.deepEqual(tasksForOffering(offering)[0].required,['json']);
     assert.deepEqual(tasksForOffering({capabilities:['typed_decision']})[0].inputs,['json']);
+  });
+});
+
+describe("tenant dashboard speech offerings", () => {
+  it("keeps only authorized tasks and leaves the shared catalog intact", () => {
+    /** @type {import("./types.d.js").DashboardOffering[]} */
+    const catalog = [
+      {provider: "speech", model: "clone", capabilities: ["speech_generation"], domains: ["speech"]},
+      {provider: "speech", model: "narrator", capabilities: ["speech_generation"], domains: ["speech"]},
+      {provider: "speech", model: "recognize", capabilities: ["voice_extraction", "audio_transcription"], domains: ["transcription", "speech"]},
+      {provider: "other", model: "narrator", capabilities: ["speech_generation"], domains: ["speech"]},
+    ];
+    const restricted = {id: "speech", speech_models: ["narrator"], capabilities: ["speech_generation", "audio_transcription"]};
+    const owner = {...restricted, speech_models: ["clone", "narrator"], capabilities: [...restricted.capabilities, "voice_extraction"]};
+    assert.deepEqual(tenantDashboardOfferings(catalog, undefined), []);
+    assert.deepEqual(tenantDashboardOfferings(catalog, restricted), [catalog[1], {...catalog[2], capabilities: ["audio_transcription"]}]);
+    assert.deepEqual(tenantDashboardOfferings(catalog, owner), catalog.slice(0, 3));
   });
 });

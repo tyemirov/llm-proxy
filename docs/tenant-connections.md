@@ -219,7 +219,9 @@ Enter the server address and bearer token. Select the required TLS setting.
 Connection creation checks the token through voice discovery without a speech job.
 The token remains encrypted in the backend credential store.
 Assign the saved connection to the required tenant.
-Select Transcribe to inspect `whisper-base`. Select Speech to inspect `higgs-tts-3` and `pocket-tts`.
+Select Transcribe to inspect `whisper-base`. Select Speech to inspect `pocket-tts`.
+Only [dedicated owner tenants](local-setup.md#owner-access-to-higgs) can select `higgs-tts-3` or extract a voice.
+Access applies to each exact tenant ID, including when multiple tenants share the same connection.
 Transcription and speech models use their own capability defaults.
 Select Voice extraction to inspect voice extraction models.
 Only synthesis models have a speech default save action.

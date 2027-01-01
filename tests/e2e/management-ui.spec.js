@@ -4243,6 +4243,62 @@ test("a connection whose attachment fails after creation stays unassigned until 
   expect(writes).toEqual({ creations: 1, attachments: 2 });
 });
 
+test("Higgs evaluation follows tenant grants on a shared Dictator connection", async ({ page }) => {
+  const owner = managementTenantProfile("tenant_1", "Default");
+  const reader = managementTenantProfile("tenant_2", "Reader");
+  const full = await catalogMediaProviderProfile("dictator");
+  const restricted = {
+    ...full, capabilities: full.capabilities.filter(id => id !== "voice_extraction"),
+    speech_models: ["pocket-tts"], speech_default_model: "pocket-tts",
+  };
+  owner.providers.push(full);
+  reader.providers.push(restricted);
+  await installAssetRoutes(page);
+  await installMultiTenantRoutes(page, {profiles: [owner, reader]});
+  await installConnectionInventoryRoute(page, () => [owner, reader], body => ({
+    ...body, connections: body.connections
+      .filter(connection => connection.provider !== "dictator" || connection.tenant_ids.includes(owner.tenant.id))
+      .map(connection => connection.provider === "dictator"
+        ? {...connection, tenant_ids: [owner.tenant.id, reader.tenant.id]} : connection),
+  }));
+  await page.goto(baseURL + applicationPath);
+  const dashboard = page.locator("connection-dashboard");
+  const connection = dashboard.getByRole("button", {name: "Default Dictator", exact: true});
+  const higgs = dashboard.locator('[data-model="higgs-tts-3"]');
+  const pocket = dashboard.locator('[data-model="pocket-tts"]');
+  const extraction = dashboard.locator('[data-task="voice_extraction"]');
+  const save = dashboard.getByRole("button", {name: "Use as default", exact: true});
+  await connection.click();
+  await higgs.click();
+  await expect(save).toBeVisible();
+  await expect(extraction).toBeVisible();
+  await dashboard.locator('[data-tenant="tenant_2"]').click();
+  await connection.click();
+  await expect(pocket).toBeVisible();
+  await expect(higgs).toHaveCount(0);
+  await expect(extraction).toHaveCount(0);
+  await dashboard.locator('[data-model="whisper-base"]').click();
+  await expect(dashboard.locator("[data-media-details]")).toContainText("Transcription");
+  await expect(dashboard.locator("[data-media-details]")).not.toContainText("Voice extraction");
+  await dashboard.locator('[data-tenant="tenant_1"]').click();
+  await connection.click();
+  await higgs.click();
+  await expect(save).toBeVisible();
+  owner.providers.splice(owner.providers.indexOf(full), 1, {...restricted, speech_default_model: undefined});
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(higgs).toHaveCount(0);
+  await expect(extraction).toHaveCount(0);
+  await expect(save).toHaveCount(0);
+  await expect(dashboard.locator("[data-media-details]")).toHaveCount(0);
+  await expect(dashboard.locator("[data-route]")).not.toContainText("higgs-tts-3");
+  await pocket.click();
+  await expect(save).toBeVisible();
+  owner.providers.splice(owner.providers.length-1, 1, full);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(higgs).toBeVisible();
+  await expect(extraction).toBeVisible();
+});
+
 for (const scenario of [
   {
     provider: "dictator", connection: "Default Dictator", credentialControls: 3,

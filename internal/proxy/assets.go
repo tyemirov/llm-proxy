@@ -45,16 +45,17 @@ var (
 )
 
 type tenantAssetMetadata struct {
-	Version       int        `json:"version"`
-	AssetID       string     `json:"asset_id"`
-	TenantID      string     `json:"tenant_id"`
-	MIMEType      string     `json:"mime_type"`
-	SizeBytes     int64      `json:"size_bytes"`
-	ContentSHA256 string     `json:"content_sha256"`
-	State         string     `json:"state"`
-	CreatedAt     time.Time  `json:"created_at"`
-	ExpiresAt     time.Time  `json:"expires_at"`
-	DeletedAt     *time.Time `json:"deleted_at,omitempty"`
+	HiggsOrigin   *higgsAssetOrigin `json:"higgs_origin,omitempty"`
+	Version       int               `json:"version"`
+	AssetID       string            `json:"asset_id"`
+	TenantID      string            `json:"tenant_id"`
+	MIMEType      string            `json:"mime_type"`
+	SizeBytes     int64             `json:"size_bytes"`
+	ContentSHA256 string            `json:"content_sha256"`
+	State         string            `json:"state"`
+	CreatedAt     time.Time         `json:"created_at"`
+	ExpiresAt     time.Time         `json:"expires_at"`
+	DeletedAt     *time.Time        `json:"deleted_at,omitempty"`
 }
 
 type tenantAssetResponse struct {
@@ -84,6 +85,7 @@ func (reader *tenantAssetReader) Close() error {
 }
 
 type tenantAssetStore struct {
+	higgs           higgsEvaluation
 	root            string
 	maxAssetBytes   int64
 	retention       time.Duration
@@ -121,6 +123,10 @@ func newTenantAssetStore(root string, maxAssetBytes int64, retentionSeconds int)
 }
 
 func (store *tenantAssetStore) upload(requestTenant tenant, mimeType string, source io.Reader) (tenantAssetMetadata, error) {
+	return store.publish(requestTenant, mimeType, source, nil)
+}
+
+func (store *tenantAssetStore) publish(requestTenant tenant, mimeType string, source io.Reader, origin *higgsAssetOrigin) (tenantAssetMetadata, error) {
 	if !supportedTenantAssetMIME(mimeType) {
 		return tenantAssetMetadata{}, errAssetInvalid
 	}
@@ -160,6 +166,7 @@ func (store *tenantAssetStore) upload(requestTenant tenant, mimeType string, sou
 	assetID := newAssetIdentifier()
 	createdAt := store.now().UTC()
 	metadata := tenantAssetMetadata{
+		HiggsOrigin:   origin,
 		Version:       assetMetadataVersion,
 		AssetID:       assetID,
 		TenantID:      requestTenant.identifier.string(),
@@ -213,7 +220,8 @@ func (store *tenantAssetStore) resolve(ctx context.Context, requestTenant tenant
 		store.mutex.Unlock()
 		return nil, metadataError
 	}
-	if metadata.TenantID != requestTenant.identifier.string() {
+	_, hosted := ctx.Value(hostedMediaRequestContextKey{}).(managedJournalRequestRecord)
+	if metadata.TenantID != requestTenant.identifier.string() || !store.higgs.canReadAsset(requestTenant, metadata.HiggsOrigin, hosted) {
 		store.mutex.Unlock()
 		return nil, errAssetNotFound
 	}
@@ -611,7 +619,7 @@ func (store *tenantAssetStore) metadataLocked(requestTenant tenant, assetID stri
 	if metadataError != nil {
 		return tenantAssetMetadata{}, metadataError
 	}
-	if metadata.TenantID != requestTenant.identifier.string() {
+	if metadata.TenantID != requestTenant.identifier.string() || !store.higgs.canReadAsset(requestTenant, metadata.HiggsOrigin, false) {
 		return tenantAssetMetadata{}, errAssetNotFound
 	}
 	if metadata.State == assetStateDeleted {

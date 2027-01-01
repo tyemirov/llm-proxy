@@ -6,7 +6,7 @@ import './prepaidBalance.js?v=20261216i378';
 
 import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS, TENANT_DEFAULT_LABELS, DEVELOPERS_PATH, API_REFERENCE_PATH, API_KEY_ENVIRONMENT_VARIABLE} from '../constants.js?v=20261216i378';
 
-import {MODEL_TASKS, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261216i378';
+import {MODEL_TASKS, tenantDashboardOfferings, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261216i378';
 
 import {startAutomaticUpdates, updateManagementData, focusedButtonSelector, restoreButtonFocus} from '../core/automaticUpdates.js?v=20261216i378';
 import {assignedDefaultsNotice, tenantDefaultDomains} from '../core/assignmentDefaults.js?v=20261216i378';
@@ -146,15 +146,17 @@ export class ConnectionDashboard extends HTMLElement {
   connectionID = '';
   modelID = '';
   /** @type {string[]} */ taskIDs = [];
+  get tenantProvider() { return this.profile?.providers.find(provider => provider.id === this.connection?.provider); }
+  get tenantOfferings() { return tenantDashboardOfferings(this.offerings, this.tenantProvider); }
   get capability() {
-    const offering = this.offerings.find(offering=>offering.provider===this.connection?.provider && offering.model===this.modelID);
+    const offering = this.tenantOfferings.find(offering => offering.model === this.modelID);
     if (!offering) return null;
     const tasks = tasksForOffering(offering);
     const selectedTasks = tasks.filter(task=>this.taskIDs.includes(task.id));
     return (selectedTasks.length ? selectedTasks : tasks)[0]?.defaultDomain;
   }
   get availableTasks() {
-    const identifiers = new Set(this.offerings.filter(offering=>offering.provider===this.connection?.provider).flatMap(offering=>tasksForOffering(offering).map(task=>task.id)));
+    const identifiers = new Set(this.tenantOfferings.flatMap(offering=>tasksForOffering(offering).map(task=>task.id)));
     return MODEL_TASKS.filter(task=>identifiers.has(task.id));
   }
   search = '';
@@ -224,11 +226,11 @@ export class ConnectionDashboard extends HTMLElement {
   }
   /** @param {string[]} selectedIDs */
   modelsForSelectedTasks(selectedIDs) {
-    return this.offerings.filter(offering=>offering.provider===this.connection?.provider && offeringMatchesTasks(offering, selectedIDs)).map(offering=>offering.model);
+    return this.tenantOfferings.filter(offering => offeringMatchesTasks(offering, selectedIDs)).map(offering=>offering.model);
   }
   get canSaveDefault() {
     return this.capability===CAPABILITY_DOMAINS.TEXT || this.capability===CAPABILITY_DOMAINS.TRANSCRIPTION ||
-      (this.capability===CAPABILITY_DOMAINS.SPEECH && Boolean(this.provider?.speech_models.includes(this.modelID)));
+      (this.capability===CAPABILITY_DOMAINS.SPEECH && Boolean(this.tenantProvider?.speech_models.includes(this.modelID)));
   }
 
   async reload() {
@@ -357,6 +359,7 @@ export class ConnectionDashboard extends HTMLElement {
     const matches = (/** @type {string} */ text) => text.toLowerCase().includes(this.search.toLowerCase());
     const disabled = this.busy ? 'disabled':'';
     const connections = this.connections.filter(connection => matches(`${connection.name} ${connection.provider}`));
+    const offerings = this.tenantOfferings;
     const assignedConnections = connections.filter(connection => connection.tenant_ids.includes(this.tenantID));
     const otherConnections = connections.filter(connection => !connection.tenant_ids.includes(this.tenantID));
     map.innerHTML = `<svg class="cw-wires" aria-hidden="true"><g data-rail="connections"></g><g data-rail="models"></g></svg>
@@ -371,7 +374,7 @@ export class ConnectionDashboard extends HTMLElement {
       }).join('') || '<p class="cw-empty">Create a connection to add provider credentials.</p>'}</div></section>
       <section class="cw-column"><header class="cw-model-header"><h3>Models</h3>${renderTaskPicker(this.availableTasks,this.taskIDs,this.busy)}</header><div class="cw-list" data-model-list>
       ${this.listedModelIDs.filter(matches).map(id => {
-        const offering = this.offerings.find(o => o.provider === this.connection?.provider && o.model === id);
+        const offering = offerings.find(o => o.model === id);
         const offeringTasks = offering ? tasksForOffering(offering) : [];
         return `<button class="cw-node" data-model="${escapeHTML(id)}" aria-pressed="${this.modelID===id}" ${disabled}>
           <span class="cw-row"><brand-icon kind="family" identifier="${escapeHTML(this.modelFamilies[id])}"></brand-icon><code>${escapeHTML(id)}</code></span>
@@ -534,6 +537,7 @@ export class ConnectionDashboard extends HTMLElement {
   }
   async updateDashboardData() {
     const tenantID=this.tenantID,revision=this.revision,accountID=this.billingAccount?.id;
+    const previousOfferings = JSON.stringify(this.tenantOfferings);
     const connection = this.connection;
     const signal = this.controller.signal;
     /** @type {import('../types.d.js').AccountConnection|null} */ let refreshedConnection = null;
@@ -569,7 +573,11 @@ export class ConnectionDashboard extends HTMLElement {
         const form=/** @type {HTMLFormElement} */(element);
         return {provider:form.dataset.prepaidDefault||'',domain:form.querySelector('[data-save-prepaid-default]')?.getAttribute('data-save-prepaid-default')||'',values:new FormData(form)};
       });
-      if (this.querySelector('[data-details]')?.getAttribute('data-attached') === String(this.attached)) {
+      if (previousOfferings !== JSON.stringify(this.tenantOfferings)) {
+        this.adaptCapabilityForConnection();
+        if (!this.listedModelIDs.includes(this.modelID)) this.modelID = '';
+        this.render();
+      } else if (this.querySelector('[data-details]')?.getAttribute('data-attached') === String(this.attached)) {
         this.updateModelDefaults();
         this.updateSavedFormValues();
         this.renderHostedAccess();
@@ -650,8 +658,9 @@ export class ConnectionDashboard extends HTMLElement {
     }).join('');
   }
   modelDetails() {
-    const offering=this.offerings.find(o=>o.provider===this.connection?.provider && o.model===this.modelID);
-    const offeringDetails=(offering?renderTaskDetails(offering):'')+(this.capability===CAPABILITY_DOMAINS.TEXT?'':`<section data-media-details><h4>${escapeHTML(this.modelID)}</h4><p>Available through this tenant’s API key.</p><ul>${(offering?.capabilities||[]).map(capability=>`<li>${escapeHTML(PROVIDER_CAPABILITY_LABELS[/** @type {keyof typeof PROVIDER_CAPABILITY_LABELS} */(capability)]||capability)}</li>`).join('')}</ul></section>`);
+    const offering = this.tenantOfferings.find(o => o.model === this.modelID);
+    if (!offering) return '';
+    const offeringDetails=renderTaskDetails(offering)+(this.capability===CAPABILITY_DOMAINS.TEXT?'':`<section data-media-details><h4>${escapeHTML(this.modelID)}</h4><p>Available through this tenant’s API key.</p><ul>${(offering?.capabilities||[]).map(capability=>`<li>${escapeHTML(PROVIDER_CAPABILITY_LABELS[/** @type {keyof typeof PROVIDER_CAPABILITY_LABELS} */(capability)]||capability)}</li>`).join('')}</ul></section>`);
     if(!this.canSaveDefault) return offeringDetails;
     const model=this.provider?.text_models.find(m=>m.id===this.modelID);
     const efforts=this.capability==='text'?(model?.reasoning_effort?.efforts||[]):[];
@@ -711,7 +720,7 @@ export class ConnectionDashboard extends HTMLElement {
       return;
     }
     if (button.dataset.tenant) { void this.run(() => this.selectTenant(button.dataset.tenant || '')); return; }
-    if (button.dataset.model) {
+    if (button.dataset.model && this.listedModelIDs.includes(button.dataset.model)) {
       this.modelID = button.dataset.model;
       this.render();
       return;

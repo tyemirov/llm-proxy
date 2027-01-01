@@ -122,6 +122,24 @@ func TestDictatorArtifactIntegrityAtSDKBoundary(t *testing.T) {
 	}
 }
 
+func TestDictatorRejectsNonSRTAlignmentArtifact(t *testing.T) {
+	data := []byte("unexpected audio")
+	artifact := &dictator.ArtifactRef{ArtifactId: "artifact", MediaType: "audio/wav", SizeBytes: int64(len(data)), Sha256: mediaSHA256Hex(data)}
+	protocol := dictatorProtocolBoundary(t, func(_ string, _ any, response any) error {
+		proto.Merge(response.(proto.Message), &dictator.GetAlignTranscriptJobResponse{
+			JobId: "job", State: dictator.AlignmentJobState_ALIGNMENT_JOB_STATE_SUCCEEDED, SrtArtifactId: artifact.ArtifactId,
+		})
+		return nil
+	}, func(string) (grpc.ClientStream, error) {
+		return &dictatorBoundaryStream{replies: []proto.Message{&dictator.DownloadArtifactChunk{Artifact: artifact, Content: data, Eof: true}}}, nil
+	})
+	handle := dictatorProviderHandle{Binding: protocol.binding, JobID: "job"}
+	result, err := protocol.Observe(t.Context(), llmproxycontract.MediaCapabilityAudioAlign, handle)
+	if err == nil || len(result.Outputs) != 0 {
+		t.Fatalf("published alignment with an audio artifact: %d outputs, err=%v", len(result.Outputs), err)
+	}
+}
+
 func TestDictatorJobAndVoiceBindingAtSDKBoundary(t *testing.T) {
 	ctx := context.Background()
 	handle := dictatorProviderHandle{Version: dictatorProviderHandleVersion, Binding: "account-a", JobID: "job"}

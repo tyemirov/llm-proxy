@@ -936,6 +936,7 @@ public struct DictatorSpeechGenerationOperationRequestInput: Codable, Sendable, 
 
 public enum DictatorSpeechGenerationOperationRequestControlsTextFormat: String, Codable, Sendable, Equatable {
     case `plain` = "plain"
+    case `higgsControlTokens` = "higgs_control_tokens"
 }
 
 public struct DictatorSpeechGenerationOperationRequestControls: Codable, Sendable, Equatable {
@@ -1974,6 +1975,17 @@ public enum MediaOperationErrorCode: String, Codable, Sendable, Equatable {
     case `providerResultInvalid` = "provider_result_invalid"
     case `mediaOperationUnavailable` = "media_operation_unavailable"
     case `usageJournalUnavailable` = "usage_journal_unavailable"
+    case `dictatorSynthesisHiggsTts3ControlMalformed` = "dictator.synthesis.higgs_tts3.control_malformed"
+    case `dictatorSynthesisHiggsTts3ControlUnknown` = "dictator.synthesis.higgs_tts3.control_unknown"
+    case `dictatorSynthesisHiggsTts3ControlConflict` = "dictator.synthesis.higgs_tts3.control_conflict"
+    case `dictatorSynthesisHiggsTts3ControlPlacement` = "dictator.synthesis.higgs_tts3.control_placement"
+    case `dictatorSynthesisHiggsTts3ControlSpanTooLong` = "dictator.synthesis.higgs_tts3.control_span_too_long"
+    case `dictatorSynthesisHiggsTts3ControlTokenUnsupported` = "dictator.synthesis.higgs_tts3.control_token_unsupported"
+    case `dictatorSynthesisHiggsTts3ControlFormatUnsupported` = "dictator.synthesis.higgs_tts3.control_format_unsupported"
+    case `dictatorSynthesisHiggsTts3SsmlUnsupported` = "dictator.synthesis.higgs_tts3.ssml_unsupported"
+    case `dictatorSynthesisHiggsTts3LanguageUnsupported` = "dictator.synthesis.higgs_tts3.language_unsupported"
+    case `dictatorSynthesisHiggsTts3ReferenceTextRequired` = "dictator.synthesis.higgs_tts3.reference_text_required"
+    case `dictatorGrpcVoiceMissingText` = "dictator.grpc.voice.missing_text"
 }
 
 public enum MediaOperationErrorModerationCategoriesItem: String, Codable, Sendable, Equatable {
@@ -2112,20 +2124,38 @@ public enum MediaOperationErrorEnvelopeErrorCode: String, Codable, Sendable, Equ
     case `hostedAuthorityDenied` = "hosted_authority_denied"
 }
 
+public enum MediaOperationErrorEnvelopeErrorProviderCode: String, Codable, Sendable, Equatable {
+    case `dictatorSynthesisHiggsTts3ControlMalformed` = "dictator.synthesis.higgs_tts3.control_malformed"
+    case `dictatorSynthesisHiggsTts3ControlUnknown` = "dictator.synthesis.higgs_tts3.control_unknown"
+    case `dictatorSynthesisHiggsTts3ControlConflict` = "dictator.synthesis.higgs_tts3.control_conflict"
+    case `dictatorSynthesisHiggsTts3ControlPlacement` = "dictator.synthesis.higgs_tts3.control_placement"
+    case `dictatorSynthesisHiggsTts3ControlSpanTooLong` = "dictator.synthesis.higgs_tts3.control_span_too_long"
+    case `dictatorSynthesisHiggsTts3ControlTokenUnsupported` = "dictator.synthesis.higgs_tts3.control_token_unsupported"
+    case `dictatorSynthesisHiggsTts3ControlFormatUnsupported` = "dictator.synthesis.higgs_tts3.control_format_unsupported"
+    case `dictatorSynthesisHiggsTts3SsmlUnsupported` = "dictator.synthesis.higgs_tts3.ssml_unsupported"
+    case `dictatorSynthesisHiggsTts3LanguageUnsupported` = "dictator.synthesis.higgs_tts3.language_unsupported"
+    case `dictatorSynthesisHiggsTts3ReferenceTextRequired` = "dictator.synthesis.higgs_tts3.reference_text_required"
+    case `dictatorGrpcVoiceMissingText` = "dictator.grpc.voice.missing_text"
+}
+
 public struct MediaOperationErrorEnvelopeError: Codable, Sendable, Equatable {
     public var `code`: MediaOperationErrorEnvelopeErrorCode
-    public init(`code`: MediaOperationErrorEnvelopeErrorCode) {
+    public var `providerCode`: Presence<MediaOperationErrorEnvelopeErrorProviderCode>
+    public init(`code`: MediaOperationErrorEnvelopeErrorCode, `providerCode`: Presence<MediaOperationErrorEnvelopeErrorProviderCode> = .omitted) {
         self.`code` = `code`
+        self.`providerCode` = `providerCode`
     }
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: WireKey.self)
         self.`code` = try container.decode(MediaOperationErrorEnvelopeErrorCode.self, forKey: WireKey("code"))
-        let known = Set(["code"])
+        self.`providerCode` = try container.presence(MediaOperationErrorEnvelopeErrorProviderCode.self, "provider_code", nullable: false)
+        let known = Set(["code","provider_code"])
         guard container.allKeys.allSatisfy({ known.contains($0.stringValue) }) else { throw SDKError.invalidResponse("MediaOperationErrorEnvelopeError: undeclared property") }
     }
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(`code`, forKey: WireKey("code"))
+        try container.encodePresence(`providerCode`, "provider_code", nullable: false)
     }
 }
 

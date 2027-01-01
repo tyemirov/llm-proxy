@@ -34,6 +34,25 @@ const ICON_PATHS = Object.freeze({
   video:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4m-4 8h4M17 8h4m-4 8h4"/>',
 });
 
+/**
+ * The public catalog describes every route. A tenant can see only its own
+ * speech models and extraction tasks, even on a shared connection.
+ * @param {import("./types.d.js").DashboardOffering[]} offerings
+ * @param {Pick<import("./types.d.js").ProviderProfile, "id"|"speech_models"|"capabilities">|undefined} provider
+ * @returns {import("./types.d.js").DashboardOffering[]}
+ */
+export function tenantDashboardOfferings(offerings, provider) {
+  if (!provider) return [];
+  return offerings.filter(offering => offering.provider === provider.id).flatMap(offering => {
+    const capabilities = offering.capabilities.filter(capability => {
+      if (capability === 'speech_generation') return provider.speech_models.includes(offering.model);
+      if (capability === 'voice_extraction') return provider.capabilities.includes(capability);
+      return true;
+    });
+    return capabilities.length ? [{...offering, capabilities}] : [];
+  });
+}
+
 /** @param {{capabilities:string[]}} offering @returns {ModelTask[]} */
 export function tasksForOffering(offering) {
   return MODEL_TASKS.filter(task => task.requires.every(capability =>

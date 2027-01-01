@@ -414,7 +414,8 @@ type MediaOperation struct {
 // MediaOperationErrorEnvelope is the OpenAPI MediaOperationErrorEnvelope schema.
 type MediaOperationErrorEnvelope struct {
 	Error struct {
-		Code string `json:"code"`
+		Code         string        `json:"code"`
+		ProviderCode Field[string] `json:"provider_code,omitzero"`
 	} `json:"error"`
 }
 

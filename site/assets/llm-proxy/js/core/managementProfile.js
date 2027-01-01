@@ -308,7 +308,10 @@ export function assertProviderCatalog(provider) {
   ) {
     throw new Error(APP_INTEGRITY_ERROR);
   }
-  if (provider.supports_speech && (typeof provider.speech_default_model !== "string" || !provider.speech_models.includes(provider.speech_default_model))) {
+  // A tenant can use a speech model while the catalog default is outside its grant.
+  if ((provider.supports_speech && !provider.speech_models.length) ||
+      (Object.hasOwn(provider, "speech_default_model") &&
+        (typeof provider.speech_default_model !== "string" || !provider.speech_models.includes(provider.speech_default_model)))) {
     throw new Error(APP_INTEGRITY_ERROR);
   }
   if (!Array.isArray(provider.prepaid_offerings)) {

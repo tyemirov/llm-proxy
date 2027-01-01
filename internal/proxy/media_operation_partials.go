@@ -72,7 +72,7 @@ func (service *mediaOperationService) publishPartial(operationID string, generat
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
-		asset, err := service.assets.upload(tenant{identifier: tenantID(operation.TenantID)}, output.MIMEType, bytes.NewReader(output.Data))
+		asset, err := service.assets.publish(tenant{identifier: tenantID(operation.TenantID)}, output.MIMEType, bytes.NewReader(output.Data), service.store.higgs.assetOrigin(operation))
 		if err != nil {
 			return err
 		}

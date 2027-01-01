@@ -568,7 +568,9 @@ func TestManagementConnectionPersistsUpdatedCredential(t *testing.T) {
 }
 
 func TestManagementTranscriptionSpeechDefaults(t *testing.T) {
-	router := newManagementRouter(t, proxy.Configuration{})
+	databasePath := filepath.Join(t.TempDir(), "managed-tenants.db")
+	configuration := grantHiggsEvaluation(t, proxy.Configuration{}, databasePath, "tauth-transcription-speech-user")
+	router := newManagementRouterWithDatabasePath(t, configuration, databasePath)
 	sessionCookie := managementSessionCookie(t, "tauth-transcription-speech-user")
 	tenantPath := managementDefaultTenantTestPath(t, router, sessionCookie, "")
 	tenantID := strings.TrimPrefix(tenantPath, "/api/management/tenants/")

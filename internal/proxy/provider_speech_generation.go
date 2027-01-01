@@ -146,6 +146,11 @@ func (adapter *providerGenerationAdapter) Validate(ctx context.Context, request 
 }
 
 func (adapter *providerGenerationAdapter) nativeInput(ctx context.Context, tenantID, credential string, input providerGenerationInput, controls providerGenerationControls) (string, nativeGenerationInput, error) {
+	for _, text := range []string{input.Text, input.PreviousText, input.NextText} {
+		if hasHiggsDelimiter(normalizedSpeechSyntax(text)) {
+			return "", nativeGenerationInput{}, errMediaOperationInvalid
+		}
+	}
 	voice, err := adapter.nativeVoice(ctx, tenantID, credential, input.VoiceID)
 	if err != nil {
 		return "", nativeGenerationInput{}, err
@@ -162,7 +167,10 @@ func (adapter *providerGenerationAdapter) nativeInput(ctx context.Context, tenan
 	}
 	for _, reference := range input.Dictionaries {
 		var record mediaDictionaryRecord
-		if adapter.dictionaryBinding == "" || adapter.store.database.WithContext(ctx).Where("tenant_id = ? AND dictionary_id = ? AND version_id = ? AND provider = ? AND credential_reference = ? AND execution_binding = ?", tenantID, reference.DictionaryID, reference.VersionID, adapter.offering.Provider, credential, adapter.dictionaryBinding).First(&record).Error != nil {
+		if adapter.dictionaryBinding == "" || adapter.store.database.WithContext(ctx).Where(map[string]any{
+			"tenant_id": tenantID, "dictionary_id": reference.DictionaryID, "version_id": reference.VersionID,
+			"provider": adapter.offering.Provider, "credential_reference": credential, "execution_binding": adapter.dictionaryBinding,
+		}).First(&record).Error != nil {
 			return "", nativeGenerationInput{}, errMediaOperationInvalid
 		}
 		payload.Dictionaries = append(payload.Dictionaries, nativeSpeechDictionary{DictionaryID: record.NativeDictionaryID, VersionID: record.NativeVersionID})
@@ -171,7 +179,11 @@ func (adapter *providerGenerationAdapter) nativeInput(ctx context.Context, tenan
 		requests := make([]string, 0, len(operations))
 		for _, operationID := range operations {
 			var record mediaOperationRecord
-			if adapter.store.database.WithContext(ctx).Where("tenant_id = ? AND operation_id = ? AND provider = ? AND credential_reference = ? AND catalog_revision = ? AND capability = ? AND public_state = ?", tenantID, operationID, adapter.offering.Provider, credential, adapter.revision, llmproxycontract.MediaCapabilityAudioSpeechGenerate, MediaOperationStateSucceeded).First(&record).Error != nil {
+			if adapter.store.database.WithContext(ctx).Where(map[string]any{
+				"tenant_id": tenantID, "operation_id": operationID, "provider": adapter.offering.Provider,
+				"credential_reference": credential, "catalog_revision": adapter.revision,
+				"capability": llmproxycontract.MediaCapabilityAudioSpeechGenerate, "public_state": MediaOperationStateSucceeded,
+			}).First(&record).Error != nil {
 				return nil, errMediaOperationInvalid
 			}
 			var receipt providerSpeechReceipt

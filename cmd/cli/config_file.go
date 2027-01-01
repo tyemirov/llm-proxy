@@ -45,6 +45,7 @@ type fileConfiguration struct {
 }
 
 type serverConfiguration struct {
+	HiggsEvaluationTenantIDs          []string                                `mapstructure:"higgs_evaluation_tenant_ids"`
 	QualificationBudget               *proxy.QualificationBudgetConfiguration `mapstructure:"qualification_budget"`
 	MCPIngress                        *proxy.MCPIngressConfiguration          `mapstructure:"mcp_ingress"`
 	Port                              int                                     `mapstructure:"port"`
@@ -159,6 +160,17 @@ func loadProviderCatalog(configPath string) (*proxy.ProviderCatalog, error) {
 }
 
 func validateExplicitConfiguration(configReader *viper.Viper) error {
+	if raw := configReader.Get("server.higgs_evaluation_tenant_ids"); raw != nil {
+		values, ok := raw.([]any)
+		if !ok {
+			return fmt.Errorf("server.higgs_evaluation_tenant_ids must be a sequence of strings")
+		}
+		for index, value := range values {
+			if _, ok := value.(string); !ok {
+				return fmt.Errorf("server.higgs_evaluation_tenant_ids[%d] requires a string", index)
+			}
+		}
+	}
 	if checkoutEnabled := configReader.Get("payments.checkout_enabled"); checkoutEnabled != nil {
 		if _, ok := checkoutEnabled.(bool); !ok {
 			return fmt.Errorf("invalid configuration: payments.checkout_enabled must be a boolean")
@@ -283,6 +295,7 @@ func (configuration fileConfiguration) toProxyConfiguration(providerCatalog *pro
 		return proxy.Configuration{}, mediaOperationClaimRenewalError
 	}
 	return proxy.NewConfiguration(proxy.Configuration{
+		HiggsEvaluationTenantIDs:          configuration.Server.HiggsEvaluationTenantIDs,
 		QualificationBudget:               configuration.Server.QualificationBudget,
 		MCPIngress:                        configuration.Server.MCPIngress,
 		Management:                        managementProxyConfiguration(configuration.Management, usageQueueSize),

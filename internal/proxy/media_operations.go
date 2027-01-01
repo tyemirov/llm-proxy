@@ -208,6 +208,7 @@ type mediaOperationCreatePayload struct {
 
 type mediaOperationRecord struct {
 	ExecutionBinding       string
+	HiggsAnalysis          bool   `gorm:"not null;default:false" json:"-"`
 	OperationID            string `gorm:"primaryKey"`
 	ParentOperationID      string `gorm:"index"`
 	TenantID               string `gorm:"not null;uniqueIndex:idx_media_operation_tenant_key,priority:1;index:idx_media_operation_active,priority:1"`
@@ -300,6 +301,7 @@ type mediaOperationResponse struct {
 }
 
 type mediaOperationErrorResponse struct {
+	ProviderCode         string   `json:"provider_code,omitempty"`
 	Code                 string   `json:"code"`
 	ModerationCategories []string `json:"moderation_categories,omitempty"`
 }
@@ -315,6 +317,7 @@ type mediaOperationExpiredEnvelope struct {
 }
 
 type mediaOperationStore struct {
+	higgs           higgsEvaluation
 	acceptanceMutex sync.Mutex
 	database        *gorm.DB
 	journal         *gormManagedTenantDatabase
@@ -372,13 +375,17 @@ func newMediaOperationStore(managedTenants *managedTenantStore) (*mediaOperation
 	); migrationError != nil {
 		return nil, fmt.Errorf("%w: migrate", errMediaOperationStore)
 	}
-	return &mediaOperationStore{database: database.database, journal: database, now: func() time.Time { return time.Now().UTC() }}, nil
+	return &mediaOperationStore{higgs: managedTenants.higgs, database: database.database, journal: database, now: func() time.Time { return time.Now().UTC() }}, nil
 }
 
 func newMediaOperationService(configuration Configuration, managedTenants *managedTenantStore, assets *tenantAssetStore, providers *providerRegistry, httpClient HTTPDoer, logger *zap.SugaredLogger) (*mediaOperationService, error) {
 	store, storeError := newMediaOperationStore(managedTenants)
 	if storeError != nil || store == nil {
 		return nil, storeError
+	}
+	assets.higgs = store.higgs
+	if err := store.protectRetainedHiggsOutputs(assets); err != nil {
+		return nil, fmt.Errorf("%w: classify retained Dictator outputs: %w", errMediaOperationStore, err)
 	}
 	catalog := CatalogService{catalog: validatedModelCatalog{revision: configuration.ModelCatalog.Revision}}
 	var dictatorOfferings []ProviderOffering
@@ -553,7 +560,7 @@ func (service *mediaOperationService) capabilitiesHandler() gin.HandlerFunc {
 			for _, operation := range offering.Operations {
 				capability := mediaCapabilityForCatalogOperation(operation)
 				adapter := service.adapters[mediaOperationAdapterKey(capability, offering.Provider, offering.Model)]
-				if capability == "" || adapter == nil {
+				if capability == "" || adapter == nil || !service.store.higgs.offers(requestTenant, offering.Provider, offering.Model, capability) {
 					continue
 				}
 				settings := requestTenant.providerSettings[providerID(offering.Provider)]
@@ -647,6 +654,9 @@ func (service *mediaOperationService) create(requestContext context.Context, req
 	if catalogOperation == "" || payload.Provider == "" {
 		return mediaOperationRecord{}, false, errMediaOperationInvalid
 	}
+	if !service.store.higgs.offers(requestTenant, payload.Provider, payload.Model, payload.Capability) {
+		return mediaOperationRecord{}, false, errMediaOperationUnavailable
+	}
 	canonicalInput, inputError := canonicalJSONObject(payload.Input)
 	canonicalControls, controlsError := canonicalJSONObject(payload.Controls)
 	if inputError != nil || controlsError != nil {
@@ -656,8 +666,11 @@ func (service *mediaOperationService) create(requestContext context.Context, req
 	intentDigest := mediaSHA256Hex(intentBytes)
 	keyDigest := mediaSHA256Hex([]byte(idempotencyKey))
 	var accepted mediaOperationRecord
-	lookupError := service.store.database.WithContext(requestContext).Where("tenant_id = ? AND idempotency_key_digest = ?", requestTenant.identifier.string(), keyDigest).First(&accepted).Error
+	lookupError := service.store.database.WithContext(requestContext).Where(map[string]any{"tenant_id": requestTenant.identifier.string(), "idempotency_key_digest": keyDigest}).First(&accepted).Error
 	if lookupError == nil {
+		if !service.store.canReadOperation(requestContext, accepted) {
+			return mediaOperationRecord{}, false, errMediaOperationUnavailable
+		}
 		if accepted.IntentDigest != intentDigest {
 			return mediaOperationRecord{}, false, errMediaOperationIntentConflict
 		}
@@ -667,7 +680,7 @@ func (service *mediaOperationService) create(requestContext context.Context, req
 		return mediaOperationRecord{}, false, errMediaOperationStore
 	}
 	var tombstone mediaOperationTombstoneRecord
-	tombstoneError := service.store.database.WithContext(requestContext).Where("tenant_id = ? AND idempotency_key_digest = ?", requestTenant.identifier.string(), keyDigest).First(&tombstone).Error
+	tombstoneError := service.store.database.WithContext(requestContext).Where(map[string]any{"tenant_id": requestTenant.identifier.string(), "idempotency_key_digest": keyDigest}).First(&tombstone).Error
 	if tombstoneError == nil {
 		if tombstone.IntentDigest != intentDigest {
 			return mediaOperationRecord{}, false, errMediaOperationIntentConflict
@@ -700,8 +713,11 @@ func (service *mediaOperationService) create(requestContext context.Context, req
 			}
 		}
 		var existing mediaOperationRecord
-		lookupError := transaction.Where("tenant_id = ? AND idempotency_key_digest = ?", record.TenantID, keyDigest).First(&existing).Error
+		lookupError := transaction.Where(map[string]any{"tenant_id": record.TenantID, "idempotency_key_digest": keyDigest}).First(&existing).Error
 		if lookupError == nil {
+			if !service.store.higgs.canExecute(existing, hosted) {
+				return errMediaOperationUnavailable
+			}
 			if existing.IntentDigest != intentDigest {
 				return errMediaOperationIntentConflict
 			}
@@ -738,7 +754,7 @@ func (service *mediaOperationService) create(requestContext context.Context, req
 		}
 		for index, assetID := range validated.InputAssetIDs {
 			metadata, metadataError := service.assets.metadata(requestTenant, assetID)
-			if metadataError != nil || metadata.State != assetStateAvailable {
+			if metadataError != nil || metadata.State != assetStateAvailable || (metadata.HiggsOrigin != nil && !record.HiggsAnalysis) || !service.store.higgs.acceptsInput(record, metadata.HiggsOrigin, hosted) {
 				return errMediaOperationInvalid
 			}
 			reference := mediaOperationAssetReferenceRecord{OperationID: record.OperationID, Role: "input", Ordinal: index, TenantID: record.TenantID, AssetID: assetID, MIMEType: metadata.MIMEType, SizeBytes: metadata.SizeBytes, Active: true, CreatedAt: now}
@@ -933,15 +949,18 @@ func (store *mediaOperationStore) publicResponse(requestContext context.Context,
 		return mediaOperationResponse{}, errMediaOperationNotFound
 	}
 	var record mediaOperationRecord
-	if lookupError := store.database.WithContext(requestContext).Where("operation_id = ? AND tenant_id = ?", operationID, tenantID).First(&record).Error; lookupError != nil {
+	if lookupError := store.database.WithContext(requestContext).Where(map[string]any{"operation_id": operationID, "tenant_id": tenantID}).First(&record).Error; lookupError != nil {
 		var tombstone mediaOperationTombstoneRecord
-		if tombstoneError := store.database.WithContext(requestContext).Where("operation_id = ? AND tenant_id = ?", operationID, tenantID).First(&tombstone).Error; tombstoneError == nil {
+		if tombstoneError := store.database.WithContext(requestContext).Where(map[string]any{"operation_id": operationID, "tenant_id": tenantID}).First(&tombstone).Error; tombstoneError == nil {
 			return mediaOperationResponse{}, mediaOperationExpiredError{operationID: tombstone.OperationID, state: tombstone.TerminalState}
 		}
 		return mediaOperationResponse{}, errMediaOperationNotFound
 	}
+	if !store.canReadOperation(requestContext, record) {
+		return mediaOperationResponse{}, errMediaOperationNotFound
+	}
 	var references []mediaOperationAssetReferenceRecord
-	if referenceError := store.database.WithContext(requestContext).Where("operation_id = ? AND role = ?", operationID, "output").Order("ordinal ASC").Find(&references).Error; referenceError != nil {
+	if referenceError := store.database.WithContext(requestContext).Where(map[string]any{"operation_id": operationID, "role": "output"}).Order(clause.OrderByColumn{Column: clause.Column{Name: "ordinal"}}).Find(&references).Error; referenceError != nil {
 		return mediaOperationResponse{}, errMediaOperationStore
 	}
 	outputs := make([]mediaOperationOutputResponse, 0, len(references))
@@ -1086,8 +1105,12 @@ func (service *mediaOperationService) executeOperation(workerID string, operatio
 		return fmt.Errorf("claim media operation %s: %w", operationID, claimError)
 	}
 	adapter := service.adapters[mediaOperationAdapterKey(record.Capability, record.Provider, record.Model)]
-	if adapter == nil {
-		return errors.Join(errMediaOperationUnavailable, service.finish(operationID, generation, MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()}))
+	if adapter == nil || !service.store.higgs.canExecute(record, false) {
+		state := MediaOperationStateFailed
+		if recoverOperation {
+			state = MediaOperationStateUncertain
+		}
+		return errors.Join(errMediaOperationUnavailable, service.finish(operationID, generation, MediaOperationExecutionResult{State: state, ErrorCode: errMediaOperationUnavailable.Error()}))
 	}
 	requestContext, cancel := context.WithDeadline(operationContext, record.DeadlineAt)
 	defer cancel()
@@ -1111,7 +1134,7 @@ func (service *mediaOperationService) executeOperation(workerID string, operatio
 		// Shutdown, cancellation, or the deadline interrupted the authority read.
 		return service.finishUndispatched(requestContext, record, generation, MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: errMediaOperationUnavailable.Error()}, nil)
 	}
-	if authorityError != nil || currentReference == "" || currentReference != record.CredentialReference {
+	if authorityError != nil || currentReference == "" || currentReference != record.CredentialReference || !service.store.higgs.canExecute(record, !tenantAuthority) {
 		state := MediaOperationStateFailed
 		if recoverOperation {
 			state = MediaOperationStateUncertain
@@ -1377,13 +1400,13 @@ func checkMediaDispatchState(transaction *gorm.DB, operationID string, generatio
 		return err
 	}
 	var current mediaOperationRecord
-	if err := transaction.Select("cancellation_state", "execution_binding").First(&current, &mediaOperationRecord{OperationID: operationID}).Error; err != nil {
+	if err := transaction.Select("cancellation_state", "execution_binding", "higgs_analysis").First(&current, &mediaOperationRecord{OperationID: operationID}).Error; err != nil {
 		return fmt.Errorf("read dispatch state for operation %s: %w", operationID, err)
 	}
 	if current.CancellationState == MediaCancellationRequested {
 		return errMediaOperationCancelledBeforeDispatch
 	}
-	if current.ExecutionBinding != claimed.ExecutionBinding {
+	if current.ExecutionBinding != claimed.ExecutionBinding || current.HiggsAnalysis != claimed.HiggsAnalysis {
 		return fmt.Errorf("dispatch media operation %s: execution binding changed: %w", operationID, errMediaOperationUnavailable)
 	}
 	return nil
@@ -1411,6 +1434,9 @@ func (service *mediaOperationService) markDispatched(operationID string, generat
 	return service.store.database.Transaction(func(transaction *gorm.DB) error {
 		if err := checkMediaDispatchState(transaction, operationID, generation, claimed, now); err != nil {
 			return err
+		}
+		if !service.store.higgs.canExecute(claimed, !tenantAuthority) {
+			return errMediaOperationUnavailable
 		}
 		if err := service.dispatchHostedMedia(transaction, claimed, generation, now); err != nil {
 			return err
@@ -1514,7 +1540,7 @@ func (service *mediaOperationService) finish(operationID string, generation uint
 				if publicState != MediaOperationStateSucceeded {
 					break
 				}
-				metadata, outputError := service.assets.upload(requestTenant, strings.ToLower(strings.TrimSpace(output.MIMEType)), bytes.NewReader(output.Data))
+				metadata, outputError := service.assets.publish(requestTenant, strings.ToLower(strings.TrimSpace(output.MIMEType)), bytes.NewReader(output.Data), service.store.higgs.assetOrigin(record))
 				if service.reportPersistenceFailure(operationID, "publish_output", outputError) != nil {
 					publicState = MediaOperationStateFailed
 					providerState = MediaProviderExecutionSucceeded
@@ -1670,6 +1696,9 @@ func deliverMediaOperationUsage(transaction *gorm.DB, record mediaOperationRecor
 }
 
 func callerSafeMediaOperationError(errorCode string) string {
+	if code := llmproxycontract.DictatorSpeechCode(errorCode); code != "" {
+		return code
+	}
 	switch strings.TrimSpace(errorCode) {
 	case llmproxycontract.ErrorCodeImageModerationInput, llmproxycontract.ErrorCodeImageModerationOutput, llmproxycontract.ErrorCodeImageModerationBlocked, llmproxycontract.ErrorCodeImageRequestInvalid,
 		"provider_error", "provider_rate_limited", "operation_deadline_exceeded", llmproxycontract.ErrorCodeMediaOperationNotStarted, "provider_outcome_unknown", "worker_claim_lost", llmproxycontract.ErrorCodeMediaWorkerShutdown, "asset_publication_failed", "provider_result_invalid", llmproxycontract.ErrorCodeUsageJournalUnavailable, errMediaOperationUnavailable.Error():
@@ -1859,7 +1888,12 @@ func writeMediaOperationError(ginContext *gin.Context, operationError error) {
 	case errors.Is(operationError, errMediaOperationStore):
 		statusCode, code = http.StatusInternalServerError, errMediaOperationStore.Error()
 	}
-	ginContext.JSON(statusCode, mediaOperationErrorEnvelope{Error: mediaOperationErrorResponse{Code: code}})
+	response := mediaOperationErrorResponse{Code: code}
+	var refusal dictatorSpeechError
+	if errors.As(operationError, &refusal) {
+		response.ProviderCode = llmproxycontract.DictatorSpeechCode(refusal.Error())
+	}
+	ginContext.JSON(statusCode, mediaOperationErrorEnvelope{Error: response})
 }
 
 // Preparation resolves local catalog, credential, asset and adapter data without
@@ -1867,6 +1901,9 @@ func writeMediaOperationError(ginContext *gin.Context, operationError error) {
 func (service *mediaOperationService) prepareNewMediaOperation(requestContext context.Context, requestTenant tenant, payload mediaOperationCreatePayload, canonicalInput, canonicalControls []byte, intentDigest, keyDigest, catalogOperation string) (mediaOperationRecord, MediaOperationValidatedRequest, bool, error) {
 	var inputError, controlsError error
 
+	if !service.store.higgs.offers(requestTenant, payload.Provider, payload.Model, payload.Capability) {
+		return mediaOperationRecord{}, MediaOperationValidatedRequest{}, false, errMediaOperationUnavailable
+	}
 	if payload.Model == "" {
 		if _, err := service.catalog.ResolveService(payload.Provider, catalogOperation); err != nil {
 			return mediaOperationRecord{}, MediaOperationValidatedRequest{}, false, errMediaOperationUnavailable
@@ -1907,6 +1944,10 @@ func (service *mediaOperationService) prepareNewMediaOperation(requestContext co
 	}
 	validated, validationError := adapter.Validate(validationContext, MediaOperationAdapterRequest{TenantID: requestTenant.identifier.string(), CredentialReference: credentialVersionReference, Capability: payload.Capability, Provider: payload.Provider, Model: payload.Model, Input: canonicalInput, Controls: canonicalControls})
 	if validationError != nil {
+		var refusal dictatorSpeechError
+		if errors.As(validationError, &refusal) {
+			return mediaOperationRecord{}, MediaOperationValidatedRequest{}, false, refusal
+		}
 		return mediaOperationRecord{}, MediaOperationValidatedRequest{}, false, errMediaOperationInvalid
 	}
 	canonicalInput, inputError = canonicalJSONObject(validated.Input)
@@ -1926,6 +1967,20 @@ func (service *mediaOperationService) prepareNewMediaOperation(requestContext co
 		ParentOperationID: validated.ParentOperationID, ExecutionBinding: validated.ExecutionBinding,
 		PublicState: MediaOperationStateQueued, ProviderExecutionState: MediaProviderExecutionNotDispatched,
 		CancellationState: MediaCancellationNotRequested, AcceptedAt: now, UpdatedAt: now, DeadlineAt: now.Add(service.lifetime),
+	}
+	// This preparation path also serves quotes. Refuse disallowed reuse before
+	// any journal admission, worker dispatch or provider upload.
+	if _, restricted := service.store.higgs.retained[record.ParentOperationID]; restricted {
+		return mediaOperationRecord{}, MediaOperationValidatedRequest{}, false, errMediaOperationInvalid
+	}
+	for _, id := range validated.InputAssetIDs {
+		metadata, err := service.assets.metadata(requestTenant, id)
+		if err != nil || !service.store.higgs.acceptsInput(record, metadata.HiggsOrigin, hosted) {
+			return mediaOperationRecord{}, MediaOperationValidatedRequest{}, false, errMediaOperationInvalid
+		}
+		// Only a server-marked input can restrict the derived analysis. Persist
+		// that fact with the receipt so it outlives the input's retention period.
+		record.HiggsAnalysis = record.HiggsAnalysis || metadata.HiggsOrigin != nil
 	}
 	return record, validated, hosted, nil
 }

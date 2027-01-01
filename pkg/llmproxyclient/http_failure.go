@@ -10,12 +10,12 @@ import (
 )
 
 // HTTPFailure is a completed non-2xx llm-proxy response. It exposes only the
-// safe status, recognized stable proxy error code and parsed retry metadata;
-// the raw response body is deliberately unavailable.
+// safe status, recognized gateway and provider codes and parsed retry metadata.
 type HTTPFailure struct {
-	statusCode     int
-	proxyErrorCode string
-	retryAfter     clientretry.Advice
+	statusCode        int
+	proxyErrorCode    string
+	providerErrorCode string
+	retryAfter        clientretry.Advice
 }
 
 // Error reports the sanitized completed-response failure.
@@ -47,24 +47,33 @@ func (failure *HTTPFailure) ProxyErrorCode() string {
 	return failure.proxyErrorCode
 }
 
+// ProviderErrorCode returns the public Dictator validation code for a rejected
+// media request, or an empty string if the response contains no recognized code.
+func (failure *HTTPFailure) ProviderErrorCode() string { return failure.providerErrorCode }
+
 func newHTTPFailure(statusCode int, responseBody []byte, header http.Header) *HTTPFailure {
+	proxyCode, providerCode := recognizedErrorCodes(responseBody)
 	return &HTTPFailure{
-		statusCode:     statusCode,
-		proxyErrorCode: recognizedProxyErrorCode(responseBody),
-		retryAfter:     clientretry.Parse(header.Get(clientretry.Header)),
+		statusCode:        statusCode,
+		proxyErrorCode:    proxyCode,
+		providerErrorCode: providerCode,
+		retryAfter:        clientretry.Parse(header.Get(clientretry.Header)),
 	}
 }
 
-func recognizedProxyErrorCode(responseBody []byte) string {
+func recognizedErrorCodes(responseBody []byte) (string, string) {
 	var envelope struct {
 		Error struct {
-			Code string `json:"code"`
+			Code         string `json:"code"`
+			ProviderCode string `json:"provider_code"`
 		} `json:"error"`
 	}
 	if decodeError := json.Unmarshal(responseBody, &envelope); decodeError != nil {
-		return ""
+		return "", ""
 	}
 	switch envelope.Error.Code {
+	case llmproxycontract.ErrorCodeMediaOperationInvalid:
+		return envelope.Error.Code, llmproxycontract.DictatorSpeechCode(envelope.Error.ProviderCode)
 	case llmproxycontract.ErrorCodeInvalidRequestTimeout,
 		llmproxycontract.ErrorCodeInsufficientFunds,
 		llmproxycontract.ErrorCodeFinancialAdmissionUnavailable,
@@ -87,7 +96,6 @@ func recognizedProxyErrorCode(responseBody []byte) string {
 		llmproxycontract.ErrorCodeStructuredRequestNotFound,
 		llmproxycontract.ErrorCodeStructuredRequestOutcomeUnknown,
 		llmproxycontract.ErrorCodeStructuredRequestStore,
-		llmproxycontract.ErrorCodeMediaOperationInvalid,
 		llmproxycontract.ErrorCodeMediaOperationUnavailable,
 		llmproxycontract.ErrorCodeMediaOperationNotFound,
 		llmproxycontract.ErrorCodeMediaOperationIntentConflict,
@@ -97,8 +105,8 @@ func recognizedProxyErrorCode(responseBody []byte) string {
 		llmproxycontract.ErrorCodeAssetInvalid,
 		llmproxycontract.ErrorCodeAssetMIMEMismatch,
 		llmproxycontract.ErrorCodeAssetInUse:
-		return envelope.Error.Code
+		return envelope.Error.Code, ""
 	default:
-		return ""
+		return "", ""
 	}
 }

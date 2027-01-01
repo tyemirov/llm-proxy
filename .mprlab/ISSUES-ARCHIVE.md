@@ -32,7 +32,7 @@ Archive passes:
 `CHANGELOG.md` remains the release-level history. This index keeps completed
 issue titles discoverable without making the active tracker noisy.
 
-## Archive conventions
+### Archive conventions
 
 - Resolved non-recurring issues remain under their original tracker section.
 - The 2026-07-24 entries are a title index for the retained release snapshot.
