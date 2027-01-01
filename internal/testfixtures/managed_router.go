@@ -108,15 +108,16 @@ func ProvisionManagedRouter(testingInstance testing.TB, configuration proxy.Conf
 		databasePath = filepath.Join(testingInstance.TempDir(), "managed-router.sqlite")
 	}
 	configuration.Management = managedRouterConfiguration(databasePath)
-	originalHTTPClient := proxy.HTTPClient
-	proxy.HTTPClient = managedProviderVerificationDoer{next: originalHTTPClient}
-	defer func() { proxy.HTTPClient = originalHTTPClient }()
 	configuration = WithModelCatalog(testingInstance, configuration)
 	bootstrapConfiguration := configuration
 	bootstrapConfiguration.UpstreamRateLimits = nil
+	verificationNext := configuration.UpstreamHTTPClient
+	if verificationNext == nil {
+		verificationNext = proxy.NewUpstreamHTTPClient()
+	}
+	bootstrapConfiguration.UpstreamHTTPClient = managedProviderVerificationDoer{next: verificationNext}
 	bootstrap, buildError := proxy.BuildRouter(bootstrapConfiguration, structuredLogger)
 	if buildError != nil {
-		proxy.HTTPClient = originalHTTPClient
 		return proxy.Configuration{}, buildError
 	}
 	defer func() { provisionError = errors.Join(provisionError, bootstrap.Close()) }()
@@ -127,13 +128,11 @@ func ProvisionManagedRouter(testingInstance testing.TB, configuration proxy.Conf
 	}
 	tenantID, accountError := managedRouterTenantID(bootstrapRouter, sessionCookie)
 	if accountError != nil {
-		proxy.HTTPClient = originalHTTPClient
 		return proxy.Configuration{}, accountError
 	}
 	for provider, apiKey := range tenant.ProviderKeys {
 		providerError := saveManagedProviderKey(bootstrapRouter, sessionCookie, tenantID, configuration.ProviderCatalog, provider, apiKey, tenant.ProviderFields[provider])
 		if providerError != nil {
-			proxy.HTTPClient = originalHTTPClient
 			return proxy.Configuration{}, providerError
 		}
 	}
@@ -142,18 +141,14 @@ func ProvisionManagedRouter(testingInstance testing.TB, configuration proxy.Conf
 		defaults = protocolTenantDefaults()
 	}
 	if defaultsError := saveManagedDefaults(bootstrapRouter, sessionCookie, tenantID, defaults); defaultsError != nil {
-		proxy.HTTPClient = originalHTTPClient
 		return proxy.Configuration{}, defaultsError
 	}
 	if strings.TrimSpace(tenant.Secret) == "" {
-		proxy.HTTPClient = originalHTTPClient
 		return proxy.Configuration{}, fmt.Errorf("managed router fixture secret must be set")
 	}
 	if secretError := setManagedSecret(databasePath, tenantID, tenant.Secret); secretError != nil {
-		proxy.HTTPClient = originalHTTPClient
 		return proxy.Configuration{}, secretError
 	}
-	proxy.HTTPClient = originalHTTPClient
 	return configuration, nil
 }
 

@@ -21,10 +21,11 @@ type HTTPDoer interface {
 	Do(httpRequest *http.Request) (*http.Response, error)
 }
 
-var (
-	// HTTPClient rejects redirects so upstream origin admission applies to every request.
-	HTTPClient HTTPDoer = &http.Client{CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
-)
+// NewUpstreamHTTPClient constructs the production upstream client.
+// It refuses redirects so upstream origin admission applies to every request.
+func NewUpstreamHTTPClient() *http.Client {
+	return &http.Client{CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+}
 
 // OpenAIClient provides access to the OpenAI responses API with configurable
 // endpoints and tunable parameters.

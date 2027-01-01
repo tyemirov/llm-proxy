@@ -114,11 +114,6 @@ func TestHostedRuntimeShutdownStopsMediaWorkers(t *testing.T) {
 			var cleanupOnce sync.Once
 			releaseCleanup := func() { cleanupOnce.Do(func() { close(cleanupRelease) }) }
 			defer releaseCleanup()
-			if scenario.cleanup {
-				originalClient := HTTPClient
-				HTTPClient = mediaShutdownHTTPDoer{next: originalClient, entered: cleanupEntered, release: cleanupRelease}
-				defer func() { HTTPClient = originalClient }()
-			}
 			var hosted *HostedConfiguration
 			if scenario.active {
 				hosted = &HostedConfiguration{Offerings: []HostedOfferingConfiguration{{
@@ -128,6 +123,9 @@ func TestHostedRuntimeShutdownStopsMediaWorkers(t *testing.T) {
 			}
 			configuration, management := fixture.restartConfiguration(t, hosted)
 			configuration.MediaOperationClaimRenewalSeconds = 1
+			if scenario.cleanup {
+				configuration.UpstreamHTTPClient = mediaShutdownHTTPDoer{next: NewUpstreamHTTPClient(), entered: cleanupEntered, release: cleanupRelease}
+			}
 			application, err := buildProxyApplicationForTest(t, configuration, zap.NewNop().Sugar(), func(ManagementConfiguration, *providerRegistry) (*managedTenantStore, error) {
 				return management, nil
 			})

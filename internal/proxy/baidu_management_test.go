@@ -58,18 +58,17 @@ func TestBaiduManagementVerification(t *testing.T) {
 				io.WriteString(w, scenario.body)
 			}))
 			defer upstream.Close()
-			previous := proxy.HTTPClient
-			proxy.HTTPClient = coverageHTTPDoer(func(r *http.Request) (*http.Response, error) {
+			productionClient := proxy.NewUpstreamHTTPClient()
+			upstreamClient := coverageHTTPDoer(func(r *http.Request) (*http.Response, error) {
 				observedURL = r.URL.String()
 				rewritten := r.Clone(r.Context())
 				rewritten.URL.Scheme = "http"
 				rewritten.URL.Host = strings.TrimPrefix(upstream.URL, "http://")
-				return previous.Do(rewritten)
+				return productionClient.Do(rewritten)
 			})
-			defer func() { proxy.HTTPClient = previous }()
 			core, logs := observer.New(zap.DebugLevel)
 			databasePath := t.TempDir() + "/managed.db"
-			router := newOperationalProviderKeyVerificationRouter(t, proxy.Configuration{}, zap.New(core).Sugar(), databasePath, TestTimeout)
+			router := newOperationalProviderKeyVerificationRouter(t, proxy.Configuration{UpstreamHTTPClient: upstreamClient}, zap.New(core).Sugar(), databasePath, TestTimeout)
 			cookie := managementSessionCookie(t, "baidu-"+strings.ReplaceAll(scenario.name, " ", "-"))
 			tenantID := managementDefaultTenantTestID(t, router, cookie)
 			before := requestProviderKeyVerificationProfile(t, router, cookie, tenantID)

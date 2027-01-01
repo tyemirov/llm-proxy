@@ -68,9 +68,7 @@ func newAdaptiveRouter(testingInstance *testing.T, mode string) *gin.Engine {
 	testingInstance.Helper()
 	gin.SetMode(gin.TestMode)
 	endpoints := proxy.NewEndpoints()
-	originalClient := proxy.HTTPClient
-	proxy.HTTPClient = newAdaptiveClient(testingInstance, mode, endpoints)
-	testingInstance.Cleanup(func() { proxy.HTTPClient = originalClient })
+	upstreamClient := newAdaptiveClient(testingInstance, mode, endpoints)
 	endpoints.SetModelsURL(mockModelsURL)
 	endpoints.SetResponsesURL(mockResponsesURL)
 	testingInstance.Cleanup(func() { endpoints.ResetModelsURL() })
@@ -78,9 +76,10 @@ func newAdaptiveRouter(testingInstance *testing.T, mode string) *gin.Engine {
 	logger, _ := zap.NewDevelopment()
 	testingInstance.Cleanup(func() { _ = logger.Sync() })
 	router, buildRouterError := buildIntegrationRouter(testingInstance, proxy.Configuration{
-		LogLevel:         logLevelDebug,
-		UpstreamCapacity: testfixtures.UpstreamCapacity(1, 8),
-		Endpoints:        endpoints,
+		UpstreamHTTPClient: upstreamClient,
+		LogLevel:           logLevelDebug,
+		UpstreamCapacity:   testfixtures.UpstreamCapacity(1, 8),
+		Endpoints:          endpoints,
 	}, logger.Sugar())
 	if buildRouterError != nil {
 		testingInstance.Fatalf("BuildRouter failed: %v", buildRouterError)

@@ -465,7 +465,7 @@ func TestMediaOperationServiceRejectsInvalidAdapterCatalog(testingInstance *test
 		}
 	})
 	assets := newTenantAssetStore(configuration.AssetStorePath, 32, configuration.AssetRetentionSeconds)
-	if service, serviceError := newMediaOperationService(configuration, managedTenants, assets, providers, HTTPClient, zap.NewNop().Sugar()); service != nil || !errors.Is(serviceError, ErrInvalidModelCatalog) {
+	if service, serviceError := newMediaOperationService(configuration, managedTenants, assets, providers, configuration.UpstreamHTTPClient, zap.NewNop().Sugar()); service != nil || !errors.Is(serviceError, ErrInvalidModelCatalog) {
 		testingInstance.Fatalf("service=%v error=%v", service, serviceError)
 	}
 	if router, routerError := buildRouterWithStoreForTest(testingInstance, configuration, zap.NewNop().Sugar(), func(ManagementConfiguration, *providerRegistry) (*managedTenantStore, error) {

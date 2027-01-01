@@ -36,10 +36,7 @@ func newRouterWithStubbedOpenAI(testingInstance *testing.T, modelsBody, response
 	endpoints.SetModelsURL(modelsURL)
 	endpoints.SetResponsesURL(responsesURL)
 
-	originalClient := proxy.HTTPClient
-	testingInstance.Cleanup(func() { proxy.HTTPClient = originalClient })
-
-	proxy.HTTPClient = &http.Client{
+	upstreamClient := &http.Client{
 		Transport: roundTripperFunc(func(request *http.Request) (*http.Response, error) {
 			switch request.URL.String() {
 			case endpoints.GetModelsURL():
@@ -68,6 +65,7 @@ func newRouterWithStubbedOpenAI(testingInstance *testing.T, modelsBody, response
 	logger, _ := zap.NewDevelopment()
 	defer logger.Sync()
 	router, buildError := testfixtures.BuildManagedRouter(testingInstance, proxy.Configuration{
+		UpstreamHTTPClient:    upstreamClient,
 		LogLevel:              "debug",
 		UpstreamCapacity:      testfixtures.UpstreamCapacity(workerCount, queueSize),
 		RequestTimeoutSeconds: requestTimeoutSeconds,
@@ -149,9 +147,7 @@ func TestEndpoint_ReturnsServiceUnavailableWhenQueueFull(testingInstance *testin
 	upstreamStarted := make(chan struct{})
 	releaseUpstream := make(chan struct{})
 	var closeStartedOnce sync.Once
-	originalClient := proxy.HTTPClient
-	testingInstance.Cleanup(func() { proxy.HTTPClient = originalClient })
-	proxy.HTTPClient = &http.Client{
+	upstreamClient := &http.Client{
 		Transport: roundTripperFunc(func(request *http.Request) (*http.Response, error) {
 			switch request.URL.String() {
 			case endpoints.GetModelsURL():
@@ -186,6 +182,7 @@ func TestEndpoint_ReturnsServiceUnavailableWhenQueueFull(testingInstance *testin
 	logger, _ := zap.NewDevelopment()
 	defer logger.Sync()
 	router, buildError := testfixtures.BuildManagedRouter(testingInstance, proxy.Configuration{
+		UpstreamHTTPClient:    upstreamClient,
 		LogLevel:              "debug",
 		UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
 		RequestTimeoutSeconds: 1,
@@ -251,9 +248,7 @@ func TestEndpoint_ReturnsGatewayTimeoutWhenWaitingForUpstreamWorker(testingInsta
 	upstreamStarted := make(chan struct{})
 	releaseUpstream := make(chan struct{})
 	var closeStartedOnce sync.Once
-	originalClient := proxy.HTTPClient
-	testingInstance.Cleanup(func() { proxy.HTTPClient = originalClient })
-	proxy.HTTPClient = &http.Client{
+	upstreamClient := &http.Client{
 		Transport: roundTripperFunc(func(request *http.Request) (*http.Response, error) {
 			switch request.URL.String() {
 			case endpoints.GetModelsURL():
@@ -288,6 +283,7 @@ func TestEndpoint_ReturnsGatewayTimeoutWhenWaitingForUpstreamWorker(testingInsta
 	logger, _ := zap.NewDevelopment()
 	defer logger.Sync()
 	router, buildError := testfixtures.BuildManagedRouter(testingInstance, proxy.Configuration{
+		UpstreamHTTPClient:    upstreamClient,
 		LogLevel:              "debug",
 		UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
 		RequestTimeoutSeconds: 1,

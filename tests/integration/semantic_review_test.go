@@ -136,10 +136,9 @@ func TestIntegrationLargeSemanticReviewPostUsesRequestMaxTokens(testingInstance 
 
 	endpoints := proxy.NewEndpoints()
 	endpoints.SetResponsesURL(openAIServer.URL + integrationResponsesPath)
-	originalClient := proxy.HTTPClient
-	proxy.HTTPClient = openAIServer.Client()
-	testingInstance.Cleanup(func() { proxy.HTTPClient = originalClient })
+	upstreamClient := openAIServer.Client()
 	router, buildError := buildIntegrationRouter(testingInstance, proxy.Configuration{
+		UpstreamHTTPClient:    upstreamClient,
 		LogLevel:              logLevelDebug,
 		UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 8),
 		RequestTimeoutSeconds: requestTimeoutSecondsDefault,
@@ -236,10 +235,9 @@ func TestIntegrationLargeSemanticReviewPostPollsBackgroundOpenAIResponse(testing
 
 	endpoints := proxy.NewEndpoints()
 	endpoints.SetResponsesURL(openAIServer.URL + integrationResponsesPath)
-	originalClient := proxy.HTTPClient
-	proxy.HTTPClient = openAIServer.Client()
-	testingInstance.Cleanup(func() { proxy.HTTPClient = originalClient })
+	upstreamClient := openAIServer.Client()
 	router, buildError := buildIntegrationRouter(testingInstance, proxy.Configuration{
+		UpstreamHTTPClient:    upstreamClient,
 		LogLevel:              logLevelDebug,
 		UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 8),
 		RequestTimeoutSeconds: 3,
@@ -326,10 +324,9 @@ func TestIntegrationLargeSemanticReviewPostCompletesThroughServerSidePolling(tes
 
 	endpoints := proxy.NewEndpoints()
 	endpoints.SetResponsesURL(openAIServer.URL + integrationResponsesPath)
-	originalClient := proxy.HTTPClient
-	proxy.HTTPClient = openAIServer.Client()
-	testingInstance.Cleanup(func() { proxy.HTTPClient = originalClient })
+	upstreamClient := openAIServer.Client()
 	router, buildError := buildIntegrationRouter(testingInstance, proxy.Configuration{
+		UpstreamHTTPClient:    upstreamClient,
 		LogLevel:              logLevelDebug,
 		UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 8),
 		RequestTimeoutSeconds: 3,

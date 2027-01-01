@@ -91,16 +91,14 @@ func TestIntegrationFullQueueKeepsRunningOpenAIAnswer(t *testing.T) {
 		capacity.Origins[originIndex].Active, capacity.Origins[originIndex].Queued = 1, 1
 
 		transport := &fullQueueTransport{release: make(chan struct{})}
-		original := proxy.HTTPClient
-		proxy.HTTPClient = &http.Client{Transport: transport}
-		t.Cleanup(func() { proxy.HTTPClient = original })
+		upstreamClient := &http.Client{Transport: transport}
 		core, logs := observer.New(zap.InfoLevel)
 		tenant := testfixtures.ManagedTenant{
 			Secret:       serviceSecretValue,
 			Defaults:     proxy.TenantDefaults{Provider: proxy.ProviderNameOpenAI, Model: model},
 			ProviderKeys: map[string]string{proxy.ProviderNameOpenAI: openAIKeyValue},
 		}
-		configuration := proxy.Configuration{ProviderCatalog: catalog, UpstreamCapacity: capacity, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: 15}
+		configuration := proxy.Configuration{UpstreamHTTPClient: upstreamClient, ProviderCatalog: catalog, UpstreamCapacity: capacity, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: 15}
 		router, err := testfixtures.BuildManagedRouter(t, configuration, zap.New(core).Sugar(), tenant)
 		if err != nil {
 			t.Fatal(err)

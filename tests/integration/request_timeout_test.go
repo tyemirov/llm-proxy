@@ -98,9 +98,6 @@ func TestIntegrationGatewayContextTimeoutCancelsUpstreamRequest(testingInstance 
 		}),
 	}
 
-	previousHTTPClient := proxy.HTTPClient
-	proxy.HTTPClient = timeoutClient
-	testingInstance.Cleanup(func() { proxy.HTTPClient = previousHTTPClient })
 	endpoints.SetModelsURL(mockModelsURL)
 	endpoints.SetResponsesURL(mockResponsesURL)
 	for provider, rawBaseURL := range map[string]string{
@@ -121,6 +118,7 @@ func TestIntegrationGatewayContextTimeoutCancelsUpstreamRequest(testingInstance 
 		LogLevel:              logLevelDebug,
 		UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 4),
 		RequestTimeoutSeconds: gatewayContextProxyTimeout,
+		UpstreamHTTPClient:    timeoutClient,
 		Endpoints:             endpoints,
 		MaxPromptBytes:        proxy.DefaultMaxPromptBytes,
 		MaxInputAudioBytes:    proxy.DefaultMaxInputAudioBytes,
@@ -170,8 +168,9 @@ func TestIntegrationUpstreamRequestTimeoutTriggersGatewayTimeout(testingInstance
 	for _, testCase := range testCases {
 		testingInstance.Run(testCase.name, func(subTest *testing.T) {
 			endpoints := proxy.NewEndpoints()
-			configureProxy(subTest, makeTimeoutHTTPClient(subTest, endpoints), endpoints)
-			router, buildError := buildIntegrationRouter(subTest, proxy.Configuration{LogLevel: logLevelDebug, UpstreamCapacity: testfixtures.UpstreamCapacity(1, 8), RequestTimeoutSeconds: timeoutRequestTimeout, Endpoints: endpoints}, newLogger(subTest))
+			client := makeTimeoutHTTPClient(subTest, endpoints)
+			configureMockEndpoints(subTest, endpoints)
+			router, buildError := buildIntegrationRouter(subTest, proxy.Configuration{UpstreamHTTPClient: client, LogLevel: logLevelDebug, UpstreamCapacity: testfixtures.UpstreamCapacity(1, 8), RequestTimeoutSeconds: timeoutRequestTimeout, Endpoints: endpoints}, newLogger(subTest))
 			if buildError != nil {
 				subTest.Fatalf("BuildRouter failed: %v", buildError)
 			}
@@ -238,9 +237,7 @@ func timeoutContractConfiguration(defaultSeconds int, maximumSeconds int) proxy.
 
 func timeoutContractRouter(testingInstance *testing.T, doer proxy.HTTPDoer, configuration proxy.Configuration, logger *zap.SugaredLogger) *gin.Engine {
 	testingInstance.Helper()
-	previousHTTPClient := proxy.HTTPClient
-	proxy.HTTPClient = doer
-	testingInstance.Cleanup(func() { proxy.HTTPClient = previousHTTPClient })
+	configuration.UpstreamHTTPClient = doer
 	router, buildError := buildIntegrationRouter(testingInstance, configuration, logger)
 	if buildError != nil {
 		testingInstance.Fatalf("BuildRouter failed: %v", buildError)

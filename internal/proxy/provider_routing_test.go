@@ -2585,14 +2585,13 @@ func TestProviderRoutingMapsGeminiTransportErrors(t *testing.T) {
 	})
 
 	t.Run("transport error", func(subTest *testing.T) {
-		originalHTTPClient := proxy.HTTPClient
-		proxy.HTTPClient = coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
+		upstreamClient := coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
 			return nil, io.ErrUnexpectedEOF
 		})
-		subTest.Cleanup(func() { proxy.HTTPClient = originalHTTPClient })
 
 		logger := zap.NewNop()
 		router, buildError := buildRouterWithCatalogs(t, proxy.Configuration{
+			UpstreamHTTPClient:    upstreamClient,
 			Endpoints:             providerEndpoints("https://gemini.invalid", proxy.ProviderNameGemini),
 			LogLevel:              proxy.LogLevelInfo,
 			UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
@@ -2666,13 +2665,12 @@ func TestProviderRoutingMapsAnthropicTransportErrors(t *testing.T) {
 	})
 
 	t.Run("transport error", func(subTest *testing.T) {
-		originalHTTPClient := proxy.HTTPClient
-		proxy.HTTPClient = coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
+		upstreamClient := coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
 			return nil, io.ErrUnexpectedEOF
 		})
-		subTest.Cleanup(func() { proxy.HTTPClient = originalHTTPClient })
 
 		router, buildError := buildRouterWithCatalogs(t, proxy.Configuration{
+			UpstreamHTTPClient:    upstreamClient,
 			Endpoints:             providerEndpoints("https://anthropic.invalid", proxy.ProviderNameAnthropic),
 			LogLevel:              proxy.LogLevelInfo,
 			UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),

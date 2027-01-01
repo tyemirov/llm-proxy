@@ -28,8 +28,7 @@ func TestElevenLabsVoicePreviewsUseCheckedInOrigins(t *testing.T) {
 		t.Run(origin, func(t *testing.T) {
 			allowed := origin == "https://storage.googleapis.com" || origin == "https://api.us.elevenlabs.io"
 			var previewReads atomic.Int32
-			previous := proxy.HTTPClient
-			proxy.HTTPClient = coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
+			upstreamClient := coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
 				respond := func(mime, body string) (*http.Response, error) {
 					return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{mime}}, ContentLength: int64(len(body)), Body: io.NopCloser(strings.NewReader(body)), Request: request}, nil
 				}
@@ -55,8 +54,9 @@ func TestElevenLabsVoicePreviewsUseCheckedInOrigins(t *testing.T) {
 					return nil, fmt.Errorf("unexpected native protocol route %s %s", request.Method, request.URL.Path)
 				}
 			})
-			t.Cleanup(func() { proxy.HTTPClient = previous })
-			router := newManagementRouterWithDatabasePath(t, checkedInOriginConfiguration(t), filepath.Join(t.TempDir(), "voice-previews.sqlite"))
+			configuration := checkedInOriginConfiguration(t)
+			configuration.UpstreamHTTPClient = upstreamClient
+			router := newManagementRouterWithDatabasePath(t, configuration, filepath.Join(t.TempDir(), "voice-previews.sqlite"))
 			application := httptest.NewServer(router)
 			defer application.Close()
 			owner := managementSessionCookie(t, "voice-preview-owner")

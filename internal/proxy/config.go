@@ -48,6 +48,7 @@ const (
 
 // Configuration holds runtime settings.
 type Configuration struct {
+	UpstreamHTTPClient                HTTPDoer
 	UpstreamAdmissionClock            UpstreamAdmissionClock
 	QualificationBudget               *QualificationBudgetConfiguration
 	Management                        ManagementConfiguration
@@ -223,6 +224,9 @@ var errQueueFull = errors.New(errorQueueFull)
 // ApplyTunables ensures tunable configuration values have sensible defaults.
 func (configuration *Configuration) ApplyTunables() {
 	configuration.Management.ApplyTunables()
+	if configuration.UpstreamHTTPClient == nil {
+		configuration.UpstreamHTTPClient = NewUpstreamHTTPClient()
+	}
 	if configuration.UpstreamAdmissionClock == nil {
 		configuration.UpstreamAdmissionClock = systemUpstreamAdmissionClock{}
 	}

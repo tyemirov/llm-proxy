@@ -904,10 +904,7 @@ func TestQualificationBudgetXA1DRouterRejectsUnsafeHTTPClientAndReleasesJournal(
 	fixture.server.Close()
 	_ = fixture.router.Close()
 	fixture.router = nil
-	previous := proxy.HTTPClient
-	proxy.HTTPClient = managementProviderKeyVerificationHTTPDoer{next: previous}
-	router, err := proxy.BuildRouter(fixture.configuration, zap.NewNop().Sugar())
-	proxy.HTTPClient = previous
+	router, err := proxy.BuildRouter(withManagementProviderKeyVerification(fixture.configuration), zap.NewNop().Sugar())
 	if err == nil {
 		_ = router.Close()
 		t.Fatal("unsafe client accepted")

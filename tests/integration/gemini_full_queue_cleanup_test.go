@@ -79,15 +79,13 @@ func TestIntegrationFullQueueDelaysGeminiTimeoutByOneCleanupLimit(t *testing.T) 
 		capacity.Origins[originIndex].Active, capacity.Origins[originIndex].Queued = 1, 1
 
 		transport := fullCleanupTransport{release: make(chan struct{})}
-		original := proxy.HTTPClient
-		proxy.HTTPClient = &http.Client{Transport: transport}
-		t.Cleanup(func() { proxy.HTTPClient = original })
+		upstreamClient := &http.Client{Transport: transport}
 		tenant := testfixtures.ManagedTenant{
 			Secret:       serviceSecretValue,
 			Defaults:     proxy.TenantDefaults{Provider: proxy.ProviderNameGemini, Model: model},
 			ProviderKeys: map[string]string{proxy.ProviderNameGemini: "gemini-key"},
 		}
-		configuration := proxy.Configuration{ProviderCatalog: catalog, UpstreamCapacity: capacity, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: 60}
+		configuration := proxy.Configuration{UpstreamHTTPClient: upstreamClient, ProviderCatalog: catalog, UpstreamCapacity: capacity, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, RequestTimeoutSeconds: 60}
 		router, err := testfixtures.BuildManagedRouter(t, configuration, zap.NewNop().Sugar(), tenant)
 		if err != nil {
 			t.Fatal(err)

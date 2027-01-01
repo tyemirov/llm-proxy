@@ -215,16 +215,15 @@ func TestDashScopeResponsesDiagnosticPersistence(t *testing.T) {
 			}))
 			defer upstream.Close()
 			target, _ := url.Parse(upstream.URL)
-			previous := proxy.HTTPClient
-			proxy.HTTPClient = coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
+			productionClient := proxy.NewUpstreamHTTPClient()
+			upstreamClient := coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
 				rewritten := request.Clone(request.Context())
 				rewritten.URL.Scheme = target.Scheme
 				rewritten.URL.Host = target.Host
 				rewritten.Host = ""
-				return previous.Do(rewritten)
+				return productionClient.Do(rewritten)
 			})
-			defer func() { proxy.HTTPClient = previous }()
-			configuration := proxy.Configuration{Endpoints: providerEndpointOverrides(map[string]string{"dashscope": upstream.URL}, nil)}
+			configuration := proxy.Configuration{UpstreamHTTPClient: upstreamClient, Endpoints: providerEndpointOverrides(map[string]string{"dashscope": upstream.URL}, nil)}
 			databasePath := filepath.Join(t.TempDir(), "diagnostics.sqlite")
 			router := newTokenPresenceRouter(t, configuration, databasePath)
 			cookie := managementSessionCookie(t, "diagnostics-owner")

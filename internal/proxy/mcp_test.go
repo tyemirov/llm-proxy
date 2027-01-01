@@ -93,11 +93,9 @@ func newMCPFixtureWithConfig(t *testing.T, upstream http.Handler, configuration 
 		t.Cleanup(provider.Close)
 		configuration.Endpoints = providerEndpoints(provider.URL, proxy.ProviderNameOpenAI, proxy.ProviderNameDeepSeek, proxy.ProviderNameGemini)
 	}
-	previous := proxy.HTTPClient
-	proxy.HTTPClient = managementProviderKeyVerificationHTTPDoer{next: previous}
+	configuration = withManagementProviderKeyVerification(configuration)
 	logCore, logs := observer.New(zap.DebugLevel)
 	router, err := buildRouterWithCatalogs(t, configuration, zap.New(logCore).Sugar())
-	proxy.HTTPClient = previous
 	if err != nil {
 		t.Fatal(err)
 	}

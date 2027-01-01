@@ -20,8 +20,8 @@ func TestRequestWithoutPromptReturnsMissingPromptError(testingInstance *testing.
 	gin.SetMode(gin.TestMode)
 	endpoints := proxy.NewEndpoints()
 	client, _ := makeHTTPClient(testingInstance, false, endpoints)
-	configureProxy(testingInstance, client, endpoints)
-	router, buildError := buildIntegrationRouter(testingInstance, proxy.Configuration{LogLevel: logLevelDebug, UpstreamCapacity: testfixtures.UpstreamCapacity(1, 8), Endpoints: endpoints}, newLogger(testingInstance))
+	configureMockEndpoints(testingInstance, endpoints)
+	router, buildError := buildIntegrationRouter(testingInstance, proxy.Configuration{UpstreamHTTPClient: client, LogLevel: logLevelDebug, UpstreamCapacity: testfixtures.UpstreamCapacity(1, 8), Endpoints: endpoints}, newLogger(testingInstance))
 	if buildError != nil {
 		testingInstance.Fatalf("BuildRouter failed: %v", buildError)
 	}

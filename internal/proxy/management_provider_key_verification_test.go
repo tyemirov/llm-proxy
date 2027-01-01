@@ -117,23 +117,23 @@ func TestManagementProviderKeyVerificationUsesEveryCanonicalTransportBeforePersi
 			}))
 			subTest.Cleanup(upstreamServer.Close)
 			observedWorkspaceRequestURL := ""
-			previousHTTPClient := proxy.HTTPClient
+			configuration := providerKeyVerificationConfiguration(upstreamServer.URL)
 			if transportCase.provider == proxy.ProviderNameDashScope {
+				productionClient := proxy.NewUpstreamHTTPClient()
 				targetURL, _ := url.Parse(upstreamServer.URL)
-				proxy.HTTPClient = coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
+				configuration.UpstreamHTTPClient = coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
 					observedWorkspaceRequestURL = request.URL.String()
 					rewrittenRequest := request.Clone(request.Context())
 					rewrittenRequest.URL.Scheme = targetURL.Scheme
 					rewrittenRequest.URL.Host = targetURL.Host
 					rewrittenRequest.Host = ""
-					return previousHTTPClient.Do(rewrittenRequest)
+					return productionClient.Do(rewrittenRequest)
 				})
-				defer func() { proxy.HTTPClient = previousHTTPClient }()
 			}
 
 			router := newOperationalProviderKeyVerificationRouter(
 				subTest,
-				providerKeyVerificationConfiguration(upstreamServer.URL),
+				configuration,
 				zap.NewNop().Sugar(),
 				subTest.TempDir()+"/managed-tenants.db",
 				TestTimeout,
@@ -642,17 +642,13 @@ func TestManagementPollableGeminiProviderKeyVerificationDoesNotRetryLostLifecycl
 				}
 			})
 
-			previousHTTPClient := proxy.HTTPClient
-			proxy.HTTPClient = verificationHTTPClient
-			subTest.Cleanup(func() { proxy.HTTPClient = previousHTTPClient })
 			router := newOperationalProviderKeyVerificationRouter(
 				subTest,
-				providerKeyVerificationConfiguration("https://provider.invalid"),
+				providerKeyVerificationConfigurationWithClient("https://provider.invalid", verificationHTTPClient),
 				zap.NewNop().Sugar(),
 				subTest.TempDir()+"/managed-tenants.db",
 				TestTimeout,
 			)
-			proxy.HTTPClient = previousHTTPClient
 			sessionCookie := managementSessionCookie(subTest, "pollable-gemini-single-attempt-"+lifecycleCase.name)
 			tenantID := managementDefaultTenantTestID(subTest, router, sessionCookie)
 			response := putManagementProviderKey(
@@ -755,17 +751,13 @@ func TestManagementPollableGeminiProviderKeyVerificationRejectsOversizedLifecycl
 				}
 			})
 
-			previousHTTPClient := proxy.HTTPClient
-			proxy.HTTPClient = verificationHTTPClient
-			subTest.Cleanup(func() { proxy.HTTPClient = previousHTTPClient })
 			router := newOperationalProviderKeyVerificationRouter(
 				subTest,
-				providerKeyVerificationConfiguration("https://provider.invalid"),
+				providerKeyVerificationConfigurationWithClient("https://provider.invalid", verificationHTTPClient),
 				zap.NewNop().Sugar(),
 				subTest.TempDir()+"/managed-tenants.db",
 				TestTimeout,
 			)
-			proxy.HTTPClient = previousHTTPClient
 			sessionCookie := managementSessionCookie(subTest, "pollable-gemini-oversized-"+lifecycleCase.name)
 			tenantID := managementDefaultTenantTestID(subTest, router, sessionCookie)
 			response := putManagementProviderKey(
@@ -860,20 +852,19 @@ func TestManagementDashScopeWorkspaceChangeVerifiesRetainedKeyAndRoutesWithStore
 	defer upstreamServer.Close()
 
 	upstreamTarget, _ := url.Parse(upstreamServer.URL)
-	previousHTTPClient := proxy.HTTPClient
-	proxy.HTTPClient = coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
+	productionClient := proxy.NewUpstreamHTTPClient()
+	upstreamClient := coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
 		requestURLs = append(requestURLs, request.URL.String())
 		rewrittenRequest := request.Clone(request.Context())
 		rewrittenRequest.URL.Scheme = upstreamTarget.Scheme
 		rewrittenRequest.URL.Host = upstreamTarget.Host
 		rewrittenRequest.Host = ""
-		return previousHTTPClient.Do(rewrittenRequest)
+		return productionClient.Do(rewrittenRequest)
 	})
-	defer func() { proxy.HTTPClient = previousHTTPClient }()
 
 	router := newOperationalProviderKeyVerificationRouter(
 		t,
-		providerKeyVerificationConfiguration(upstreamServer.URL),
+		providerKeyVerificationConfigurationWithClient(upstreamServer.URL, upstreamClient),
 		zap.NewNop().Sugar(),
 		t.TempDir()+"/managed-tenants.db",
 		TestTimeout,
@@ -1206,16 +1197,13 @@ func TestManagementProviderKeyVerificationPreservesVerifiedReplacementAndCoversT
 	}
 	for _, edgeCase := range edgeCases {
 		t.Run(edgeCase.name, func(subTest *testing.T) {
-			previousHTTPClient := proxy.HTTPClient
-			proxy.HTTPClient = edgeCase.httpClient
 			router := newOperationalProviderKeyVerificationRouter(
 				subTest,
-				providerKeyVerificationConfiguration("https://provider.invalid"),
+				providerKeyVerificationConfigurationWithClient("https://provider.invalid", edgeCase.httpClient),
 				zap.NewNop().Sugar(),
 				subTest.TempDir()+"/managed-tenants.db",
 				TestTimeout,
 			)
-			proxy.HTTPClient = previousHTTPClient
 			sessionCookie := managementSessionCookie(subTest, "verification-edge-"+strings.ReplaceAll(edgeCase.name, " ", "-"))
 			tenantID := managementDefaultTenantTestID(subTest, router, sessionCookie)
 			response := putManagementProviderKey(
@@ -1283,6 +1271,12 @@ func providerKeyVerificationConfiguration(upstreamURL string) proxy.Configuratio
 			proxy.ProviderNameXAI,
 		),
 	}
+}
+
+func providerKeyVerificationConfigurationWithClient(baseURL string, upstreamClient proxy.HTTPDoer) proxy.Configuration {
+	configuration := providerKeyVerificationConfiguration(baseURL)
+	configuration.UpstreamHTTPClient = upstreamClient
+	return configuration
 }
 
 func newOperationalProviderKeyVerificationRouter(t *testing.T, configuration proxy.Configuration, logger *zap.SugaredLogger, databasePath string, requestTimeoutSeconds int) http.Handler {

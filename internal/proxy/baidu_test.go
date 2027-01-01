@@ -209,16 +209,14 @@ func TestBaiduProviderErrors(t *testing.T) {
 		expected int
 	}{{"unauthorized", 401, false, 502}, {"rate limited", 429, false, 429}, {"upstream error", 500, false, 502}, {"timeout", 0, true, 504}} {
 		t.Run(scenario.name, func(t *testing.T) {
-			previous := proxy.HTTPClient
-			proxy.HTTPClient = coverageHTTPDoer(func(r *http.Request) (*http.Response, error) {
+			upstreamClient := coverageHTTPDoer(func(r *http.Request) (*http.Response, error) {
 				if scenario.timeout {
 					return nil, context.DeadlineExceeded
 				}
 				return coverageHTTPResponse(scenario.status, "private Baidu response"), nil
 			})
-			defer func() { proxy.HTTPClient = previous }()
 			core, logs := observer.New(zap.DebugLevel)
-			router, err := buildRouterWithCatalogs(t, proxy.Configuration{}, zap.New(core).Sugar())
+			router, err := buildRouterWithCatalogs(t, proxy.Configuration{UpstreamHTTPClient: upstreamClient}, zap.New(core).Sugar())
 			if err != nil {
 				t.Fatal(err)
 			}

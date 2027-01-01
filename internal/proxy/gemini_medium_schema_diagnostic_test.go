@@ -100,14 +100,11 @@ func TestGeminiMediumSchemaDiagnosticReleasedSDK(t *testing.T) {
 				}
 			}
 			observer := &geminiMediumDiagnosticObserver{next: &http.Client{Timeout: 240 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}, t: t, key: key, expectedWire: expectedWire, privateDirectory: directory}
-			original := proxy.HTTPClient
-			proxy.HTTPClient = observer
-			t.Cleanup(func() { proxy.HTTPClient = original })
 			tenant := proxy.StandardManagedTenantTestConfiguration(TestSecret)
 			tenant.ProviderKeys = map[string]string{proxy.ProviderNameGemini: key}
 			tenant.ProviderTextModels = map[string]string{proxy.ProviderNameGemini: geminiMediumDiagnosticModel}
 			tenant.Defaults = proxy.TenantDefaults{Provider: proxy.ProviderNameGemini, Model: geminiMediumDiagnosticModel}
-			configuration := proxy.Configuration{ProviderCatalog: testfixtures.ProviderCatalog(t), AssetStorePath: t.TempDir(), RequestTimeoutSeconds: 240, MaxRequestTimeoutSeconds: 240}
+			configuration := proxy.Configuration{UpstreamHTTPClient: observer, ProviderCatalog: testfixtures.ProviderCatalog(t), AssetStorePath: t.TempDir(), RequestTimeoutSeconds: 240, MaxRequestTimeoutSeconds: 240}
 			if mode == "local" {
 				configuration.Endpoints = providerEndpointOverrides(map[string]string{proxy.ProviderNameGemini: baseURL}, nil)
 			}
@@ -272,14 +269,11 @@ func TestGeminiMediumSchemaDiagnosticPublicFailures(t *testing.T) {
 			}))
 			defer upstream.Close()
 			observer := &geminiMediumDiagnosticObserver{next: upstream.Client(), t: t, key: "synthetic-gemini-diagnostic-key", privateDirectory: t.TempDir()}
-			original := proxy.HTTPClient
-			proxy.HTTPClient = observer
-			t.Cleanup(func() { proxy.HTTPClient = original })
 			tenant := proxy.StandardManagedTenantTestConfiguration(TestSecret)
 			tenant.ProviderKeys = map[string]string{proxy.ProviderNameGemini: observer.key}
 			tenant.ProviderTextModels = map[string]string{proxy.ProviderNameGemini: geminiMediumDiagnosticModel}
 			tenant.Defaults = proxy.TenantDefaults{Provider: proxy.ProviderNameGemini, Model: geminiMediumDiagnosticModel}
-			router, err := buildRouterWithManagedTenant(t, proxy.Configuration{ProviderCatalog: testfixtures.ProviderCatalog(t), AssetStorePath: t.TempDir(), Endpoints: providerEndpointOverrides(map[string]string{proxy.ProviderNameGemini: upstream.URL}, nil)}, zap.NewNop().Sugar(), tenant)
+			router, err := buildRouterWithManagedTenant(t, proxy.Configuration{UpstreamHTTPClient: observer, ProviderCatalog: testfixtures.ProviderCatalog(t), AssetStorePath: t.TempDir(), Endpoints: providerEndpointOverrides(map[string]string{proxy.ProviderNameGemini: upstream.URL}, nil)}, zap.NewNop().Sugar(), tenant)
 			if err != nil {
 				t.Fatal(err)
 			}

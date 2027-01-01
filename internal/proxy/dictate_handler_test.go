@@ -291,13 +291,13 @@ func TestDictateHandlerUpstreamFailures(t *testing.T) {
 	})
 
 	t.Run("upstream timeout returns gateway timeout", func(subTest *testing.T) {
-		previousClient := proxy.HTTPClient
-		proxy.HTTPClient = coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
+		upstreamClient := coverageHTTPDoer(func(request *http.Request) (*http.Response, error) {
 			return nil, context.DeadlineExceeded
 		})
-		subTest.Cleanup(func() { proxy.HTTPClient = previousClient })
 
-		router := newDictationRouter(subTest, "https://transcriptions.invalid", TestTimeout)
+		endpoints := proxy.NewEndpoints()
+		endpoints.SetTranscriptionsURL("https://transcriptions.invalid")
+		router := coverageRouter(subTest, proxy.Configuration{UpstreamHTTPClient: upstreamClient, RequestTimeoutSeconds: TestTimeout, Endpoints: endpoints})
 		body, contentType := buildMultipartAudioRequest(subTest, "audio")
 		request := testhttp.BearerRequest(http.MethodPost, "/dictate", body, TestSecret)
 		request.Header.Set("Content-Type", contentType)

@@ -61,9 +61,7 @@ func (systemOneFaultReader) Read([]byte) (int, error) { return 0, errors.New("in
 func (systemOneFaultReader) Close() error             { return nil }
 
 func TestSystemOneOmittedTimeoutUsesCallerContext(t *testing.T) {
-	originalClient := HTTPClient
-	t.Cleanup(func() { HTTPClient = originalClient })
-	HTTPClient = systemOneFaultDoer(func(request *http.Request) (*http.Response, error) {
+	upstreamClient := systemOneFaultDoer(func(request *http.Request) (*http.Response, error) {
 		if deadline, imposed := request.Context().Deadline(); imposed {
 			t.Errorf("omitted timeout imposed a provider deadline at %s", deadline)
 		}
@@ -71,7 +69,7 @@ func TestSystemOneOmittedTimeoutUsesCallerContext(t *testing.T) {
 	})
 	tenant := StandardManagedTenantTestConfiguration("tenant")
 	tenant.ProviderKeys[ProviderNameTypeSafe] = "provider-secret"
-	router, err := BuildRouterWithManagedTenantForTest(t, Configuration{RequestTimeoutSeconds: 1}, zap.NewNop().Sugar(), tenant)
+	router, err := BuildRouterWithManagedTenantForTest(t, Configuration{UpstreamHTTPClient: upstreamClient, RequestTimeoutSeconds: 1}, zap.NewNop().Sugar(), tenant)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,9 +84,8 @@ func TestSystemOneOmittedTimeoutUsesCallerContext(t *testing.T) {
 }
 
 func TestSystemOneTransportBoundaryFailures(t *testing.T) {
-	originalClient := HTTPClient
 	originalRequestFactory := newSystemOneUpstreamRequest
-	defer func() { HTTPClient = originalClient; newSystemOneUpstreamRequest = originalRequestFactory }()
+	defer func() { newSystemOneUpstreamRequest = originalRequestFactory }()
 	for _, scenario := range []string{"request-create", "transport", "overload", "read", "ended", "bad-error-json", "bad-error-shape", "missing-validation-detail", "redact-keys"} {
 		t.Run(scenario, func(t *testing.T) {
 			newSystemOneUpstreamRequest = originalRequestFactory
@@ -97,7 +94,7 @@ func TestSystemOneTransportBoundaryFailures(t *testing.T) {
 					return nil, errors.New("injected request creation failure")
 				}
 			}
-			HTTPClient = systemOneFaultDoer(func(request *http.Request) (*http.Response, error) {
+			upstreamClient := systemOneFaultDoer(func(request *http.Request) (*http.Response, error) {
 				switch scenario {
 				case "transport":
 					return nil, errors.New(systemOneBadRequest("injected transport failure").Error())
@@ -124,7 +121,7 @@ func TestSystemOneTransportBoundaryFailures(t *testing.T) {
 			})
 			tenant := StandardManagedTenantTestConfiguration("tenant")
 			tenant.ProviderKeys[ProviderNameTypeSafe] = "provider-secret"
-			router, err := BuildRouterWithManagedTenantForTest(t, Configuration{RequestTimeoutSeconds: 1}, zap.NewNop().Sugar(), tenant)
+			router, err := BuildRouterWithManagedTenantForTest(t, Configuration{UpstreamHTTPClient: upstreamClient, RequestTimeoutSeconds: 1}, zap.NewNop().Sugar(), tenant)
 			if err != nil {
 				t.Fatal(err)
 			}

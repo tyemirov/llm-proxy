@@ -1031,17 +1031,16 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 	})
 
 	t.Run("queued response poll transport error reports upstream failure", func(subTest *testing.T) {
-		previousClient := proxy.HTTPClient
 		requestCount := 0
-		proxy.HTTPClient = coverageHTTPDoer(func(httpRequest *http.Request) (*http.Response, error) {
+		upstreamClient := coverageHTTPDoer(func(httpRequest *http.Request) (*http.Response, error) {
 			requestCount++
 			if requestCount == 1 {
 				return coverageHTTPResponse(http.StatusOK, `{"id":"queued","status":"queued"}`), nil
 			}
 			return nil, backoff.Permanent(errors.New("poll transport failed"))
 		})
-		subTest.Cleanup(func() { proxy.HTTPClient = previousClient })
 		router := coverageRouter(subTest, proxy.Configuration{
+			UpstreamHTTPClient:    upstreamClient,
 			LogLevel:              proxy.LogLevelInfo,
 			UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
 			RequestTimeoutSeconds: 1,
@@ -1210,17 +1209,16 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 	})
 
 	t.Run("synthesis transport error reports upstream failure", func(subTest *testing.T) {
-		previousClient := proxy.HTTPClient
 		requestCount := 0
-		proxy.HTTPClient = coverageHTTPDoer(func(httpRequest *http.Request) (*http.Response, error) {
+		upstreamClient := coverageHTTPDoer(func(httpRequest *http.Request) (*http.Response, error) {
 			requestCount++
 			if requestCount == 1 {
 				return coverageHTTPResponse(http.StatusOK, `{"id":"needs_synthesis","status":"completed","output":[]}`), nil
 			}
 			return nil, backoff.Permanent(errors.New("synthesis transport failed"))
 		})
-		subTest.Cleanup(func() { proxy.HTTPClient = previousClient })
 		router := coverageRouter(subTest, proxy.Configuration{
+			UpstreamHTTPClient:    upstreamClient,
 			LogLevel:              proxy.LogLevelInfo,
 			UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
 			RequestTimeoutSeconds: 1,
@@ -1304,8 +1302,7 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 	t.Run("poll fetch timeout maps to gateway timeout", func(subTest *testing.T) {
 		endpoints := proxy.NewEndpoints()
 		endpoints.SetResponsesURL("https://openai.invalid/v1/responses")
-		previousClient := proxy.HTTPClient
-		proxy.HTTPClient = &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
+		upstreamClient := &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
 			switch httpRequest.URL.String() {
 			case endpoints.GetResponsesURL():
 				return coverageHTTPResponse(http.StatusOK, `{"id":"slow","status":"queued"}`), nil
@@ -1317,8 +1314,8 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 				return nil, nil
 			}
 		})}
-		subTest.Cleanup(func() { proxy.HTTPClient = previousClient })
 		router := coverageRouter(subTest, proxy.Configuration{
+			UpstreamHTTPClient:    upstreamClient,
 			LogLevel:              proxy.LogLevelInfo,
 			UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
 			RequestTimeoutSeconds: 2,
@@ -1334,8 +1331,7 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 	t.Run("poll sleep timeout maps to gateway timeout", func(subTest *testing.T) {
 		endpoints := proxy.NewEndpoints()
 		endpoints.SetResponsesURL("https://openai.invalid/v1/responses")
-		previousClient := proxy.HTTPClient
-		proxy.HTTPClient = &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
+		upstreamClient := &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
 			switch httpRequest.URL.String() {
 			case endpoints.GetResponsesURL():
 				return coverageHTTPResponse(http.StatusOK, `{"id":"slow","status":"queued"}`), nil
@@ -1347,8 +1343,8 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 				return nil, nil
 			}
 		})}
-		subTest.Cleanup(func() { proxy.HTTPClient = previousClient })
 		router := coverageRouter(subTest, proxy.Configuration{
+			UpstreamHTTPClient:    upstreamClient,
 			LogLevel:              proxy.LogLevelInfo,
 			UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
 			RequestTimeoutSeconds: 2,
@@ -1364,8 +1360,7 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 	t.Run("request context cancellation during poll sleep maps to gateway timeout", func(subTest *testing.T) {
 		endpoints := proxy.NewEndpoints()
 		endpoints.SetResponsesURL("https://openai.invalid/v1/responses")
-		previousClient := proxy.HTTPClient
-		proxy.HTTPClient = &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
+		upstreamClient := &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
 			switch httpRequest.URL.String() {
 			case endpoints.GetResponsesURL():
 				return coverageHTTPResponse(http.StatusOK, `{"id":"slow","status":"queued"}`), nil
@@ -1376,8 +1371,8 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 				return nil, nil
 			}
 		})}
-		subTest.Cleanup(func() { proxy.HTTPClient = previousClient })
 		router := coverageRouter(subTest, proxy.Configuration{
+			UpstreamHTTPClient:    upstreamClient,
 			LogLevel:              proxy.LogLevelInfo,
 			UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
 			RequestTimeoutSeconds: 2,
@@ -1417,9 +1412,8 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 	})
 
 	t.Run("non terminal poll transport error reports upstream failure", func(subTest *testing.T) {
-		previousClient := proxy.HTTPClient
 		requestCount := 0
-		proxy.HTTPClient = coverageHTTPDoer(func(httpRequest *http.Request) (*http.Response, error) {
+		upstreamClient := coverageHTTPDoer(func(httpRequest *http.Request) (*http.Response, error) {
 			requestCount++
 			switch requestCount {
 			case 1:
@@ -1430,8 +1424,8 @@ func TestCoverageOpenAILifecycleBranches(t *testing.T) {
 				return nil, backoff.Permanent(errors.New("poll transport failed"))
 			}
 		})
-		subTest.Cleanup(func() { proxy.HTTPClient = previousClient })
 		router := coverageRouter(subTest, proxy.Configuration{
+			UpstreamHTTPClient:    upstreamClient,
 			LogLevel:              proxy.LogLevelInfo,
 			UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
 			RequestTimeoutSeconds: 1,
@@ -1567,12 +1561,11 @@ func TestCoverageProviderRoutingEdges(t *testing.T) {
 	})
 
 	t.Run("transport deadline maps to gateway timeout", func(subTest *testing.T) {
-		previousClient := proxy.HTTPClient
-		proxy.HTTPClient = &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
+		upstreamClient := &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
 			return nil, context.DeadlineExceeded
 		})}
-		subTest.Cleanup(func() { proxy.HTTPClient = previousClient })
 		router := coverageRouter(subTest, proxy.Configuration{
+			UpstreamHTTPClient:    upstreamClient,
 			Endpoints:             providerEndpoints("https://deepseek.invalid", proxy.ProviderNameDeepSeek),
 			LogLevel:              proxy.LogLevelInfo,
 			UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
@@ -1650,12 +1643,11 @@ func TestCoverageProviderRoutingEdges(t *testing.T) {
 	})
 
 	t.Run("provider non deadline transport error maps to bad gateway", func(subTest *testing.T) {
-		previousClient := proxy.HTTPClient
-		proxy.HTTPClient = &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
+		upstreamClient := &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
 			return nil, errors.New("transport failed")
 		})}
-		subTest.Cleanup(func() { proxy.HTTPClient = previousClient })
 		router := coverageRouter(subTest, proxy.Configuration{
+			UpstreamHTTPClient:    upstreamClient,
 			Endpoints:             providerEndpoints("https://deepseek.invalid", proxy.ProviderNameDeepSeek),
 			LogLevel:              proxy.LogLevelInfo,
 			UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
@@ -1673,8 +1665,7 @@ func TestCoverageProviderRoutingEdges(t *testing.T) {
 		upstreamStarted := make(chan struct{})
 		releaseUpstream := make(chan struct{})
 		var closeStartedOnce sync.Once
-		previousClient := proxy.HTTPClient
-		proxy.HTTPClient = &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
+		upstreamClient := &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
 			closeStartedOnce.Do(func() { close(upstreamStarted) })
 			select {
 			case <-httpRequest.Context().Done():
@@ -1683,8 +1674,8 @@ func TestCoverageProviderRoutingEdges(t *testing.T) {
 				return coverageHTTPResponse(http.StatusOK, `{"choices":[{"message":{"content":"released"},"finish_reason":"stop"}]}`), nil
 			}
 		})}
-		subTest.Cleanup(func() { proxy.HTTPClient = previousClient })
 		router := coverageRouter(subTest, proxy.Configuration{
+			UpstreamHTTPClient:    upstreamClient,
 			Endpoints:             providerEndpoints("https://deepseek.invalid", proxy.ProviderNameDeepSeek),
 			LogLevel:              proxy.LogLevelInfo,
 			UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
@@ -1962,12 +1953,11 @@ func TestCoverageDictationEdges(t *testing.T) {
 	})
 
 	t.Run("dictation transport deadline maps to timeout", func(subTest *testing.T) {
-		previousClient := proxy.HTTPClient
-		proxy.HTTPClient = &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
+		upstreamClient := &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
 			return nil, context.DeadlineExceeded
 		})}
-		subTest.Cleanup(func() { proxy.HTTPClient = previousClient })
 		router := coverageRouter(subTest, proxy.Configuration{
+			UpstreamHTTPClient:    upstreamClient,
 			LogLevel:              proxy.LogLevelInfo,
 			UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
 			RequestTimeoutSeconds: TestTimeout,
@@ -2066,16 +2056,15 @@ func TestCoverageConfigurationRejectsMissingProviderCatalog(t *testing.T) {
 }
 
 func TestCoverageHTTPUtilityReadFailure(t *testing.T) {
-	previousClient := proxy.HTTPClient
-	proxy.HTTPClient = &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
+	upstreamClient := &http.Client{Transport: coverageRoundTripper(func(httpRequest *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Body:       io.NopCloser(failingReader{}),
 			Header:     make(http.Header),
 		}, nil
 	})}
-	t.Cleanup(func() { proxy.HTTPClient = previousClient })
 	router := coverageRouter(t, proxy.Configuration{
+		UpstreamHTTPClient:    upstreamClient,
 		LogLevel:              proxy.LogLevelInfo,
 		UpstreamCapacity:      testfixtures.UpstreamCapacity(1, 1),
 		RequestTimeoutSeconds: 1,

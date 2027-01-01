@@ -182,21 +182,19 @@ func TestQwenCurrentAlibaba27BLiveStrictProbe(t *testing.T) {
 	if key == "" || baseURL == "" || binary == "" {
 		t.Fatal("declared DashScope key/base URL and released SDK probe binary are required")
 	}
-	original := proxy.HTTPClient
-	observer := &qwen27BProbeHTTPDoer{next: original, t: t, key: key}
+	productionClient := proxy.NewUpstreamHTTPClient()
+	observer := &qwen27BProbeHTTPDoer{next: productionClient, t: t, key: key}
 	const constWire = `{"input":[{"role":"user","content":"Return exactly {\"decision\":\"PROMPT_WRONG\"}."}],"model":"qwen3.8-27b","store":false,"max_output_tokens":1024,"reasoning":{"effort":"none"},"text":{"format":{"name":"llm_proxy_structured_output","schema":{"type":"object","properties":{"decision":{"type":"string","const":"SCHEMA_OK"}},"required":["decision"],"additionalProperties":false},"strict":true,"type":"json_schema"}}}`
 	observer.expectedWire = []byte(constWire)
 	if os.Getenv("LLM_PROXY_QWEN27B_PROBE_CONSTRAINT") == "enum" {
 		observer.expectedWire = []byte(strings.Replace(constWire, `"const":"SCHEMA_OK"`, `"enum":["SCHEMA_OK"]`, 1))
 	}
-	proxy.HTTPClient = observer
-	t.Cleanup(func() { proxy.HTTPClient = original })
 	tenant := proxy.StandardManagedTenantTestConfiguration(TestSecret)
 	tenant.ProviderKeys = map[string]string{proxy.ProviderNameDashScope: key}
 	tenant.ProviderTextModels = map[string]string{proxy.ProviderNameDashScope: currentQwenSharedModel}
 	tenant.Defaults = proxy.TenantDefaults{Provider: proxy.ProviderNameDashScope, Model: currentQwenSharedModel}
 	catalog := qwen27BStrictCandidateCatalog(t, testfixtures.ShippedProviderCatalog(t))
-	router, err := buildRouterWithManagedTenant(t, proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, Endpoints: providerEndpointOverrides(map[string]string{proxy.ProviderNameDashScope: baseURL}, nil)}, zap.NewNop().Sugar(), tenant)
+	router, err := buildRouterWithManagedTenant(t, proxy.Configuration{UpstreamHTTPClient: observer, ProviderCatalog: catalog, AssetStorePath: t.TempDir(), AssetRetentionSeconds: 3600, Endpoints: providerEndpointOverrides(map[string]string{proxy.ProviderNameDashScope: baseURL}, nil)}, zap.NewNop().Sugar(), tenant)
 	if err != nil {
 		t.Fatal(err)
 	}

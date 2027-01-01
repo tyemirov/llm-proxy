@@ -220,10 +220,7 @@ func newTokenPresenceRouter(t *testing.T, configuration proxy.Configuration, pat
 	if err != nil {
 		t.Fatal(err)
 	}
-	previous := proxy.HTTPClient
-	proxy.HTTPClient = managementProviderKeyVerificationHTTPDoer{next: previous}
-	defer func() { proxy.HTTPClient = previous }()
-	router, err := proxy.BuildRouter(configured, zap.NewNop().Sugar())
+	router, err := proxy.BuildRouter(withManagementProviderKeyVerification(configured), zap.NewNop().Sugar())
 	if err != nil {
 		t.Fatal(err)
 	}

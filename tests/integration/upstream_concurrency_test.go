@@ -124,8 +124,10 @@ func TestIntegrationBackgroundPollSleepDoesNotOccupyUpstreamWorker(testingInstan
 		allowLongComplete: allowLongComplete,
 	}
 	endpoints := proxy.NewEndpoints()
-	configureProxy(testingInstance, &http.Client{Transport: roundTripper}, endpoints)
+	client := &http.Client{Transport: roundTripper}
+	configureMockEndpoints(testingInstance, endpoints)
 	router, buildError := buildIntegrationRouter(testingInstance, proxy.Configuration{
+		UpstreamHTTPClient:    client,
 		LogLevel:              logLevelDebug,
 		UpstreamCapacity:      testfixtures.UpstreamCapacity(concurrencySingleUpstreamWorker, concurrencySingleQueuedHTTPRequest),
 		RequestTimeoutSeconds: concurrencyRequestTimeoutSeconds,

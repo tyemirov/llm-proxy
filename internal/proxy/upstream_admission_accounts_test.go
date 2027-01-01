@@ -64,10 +64,7 @@ func TestUpstreamAdmissionSharesAccountCapacityAcrossTenants(t *testing.T) {
 	capacity.Account.Active = 1
 	configuration := managementConfigurationWithDatabasePath(proxy.Configuration{UpstreamCapacity: capacity, Endpoints: providerEndpoints(upstream.URL, proxy.ProviderNameDeepSeek)}, filepath.Join(t.TempDir(), "management.sqlite"))
 	observedCore, logs := observer.New(zap.InfoLevel)
-	previousHTTP := proxy.HTTPClient
-	proxy.HTTPClient = managementProviderKeyVerificationHTTPDoer{next: previousHTTP}
-	router, err := buildRouterWithCatalogs(t, configuration, zap.New(observedCore).Sugar())
-	proxy.HTTPClient = previousHTTP
+	router, err := buildRouterWithCatalogs(t, withManagementProviderKeyVerification(configuration), zap.New(observedCore).Sugar())
 	if err != nil {
 		t.Fatal(err)
 	}

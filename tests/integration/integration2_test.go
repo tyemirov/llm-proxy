@@ -32,11 +32,12 @@ func TestClientResponseDelivery(testingInstance *testing.T) {
 		testingInstance.Run(testCase.name, func(subTest *testing.T) {
 			endpoints := proxy.NewEndpoints()
 			client, captured := makeHTTPClient(subTest, testCase.webSearch, endpoints)
-			configureProxy(subTest, client, endpoints)
+			configureMockEndpoints(subTest, endpoints)
 			router, buildRouterError := buildIntegrationRouter(subTest, proxy.Configuration{
-				LogLevel:         logLevelDebug,
-				UpstreamCapacity: testfixtures.UpstreamCapacity(1, 8),
-				Endpoints:        endpoints,
+				UpstreamHTTPClient: client,
+				LogLevel:           logLevelDebug,
+				UpstreamCapacity:   testfixtures.UpstreamCapacity(1, 8),
+				Endpoints:          endpoints,
 			}, newLogger(subTest))
 			if buildRouterError != nil {
 				subTest.Fatalf(buildRouterFailedFormat, buildRouterError)
@@ -86,8 +87,8 @@ func TestIntegrationConfiguration(testingInstance *testing.T) {
 	testingInstance.Run("wrong_key", func(subTest *testing.T) {
 		endpoints := proxy.NewEndpoints()
 		client, _ := makeHTTPClient(subTest, false, endpoints)
-		configureProxy(subTest, client, endpoints)
-		config := proxy.Configuration{LogLevel: logLevelDebug, UpstreamCapacity: testfixtures.UpstreamCapacity(1, 4)}
+		configureMockEndpoints(subTest, endpoints)
+		config := proxy.Configuration{UpstreamHTTPClient: client, LogLevel: logLevelDebug, UpstreamCapacity: testfixtures.UpstreamCapacity(1, 4)}
 		config.Endpoints = endpoints
 		router, buildRouterError := buildIntegrationRouter(subTest, config, newLogger(subTest))
 		if buildRouterError != nil {
