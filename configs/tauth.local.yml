@@ -41,7 +41,7 @@ tenants:
       consent_ttl: "720h"
       allow_client_metadata_documents: true
       resources:
-        - identifier: "${LLM_PROXY_MANAGEMENT_PROXY_ORIGIN}"
+        - identifier: "${LLM_PROXY_MANAGEMENT_PROXY_ORIGIN}/mcp"
           display_name: "LLM Proxy API"
           scopes:
             - identifier: "llm-proxy:use"

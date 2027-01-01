@@ -12,12 +12,28 @@ import { localManagementProfile, startLocalManagementStack } from "./localManage
 test("MCP OAuth login, consent, generation, refresh, and revocation", async ({ page, context }) => {
   const stack = await startLocalManagementStack();
   try {
+    const endpoint = `${stack.llmProxyOrigin}/mcp`;
+    const challengeResponse = await context.request.post(endpoint, {
+      data: { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
+    });
+    expect(challengeResponse.status()).toBe(401);
+    const metadataURL = `${stack.llmProxyOrigin}/.well-known/oauth-protected-resource/mcp`;
+    expect(challengeResponse.headers()["www-authenticate"]).toBe(`Bearer resource_metadata="${metadataURL}", scope="llm-proxy:use"`);
+    const metadataResponse = await context.request.get(metadataURL);
+    expect(metadataResponse.status()).toBe(200);
+    const metadata = await metadataResponse.json();
+    expect(metadata.resource).toBe(endpoint);
+    expect(metadata.authorization_servers).toEqual([stack.tAuthOrigin]);
+    expect(metadata.scopes_supported).toEqual(["llm-proxy:use"]);
+    // Native clients serialize the discovered resource as a URL before reconnecting.
+    const resource = new URL(metadata.resource).href;
+    expect(resource).toBe(endpoint);
     const callback = `${stack.frontendOrigin}/oauth/callback`;
     await page.route(`${callback}**`, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "Authorization complete" }));
     const verifier = randomBytes(32).toString("base64url");
     const challenge = createHash("sha256").update(verifier).digest("base64url");
     const authorization = new URL(`${stack.tAuthOrigin}/oauth/authorize`);
-    authorization.search = new URLSearchParams({ response_type: "code", client_id: "local-mcp-client", redirect_uri: callback, resource: stack.llmProxyOrigin, scope: "llm-proxy:use", code_challenge: challenge, code_challenge_method: "S256", state: "local-acceptance" }).toString();
+    authorization.search = new URLSearchParams({ response_type: "code", client_id: "local-mcp-client", redirect_uri: callback, resource, scope: "llm-proxy:use", code_challenge: challenge, code_challenge_method: "S256", state: "local-acceptance" }).toString();
     await page.goto(authorization.href);
     await page.getByLabel("Email", { exact: true }).fill(localManagementProfile.operatorEmail);
     await page.getByLabel("Password", { exact: true }).fill(localManagementProfile.operatorPassword);
@@ -33,7 +49,7 @@ test("MCP OAuth login, consent, generation, refresh, and revocation", async ({ p
     const redirect = new URL(page.url());
     expect(redirect.searchParams.get("state")).toBe("local-acceptance");
     expect(redirect.searchParams.get("iss")).toBe(stack.tAuthOrigin);
-    const tokenResponse = await context.request.post(`${stack.tAuthOrigin}/oauth/token`, { form: { grant_type: "authorization_code", client_id: "local-mcp-client", code: redirect.searchParams.get("code") || "", redirect_uri: callback, resource: stack.llmProxyOrigin, code_verifier: verifier } });
+    const tokenResponse = await context.request.post(`${stack.tAuthOrigin}/oauth/token`, { form: { grant_type: "authorization_code", client_id: "local-mcp-client", code: redirect.searchParams.get("code") || "", redirect_uri: callback, resource, code_verifier: verifier } });
     expect(tokenResponse.status()).toBe(200);
     const tokens = await tokenResponse.json();
     const accountResponse = await context.request.get(`${stack.llmProxyOrigin}/api/management/account`, { headers: { Origin: stack.frontendOrigin } });
@@ -47,20 +63,20 @@ test("MCP OAuth login, consent, generation, refresh, and revocation", async ({ p
     expect(assigned.status()).toBe(200);
     const defaults = await context.request.put(`${stack.llmProxyOrigin}/api/management/tenants/${tenantID}/defaults`, { headers: { Origin: stack.frontendOrigin }, data: { provider: "openai", model: "gpt-6.2-sol", transcription_provider: "", transcription_model: "", system_prompt: "", reasoning_effort: "" } });
     expect(defaults.status()).toBe(200);
-    await officialClient({ endpoint: `${stack.llmProxyOrigin}/mcp`, token: tokens.access_token, tenant_id: tenantID });
-    await inspectorClient(`${stack.llmProxyOrigin}/mcp`, tokens.access_token, tenantID);
-    if (process.env.MCP_CODEX_BINARY) await codexClient(`${stack.llmProxyOrigin}/mcp`, tokens.access_token, tenantID);
-    const refreshResponse = await context.request.post(`${stack.tAuthOrigin}/oauth/token`, { form: { grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: "local-mcp-client", resource: stack.llmProxyOrigin } });
+    await officialClient({ endpoint, token: tokens.access_token, tenant_id: tenantID });
+    await inspectorClient(endpoint, tokens.access_token, tenantID);
+    if (process.env.MCP_CODEX_BINARY) await codexClient(endpoint, tokens.access_token, tenantID);
+    const refreshResponse = await context.request.post(`${stack.tAuthOrigin}/oauth/token`, { form: { grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: "local-mcp-client", resource } });
     expect(refreshResponse.status()).toBe(200);
     const refreshed = await refreshResponse.json();
     expect(refreshed.refresh_token !== tokens.refresh_token).toBe(true);
-    await officialClient({ endpoint: `${stack.llmProxyOrigin}/mcp`, token: refreshed.access_token, tenant_id: tenantID });
+    await officialClient({ endpoint, token: refreshed.access_token, tenant_id: tenantID });
     const revoke = await context.request.post(`${stack.tAuthOrigin}/oauth/revoke`, { form: { token: refreshed.refresh_token, token_type_hint: "refresh_token", client_id: "local-mcp-client" } });
     expect(revoke.status()).toBe(200);
-    const rejectedRefresh = await context.request.post(`${stack.tAuthOrigin}/oauth/token`, { form: { grant_type: "refresh_token", refresh_token: refreshed.refresh_token, client_id: "local-mcp-client", resource: stack.llmProxyOrigin } });
+    const rejectedRefresh = await context.request.post(`${stack.tAuthOrigin}/oauth/token`, { form: { grant_type: "refresh_token", refresh_token: refreshed.refresh_token, client_id: "local-mcp-client", resource } });
     expect(rejectedRefresh.status()).toBe(400);
     // TAuth access tokens remain valid until expiry after grant revocation.
-    await officialClient({ endpoint: `${stack.llmProxyOrigin}/mcp`, token: refreshed.access_token, tenant_id: tenantID });
+    await officialClient({ endpoint, token: refreshed.access_token, tenant_id: tenantID });
   } finally {
     await stack.stop();
   }

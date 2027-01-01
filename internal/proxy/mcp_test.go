@@ -107,7 +107,7 @@ func newMCPFixtureWithConfig(t *testing.T, upstream http.Handler, configuration 
 
 func (fixture mcpFixture) token(t *testing.T, subject string, change func(*oauthvalidator.Claims)) string {
 	t.Helper()
-	claims := oauthvalidator.Claims{ClientID: "fixture-client", Scope: "llm-proxy:use", TenantID: testManagementTenantID, GrantID: "fixture-grant", RegisteredClaims: jwt.RegisteredClaims{Issuer: fixture.issuer.URL, Subject: subject, Audience: jwt.ClaimStrings{fixture.server.URL}, IssuedAt: jwt.NewNumericDate(time.Now().Add(-time.Second)), ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Minute))}}
+	claims := oauthvalidator.Claims{ClientID: "fixture-client", Scope: "llm-proxy:use", TenantID: testManagementTenantID, GrantID: "fixture-grant", RegisteredClaims: jwt.RegisteredClaims{Issuer: fixture.issuer.URL, Subject: subject, Audience: jwt.ClaimStrings{fixture.server.URL + "/mcp"}, IssuedAt: jwt.NewNumericDate(time.Now().Add(-time.Second)), ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Minute))}}
 	if change != nil {
 		change(&claims)
 	}
@@ -268,6 +268,16 @@ func TestMCPTenantDiscoveryAndGeneration(t *testing.T) {
 	}
 }
 
+func TestMCPRequiresProxyOrigin(t *testing.T) {
+	configuration := withModelCatalog(t, managementConfigurationWithDatabasePath(proxy.Configuration{}, filepath.Join(t.TempDir(), "managed.db")))
+	for _, origin := range []string{"https://api.example/", "https://api.example/mcp", "https://api.example?query", "https://api.example#fragment", "https://user@api.example"} {
+		configuration.Management.ProxyOrigin = origin
+		if _, err := proxy.NewConfiguration(configuration); !errors.Is(err, proxy.ErrInvalidManagementConfiguration) || !strings.Contains(err.Error(), "management.proxy_origin") {
+			t.Errorf("proxy origin %q: expected management.proxy_origin error, got %v", origin, err)
+		}
+	}
+}
+
 func TestMCPOAuthBoundary(t *testing.T) {
 	fixture := newMCPFixture(t, nil)
 	for _, test := range []struct {
@@ -278,6 +288,9 @@ func TestMCPOAuthBoundary(t *testing.T) {
 		{"expired", func(c *oauthvalidator.Claims) { c.ExpiresAt = jwt.NewNumericDate(time.Now().Add(-time.Minute)) }, 401},
 		{"issuer", func(c *oauthvalidator.Claims) { c.Issuer = "https://wrong.example" }, 401},
 		{"audience", func(c *oauthvalidator.Claims) { c.Audience = jwt.ClaimStrings{"https://wrong.example"} }, 401},
+		{"bare origin", func(c *oauthvalidator.Claims) { c.Audience = jwt.ClaimStrings{fixture.server.URL} }, 401},
+		{"origin with slash", func(c *oauthvalidator.Claims) { c.Audience = jwt.ClaimStrings{fixture.server.URL + "/"} }, 401},
+		{"endpoint with slash", func(c *oauthvalidator.Claims) { c.Audience = jwt.ClaimStrings{fixture.server.URL + "/mcp/"} }, 401},
 		{"scope", func(c *oauthvalidator.Claims) { c.Scope = "wrong:scope" }, 403},
 		{"tenant", func(c *oauthvalidator.Claims) { c.TenantID = "other-app" }, 401},
 		{"subject", func(c *oauthvalidator.Claims) { c.Subject = "" }, 401},
@@ -347,8 +360,8 @@ func TestMCPHTTPContract(t *testing.T) {
 	if err := json.NewDecoder(response.Body).Decode(&metadata); err != nil {
 		t.Fatal(err)
 	}
-	if response.StatusCode != 200 || metadata.Resource != fixture.server.URL || !reflect.DeepEqual(metadata.AuthorizationServers, []string{fixture.issuer.URL}) || response.Header.Get("Cache-Control") != "no-store" {
-		t.Fatal("incorrect protected resource metadata")
+	if response.StatusCode != 200 || metadata.Resource != fixture.server.URL+"/mcp" || !reflect.DeepEqual(metadata.AuthorizationServers, []string{fixture.issuer.URL}) || response.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("incorrect protected resource metadata: %+v", metadata)
 	}
 	for _, test := range []struct {
 		name, path, method, body string
@@ -356,6 +369,7 @@ func TestMCPHTTPContract(t *testing.T) {
 		status                   int
 	}{
 		{"discovery", "/mcp", "POST", `{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"http-test","version":"1.0.0"}}}}`, nil, 200},
+		{"same origin", "/mcp", "POST", `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"http-test","version":"1.0.0"}}}`, map[string]string{"Origin": fixture.server.URL, "MCP-Protocol-Version": "2025-11-25"}, 200},
 		{"unsupported version header", "/mcp", "POST", `{}`, map[string]string{"MCP-Protocol-Version": "2099-01-01"}, 400},
 		{"session", "/mcp", "POST", `{}`, map[string]string{"Mcp-Session-Id": "obsolete"}, 400},
 		{"query secret", "/mcp?key=fixture", "POST", `{}`, nil, 400},

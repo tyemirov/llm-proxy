@@ -24,7 +24,7 @@ import (
 
 const (
 	mcpPath             = "/mcp"
-	mcpMetadataPath     = "/.well-known/oauth-protected-resource/mcp"
+	mcpMetadataPath     = "/.well-known/oauth-protected-resource" + mcpPath
 	mcpProtocolVersion  = "2026-07-28"
 	mcpHandshakeVersion = "2025-11-25"
 	mcpUseScope         = "llm-proxy:use"
@@ -64,7 +64,8 @@ type mcpResourceMetadata struct {
 
 func registerMCPRoutes(router *gin.Engine, configuration Configuration, service *managementService, upstream *providerRouter, assets *tenantAssetStore, mediaOperations *mediaOperationService) (func(*http.Request) mcpAuthorization, error) {
 	issuer := configuration.Management.TAuthURL
-	audience := configuration.Management.ProxyOrigin
+	proxyOrigin := configuration.Management.ProxyOrigin
+	audience := proxyOrigin + mcpPath
 	validator, err := oauthvalidator.New(oauthvalidator.Config{
 		Issuer: issuer, Audience: audience, JWKSURL: issuer + "/oauth/jwks", RequiredScopes: []string{mcpUseScope},
 	})
@@ -123,7 +124,7 @@ func registerMCPRoutes(router *gin.Engine, configuration Configuration, service 
 		c.Header(headerCacheControl, cacheControlNoStore)
 		c.JSON(http.StatusOK, mcpResourceMetadata{Resource: audience, AuthorizationServers: []string{issuer}, ScopesSupported: []string{mcpUseScope}, BearerMethodsSupported: []string{"header"}})
 	})
-	challenge := fmt.Sprintf(`Bearer resource_metadata=%q, scope=%q`, audience+mcpMetadataPath, mcpUseScope)
+	challenge := fmt.Sprintf(`Bearer resource_metadata=%q, scope=%q`, proxyOrigin+mcpMetadataPath, mcpUseScope)
 	maximumBodyBytes := maximumV2RequestBytes(configuration.MaxPromptBytes, configuration.ModelCatalog)
 	serveMCPBody := configuration.requestMemoryGuard.guarded(maximumBodyBytes, writeRequestMemoryCapacityExceeded, func(c *gin.Context) {
 		if status := readMCPBody(c.Writer, c.Request, configuration.requestTimeoutPolicy.defaultBudget.duration, maximumBodyBytes); status != 0 {
@@ -153,7 +154,7 @@ func registerMCPRoutes(router *gin.Engine, configuration Configuration, service 
 			c.Status(http.StatusBadRequest)
 			return
 		}
-		if origin := c.GetHeader("Origin"); origin != "" && origin != audience {
+		if origin := c.GetHeader("Origin"); origin != "" && origin != proxyOrigin {
 			c.Status(http.StatusForbidden)
 			return
 		}

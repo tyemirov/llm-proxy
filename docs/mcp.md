@@ -100,7 +100,11 @@ ingress throttling for other API routes.
 An unauthenticated `POST /mcp` returns `401` with a Bearer challenge.
 Its `resource_metadata` field identifies `/.well-known/oauth-protected-resource/mcp` on the API origin.
 That public metadata supplies the TAuth issuer and the `llm-proxy:use` scope.
-The OAuth resource identifier and token audience are the API origin, without `/mcp`.
+The OAuth resource identifier and token audience are the exact MCP endpoint,
+`https://llm-proxy-api.mprlab.com/mcp` in production.
+Use this same URL as `resource` during authorization, code exchange, and refresh.
+A grant for the API origin requires a fresh connection and consent for the MCP endpoint.
+See [RFC 9728, section 3.3](https://www.rfc-editor.org/rfc/rfc9728.html#section-3.3).
 
 TAuth owns authorization-code issuance, PKCE, login, consent, refresh, and revocation.
 The proxy uses TAuth's `pkg/oauthvalidator` to validate the access token on each request.
@@ -221,10 +225,10 @@ Generation then uses its separate `request_timeout_seconds` budget, or the serve
 
 ## Runtime and local acceptance
 
-The server derives its issuer from `management.tauth_url` and its audience from `management.proxy_origin`.
+The server uses `management.tauth_url` as its issuer and appends `/mcp` to `management.proxy_origin` for its audience.
 The LLM Proxy manifest supplies the TAuth URL and declares the Caddy routes for
 `/mcp` and its metadata endpoint. The installed `fwd` runtime applies those routes.
-The TAuth deployment supplies the OAuth resource and scope configuration.
+The [TAuth tenant configuration](deployment.md#split-origin-setup) supplies the resource and scope.
 
 For local Compose, set `TAUTH_OAUTH_ES256_PRIVATE_KEY_BASE64` in the private `configs/.env.local` input.
 The value is base64-encoded PKCS8 PEM for an ES256 private key.
@@ -235,7 +239,7 @@ The local MCP URL uses the API origin and `/mcp`.
 Run `make test-mcp` for public HTTP and SDK integration checks.
 Run `make test-mcp-oauth` for the real local TAuth browser flow.
 That command uses ephemeral keys, a local provider fixture, the official Go client, and MCP Inspector.
-It checks PKCE, consent, generation, refresh rotation, and revocation.
+It verifies the Bearer challenge and protected resource metadata, then uses the discovered resource for PKCE, consent, generation, refresh rotation, and revocation.
 It reads the OAuth blocks from `configs/tauth.local.yml`.
 It also verifies the pinned OpenCode client connection.
 Run `make test-mcp-versions` for the three handshake revisions, authorization, isolation, generation, and version negotiation.

@@ -131,6 +131,8 @@ paths:
                   resource:
                     type: string
                     format: uri
+                    description: Exact MCP endpoint URL used for authorization, code exchange, refresh, and the access-token audience.
+                    example: https://llm-proxy-api.mprlab.com/mcp
                   authorization_servers:
                     type: array
                     items:
@@ -157,7 +159,7 @@ paths:
         Stateless Streamable HTTP supports 2026-07-28, 2025-11-25, 2025-06-18, and 2025-03-26 with JSON responses.
         The 2025 revisions use initialize and notifications/initialized.
         The 2026 revision uses server/discover and per-request protocol metadata.
-        TAuth issues tokens for the API origin with the llm-proxy:use scope.
+        TAuth issues tokens for the full MCP endpoint URL with the llm-proxy:use scope.
         Each request requires a bearer token.
         The public ingress has separate quotas for authorized and unauthorized MCP POSTs and for discovery reads.
         The body must arrive within server.request_timeout_seconds and cannot exceed 32 MiB.
@@ -5430,7 +5432,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: TAuth OAuth access token with the API audience and llm-proxy:use scope.
+      description: TAuth OAuth access token with the exact MCP endpoint URL as its audience and the llm-proxy:use scope.
     TenantBearerKey:
       type: http
       scheme: bearer

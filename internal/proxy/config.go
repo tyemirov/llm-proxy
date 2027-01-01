@@ -325,6 +325,9 @@ func validateManagementConfiguration(configuration ManagementConfiguration) erro
 			return fmt.Errorf("%w: field=%s", ErrInvalidManagementConfiguration, requiredField.fieldName)
 		}
 	}
+	if _, err := normalizedUpstreamOrigin(configuration.ProxyOrigin); err != nil {
+		return fmt.Errorf("%w: field=management.proxy_origin", ErrInvalidManagementConfiguration)
+	}
 	if len(configuration.UIOrigins) == 0 {
 		return fmt.Errorf("%w: field=management.ui_origins", ErrInvalidManagementConfiguration)
 	}
