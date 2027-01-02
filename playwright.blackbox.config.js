@@ -11,6 +11,8 @@ export default defineConfig({
   reporter: "list",
   use: {
     browserName: "chromium",
+    // Each test stack creates its own certificate. Chromium cannot trust a new root for one run.
+    ignoreHTTPSErrors: true,
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },

@@ -48,7 +48,7 @@ curl --fail-with-body \
 ```
 
 A successful request returns the model's answer as plain text.
-For local use, set `LLM_PROXY_BASE_URL` to `http://localhost:8080`.
+For local use, set `LLM_PROXY_BASE_URL` to `https://localhost:8080` and [trust the local certificate](docs/local-setup.md#https).
 See the [client guide](docs/client-guide.md) for provider selection, media inputs, response formats, installation, and Go and Python examples.
 
 ## Choose an interface

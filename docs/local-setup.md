@@ -2,7 +2,7 @@
 
 Run commands in this guide from the repository root.
 The browser stack requires Docker Compose v2, Python 3, curl, and OpenSSL.
-It includes the static frontend, backend API, and TAuth.
+It includes the static frontend, backend API, TAuth, and a Caddy edge that serves them over HTTPS.
 For an existing service, use the [client guide](client-guide.md) instead.
 
 ## Running
@@ -32,12 +32,31 @@ Run the local services:
 make up
 ```
 
-Open `http://localhost:4179/` after the command reports readiness.
+[Trust the local certificate](#https) once, then open `https://localhost:4179/` after the command reports readiness.
 Stop the stack with `Ctrl-C`, or run this command from another terminal:
 
 ```sh
 make down
 ```
+
+### HTTPS
+
+The local stack uses HTTPS only, as production does.
+`make up` creates a certificate for `localhost`, `127.0.0.1`, and `::1`, and the local authority that issued it, in the ignored `configs/tls.local/` directory.
+It deletes the authority key at once, so the authority cannot issue another certificate. The files last 820 days, and `make up` replaces them in the last week.
+
+Trust `configs/tls.local/local-ca.pem` in each client:
+
+| Client | Setting |
+| --- | --- |
+| Browsers on macOS | `security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db configs/tls.local/local-ca.pem` |
+| Node.js clients | `NODE_EXTRA_CA_CERTS=<absolute path to local-ca.pem>` |
+| curl | `--cacert configs/tls.local/local-ca.pem` |
+
+`make up` does not change the trust settings of the computer. After a replacement, remove the old `LLM Proxy local authority` and trust the new file.
+
+Every `LLM_PROXY_MANAGEMENT_*_ORIGIN` value in `configs/.env.local` must use `https://`. `make up` stops with the field name if one does not.
+For Google sign-in, add `https://localhost:4179` to the authorized JavaScript origins of the Google client.
 
 ### Local TAuth tenant
 
@@ -59,7 +78,8 @@ TAuth uses the new file `/data/tauth.db` in the local data volume and leaves an 
 ### Service inputs
 
 ghttp receives only its `GHTTP_*` inputs. TAuth receives only its server and
-tenant inputs, including the signing key it shares with the API. Only llm-proxy
+tenant inputs, including the signing key it shares with the API. The edge receives
+`configs/Caddyfile.local` and the certificate. Only llm-proxy
 receives the provider-key encryption configuration; aggregate dotenv files and
 live provider smoke-test credentials are not injected into auxiliary
 containers. The API image is built from the current source and runs the
@@ -72,14 +92,14 @@ Local and production orchestration do not bind an Alibaba Cloud URL. Each Alibab
 stores its Singapore Model Studio workspace URL and API key.
 The stack has these explicit browser-facing endpoints:
 
-- Public landing: `http://localhost:4179/`, served by ghttp from the rendered
+- Public landing: `https://localhost:4179/`, served by ghttp from the rendered
   local site artifact.
-- Management UI: `http://localhost:4179/app/`, served from the same static artifact.
-- API reference: `http://localhost:4179/docs/`, generated from the canonical
+- Management UI: `https://localhost:4179/app/`, served from the same static artifact.
+- API reference: `https://localhost:4179/docs/`, generated from the canonical
   schema with explicit raw-view and exact-YAML download actions.
-- OpenAPI schema: `http://localhost:4179/openapi.yaml`, served through the
+- OpenAPI schema: `https://localhost:4179/openapi.yaml`, served through the
   frontend from the canonical read-only `docs/openapi.yaml` mount.
-- Backend API: `http://localhost:8080/`, including the proxy and
+- Backend API: `https://localhost:8080/`, including the proxy and
   `/api/management/*` endpoints.
 
 `make up` starts the API, verifies its public capability resource, and runs a
@@ -89,19 +109,21 @@ public routing tree and capability matrix, and writes an isolated static
 artifact for ghttp to serve read-only. Startup rejects a failed API resource or
 site build, and shutdown removes the temporary artifact.
 
-ghttp proxies `http://localhost:4179/config-ui.yaml` to the API and the
-same-origin `/auth/*`, `/me`, `/oauth/*`, and OAuth discovery routes to the internal TAuth service. The
-browser receives `http://localhost:4179` as its TAuth origin and the direct API
+The edge sends the same-origin `/auth/*`, `/me`, `/oauth/*`, and OAuth discovery
+routes to the internal TAuth service and all other frontend requests to ghttp, which
+proxies `https://localhost:4179/config-ui.yaml` to the API. TAuth trusts the edge to
+report HTTPS, as it trusts Caddy in production. The
+browser receives `https://localhost:4179` as its TAuth origin and the direct API
 origin from that one runtime configuration. Production keeps its explicit
 split-origin topology; local authentication stays on the front door so another
 host process cannot intercept a TAuth port through a different `localhost`
-address family. Use the `localhost` UI URL rather than `127.0.0.1`: TAuth's
-insecure local HTTP cookie profile is intentionally scoped to the single
-`localhost` host. The local ghttp front door sends `Cache-Control: no-store` so
+address family. Use the `localhost` UI URL rather than `127.0.0.1`, because the
+tenant declares only the `localhost` origin. TAuth omits the `Secure` cookie
+attribute for a tenant with a `localhost` origin, also over HTTPS. The local ghttp front door sends `Cache-Control: no-store` so
 an ordinary reload reads one current set of mounted HTML, CSS, and ES modules
 instead of combining files cached from different working-tree states.
 
-Compose first completes image pulls/builds and reports all four services
+Compose first completes image pulls/builds and reports all five services
 running, and the one-shot services complete, through `docker compose up --wait`; only then does the bounded HTTP
 readiness budget begin. Readiness proves static content (`200`), the canonical
 OpenAPI mount (`200`), the ghttp-served runtime config (`200`), the
@@ -117,7 +139,7 @@ Browser startup additionally loads the pinned Alpine 3.13.5 module from
 `https://cdn.jsdelivr.net`. `make up` cannot override a Chrome extension,
 privacy filter, or browser policy that blocks that client-side request. If the
 page reports **Unable to open LLM Proxy**, allow `cdn.jsdelivr.net` for
-`http://localhost:4179` in the blocking browser control and select **Reload LLM
+`https://localhost:4179` in the blocking browser control and select **Reload LLM
 Proxy**. The same failure screen replaces an incoherent or rejected first-party
 module graph. LLM Proxy does not try another CDN or a bundled fallback; the
 failure screen completes the shared MPR transition without making a protected

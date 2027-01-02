@@ -12,8 +12,8 @@ tauth_environment_path="${repository_root}/configs/.env.tauth.local"
 local_stack_started="0"
 local_stack_ready="0"
 local_site_artifact_directory=""
-local_frontend_origin="http://localhost:4179"
-local_api_origin="http://localhost:8080"
+local_frontend_origin="https://localhost:4179"
+local_api_origin="https://localhost:8080"
 local_tauth_tenant_id=""
 
 fail() {
@@ -101,7 +101,7 @@ require_private_local_environment
 command -v docker >/dev/null 2>&1 || fail "Docker Compose is required for make up"
 docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required for make up"
 command -v curl >/dev/null 2>&1 || fail "curl is required to verify local startup"
-command -v openssl >/dev/null 2>&1 || fail "openssl is required to generate local secrets"
+command -v openssl >/dev/null 2>&1 || fail "openssl is required to generate local secrets and the local certificate"
 [[ -f "${LOCAL_ORCHESTRATION_COMPOSE_FILE}" ]] || fail "missing local orchestration: ${LOCAL_ORCHESTRATION_COMPOSE_FILE}"
 
 prepare_local_environment
@@ -131,12 +131,13 @@ local_stack_ready="1"
 
 echo
 echo "LLM Proxy local orchestration is ready."
+echo "Certificate authority: ${LOCAL_ORCHESTRATION_AUTHORITY_FILE} (see docs/local-setup.md#https)"
 echo "Static UI: ${local_frontend_origin}/"
 echo "Capability catalog: rendered from the current validated provider registry."
 echo "OpenAPI schema: ${local_frontend_origin}/openapi.yaml (canonical read-only source)"
 echo "API: ${local_api_origin}/"
 echo "Public capabilities: ${local_api_origin}/api/public/capabilities"
-echo "TAuth: ${local_frontend_origin}/auth/ (ghttp to TAuth)"
+echo "TAuth: ${local_frontend_origin}/auth/ (edge to TAuth)"
 echo "Runtime config: ${local_frontend_origin}/config-ui.yaml (ghttp to API)"
 echo "Readiness contracts: static /healthz=200 and API /healthz=200 without credentials."
 

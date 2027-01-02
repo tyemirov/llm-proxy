@@ -4,11 +4,17 @@ LOCAL_ORCHESTRATION_SCRIPT_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && p
 LOCAL_ORCHESTRATION_REPOSITORY_ROOT="$(cd "${LOCAL_ORCHESTRATION_SCRIPT_DIRECTORY}/.." && pwd)"
 LOCAL_ORCHESTRATION_COMPOSE_FILE="${LOCAL_ORCHESTRATION_REPOSITORY_ROOT}/docker-compose.local.yml"
 LOCAL_ORCHESTRATION_COMPOSE_PROJECT="llm-proxy-local"
+LOCAL_ORCHESTRATION_CERTIFICATE_DIRECTORY="${LOCAL_ORCHESTRATION_REPOSITORY_ROOT}/configs/tls.local"
+LOCAL_ORCHESTRATION_AUTHORITY_FILE="${LOCAL_ORCHESTRATION_CERTIFICATE_DIRECTORY}/local-ca.pem"
+LOCAL_ORCHESTRATION_CERTIFICATE_CONFIGURATION="${LOCAL_ORCHESTRATION_REPOSITORY_ROOT}/configs/local-certificate.cnf"
 
 readonly LOCAL_ORCHESTRATION_SCRIPT_DIRECTORY
 readonly LOCAL_ORCHESTRATION_REPOSITORY_ROOT
 readonly LOCAL_ORCHESTRATION_COMPOSE_FILE
 readonly LOCAL_ORCHESTRATION_COMPOSE_PROJECT
+readonly LOCAL_ORCHESTRATION_CERTIFICATE_DIRECTORY
+readonly LOCAL_ORCHESTRATION_AUTHORITY_FILE
+readonly LOCAL_ORCHESTRATION_CERTIFICATE_CONFIGURATION
 
 local_orchestration_compose() {
   local_orchestration_compose_for_project "${LOCAL_ORCHESTRATION_COMPOSE_PROJECT}" "$@"
@@ -152,6 +158,59 @@ local_orchestration_write_scoped_environment() {
   chmod 600 "${destination_path}"
 }
 
+local_orchestration_require_https_origins() {
+  local source_environment_path="$1"
+  local assignment
+
+  while IFS= read -r assignment; do
+    [[ "${assignment#*=}" == https://* ]] || {
+      echo "error: ${source_environment_path}: ${assignment%%=*} must use https://" >&2
+      return 1
+    }
+  done < <(grep -E '^LLM_PROXY_MANAGEMENT_(PUBLIC|LOOPBACK|LOCALHOST|API|PROXY)_ORIGIN=' "${source_environment_path}")
+}
+
+# Creates a certificate for the loopback hosts and the local authority that issued it.
+# The authority key is deleted at once, so the trusted authority cannot issue another certificate.
+# Current files stay, so an operator trusts the authority only once.
+local_orchestration_prepare_certificate() {
+  local certificate_directory="$1"
+  local authority_path="${certificate_directory}/local-ca.pem"
+  local certificate_path="${certificate_directory}/localhost.pem"
+  local key_path="${certificate_directory}/localhost.key"
+  local issue_directory
+  local issue_status="0"
+
+  if [[ -f "${key_path}" ]] &&
+    openssl x509 -checkend 604800 -noout -in "${certificate_path}" >/dev/null 2>&1 &&
+    openssl verify -CAfile "${authority_path}" "${certificate_path}" >/dev/null 2>&1; then
+    return
+  fi
+  mkdir -p "${certificate_directory}"
+  issue_directory="$(mktemp -d "${certificate_directory}/issue.XXXXXX")"
+  local_orchestration_issue_certificate "${issue_directory}" 2>"${issue_directory}/log" || issue_status="$?"
+  if [[ "${issue_status}" == "0" ]]; then
+    mv "${issue_directory}/local-ca.pem" "${issue_directory}/localhost.pem" "${issue_directory}/localhost.key" "${certificate_directory}/"
+  else
+    cat "${issue_directory}/log" >&2
+    echo "error: openssl did not create the local certificate in ${certificate_directory}" >&2
+  fi
+  rm -rf -- "${issue_directory}"
+  [[ "${issue_status}" == "0" ]] || return 1
+  echo "Created the local certificate authority ${authority_path}."
+}
+
+local_orchestration_issue_certificate() (
+  umask 077
+  cd "$1" || exit 1
+  openssl req -x509 -new -newkey rsa:2048 -nodes -sha256 -days 820 -config "${LOCAL_ORCHESTRATION_CERTIFICATE_CONFIGURATION}" -extensions authority \
+    -subj "/CN=LLM Proxy local authority" -keyout authority.key -out local-ca.pem &&
+    openssl req -new -newkey rsa:2048 -nodes -sha256 -config "${LOCAL_ORCHESTRATION_CERTIFICATE_CONFIGURATION}" -subj "/CN=localhost" \
+      -keyout localhost.key -out localhost.csr &&
+    openssl x509 -req -sha256 -days 820 -in localhost.csr -CA local-ca.pem -CAkey authority.key -CAcreateserial \
+      -extfile "${LOCAL_ORCHESTRATION_CERTIFICATE_CONFIGURATION}" -extensions host -out localhost.pem
+)
+
 local_orchestration_prepare_environment() {
   local source_environment_path="$1"
   local scoped_frontend_environment_path="$2"
@@ -161,6 +220,9 @@ local_orchestration_prepare_environment() {
   python3 "${LOCAL_ORCHESTRATION_SCRIPT_DIRECTORY}/render_nonpayment_config.py" \
     --source "${LOCAL_ORCHESTRATION_REPOSITORY_ROOT}/configs/config.yml" \
     --output "${LOCAL_ORCHESTRATION_REPOSITORY_ROOT}/configs/config.local.yml" || return $?
+
+  local_orchestration_require_https_origins "${source_environment_path}" || return $?
+  local_orchestration_prepare_certificate "${LOCAL_ORCHESTRATION_CERTIFICATE_DIRECTORY}" || return $?
 
   chmod 600 "${source_environment_path}"
   local_orchestration_ensure_generated_value "${source_environment_path}" "LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY" "__GENERATE_ON_FIRST_MAKE_UP__" "48"
@@ -210,10 +272,10 @@ local_orchestration_prepare_environment() {
 local_orchestration_ensure_services_running() {
   local compose_project="$1"
   local running_services
-  local expected_services=$'api\nfrontend\nschema\ntauth'
+  local expected_services=$'api\nedge\nfrontend\nschema\ntauth'
   running_services="$(local_orchestration_compose_for_project "${compose_project}" ps --status running --services | LC_ALL=C sort)"
   [[ "${running_services}" == "${expected_services}" ]] || {
-    echo "error: local orchestration services are not running; expected api, frontend, schema, tauth; got ${running_services:-none}" >&2
+    echo "error: local orchestration services are not running; expected api, edge, frontend, schema, tauth; got ${running_services:-none}" >&2
     return 1
   }
 }
@@ -228,7 +290,7 @@ local_orchestration_wait_for_http_status() {
   shift 4
 
   for attempt in {1..150}; do
-    readiness_status="$(curl --silent --show-error --max-time 1 --output /dev/null --write-out '%{http_code}' "$@" "${readiness_url}" 2>/dev/null || true)"
+    readiness_status="$(curl --silent --show-error --cacert "${LOCAL_ORCHESTRATION_AUTHORITY_FILE}" --max-time 1 --output /dev/null --write-out '%{http_code}' "$@" "${readiness_url}" 2>/dev/null || true)"
     if [[ "${readiness_status}" == "${expected_status}" ]]; then
       local_orchestration_ensure_services_running "${compose_project}"
       return

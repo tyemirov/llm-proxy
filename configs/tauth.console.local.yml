@@ -8,7 +8,6 @@ session_cookie_name: tauth_console_session
 refresh_cookie_name: tauth_console_refresh
 session_ttl: 15m
 refresh_ttl: 720h
-allow_insecure_http: true
 password_auth:
   enabled: true
 account_management:

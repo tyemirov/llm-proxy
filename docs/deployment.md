@@ -64,7 +64,7 @@ make test-management-auth-blackbox
 ```
 
 The target builds the TAuth version pinned in `go.mod` and the current
-llm-proxy binary, starts both on disposable local ports, and opens the real
+llm-proxy binary, starts both behind HTTPS on disposable local ports, and opens the real
 static management app in Playwright. A Google Identity test adapter activates
 the visible MPR UI control and maps its provider exchange to a TAuth password
 account that the test stack creates, via the same-origin frontend proxy. TAuth issues the configured

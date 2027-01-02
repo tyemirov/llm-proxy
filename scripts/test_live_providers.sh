@@ -61,7 +61,7 @@ Options:
   --write-config <path>      Write the disposable managed config and exit
                              without building the proxy or calling providers.
   --existing-local-origin <origin>
-                             Use an existing HTTP loopback API. Do not start a
+                             Use an existing HTTPS loopback API. Do not start a
                              host proxy process. The local orchestration owner
                              must remove its disposable management state.
 
@@ -631,7 +631,7 @@ try:
 except ValueError:
     raise SystemExit(1)
 if (
-    origin.scheme != "http"
+    origin.scheme != "https"
     or origin.hostname != "127.0.0.1"
     or port is None
     or origin.username is not None
@@ -1346,7 +1346,7 @@ fi
 
 if [[ -n "${EXISTING_LOCAL_ORIGIN}" ]]; then
   if ! PORT="$(existing_local_origin_port "${EXISTING_LOCAL_ORIGIN}")"; then
-    echo "error: --existing-local-origin must be an HTTP 127.0.0.1 origin with an explicit port" >&2
+    echo "error: --existing-local-origin must be an HTTPS 127.0.0.1 origin with an explicit port" >&2
     exit 1
   fi
   LIVE_ORIGIN="${EXISTING_LOCAL_ORIGIN%/}"

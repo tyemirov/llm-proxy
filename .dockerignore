@@ -10,6 +10,7 @@ configs/.env.*.local
 configs/*.sqlite
 configs/*.sqlite-*
 configs/client_secret_*.json
+configs/tls.local
 *.pem
 *.key
 bin

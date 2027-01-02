@@ -3,6 +3,8 @@ package tests_test
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"gopkg.in/yaml.v3"
@@ -424,6 +426,7 @@ func TestOperationalMakeUpRequiresPrivateLocalEnvironment(testingInstance *testi
 		filepath.Join(operationalScriptsDirectory, "local_orchestration.sh"),
 		filepath.Join(operationalScriptsDirectory, "render_nonpayment_config.py"),
 		filepath.Join("configs", "config.yml"),
+		filepath.Join("configs", "local-certificate.cnf"),
 	} {
 		copyOperationalFile(testingInstance, filepath.Join(repositoryRoot, relativePath), filepath.Join(fixtureRoot, relativePath))
 	}
@@ -459,6 +462,7 @@ func TestOperationalMakeDownStopsLocalWebOrchestration(testingInstance *testing.
 		filepath.Join(operationalScriptsDirectory, "local_orchestration.sh"),
 		filepath.Join(operationalScriptsDirectory, "render_nonpayment_config.py"),
 		filepath.Join("configs", "config.yml"),
+		filepath.Join("configs", "local-certificate.cnf"),
 	} {
 		copyOperationalFile(testingInstance, filepath.Join(repositoryRoot, relativePath), filepath.Join(fixtureRoot, relativePath))
 	}
@@ -527,8 +531,10 @@ func TestOperationalMakeUpStartsLocalWebOrchestration(testingInstance *testing.T
 		filepath.Join(operationalScriptsDirectory, "local_orchestration.sh"),
 		filepath.Join(operationalScriptsDirectory, "render_nonpayment_config.py"),
 		filepath.Join("configs", "config.yml"),
+		filepath.Join("configs", "local-certificate.cnf"),
 		filepath.Join("configs", "tauth.local.yml"),
 		filepath.Join("configs", "tauth.console.local.yml"),
+		filepath.Join("configs", "Caddyfile.local"),
 		filepath.Join("configs", "tauth.tenant.local.json"),
 	} {
 		copyOperationalFile(testingInstance, filepath.Join(repositoryRoot, relativePath), filepath.Join(fixtureRoot, relativePath))
@@ -577,7 +583,7 @@ case "${1:?}" in
     exit 0
     ;;
   ps)
-    builtin printf '%s\n' api frontend schema tauth
+    builtin printf '%s\n' api edge frontend schema tauth
     ;;
   logs)
     builtin printf '%s\n' "$$" >"${COMPOSE_PID_CAPTURE:?}"
@@ -604,31 +610,31 @@ if [[ ! -f "${COMPOSE_STARTED_CAPTURE:?}" ]]; then
 fi
 [[ ! -f "${CURL_EARLY_CAPTURE:?}" ]]
 if [[ "${arguments}" != *"--write-out"* ]]; then
-  [[ "${arguments}" == *"http://localhost:4179/"* ]]
+  [[ "${arguments}" == *"https://localhost:4179/"* ]]
   builtin printf '%s' '<routing-tree class="routing-tree"></routing-tree><table class="catalog-table"><tr><td>validated public route</td></tr></table>'
   exit 0
 fi
 case "${arguments}" in
-  *"http://localhost:4179/config-ui.yaml"*)
+  *"https://localhost:4179/config-ui.yaml"*)
     status=200
     ;;
-  *"http://localhost:4179/auth/session"*)
+  *"https://localhost:4179/auth/session"*)
     status=204
     ;;
-  *"http://localhost:4179/auth/nonce"*)
+  *"https://localhost:4179/auth/nonce"*)
     status=200
     ;;
-  *"http://localhost:4179/"*)
+  *"https://localhost:4179/"*)
     status=200
     ;;
-  *"http://localhost:8080/healthz"*)
+  *"https://localhost:8080/healthz"*)
     status=200
     builtin printf '%s\n' ready >"${CURL_READY_CAPTURE:?}"
     ;;
-  *"http://localhost:8080/?prompt=ready"*)
+  *"https://localhost:8080/?prompt=ready"*)
     status=403
     ;;
-  *"http://localhost:8080/api/management/account"*)
+  *"https://localhost:8080/api/management/account"*)
     status=401
     ;;
   *)
@@ -640,7 +646,7 @@ builtin printf '%s' "${status}"
 	writeOperationalFile(testingInstance, filepath.Join(toolDirectory, "openssl"), `#!/usr/bin/env bash
 set -euo pipefail
 
-[[ "${1:?}" == "rand" ]]
+[[ "${1:?}" == "rand" ]] || exec "${REAL_OPENSSL_PATH:?}" "$@"
 [[ "${2:?}" == "-base64" ]]
 builtin printf '%s' generated-local-value
 `, 0o755)
@@ -657,6 +663,7 @@ exec "${REAL_AWK_PATH:?}" "$@"
 	command.Env = append(
 		os.Environ(),
 		"PATH="+toolDirectory+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"REAL_OPENSSL_PATH="+operationalOpenSSLPath(testingInstance),
 		"AWK_INVOCATION_CAPTURE="+awkInvocationsPath,
 		"REAL_AWK_PATH="+realAWKPath,
 		"DOCKER_ARGUMENT_CAPTURE="+composeArgumentsPath,
@@ -736,8 +743,9 @@ exec "${REAL_AWK_PATH:?}" "$@"
 		testingInstance.Fatalf("read curl arguments: %v", readCurlArgumentsError)
 	}
 	for _, expectedURL := range []string{
-		"http://localhost:4179/healthz",
-		"http://localhost:8080/healthz",
+		"https://localhost:4179/healthz",
+		"https://localhost:8080/healthz",
+		"--cacert " + filepath.Join(filepath.Dir(expectedComposeFilePath), "configs", "tls.local", "local-ca.pem"),
 	} {
 		if !strings.Contains(string(curlArguments), expectedURL) {
 			testingInstance.Fatalf("make up did not verify %s: %s", expectedURL, curlArguments)
@@ -754,8 +762,8 @@ exec "${REAL_AWK_PATH:?}" "$@"
 		testingInstance.Fatalf("read generated local environment: %v", readLocalEnvironmentError)
 	}
 	for _, expectedFragment := range []string{
-		"LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN=http://localhost:4179",
-		"LLM_PROXY_MANAGEMENT_API_ORIGIN=http://localhost:8080",
+		"LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN=https://localhost:4179",
+		"LLM_PROXY_MANAGEMENT_API_ORIGIN=https://localhost:8080",
 		"GHTTP_SERVE_DIRECTORY=/app/site",
 		"LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY=generated-local-value",
 		"LLM_PROXY_MANAGEMENT_PROVIDER_KEY_ENCRYPTION_KEY=generated-local-value",
@@ -855,12 +863,14 @@ exec "${REAL_AWK_PATH:?}" "$@"
 				"./configs/.env.frontend.local",
 				"./configs/.env.api.local",
 				"./configs/.env.tauth.local",
-				"GHTTP_SERVE_PROXIES: \"/openapi.yaml=http://schema:4179,/config-ui.yaml=http://api:8080,/auth=http://tauth:8080,/me=http://tauth:8080,/oauth=http://tauth:8080,/.well-known/oauth-authorization-server=http://tauth:8080\"",
+				"GHTTP_SERVE_PROXIES: \"/openapi.yaml=http://schema:4179,/config-ui.yaml=http://api:8080\"",
+				"./configs/Caddyfile.local:/etc/caddy/Caddyfile:ro",
+				"./configs/tls.local:/tls:ro",
 				"GHTTP_SERVE_RESPONSE_HEADERS: \"/=Cache-Control:no-store\"",
 				"GHTTP_SERVE_DIRECTORY: \"/app/render/site\"",
-				"LLM_PROXY_MANAGEMENT_TAUTH_URL: \"http://localhost:4179\"",
+				"LLM_PROXY_MANAGEMENT_TAUTH_URL: \"https://localhost:4179\"",
 				"127.0.0.1:${LLM_PROXY_LOCAL_FRONTEND_HOST_PORT:-4179}:4179",
-				"127.0.0.1:${LLM_PROXY_LOCAL_API_HOST_PORT:-8080}:8080",
+				"127.0.0.1:${LLM_PROXY_LOCAL_API_HOST_PORT:-8080}:8443",
 				"site-builder:",
 				"image: node:22-bookworm-slim",
 				"/app/scripts/render_public_site.mjs",
@@ -883,7 +893,17 @@ exec "${REAL_AWK_PATH:?}" "$@"
 			path: filepath.Join(fixtureRoot, "configs", "tauth.local.yml"),
 			expectedFragments: []string{
 				"enable_tenant_header_override: true",
+				"trusted_proxy_hosts: [\"edge\"]",
 				"tenant_encryption_key: \"${TAUTH_TENANT_ENCRYPTION_KEY}\"",
+			},
+		},
+		{
+			path: filepath.Join(fixtureRoot, "configs", "Caddyfile.local"),
+			expectedFragments: []string{
+				"tls /tls/localhost.pem /tls/localhost.key",
+				"reverse_proxy @tauth tauth:8080",
+				"reverse_proxy frontend:4179",
+				"reverse_proxy api:8080",
 			},
 		},
 		{
@@ -908,6 +928,7 @@ exec "${REAL_AWK_PATH:?}" "$@"
 				"configs/.env",
 				"configs/.env.local",
 				"configs/.env.*.local",
+				"configs/tls.local",
 			},
 		},
 	} {
@@ -931,6 +952,15 @@ exec "${REAL_AWK_PATH:?}" "$@"
 	for _, forbiddenEnvFile := range []string{"- ./configs/.env\n", "- ./configs/.env.local\n"} {
 		if strings.Contains(string(composeConfiguration), forbiddenEnvFile) {
 			testingInstance.Fatalf("local Compose injects aggregate environment file %q: %s", forbiddenEnvFile, composeConfiguration)
+		}
+	}
+	for _, configurationPath := range []string{"tauth.local.yml", "tauth.console.local.yml"} {
+		contents, err := os.ReadFile(filepath.Join(fixtureRoot, "configs", configurationPath))
+		if err != nil {
+			testingInstance.Fatal(err)
+		}
+		if strings.Contains(string(contents), "allow_insecure_http") {
+			testingInstance.Fatalf("%s permits HTTP", configurationPath)
 		}
 	}
 	if strings.Contains(string(composeConfiguration), "127.0.0.1:8082:8080") {
@@ -960,6 +990,7 @@ func TestOperationalLocalComposeLiveAcceptanceOwnsDisposableProject(testingInsta
 				filepath.Join(operationalScriptsDirectory, "render_nonpayment_config.py"),
 				filepath.Join(operationalScriptsDirectory, "test_live_local.sh"),
 				filepath.Join("configs", "config.yml"),
+				filepath.Join("configs", "local-certificate.cnf"),
 				filepath.Join("configs", "tauth.local.yml"),
 			} {
 				copyOperationalFile(testingInstance, filepath.Join(repositoryRoot, relativePath), filepath.Join(fixtureRoot, relativePath))
@@ -1005,7 +1036,7 @@ fi
 case "${1:?}" in
   ps)
     if [[ "${compose_project}" == llm-proxy-live-test-* && -f "${COMPOSE_STARTED_CAPTURE:?}" && " $* " == *" --status running "* ]]; then
-      builtin printf '%s\n' api frontend schema tauth
+      builtin printf '%s\n' api edge frontend schema tauth
     fi
     ;;
   up)
@@ -1034,19 +1065,19 @@ if [[ "${arguments}" != *"--write-out"* ]]; then
   exit 0
 fi
 case "${arguments}" in
-  *"http://127.0.0.1:${LLM_PROXY_LOCAL_FRONTEND_HOST_PORT:?}/auth/session"*) status=204 ;;
-  *"http://127.0.0.1:${LLM_PROXY_LOCAL_FRONTEND_HOST_PORT}/auth/nonce"*) status=200 ;;
-  *"http://127.0.0.1:${LLM_PROXY_LOCAL_FRONTEND_HOST_PORT}/"*) status=200 ;;
-  *"http://127.0.0.1:${LLM_PROXY_LOCAL_API_HOST_PORT:?}/healthz"*) status=200 ;;
-  *"http://127.0.0.1:${LLM_PROXY_LOCAL_API_HOST_PORT}/?prompt=ready"*) status=403 ;;
-  *"http://127.0.0.1:${LLM_PROXY_LOCAL_API_HOST_PORT}/api/management/account"*) status=401 ;;
+  *"https://127.0.0.1:${LLM_PROXY_LOCAL_FRONTEND_HOST_PORT:?}/auth/session"*) status=204 ;;
+  *"https://127.0.0.1:${LLM_PROXY_LOCAL_FRONTEND_HOST_PORT}/auth/nonce"*) status=200 ;;
+  *"https://127.0.0.1:${LLM_PROXY_LOCAL_FRONTEND_HOST_PORT}/"*) status=200 ;;
+  *"https://127.0.0.1:${LLM_PROXY_LOCAL_API_HOST_PORT:?}/healthz"*) status=200 ;;
+  *"https://127.0.0.1:${LLM_PROXY_LOCAL_API_HOST_PORT}/?prompt=ready"*) status=403 ;;
+  *"https://127.0.0.1:${LLM_PROXY_LOCAL_API_HOST_PORT}/api/management/account"*) status=401 ;;
   *) exit 1 ;;
 esac
 builtin printf '%s' "${status}"
 `, 0o755)
 			writeOperationalFile(testingInstance, filepath.Join(toolDirectory, "openssl"), `#!/usr/bin/env bash
 set -euo pipefail
-[[ "${1:?}" == "rand" ]]
+[[ "${1:?}" == "rand" ]] || exec "${REAL_OPENSSL_PATH:?}" "$@"
 case "${2:?}" in
   -base64)
     builtin printf '%s' generated-local-live-value
@@ -1071,6 +1102,7 @@ exit "${LIVE_HARNESS_STATUS:?}"
 			command.Env = append(
 				os.Environ(),
 				"PATH="+toolDirectory+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"REAL_OPENSSL_PATH="+operationalOpenSSLPath(testingInstance),
 				"LIVE_ENV_FILE="+liveEnvironmentPath,
 				"LLM_PROXY_LIVE_PROVIDERS=openai",
 				"DOCKER_ARGUMENT_CAPTURE="+composeArgumentsPath,
@@ -1094,11 +1126,11 @@ exit "${LIVE_HARNESS_STATUS:?}"
 			}
 			for environmentPath, expectedOrigins := range map[string][]string{
 				filepath.Join(fixtureRoot, "configs", ".env.api.local"): {
-					"LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN=http://localhost:4179",
-					"LLM_PROXY_MANAGEMENT_API_ORIGIN=http://localhost:8080",
+					"LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN=https://localhost:4179",
+					"LLM_PROXY_MANAGEMENT_API_ORIGIN=https://localhost:8080",
 				},
 				filepath.Join(fixtureRoot, "configs", ".env.tauth.local"): {
-					"LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN=http://localhost:4179",
+					"LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN=https://localhost:4179",
 				},
 			} {
 				environmentBytes, environmentReadError := os.ReadFile(environmentPath)
@@ -1141,7 +1173,7 @@ exit "${LIVE_HARNESS_STATUS:?}"
 				testingInstance.Fatalf("resolve local live fixture root: %v", resolveError)
 			}
 			for _, expectedFragment := range []string{
-				"arguments=--existing-local-origin http://127.0.0.1:",
+				"arguments=--existing-local-origin https://127.0.0.1:",
 				"origin_env=" + filepath.Join(resolvedFixtureRoot, "configs", ".env.api.local"),
 				"providers=openai",
 			} {
@@ -1174,6 +1206,7 @@ func TestOperationalMakeUpRetainsSiteArtifactWhenAutomaticShutdownFails(testingI
 		filepath.Join(operationalScriptsDirectory, "local_orchestration.sh"),
 		filepath.Join(operationalScriptsDirectory, "render_nonpayment_config.py"),
 		filepath.Join("configs", "config.yml"),
+		filepath.Join("configs", "local-certificate.cnf"),
 	} {
 		copyOperationalFile(testingInstance, filepath.Join(repositoryRoot, relativePath), filepath.Join(fixtureRoot, relativePath))
 	}
@@ -1209,7 +1242,7 @@ case "${1:?}" in
     builtin printf '%s\n' "${LLM_PROXY_LOCAL_SITE_ARTIFACT_DIRECTORY}" >"${LOCAL_SITE_ARTIFACT_CAPTURE:?}"
     ;;
   ps)
-    builtin printf '%s\n' api frontend schema tauth
+    builtin printf '%s\n' api edge frontend schema tauth
     ;;
   down)
     exit 41
@@ -1228,19 +1261,19 @@ if [[ "${arguments}" != *"--write-out"* ]]; then
   exit 0
 fi
 case "${arguments}" in
-  *"http://localhost:4179/auth/session"*)
+  *"https://localhost:4179/auth/session"*)
     status=204
     ;;
-  *"http://localhost:4179/auth/nonce"*|*"http://localhost:4179/"*)
+  *"https://localhost:4179/auth/nonce"*|*"https://localhost:4179/"*)
     status=200
     ;;
-  *"http://localhost:8080/healthz"*)
+  *"https://localhost:8080/healthz"*)
     status=200
     ;;
-  *"http://localhost:8080/?prompt=ready"*)
+  *"https://localhost:8080/?prompt=ready"*)
     status=403
     ;;
-  *"http://localhost:8080/api/management/account"*)
+  *"https://localhost:8080/api/management/account"*)
     status=401
     ;;
   *)
@@ -1252,7 +1285,7 @@ builtin printf '%s' "${status}"
 	writeOperationalFile(testingInstance, filepath.Join(toolDirectory, "openssl"), `#!/usr/bin/env bash
 set -euo pipefail
 
-[[ "${1:?}" == "rand" ]]
+[[ "${1:?}" == "rand" ]] || exec "${REAL_OPENSSL_PATH:?}" "$@"
 [[ "${2:?}" == "-base64" ]]
 builtin printf '%s' generated-local-value
 `, 0o755)
@@ -1262,6 +1295,7 @@ builtin printf '%s' generated-local-value
 	command.Env = append(
 		os.Environ(),
 		"PATH="+toolDirectory+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"REAL_OPENSSL_PATH="+operationalOpenSSLPath(testingInstance),
 		"TMPDIR="+temporaryDirectory,
 		"LOCAL_SITE_ARTIFACT_CAPTURE="+localSiteArtifactPath,
 	)
@@ -1292,6 +1326,7 @@ func TestOperationalMakeUpRejectsAnotherProcessReadinessResponse(testingInstance
 		filepath.Join(operationalScriptsDirectory, "local_orchestration.sh"),
 		filepath.Join(operationalScriptsDirectory, "render_nonpayment_config.py"),
 		filepath.Join("configs", "config.yml"),
+		filepath.Join("configs", "local-certificate.cnf"),
 	} {
 		copyOperationalFile(testingInstance, filepath.Join(repositoryRoot, relativePath), filepath.Join(fixtureRoot, relativePath))
 	}
@@ -1333,7 +1368,7 @@ builtin printf '%s' 200
 	writeOperationalFile(testingInstance, filepath.Join(toolDirectory, "openssl"), `#!/usr/bin/env bash
 set -euo pipefail
 
-[[ "${1:?}" == "rand" ]]
+[[ "${1:?}" == "rand" ]] || exec "${REAL_OPENSSL_PATH:?}" "$@"
 [[ "${2:?}" == "-base64" ]]
 builtin printf '%s' generated-local-value
 `, 0o755)
@@ -1345,6 +1380,7 @@ builtin printf '%s' generated-local-value
 	command.Env = append(
 		os.Environ(),
 		"PATH="+toolDirectory+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"REAL_OPENSSL_PATH="+operationalOpenSSLPath(testingInstance),
 	)
 	output, commandError := command.CombinedOutput()
 	if commandContext.Err() == context.DeadlineExceeded {
@@ -1359,6 +1395,94 @@ builtin printf '%s' generated-local-value
 	if !strings.Contains(string(output), "local orchestration failed to start with status 1") {
 		testingInstance.Fatalf("make up did not report the owned Compose failure: %s", output)
 	}
+}
+
+func TestOperationalLocalCertificateIdentifiesOnlyLoopbackHosts(testingInstance *testing.T) {
+	directory := filepath.Join(testingInstance.TempDir(), "tls")
+	certificatePath := filepath.Join(directory, "localhost.pem")
+	prepare := func() []byte {
+		testingInstance.Helper()
+		command := exec.Command("bash", "-c", `set -euo pipefail; source "$1"; local_orchestration_prepare_certificate "$2"`, "local-certificate",
+			filepath.Join(operationalRepositoryRoot(testingInstance), operationalScriptsDirectory, "local_orchestration.sh"), directory)
+		if output, err := command.CombinedOutput(); err != nil {
+			testingInstance.Fatalf("prepare local certificate: %v\n%s", err, output)
+		}
+		contents, err := os.ReadFile(certificatePath)
+		if err != nil {
+			testingInstance.Fatal(err)
+		}
+		return contents
+	}
+	first := prepare()
+	pair, err := tls.LoadX509KeyPair(certificatePath, filepath.Join(directory, "localhost.key"))
+	if err != nil {
+		testingInstance.Fatalf("load local certificate: %v", err)
+	}
+	certificate := pair.Leaf
+	authority, err := os.ReadFile(filepath.Join(directory, "local-ca.pem"))
+	roots := x509.NewCertPool()
+	if err != nil || !roots.AppendCertsFromPEM(authority) {
+		testingInstance.Fatalf("read local certificate authority: %v", err)
+	}
+	for _, host := range []string{"localhost", "127.0.0.1", "::1"} {
+		if _, err := certificate.Verify(x509.VerifyOptions{Roots: roots, DNSName: host}); err != nil {
+			testingInstance.Fatalf("local certificate does not identify %s: %v", host, err)
+		}
+	}
+	if len(certificate.DNSNames) != 1 || len(certificate.IPAddresses) != 2 || certificate.IsCA {
+		testingInstance.Fatalf("local certificate identifies other hosts or can issue certificates: dns=%v ip=%v ca=%t", certificate.DNSNames, certificate.IPAddresses, certificate.IsCA)
+	}
+	entries, err := os.ReadDir(directory)
+	if err != nil || len(entries) != 3 {
+		testingInstance.Fatalf("local preparation left the authority key or other files: %v, error=%v", entries, err)
+	}
+	keyInformation, err := os.Stat(filepath.Join(directory, "localhost.key"))
+	if err != nil || keyInformation.Mode().Perm() != 0o600 {
+		testingInstance.Fatalf("local key mode: %v, error=%v", keyInformation.Mode().Perm(), err)
+	}
+	if !bytes.Equal(first, prepare()) {
+		testingInstance.Fatal("local preparation replaced a current certificate")
+	}
+	writeOperationalFile(testingInstance, certificatePath, "expired or damaged", 0o600)
+	if replaced := prepare(); !bytes.Contains(replaced, []byte("BEGIN CERTIFICATE")) || bytes.Equal(first, replaced) {
+		testingInstance.Fatal("local preparation kept an unusable certificate")
+	}
+}
+
+func TestOperationalMakeUpRequiresHTTPSOrigins(testingInstance *testing.T) {
+	repositoryRoot := operationalRepositoryRoot(testingInstance)
+	fixtureRoot := testingInstance.TempDir()
+	for _, relativePath := range []string{
+		filepath.Join(operationalScriptsDirectory, "local_orchestration.sh"),
+		filepath.Join(operationalScriptsDirectory, "render_nonpayment_config.py"),
+		filepath.Join("configs", "config.yml"),
+		filepath.Join("configs", "local-certificate.cnf"),
+	} {
+		copyOperationalFile(testingInstance, filepath.Join(repositoryRoot, relativePath), filepath.Join(fixtureRoot, relativePath))
+	}
+	writeOperationalLocalEnvironment(testingInstance, fixtureRoot)
+	environmentPath := filepath.Join(fixtureRoot, "configs", ".env.local")
+	environment, err := os.ReadFile(environmentPath)
+	if err != nil {
+		testingInstance.Fatal(err)
+	}
+	const name = "LLM_PROXY_MANAGEMENT_PROXY_ORIGIN"
+	writeOperationalFile(testingInstance, environmentPath, strings.Replace(string(environment), name+"=https://", name+"=http://", 1), 0o600)
+	command := exec.Command("bash", "-c", `set -euo pipefail; source "$1"; local_orchestration_prepare_environment "$2" "$2.frontend" "$2.api" "$2.tauth"`, "local-prepare",
+		filepath.Join(fixtureRoot, operationalScriptsDirectory, "local_orchestration.sh"), environmentPath)
+	output, err := command.CombinedOutput()
+	if err == nil || !strings.Contains(string(output), name+" must use https://") {
+		testingInstance.Fatalf("local preparation accepted an HTTP origin: error=%v\n%s", err, output)
+	}
+}
+
+func operationalOpenSSLPath(testingInstance *testing.T) string {
+	testingInstance.Helper()
+	path, err := exec.LookPath("openssl")
+	if err != nil {
+		testingInstance.Fatalf("resolve openssl executable: %v", err)
+	}
+	return path
 }
 
 type synchronizedOperationalOutput struct {
@@ -2948,7 +3072,7 @@ func TestOperationalLiveHarnessRoutesThroughExistingLocalOriginWithoutStartingPr
 		"LLM_PROXY_MANAGEMENT_SESSION_COOKIE_NAME=" + managementCookieName,
 		"LLM_PROXY_MANAGEMENT_TAUTH_TENANT_ID=" + managementTenantID,
 	}, "\n")+"\n", 0o600)
-	localOrigin := "http://127.0.0.1:" + strconv.Itoa(operationalLoopbackPort(testingInstance))
+	localOrigin := "https://127.0.0.1:" + strconv.Itoa(operationalLoopbackPort(testingInstance))
 	command := exec.Command(
 		filepath.Join(repositoryRoot, operationalScriptsDirectory, "test_live_providers.sh"),
 		"--existing-local-origin",
@@ -3012,7 +3136,7 @@ func TestOperationalLiveHarnessRejectsNonLoopbackExistingOrigin(testingInstance 
 	if commandError == nil {
 		testingInstance.Fatalf("live harness accepted a non-loopback existing origin: %s", output)
 	}
-	if !strings.Contains(string(output), "--existing-local-origin must be an HTTP 127.0.0.1 origin with an explicit port") {
+	if !strings.Contains(string(output), "--existing-local-origin must be an HTTPS 127.0.0.1 origin with an explicit port") {
 		testingInstance.Fatalf("non-loopback origin failure was not specific: %s", output)
 	}
 }
@@ -3526,7 +3650,7 @@ while [[ "$#" -gt 0 ]]; do
       request_body="$2"
       shift 2
       ;;
-    http://*)
+    http://*|https://*)
       request_url="$1"
       shift
       ;;
@@ -3753,9 +3877,9 @@ func operationalRepositoryRoot(testingInstance *testing.T) string {
 
 func writeOperationalLocalEnvironment(testingInstance *testing.T, fixtureRoot string) {
 	testingInstance.Helper()
-	writeOperationalFile(testingInstance, filepath.Join(fixtureRoot, "configs", ".env.local"), `LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN=http://localhost:4179
-LLM_PROXY_MANAGEMENT_LOOPBACK_ORIGIN=http://localhost:4179
-LLM_PROXY_MANAGEMENT_LOCALHOST_ORIGIN=http://localhost:4179
+	writeOperationalFile(testingInstance, filepath.Join(fixtureRoot, "configs", ".env.local"), `LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN=https://localhost:4179
+LLM_PROXY_MANAGEMENT_LOOPBACK_ORIGIN=https://localhost:4179
+LLM_PROXY_MANAGEMENT_LOCALHOST_ORIGIN=https://localhost:4179
 LLM_PROXY_MANAGEMENT_UI_DESCRIPTION=LLM Proxy test
 LLM_PROXY_MANAGEMENT_ADMIN_EMAILS=[]
 LLM_PROXY_MANAGEMENT_TAUTH_TENANT_ID=llm-proxy-test
@@ -3769,8 +3893,8 @@ LLM_PROXY_MANAGEMENT_JWT_ISSUER=tauth
 LLM_PROXY_MANAGEMENT_SESSION_COOKIE_NAME=app_session_llm_proxy_test
 LLM_PROXY_MANAGEMENT_DATABASE_PATH=/data/llm-proxy-management.sqlite
 LLM_PROXY_MANAGEMENT_PROVIDER_KEY_ENCRYPTION_KEY=__GENERATE_ON_FIRST_MAKE_UP__
-LLM_PROXY_MANAGEMENT_API_ORIGIN=http://localhost:8080
-LLM_PROXY_MANAGEMENT_PROXY_ORIGIN=http://localhost:8080
+LLM_PROXY_MANAGEMENT_API_ORIGIN=https://localhost:8080
+LLM_PROXY_MANAGEMENT_PROXY_ORIGIN=https://localhost:8080
 LLM_PROXY_QUALIFICATION_BUDGET=null
 TAUTH_OAUTH_ES256_PRIVATE_KEY_BASE64=local-fixture-oauth-key
 TAUTH_TENANT_ENCRYPTION_KEY=__GENERATE_ON_FIRST_MAKE_UP__

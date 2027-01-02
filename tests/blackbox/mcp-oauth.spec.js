@@ -63,27 +63,27 @@ test("MCP OAuth login, consent, generation, refresh, and revocation", async ({ p
     expect(assigned.status()).toBe(200);
     const defaults = await context.request.put(`${stack.llmProxyOrigin}/api/management/tenants/${tenantID}/defaults`, { headers: { Origin: stack.frontendOrigin }, data: { provider: "openai", model: "gpt-6.2-sol", transcription_provider: "", transcription_model: "", system_prompt: "", reasoning_effort: "" } });
     expect(defaults.status()).toBe(200);
-    await officialClient({ endpoint, token: tokens.access_token, tenant_id: tenantID });
-    await inspectorClient(endpoint, tokens.access_token, tenantID);
-    if (process.env.MCP_CODEX_BINARY) await codexClient(endpoint, tokens.access_token, tenantID);
+    await officialClient(stack.clientEnvironment, { endpoint, token: tokens.access_token, tenant_id: tenantID });
+    await inspectorClient(stack.clientEnvironment, endpoint, tokens.access_token, tenantID);
+    if (process.env.MCP_CODEX_BINARY) await codexClient(stack.clientEnvironment, endpoint, tokens.access_token, tenantID);
     const refreshResponse = await context.request.post(`${stack.tAuthOrigin}/oauth/token`, { form: { grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: "local-mcp-client", resource } });
     expect(refreshResponse.status()).toBe(200);
     const refreshed = await refreshResponse.json();
     expect(refreshed.refresh_token !== tokens.refresh_token).toBe(true);
-    await officialClient({ endpoint, token: refreshed.access_token, tenant_id: tenantID });
+    await officialClient(stack.clientEnvironment, { endpoint, token: refreshed.access_token, tenant_id: tenantID });
     const revoke = await context.request.post(`${stack.tAuthOrigin}/oauth/revoke`, { form: { token: refreshed.refresh_token, token_type_hint: "refresh_token", client_id: "local-mcp-client" } });
     expect(revoke.status()).toBe(200);
     const rejectedRefresh = await context.request.post(`${stack.tAuthOrigin}/oauth/token`, { form: { grant_type: "refresh_token", refresh_token: refreshed.refresh_token, client_id: "local-mcp-client", resource } });
     expect(rejectedRefresh.status()).toBe(400);
     // TAuth access tokens remain valid until expiry after grant revocation.
-    await officialClient({ endpoint, token: refreshed.access_token, tenant_id: tenantID });
+    await officialClient(stack.clientEnvironment, { endpoint, token: refreshed.access_token, tenant_id: tenantID });
   } finally {
     await stack.stop();
   }
 });
 
-/** @param {string} endpoint @param {string} token @param {string} tenantID */
-async function inspectorClient(endpoint, token, tenantID) {
+/** @param {NodeJS.ProcessEnv} environment @param {string} endpoint @param {string} token @param {string} tenantID */
+async function inspectorClient(environment, endpoint, token, tenantID) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "llm-proxy-inspector-"));
   try {
     const config = path.join(directory, "servers.json");
@@ -92,7 +92,7 @@ async function inspectorClient(endpoint, token, tenantID) {
       const args = ["--cli", "--config", config, "--server", "local", "--method", method, "--format", "json", "--stored-auth-only"];
       if (method === "tools/call") args.push("--tool-name", "llm_proxy.generate_text", "--tool-args-json", JSON.stringify({tenant_id: tenantID, messages: [{role: "user", content: "Inspector acceptance"}]}));
       if (method === "resources/read") args.push("--uri", `llm-proxy://tenants/${tenantID}/routes`);
-      const child = spawn("node_modules/.bin/mcp-inspector", args, { env: { ...process.env, MCP_CLIENT_CONFIG_PATH: path.join(directory, "client.json"), MCP_OAUTH_STATE_FILE: path.join(directory, "oauth.json") }, stdio: ["ignore", "pipe", "pipe"] });
+      const child = spawn("node_modules/.bin/mcp-inspector", args, { env: { ...environment, MCP_CLIENT_CONFIG_PATH: path.join(directory, "client.json"), MCP_OAUTH_STATE_FILE: path.join(directory, "oauth.json") }, stdio: ["ignore", "pipe", "pipe"] });
       let output = "";
       child.stdout.on("data", chunk => { output += chunk.toString(); });
       child.stderr.on("data", chunk => { output += chunk.toString(); });
@@ -104,7 +104,7 @@ async function inspectorClient(endpoint, token, tenantID) {
     await writeFile(openCodeConfig, JSON.stringify({ mcp: { local: { type: "remote", url: endpoint, headers: { Authorization: `Bearer ${token}` }, oauth: false } } }));
     const architecture = process.arch === "x64" ? "x64" : process.arch;
     const binary = path.resolve(`node_modules/opencode-${process.platform}-${architecture}/bin/opencode`);
-    const child = spawn(binary, ["mcp", "list"], { cwd: directory, env: { ...process.env, OPENCODE_CONFIG: openCodeConfig, XDG_CONFIG_HOME: path.join(directory, "config"), XDG_DATA_HOME: path.join(directory, "data"), XDG_CACHE_HOME: path.join(directory, "cache"), OPENCODE_DISABLE_AUTOUPDATE: "true", OPENCODE_DISABLE_MODELS_FETCH: "true", OPENCODE_DISABLE_DEFAULT_PLUGINS: "true" }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(binary, ["mcp", "list"], { cwd: directory, env: { ...environment, OPENCODE_CONFIG: openCodeConfig, XDG_CONFIG_HOME: path.join(directory, "config"), XDG_DATA_HOME: path.join(directory, "data"), XDG_CACHE_HOME: path.join(directory, "cache"), OPENCODE_DISABLE_AUTOUPDATE: "true", OPENCODE_DISABLE_MODELS_FETCH: "true", OPENCODE_DISABLE_DEFAULT_PLUGINS: "true" }, stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
     child.stdout.on("data", chunk => { output += chunk.toString(); });
     child.stderr.on("data", chunk => { output += chunk.toString(); });
@@ -114,9 +114,9 @@ async function inspectorClient(endpoint, token, tenantID) {
   } finally { await rm(directory, {recursive: true, force: true}); }
 }
 
-/** @param {{endpoint: string, token: string, tenant_id: string}} input */
-async function officialClient(input) {
-  const child = spawn("go", ["run", "./tests/mcp-client"], { stdio: ["pipe", "pipe", "pipe"] });
+/** @param {NodeJS.ProcessEnv} environment @param {{endpoint: string, token: string, tenant_id: string}} input */
+async function officialClient(environment, input) {
+  const child = spawn("go", ["run", "./tests/mcp-client"], { env: environment, stdio: ["pipe", "pipe", "pipe"] });
   let output = "";
   child.stdout.on("data", (chunk) => { output += chunk.toString(); });
   child.stderr.on("data", (chunk) => { output += chunk.toString(); });
@@ -129,12 +129,12 @@ async function officialClient(input) {
   expect(output).toContain("MCP OAuth discovery and generation passed");
 }
 
-/** @param {string} endpoint @param {string} token @param {string} tenantID */
-async function codexClient(endpoint, token, tenantID) {
+/** @param {NodeJS.ProcessEnv} environment @param {string} endpoint @param {string} token @param {string} tenantID */
+async function codexClient(environment, endpoint, token, tenantID) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "llm-proxy-codex-"));
   const config = `mcp_servers={local={url=${JSON.stringify(endpoint)},bearer_token_env_var="MCP_ACCEPTANCE_TOKEN"}}`;
   const child = spawn(process.env.MCP_CODEX_BINARY, ["-c", config, "app-server", "--stdio"], {
-    cwd: directory, env: { ...process.env, MCP_ACCEPTANCE_TOKEN: token }, stdio: ["pipe", "pipe", "pipe"],
+    cwd: directory, env: { ...environment, MCP_ACCEPTANCE_TOKEN: token }, stdio: ["pipe", "pipe", "pipe"],
   });
   const lines = createInterface({ input: child.stdout });
   let diagnostics = "";

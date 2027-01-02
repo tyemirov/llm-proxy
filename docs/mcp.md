@@ -251,7 +251,7 @@ The [TAuth tenant configuration](deployment.md#split-origin-setup) supplies the 
 For local Compose, set `TAUTH_OAUTH_ES256_PRIVATE_KEY_BASE64` in the private `configs/.env.local` input.
 The value is base64-encoded PKCS8 PEM for an ES256 private key.
 `configs/tauth.local.yml` reads this key. `configs/tauth.tenant.local.json` declares the same resource and scope for the [local TAuth tenant](local-setup.md#local-tauth-tenant).
-The frontend proxy serves `/oauth/*` and `/.well-known/oauth-authorization-server` from TAuth.
+The local HTTPS edge serves `/oauth/*` and `/.well-known/oauth-authorization-server` from TAuth.
 The local MCP URL uses the API origin and `/mcp`.
 
 Run `make test-mcp` for public HTTP and SDK integration checks.
