@@ -171,6 +171,12 @@ func newMessageMedia(ctx context.Context, payload chatMessageAttachmentPayload, 
 	if assetError != nil {
 		return messageMedia{}, assetError
 	}
+	if asset.metadata.HiggsOrigin != nil {
+		if err := asset.Close(); err != nil {
+			return messageMedia{}, errAssetStore
+		}
+		return messageMedia{}, errAssetNotFound
+	}
 	return messageMedia{mediaType: mediaType, mimeType: payload.MIMEType, contentSHA256: asset.metadata.ContentSHA256, sizeBytes: asset.metadata.SizeBytes, asset: asset}, nil
 }
 

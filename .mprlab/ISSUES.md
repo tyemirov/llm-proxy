@@ -10064,8 +10064,32 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
     the same typed failures and do not retain a `/v2` request path.
   - Run the required baseline and final
     `timeout -k 350s -s SIGKILL 350s make ci` pair.
+- [ ] [F140] {F001@Dictator} Support explicit Higgs TTS 3 speech controls through LLM Proxy.
+  Goal:
+  Creative Director can send approved Higgs controls through `audio.speech.generate` with a compatible voice.
+
+  Requirements:
+  - Use the Dictator F001 text format and P003 grammar for `dictator/higgs-tts-3` only.
+  - Declare the format and limits in the provider catalog, public API and official client.
+  - Validate the format at admission and send it through the pinned Dictator gRPC contract.
+  - Reject raw controls in plain text, markup in reference transcripts and controls for other models.
+  - Require an authorized tenant voice for the exact model. Reject a Pocket TTS preset as a Higgs voice.
+  - Include format, controls, text, language and voice identity in the saved request intent.
+  - Preserve the hosted access limits from I391 and the error codes from Dictator.
+  - Keep story interpretation and emotion selection in Creative Director.
+
+  Deliverables:
+  - Update the catalog, schemas, generated bindings, client examples and speech workflow documentation.
+
+  Validation:
+  - Send valid P003 fixtures through the official client and inspect the request at a controlled Dictator server.
+  - Test invalid placement, unknown values, changed controls under one idempotency key and access across tenants.
+  - Resume an accepted request after interruption and verify one synthesis operation.
+  - Verify plain Higgs and Pocket TTS behavior and the exclusion of Higgs from hosted offerings.
+
 
 ## Planning
+*do not implement yet*
 
 - [ ] [P025] Decide how to publish the SDKs to public package registries.
   Go installs with `go get`. Python installs from a Git tag, Node.js from a locally built tarball, and Swift and Kotlin from source. The Node.js package has a prepared publication command for `llm-proxy-client`.
@@ -10149,8 +10173,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Scope:
   - This Planning issue does not authorize implementation or block I274.
 
-*do not implement yet*
-
+  *do not implement yet*
 - [!] [P012] (P1) Plan reliable Gemini access through independent customer connections.
   Goal:
   Eliminate impractical connection scenarios and select the best supported Gemini access for customers who connect and manage their providers independently.

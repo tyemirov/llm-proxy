@@ -68,7 +68,7 @@ func speakHiggs(t *testing.T, client llmproxyclient.Client, key, voice string) {
 // The gateway before Higgs TTS 3 stored engine 1 in each extracted voice and
 // could save qwen3-tts as the speech default.
 func TestDictatorHiggsReplacesStoredQwen3Selections(t *testing.T) {
-	gateway, client := newPocketGateway(t)
+	gateway, client := newHiggsEvaluationGateway(t)
 	voice := extractHiggsVoice(t, client)
 	asset, err := client.UploadAsset(t.Context(), llmproxyclient.AssetUploadInput{MIMEType: "audio/wav", Data: []byte("fixture audio")})
 	if err != nil {
@@ -151,7 +151,7 @@ func TestDictatorHiggsReplacesStoredQwen3Selections(t *testing.T) {
 
 // Dictator completes the last word, so a sample can exceed the Higgs limit.
 func TestDictatorHiggsExtractionRejectsLongSample(t *testing.T) {
-	gateway, client := newPocketGateway(t)
+	gateway, client := newHiggsEvaluationGateway(t)
 	gateway.fixture.sampleSeconds.Store(31)
 	if completed := runHiggsExtraction(t, client, "long-sample"); completed.State != "failed" || completed.Error == nil || completed.Error.Code != "provider_error" || len(completed.Outputs) != 0 {
 		t.Fatalf("extraction=%+v", completed)
@@ -164,7 +164,7 @@ func TestDictatorHiggsExtractionRejectsLongSample(t *testing.T) {
 }
 
 func TestDictatorHiggsRejectsUnsupportedSpeechBeforeDispatch(t *testing.T) {
-	gateway, client := newPocketGateway(t)
+	gateway, client := newHiggsEvaluationGateway(t)
 	voice := extractHiggsVoice(t, client).VoiceID
 	found, _ := narrators(t, client)
 	submitted := gateway.fixture.submissions.Load()

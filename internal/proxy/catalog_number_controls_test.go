@@ -138,7 +138,9 @@ func TestProviderCatalogNumberControlsReachTenantClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture, listener := newDictatorAcceptanceUpstream(t, "dictator")
-	router := newManagementRouter(t, proxy.Configuration{ProviderCatalog: catalog})
+	databasePath := filepath.Join(t.TempDir(), "managed-tenants.db")
+	configurationWithGrant := grantHiggsEvaluation(t, proxy.Configuration{ProviderCatalog: catalog}, databasePath, "number-controls-owner")
+	router := newManagementRouterWithDatabasePath(t, configurationWithGrant, databasePath)
 	server := httptest.NewServer(router)
 	defer server.Close()
 	owner := managementSessionCookie(t, "number-controls-owner")

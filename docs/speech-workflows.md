@@ -3,6 +3,8 @@
 F042 moves shared speech execution from MediaOps into LLM Proxy.
 LLM Proxy owns tenant assets, voices, operation state, provider calls, cancellation, and recovery.
 Dictator owns speech engines and native workers.
+The [operator's owner grant](local-setup.md#owner-access-to-higgs) is required for Dictator voice extraction and all Higgs synthesis.
+Check the tenant's `GET /model/v1/capabilities` response before recording or uploading a sample.
 WriterBlock is paused and is outside this migration.
 
 ## CLI
@@ -34,7 +36,7 @@ An operation response can report `failed`, `cancelled`, or `uncertain`.
 Check `state` before you use its outputs.
 Use `cancel` for an explicit cancellation request. Check `cancellation_state` in its response.
 
-This extraction request preserves the MediaOps duration control:
+This owner-only extraction request preserves the MediaOps duration control.
 
 ```json
 {
@@ -58,7 +60,7 @@ Extraction returns a tenant voice resource through an output asset.
 Use its `voice_id` for subsequent synthesis.
 Use `higgs-tts-3` with an [extracted reference voice](#voice-cloning-with-higgs-tts-3).
 Use `pocket-tts` with a [Pocket TTS narrator](#pocket-tts-narration). It is the default Dictator speech model.
-The only `text_format` is `plain`. The gateway rejects text with a `<speak>` root.
+Specify `controls.text_format` on every speech request. Use `plain` for unmarked text or the [explicit Higgs format](#expressive-higgs-speech) for delivery controls.
 The service rejects a voice from an incompatible synthesis engine before upstream submission.
 The selected Whisper model sets the model size for transcription, diarization, subtitles, and voice extraction.
 For example, `whisper-large-v3` selects `large-v3` without a separate size control.
@@ -113,7 +115,7 @@ To use another language, change `voice_id`, `controls.language`, `text`, and the
 The gateway rejects these requests with HTTP 400 before it submits a job:
 
 - `controls.language` is not the language of the selected voice.
-- `text_format` is not `plain`, or the text has a `<speak>` root.
+- The format differs from `plain`, or the target contains SSML or a reserved Higgs delimiter.
 - `sample_rate_hz` is not `24000`.
 - The text has no letter and no digit.
 
@@ -148,7 +150,7 @@ Status and asset reads of finished operations continue to work.
 The model `higgs-tts-3` reads text with an extracted reference voice. It has no preset voices.
 It replaces `qwen3-tts`. The gateway rejects a new request for `qwen3-tts` with HTTP 422 before it submits a job. A repeated request with the key of a finished operation still returns that operation.
 
-First make a voice with `audio.voice.extract`. Then use its `voice_id`:
+First make a voice with `audio.voice.extract`. Then use its `voice_id` in the speech request.
 
 ```json
 {
@@ -172,11 +174,11 @@ The gateway rejects these requests with HTTP 400 before it submits a job:
 
 - The voice is not an extracted voice.
 - Dictator does not support `controls.language` for this model. A region is permitted, for example `en-US`.
-- `text_format` is not `plain`, or the text has a `<speak>` root.
-- The text has no letter and no digit.
-- The text contains the control sequence `<|`.
+- The format is unknown, or the text contains SSML.
+- The text has no letter and no digit after removal of controls.
+- A plain target or a reference transcript contains the reserved delimiters `<|` or `|>`.
 
-An extraction rejects a transcript that contains `<|`.
+Extraction and synthesis check the reference transcript, including transcripts saved before synthesis. They reject SSML and reserved delimiters even when Unicode normalization or removal of control characters reveals the syntax.
 Dictator accepts a reference recording of not more than 30 seconds. An extraction completes the last word and adds a short margin, so the recording can be longer than `duration_seconds`.
 When the recording is longer than 30 seconds, the extraction fails with `provider_error` and makes no voice. Use a smaller `duration_seconds`.
 A voice from an earlier release can have a longer recording. Its speech operations fail with `provider_error`. Extract the voice again.
@@ -185,10 +187,68 @@ Dictator loads the model for the first request and unloads it when a different j
 In the Dictator tests, a short text took approximately 7 seconds with a loaded model and 60 to 95 seconds with a model start.
 `server.media_operation_lifetime_seconds` starts at acceptance and includes the time in the queue. The shipped value is 900 seconds.
 
+### Expressive Higgs Speech
+
+Use `GET /model/v1/capabilities` to check for `higgs_control_tokens` in the `text_format` control of `dictator/higgs-tts-3`.
+Use `GET /model/v1/voices/{voice_id}` with the selected tenant's API key.
+Require the exact ID, provider `dictator`, mode `extracted`, and `higgs-tts-3` in `compatible_models`.
+A new reference artifact has a separate voice ID. A Pocket TTS ID, a voice from another tenant, or a superseded connection cannot authorize synthesis.
+The reference recording, transcript and native ID stay private.
+
+```json
+{
+  "capability": "audio.speech.generate",
+  "provider": "dictator",
+  "model": "higgs-tts-3",
+  "input": {
+    "voice_id": "voi_0123456789abcdef0123456789abcdef",
+    "text": "<|emotion:affection|>Come here. <|style:whispering|><|prosody:speed_slow|>“Wait <|prosody:pause|> for me.” <|emotion:relief|>“There you are!”"
+  },
+  "controls": {
+    "language": "en",
+    "text_format": "higgs_control_tokens",
+    "sample_rate_hz": 24000,
+    "include_timeline": true
+  }
+}
+```
+
+The caller chooses the delivery. The gateway checks the [pinned P003 vocabulary and examples](../internal/proxy/testdata/higgs-controls-v1.json) and sends the original target in [Dictator Speech v1](../proto/README.md) with enum value 3.
+A sentence can have no controls. A marked sentence uses these rules.
+
+- Attach each delivery stack directly to the start of a sentence, before its opening quote. Use at most one value in each group of emotion, style, speed, pitch and expression. Separate sentences with a line break or terminal punctuation. A quoted ending can precede the next stack.
+- Insert `<|prosody:pause|>` or `<|prosody:long_pause|>` between spoken phrases in the same sentence. Leave whitespace on at least one side. Each pause needs speech on both sides.
+- Attach a sound to a written cue that starts with a letter, such as `<|sfx:cough|>Ahem`. The cue remains in the timeline.
+- Each sound with its cue, or pause with both adjacent words, must fit in one chunk. `control_span_characters` is 400 Unicode code points after removing controls and folding whitespace. `control_span_characters_ja_ko_zh` is 130 for Japanese, Korean and Chinese. Dictator can split longer stories into multiple chunks.
+- `reference_seconds` is 30. The output sample rate is 24000 or 48000 Hz. Output 0 is a mono PCM16 WAV recording. With `include_timeline`, output 1 is the JSON timeline of spoken segments. Delivery tags, sounds and pause tokens stay out of the transcript.
+
+Use the [Go client example](../pkg/llmproxyclient/dictator_speech_test.go) or save the JSON as `operation.json` with your authorized voice ID.
+Run `llm-proxy-client media submit --idempotency-key story-1-voice-1 < operation.json`.
+Retain the returned operation ID. After interruption, use `wait` with that ID. If the acknowledgment was lost, repeat the identical submission with its original key.
+Changing the provider, model, text, controls, language or voice under that key returns HTTP 409.
+
+A text or reference validation failure returns HTTP 400 with `media_operation_invalid`. For known Dictator validation failures, `error.provider_code` contains the public reason.
+The Go client exposes it through `HTTPFailure.ProviderErrorCode()`. A recognized provider refusal after acceptance sets the operation to `failed` and preserves the code in `error.code`.
+The [OpenAPI schema](openapi.yaml) lists the allowed codes. The gateway withholds provider messages and unrecognized diagnostics.
+
 ### Permitted Use
 
 The [Higgs license](https://huggingface.co/bosonai/higgs-tts-3-4b/blob/main/LICENSE) permits personal experiments and creative works of the service owner.
-It does not permit service operation for other persons. Do not add this model to `hosted.offerings`. A test of the packaged configuration enforces this rule.
+The operator must reserve a dedicated tenant for the owner's personal use.
+Configure [owner access](local-setup.md#owner-access-to-higgs) on the gateway and assign a self-managed Dictator connection.
+Startup rejects both Higgs speech and Dictator extraction in `hosted.offerings`.
+The gateway applies the same restriction to plain text, control tokens and renamed offerings.
+Without the grant, submission and replay return HTTP 422 with `media_operation_unavailable`.
+Operation results, preview links and generated assets are inaccessible through HTTP and MCP.
+The gateway retains ordinary uploads, applies the existing deletion rules and records cancellations and usage.
+
+The owner can download a generated recording or use its asset ID for transcription and alignment on the original self-managed Dictator connection.
+The same owner grant protects the resulting transcripts, word timings and subtitles, even after the source recording expires.
+The gateway accepts only `application/x-subrip` for the alignment subtitle artifact.
+The gateway rejects reuse as a chat attachment, voice sample, conversion input or video soundtrack.
+It also withholds retained outputs of those transformations, including previews and subsequent copies.
+Before workers start, it follows retained input and output references and records each restriction in private asset metadata.
+Each authenticated media response includes `Cache-Control: no-store`.
 Get explicit consent from each real person before you clone the voice.
 Give this credit with each published work:
 

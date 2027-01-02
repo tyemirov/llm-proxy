@@ -925,6 +925,39 @@ func TestMediaOperationCreationEnforcesCapacityAssetsAndCredentialVersion(testin
 	}
 }
 
+// Preparation checks each input before the acceptance transaction reads it again.
+// An input can reach its retention limit between these two reads.
+func TestMediaOperationRejectsInputThatExpiresDuringAcceptance(t *testing.T) {
+	fixture := newMediaOperationInternalFixture(t)
+	input, err := fixture.service.assets.upload(fixture.tenant, "image/png", strings.NewReader("input"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := fixture.payloadWithAsset(input.AssetID)
+	fixture.adapter.validateResult.InputAssetIDs = []string{input.AssetID}
+	reads := 0
+	fixture.service.assets.now = func() time.Time {
+		reads++
+		if reads == 1 {
+			return input.ExpiresAt.Add(-time.Second)
+		}
+		return input.ExpiresAt
+	}
+
+	if _, created, err := fixture.service.create(t.Context(), fixture.tenant, "expires-during-acceptance", payload); created || !errors.Is(err, errMediaOperationInvalid) {
+		t.Fatalf("created=%t error=%v", created, err)
+	}
+	if reads != 2 {
+		t.Fatalf("retention reads=%d want=2", reads)
+	}
+	for _, model := range []any{&mediaOperationRecord{}, &mediaOperationAssetReferenceRecord{}} {
+		var count int64
+		if err := fixture.database.Model(model).Count(&count).Error; err != nil || count != 0 {
+			t.Fatalf("rejected acceptance kept %T: count=%d error=%v", model, count, err)
+		}
+	}
+}
+
 func TestMediaOperationVideoRequiresMatchingResourceDeclarations(t *testing.T) {
 	const assetID = "ast_00000000000000000000000000000001"
 	fixture := newMediaOperationInternalFixture(t)

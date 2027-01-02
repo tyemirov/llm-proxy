@@ -122,6 +122,7 @@ func testHostedSpeechAuthority(t *testing.T, transition string) {
 	}()
 	t.Cleanup(grpcServer.Stop)
 	server, service := newHostedMediaAdmissionHTTPServer(t, database)
+	allowSyntheticHostedHiggs(t, service)
 	imageAdapter := service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, "openai", "gpt-image-2")].(*imageGenerationAdapter)
 	provider := service.providers.definitions[ProviderNameDictator]
 	offering, err := service.catalog.ResolveOffering(ProviderNameDictator, ModelNameDictatorHiggsTTS3)

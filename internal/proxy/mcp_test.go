@@ -82,7 +82,11 @@ func newMCPFixtureWithConfig(t *testing.T, upstream http.Handler, configuration 
 	t.Cleanup(issuer.Close)
 	server := httptest.NewUnstartedServer(nil)
 	selectedTimeout := configuration.RequestTimeoutSeconds
-	configuration = managementConfigurationWithDatabasePath(configuration, filepath.Join(t.TempDir(), "tenants.db"))
+	databasePath := configuration.Management.DatabasePath
+	if databasePath == "" {
+		databasePath = filepath.Join(t.TempDir(), "tenants.db")
+	}
+	configuration = managementConfigurationWithDatabasePath(configuration, databasePath)
 	if selectedTimeout != 0 {
 		configuration.RequestTimeoutSeconds = selectedTimeout
 	}

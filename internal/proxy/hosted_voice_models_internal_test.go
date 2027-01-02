@@ -41,6 +41,7 @@ func TestHostedVoicesLimitPresetsToGrantedModels(t *testing.T) {
 			}()
 			t.Cleanup(grpcServer.Stop)
 			server, service := newHostedVoiceHTTPFixture(t, database, ProviderNameDictator, scenario.granted, map[string]string{dictatorAddressField: listener.Addr().String(), dictatorTokenField: "hosted-voice-secret", dictatorTLSField: "false"})
+			allowSyntheticHostedHiggs(t, service)
 			tenants := service.adapters[mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageGenerate, "openai", "gpt-image-2")].(*imageGenerationAdapter).tenants
 			service.voiceProviders = map[string]MediaVoiceProvider{ProviderNameDictator: &accountDictatorAdapter{provider: ProviderNameDictator, transport: service.providers.definitions[ProviderNameDictator].transports["speech"], tenants: tenants, store: service.store, assets: service.assets}}
 			authority := "platform-voices:" + mediaSHA256Hex([]byte(listener.Addr().String()+"\x00hosted-voice-secret\x00false"))

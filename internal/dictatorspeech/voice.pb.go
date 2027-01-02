@@ -79,6 +79,8 @@ const (
 	SynthesisTextFormat_SYNTHESIS_TEXT_FORMAT_UNSPECIFIED SynthesisTextFormat = 0
 	SynthesisTextFormat_SYNTHESIS_TEXT_FORMAT_PLAIN_TEXT  SynthesisTextFormat = 1
 	SynthesisTextFormat_SYNTHESIS_TEXT_FORMAT_SSML        SynthesisTextFormat = 2
+	// Higgs TTS 3 target text only. Reference transcripts always use plain text.
+	SynthesisTextFormat_SYNTHESIS_TEXT_FORMAT_HIGGS_CONTROL_TOKENS SynthesisTextFormat = 3
 )
 
 // Enum value maps for SynthesisTextFormat.
@@ -87,11 +89,13 @@ var (
 		0: "SYNTHESIS_TEXT_FORMAT_UNSPECIFIED",
 		1: "SYNTHESIS_TEXT_FORMAT_PLAIN_TEXT",
 		2: "SYNTHESIS_TEXT_FORMAT_SSML",
+		3: "SYNTHESIS_TEXT_FORMAT_HIGGS_CONTROL_TOKENS",
 	}
 	SynthesisTextFormat_value = map[string]int32{
-		"SYNTHESIS_TEXT_FORMAT_UNSPECIFIED": 0,
-		"SYNTHESIS_TEXT_FORMAT_PLAIN_TEXT":  1,
-		"SYNTHESIS_TEXT_FORMAT_SSML":        2,
+		"SYNTHESIS_TEXT_FORMAT_UNSPECIFIED":          0,
+		"SYNTHESIS_TEXT_FORMAT_PLAIN_TEXT":           1,
+		"SYNTHESIS_TEXT_FORMAT_SSML":                 2,
+		"SYNTHESIS_TEXT_FORMAT_HIGGS_CONTROL_TOKENS": 3,
 	}
 )
 
@@ -1664,11 +1668,12 @@ const file_dictator_speech_v1_voice_proto_rawDesc = "" +
 	"\x1cSYNTHESIS_ENGINE_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aSYNTHESIS_ENGINE_SILERO_RU\x10\x02\x12\x1f\n" +
 	"\x1bSYNTHESIS_ENGINE_HIGGS_TTS3\x10\x03\x12\x1f\n" +
-	"\x1bSYNTHESIS_ENGINE_POCKET_TTS\x10\x04\"\x04\b\x01\x10\x01*\x16SYNTHESIS_ENGINE_QWEN3*\x82\x01\n" +
+	"\x1bSYNTHESIS_ENGINE_POCKET_TTS\x10\x04\"\x04\b\x01\x10\x01*\x16SYNTHESIS_ENGINE_QWEN3*\xb2\x01\n" +
 	"\x13SynthesisTextFormat\x12%\n" +
 	"!SYNTHESIS_TEXT_FORMAT_UNSPECIFIED\x10\x00\x12$\n" +
 	" SYNTHESIS_TEXT_FORMAT_PLAIN_TEXT\x10\x01\x12\x1e\n" +
-	"\x1aSYNTHESIS_TEXT_FORMAT_SSML\x10\x02*\xde\x01\n" +
+	"\x1aSYNTHESIS_TEXT_FORMAT_SSML\x10\x02\x12.\n" +
+	"*SYNTHESIS_TEXT_FORMAT_HIGGS_CONTROL_TOKENS\x10\x03*\xde\x01\n" +
 	"\x11SynthesisJobState\x12#\n" +
 	"\x1fSYNTHESIS_JOB_STATE_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aSYNTHESIS_JOB_STATE_QUEUED\x10\x01\x12\x1f\n" +

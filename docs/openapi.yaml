@@ -11133,10 +11133,18 @@ components:
               additionalProperties: false
               required: [text, voice_id]
               properties:
-                text: {type: string, pattern: '\S'}
+                text:
+                  type: string
+                  pattern: '\S'
+                  description: Higgs control delimiters are reserved in speech and continuity text.
+                  not: {pattern: '<\||\|>'}
                 voice_id: {type: string, pattern: '^voi_[0-9a-f]{32}$'}
-                previous_text: {type: [string, 'null']}
-                next_text: {type: [string, 'null']}
+                previous_text:
+                  type: [string, 'null']
+                  not: {type: string, pattern: '<\||\|>'}
+                next_text:
+                  type: [string, 'null']
+                  not: {type: string, pattern: '<\||\|>'}
                 previous_operation_ids:
                   type: [array, 'null']
                   maxItems: 3
@@ -11622,6 +11630,28 @@ components:
                   not:
                     required: [language]
     DictatorSpeechGenerationOperationRequest:
+      description: >-
+        Select an exact tenant model and voice. Only dictator/higgs-tts-3 accepts
+        higgs_control_tokens. Higgs speech requires an operator-authorized owner
+        tenant and a self-managed Dictator connection for both text formats.
+        Pocket TTS requires plain text and its own narrator.
+      if:
+        properties:
+          controls:
+            properties:
+              text_format:
+                const: higgs_control_tokens
+      then:
+        properties:
+          model:
+            const: higgs-tts-3
+      else:
+        properties:
+          input:
+            properties:
+              text:
+                not:
+                  pattern: '<\||\|>'
       allOf:
         - $ref: '#/components/schemas/MediaOperationRequestBase'
         - type: object
@@ -11638,12 +11668,19 @@ components:
                 text:
                   type: string
                   description: >-
-                    The models `pocket-tts` and `higgs-tts-3` require at least one letter or digit.
-                    The model `higgs-tts-3` rejects text that contains `<|`.
+                    Supply the exact target text, including at least one letter or digit.
+                    Plain text rejects reserved delimiters `<|` and `|>`. Both formats reject SSML.
+                    In controlled text, attach each delivery stack directly to the start of its sentence.
+                    A pause joins two spoken phrases. Attach a sound to its written cue.
+                    The limit on an indivisible sound or pause phrase is 400 Unicode code points
+                    after control removal and space folding, or 130 for ja, ko and zh.
+                    Longer stories use multiple chunks.
                   minLength: 1
                 voice_id:
                   type: string
-                  description: The `compatible_models` field of the voice must contain the selected model.
+                  description: >-
+                    The tenant voice must list the selected model in compatible_models.
+                    Higgs requires an extracted voice with a plain transcript and a reference of at most 30 seconds.
                   pattern: ^voi_[0-9a-f]{32}$
             controls:
               type: object
@@ -11658,8 +11695,10 @@ components:
                   minLength: 1
                 text_format:
                   type: string
-                  description: The gateway rejects text with a `<speak>` root.
-                  enum: [plain]
+                  description: >-
+                    Select plain for speech without control syntax. The explicit Higgs format follows
+                    the pinned Dictator control grammar in the speech workflow guide.
+                  enum: [plain, higgs_control_tokens]
                 sample_rate_hz:
                   type: integer
                   description: The model `pocket-tts` accepts only `24000`.
@@ -11670,6 +11709,9 @@ components:
                 include_timeline:
                   type: boolean
     DictatorVoiceExtractionOperationRequest:
+      description: >-
+        Extract a Higgs reference with an operator-authorized owner tenant and
+        a self-managed Dictator connection. Check tenant capabilities first.
       allOf:
         - $ref: '#/components/schemas/MediaOperationRequestBase'
         - type: object
@@ -11688,7 +11730,9 @@ components:
                   pattern: ^ast_[0-9a-f]{32}$
                 transcript:
                   type: string
-                  description: The exact words of the recording. Text that contains `<|` is rejected.
+                  description: The exact spoken words. SSML and the two reserved Higgs delimiters are invalid.
+                  not:
+                    pattern: '<\||\|>'
                   minLength: 1
                 display_name:
                   type: string
@@ -11813,7 +11857,7 @@ components:
           properties:
             code:
               type: string
-              enum: [provider_error, provider_rate_limited, image_moderation_input, image_moderation_output, image_moderation_blocked, image_request_invalid, operation_deadline_exceeded, operation_not_started, provider_outcome_unknown, worker_claim_lost, worker_shutdown, asset_publication_failed, provider_result_invalid, media_operation_unavailable, usage_journal_unavailable]
+              enum: [provider_error, provider_rate_limited, image_moderation_input, image_moderation_output, image_moderation_blocked, image_request_invalid, operation_deadline_exceeded, operation_not_started, provider_outcome_unknown, worker_claim_lost, worker_shutdown, asset_publication_failed, provider_result_invalid, media_operation_unavailable, usage_journal_unavailable, dictator.synthesis.higgs_tts3.control_malformed, dictator.synthesis.higgs_tts3.control_unknown, dictator.synthesis.higgs_tts3.control_conflict, dictator.synthesis.higgs_tts3.control_placement, dictator.synthesis.higgs_tts3.control_span_too_long, dictator.synthesis.higgs_tts3.control_token_unsupported, dictator.synthesis.higgs_tts3.control_format_unsupported, dictator.synthesis.higgs_tts3.ssml_unsupported, dictator.synthesis.higgs_tts3.language_unsupported, dictator.synthesis.higgs_tts3.reference_text_required, dictator.grpc.voice.missing_text]
             moderation_categories:
               type: array
               description: Content categories that the provider reported for an image moderation block.
@@ -11854,6 +11898,21 @@ components:
             code:
               type: string
               enum: [media_operation_invalid, media_operation_unavailable, media_operation_not_found, media_operation_intent_conflict, media_operation_capacity_exceeded, media_operation_store_error, insufficient_funds, financial_admission_unavailable, hosted_authority_denied]
+            provider_code:
+              type: string
+              description: Public Dictator validation code for a malformed media request. Provider messages stay private.
+              enum:
+                - dictator.synthesis.higgs_tts3.control_malformed
+                - dictator.synthesis.higgs_tts3.control_unknown
+                - dictator.synthesis.higgs_tts3.control_conflict
+                - dictator.synthesis.higgs_tts3.control_placement
+                - dictator.synthesis.higgs_tts3.control_span_too_long
+                - dictator.synthesis.higgs_tts3.control_token_unsupported
+                - dictator.synthesis.higgs_tts3.control_format_unsupported
+                - dictator.synthesis.higgs_tts3.ssml_unsupported
+                - dictator.synthesis.higgs_tts3.language_unsupported
+                - dictator.synthesis.higgs_tts3.reference_text_required
+                - dictator.grpc.voice.missing_text
     MediaOperationExpired:
       type: object
       additionalProperties: false

@@ -214,6 +214,38 @@ The delay event records the origin, limit, interval, and wait duration.
 The event also includes the proxy request identifier when the request has telemetry.
 Context cancellation emits a warning and preserves the request-timeout error mapping.
 
+## Owner access to Higgs
+
+The gateway disables Higgs speech and Dictator voice extraction by default.
+For a personal [owner evaluation](speech-workflows.md#permitted-use), create a dedicated tenant
+that only the service owner controls. Assign a [self-managed Dictator connection](tenant-connections.md#dictator-speech-connections)
+to that tenant. Copy the exact tenant ID from the management account.
+
+In the operator's private `config.yml`, add the list under the existing `server` key.
+Replace the example ID with the dedicated tenant ID.
+
+```yaml
+server:
+  higgs_evaluation_tenant_ids:
+    - managed-123456789abcdef0123456789abcdef0
+```
+
+Each entry must be a unique, case-sensitive tenant ID. The gateway rejects blank values,
+surrounding whitespace, wildcard patterns and duplicate IDs. A shared connection, a tenant
+name and a customer subscription confer no access. Keep the tenant and its API key private.
+Startup rejects hosted scopes for Higgs synthesis and Dictator voice extraction.
+
+Restart every gateway instance. With the owner tenant's key, check that
+`GET /model/v1/capabilities` includes `audio.voice.extract` and the Higgs speech model.
+Check that another tenant using the same connection sees only the permitted routes,
+including Pocket TTS and Whisper transcription.
+
+To revoke access, remove the tenant ID and restart every instance. An empty list or
+an omitted field disables access for all tenants. The gateway keeps the owner's voice
+metadata and hides previews, model choices, operation results and generated assets.
+Queued work fails before dispatch. A dispatched job retains its receipt and an
+`uncertain` outcome. Revocation does not recall copies already downloaded.
+
 ## Management configuration
 
 Required hosted values are profile-specific:

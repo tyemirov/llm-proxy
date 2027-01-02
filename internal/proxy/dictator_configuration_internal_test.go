@@ -81,6 +81,10 @@ func TestDictatorConfiguredSelectors(t *testing.T) {
 			offering := &provider.Offerings[index]
 			if selector, changed := renamed[offering.Model]; changed {
 				offering.Model = selector
+				if offering.UpstreamModel == proxy.ModelNameDictatorHiggsTTS3 {
+					// A renamed selector has no grant to advertise the exact Higgs control format.
+					offering.Controls = []proxy.CatalogControl{{ID: "text_format", Kind: proxy.CatalogControlEnum, Values: []string{"plain"}}}
+				}
 			}
 		}
 	}

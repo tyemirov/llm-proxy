@@ -92,17 +92,11 @@ func TestProviderCatalogDeclaresGeminiInteractionsProtocolReference(testingInsta
 }
 
 func TestProviderCatalogProjectsProviderCardTaxonomy(testingInstance *testing.T) {
+	const owner = "tauth-provider-card-owner"
+	databasePath := filepath.Join(testingInstance.TempDir(), "managed-tenants.db")
 	configuration := proxy.Configuration{ProviderCatalog: testfixtures.ShippedProviderCatalog(testingInstance)}
-	router := newManagementRouterWithDatabasePath(testingInstance, configuration, filepath.Join(testingInstance.TempDir(), "managed-tenants.db"))
-	sessionCookie := managementSessionCookie(testingInstance, "tauth-provider-card-owner")
-	tenantPath := managementDefaultTenantTestPath(testingInstance, router, sessionCookie, "")
-	request := httptest.NewRequest(http.MethodGet, tenantPath, nil)
-	request.AddCookie(sessionCookie)
-	response := httptest.NewRecorder()
-	router.ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		testingInstance.Fatalf("provider card profile status=%d body=%s", response.Code, response.Body.String())
-	}
+	configuration = grantHiggsEvaluation(testingInstance, configuration, databasePath, owner)
+	router := newManagementRouterWithDatabasePath(testingInstance, configuration, databasePath)
 	type familyCard struct {
 		ID    string `json:"id"`
 		Label string `json:"label"`
@@ -118,11 +112,23 @@ func TestProviderCatalogProjectsProviderCardTaxonomy(testingInstance *testing.T)
 		SpeechDefault     string       `json:"speech_default_model"`
 		Transcription     string       `json:"transcription_default_model"`
 	}
-	var profile struct {
-		Providers []providerCard `json:"providers"`
-	}
-	if decodeError := json.Unmarshal(response.Body.Bytes(), &profile); decodeError != nil {
-		testingInstance.Fatalf("decode provider card profile: %v", decodeError)
+	readCards := func(account string) []providerCard {
+		sessionCookie := managementSessionCookie(testingInstance, account)
+		tenantPath := managementDefaultTenantTestPath(testingInstance, router, sessionCookie, "")
+		request := httptest.NewRequest(http.MethodGet, tenantPath, nil)
+		request.AddCookie(sessionCookie)
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			testingInstance.Fatalf("provider card profile status=%d body=%s", response.Code, response.Body.String())
+		}
+		var profile struct {
+			Providers []providerCard `json:"providers"`
+		}
+		if decodeError := json.Unmarshal(response.Body.Bytes(), &profile); decodeError != nil {
+			testingInstance.Fatalf("decode provider card profile: %v", decodeError)
+		}
+		return profile.Providers
 	}
 	var schema proxy.ProviderCatalogSchema
 	if err := yaml.Unmarshal(catalogdata.YAML(testingInstance, catalogdata.ShippedProviders), &schema); err != nil {
@@ -179,12 +185,22 @@ func TestProviderCatalogProjectsProviderCardTaxonomy(testingInstance *testing.T)
 		}
 		expected = append(expected, card)
 	}
-	if len(profile.Providers) != len(expected) {
-		testingInstance.Fatalf("management returned %d provider cards, want %d", len(profile.Providers), len(expected))
+	granted := readCards(owner)
+	ordinary := readCards("tauth-provider-card-ordinary")
+	if len(granted) != len(expected) || len(ordinary) != len(expected) {
+		testingInstance.Fatalf("management returned %d owner and %d ordinary provider cards, want %d each", len(granted), len(ordinary), len(expected))
 	}
 	for index, card := range expected {
-		if !reflect.DeepEqual(profile.Providers[index], card) {
-			testingInstance.Errorf("provider card=%+v want=%+v", profile.Providers[index], card)
+		if !reflect.DeepEqual(granted[index], card) {
+			testingInstance.Errorf("owner provider card=%+v want=%+v", granted[index], card)
+		}
+		if card.ID == proxy.ProviderNameDictator {
+			card.Capabilities = slices.DeleteFunc(slices.Clone(card.Capabilities), func(operation string) bool {
+				return operation == proxy.ModelOperationVoiceExtraction
+			})
+		}
+		if !reflect.DeepEqual(ordinary[index], card) {
+			testingInstance.Errorf("ordinary provider card=%+v want=%+v", ordinary[index], card)
 		}
 	}
 }

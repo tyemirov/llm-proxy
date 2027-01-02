@@ -8953,6 +8953,20 @@ providers:
           operations:
             - speech_generation
           default_operations: []
+          controls:
+            - id: text_format
+              kind: enum
+              values: [plain, higgs_control_tokens]
+          limits:
+            - id: control_span_characters
+              value: 400
+              unit: characters
+            - id: control_span_characters_ja_ko_zh
+              value: 130
+              unit: characters
+            - id: reference_seconds
+              value: 30
+              unit: seconds
           prices:
             - operation: speech_generation
               available: false
@@ -8967,6 +8981,10 @@ providers:
             - speech_generation
           default_operations:
             - speech_generation
+          controls:
+            - id: text_format
+              kind: enum
+              values: [plain]
           prices:
             - operation: speech_generation
               available: false

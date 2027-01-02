@@ -642,7 +642,14 @@ It also rejects a kind and codec pair without an implemented adapter.
 The current `voices` binding uses `dictator_speech_v1` and the existing tenant voice API.
 Each Dictator voice names its [compatible speech models](provider-voices.md#dictator-voice-models).
 The `pocket-tts` offering is the default for `speech_generation`. The catalog does not load when this offering is disabled. See its [activation order](speech-workflows.md#activation-order).
-The `higgs-tts-3` offering accepts only extracted voices and must stay out of `hosted.offerings`. See its [permitted use](speech-workflows.md#permitted-use).
+The `higgs-tts-3` offering accepts only extracted voices.
+Higgs speech and Dictator voice extraction require [owner access](local-setup.md#owner-access-to-higgs).
+Startup rejects both operations in `hosted.offerings`, including renamed public selectors.
+The public catalog describes the available engines. The tenant capabilities response determines which routes the caller can use.
+See [permitted use](speech-workflows.md#permitted-use).
+The exact `dictator/higgs-tts-3` route declares `plain` and `higgs_control_tokens` in `text_format`.
+The [speech guide](speech-workflows.md#expressive-higgs-speech) defines the reference, language and control limits.
+Other Dictator speech selectors declare only `plain`. Catalog validation rejects a route that advertises a different grammar or incompatible limits.
 The `metadata` binding uses `elevenlabs_models`.
 The `quotas` binding uses `elevenlabs_subscription`.
 Both resources use authenticated HTTP GET requests through the same provider connection.

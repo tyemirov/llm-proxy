@@ -426,7 +426,7 @@ func TestProviderSpeechGenerationRejectsInvalidInputAndUnownedContext(t *testing
 		_, _ = w.Write([]byte{1, 2})
 	})
 	base := speechGenerationInput(t, client)
-	for index, changes := range []map[string]any{{"timestamps": nil}, {"output_format": "unknown"}, {"speed": 0.69}, {"stability": 1.1}, {"seed": 4294967296}, {"text_normalization": "unknown"}, {"language_code": "en"}, {"remove_background_noise": true}} {
+	for index, changes := range []map[string]any{{"text_format": "higgs_control_tokens"}, {"timestamps": nil}, {"output_format": "unknown"}, {"speed": 0.69}, {"stability": 1.1}, {"seed": 4294967296}, {"text_normalization": "unknown"}, {"language_code": "en"}, {"remove_background_noise": true}} {
 		input := base
 		controls := map[string]any{"timestamps": false, "output_format": "mp3_44100_128"}
 		for key, value := range changes {
@@ -438,6 +438,7 @@ func TestProviderSpeechGenerationRejectsInvalidInputAndUnownedContext(t *testing
 		}
 	}
 	for index, changes := range []map[string]any{
+		{"text": "<|emotion:awe|>Hello"}, {"previous_text": "Hidden. ＜｜style:whispering｜＞Hello"}, {"next_text": "<\x7f|prosody:pause|>Hello"},
 		{"text": " "}, {"text": strings.Repeat("a", 10001)}, {"previous_text": strings.Repeat("a", 10001)}, {"voice_id": "unowned-voice"},
 		{"dictionaries": []map[string]string{{"dictionary_id": "missing", "version_id": "missing"}}},
 		{"dictionaries": []map[string]string{{}, {}, {}, {}}},

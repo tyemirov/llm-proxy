@@ -792,7 +792,7 @@ func (service *managementService) tenantProfileResponse(ctx context.Context, sna
 			}
 		}
 	}
-	return managementTenantProfileResponse{
+	profile := managementTenantProfileResponse{
 		Tenant: managementTenantResponse{
 			ID:        snapshot.tenantID,
 			Name:      snapshot.tenantName,
@@ -807,7 +807,9 @@ func (service *managementService) tenantProfileResponse(ctx context.Context, sna
 			V2Path:        v2Path,
 			DictationPath: dictatePath,
 		},
-	}, nil
+	}
+	service.store.higgs.scopeProfile(snapshot, &profile)
+	return profile, nil
 }
 
 func managementTenantIdentifierFromContext(ginContext *gin.Context) (managedTenantIdentifier, bool) {

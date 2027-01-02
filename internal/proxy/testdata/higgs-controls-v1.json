@@ -1,0 +1,860 @@
+{
+  "model": "bosonai/higgs-tts-3-4b",
+  "revision": "239f63fb7b02b1aa085f98d9efae5e35cc5523e8",
+  "format": "higgs_control_tokens",
+  "wire_value": 3,
+  "tokens": {
+    "emotion": [
+      "affection",
+      "amusement",
+      "anger",
+      "arousal",
+      "awe",
+      "bitterness",
+      "confusion",
+      "contemplation",
+      "contentment",
+      "determination",
+      "disgust",
+      "elation",
+      "enthusiasm",
+      "fear",
+      "helplessness",
+      "longing",
+      "pride",
+      "relief",
+      "sadness",
+      "shame",
+      "surprise"
+    ],
+    "style": [
+      "singing",
+      "shouting",
+      "whispering"
+    ],
+    "prosody": [
+      "speed_very_slow",
+      "speed_slow",
+      "speed_fast",
+      "speed_very_fast",
+      "pitch_low",
+      "pitch_high",
+      "expressive_high",
+      "expressive_low",
+      "pause",
+      "long_pause"
+    ],
+    "sfx": [
+      "cough",
+      "laughter",
+      "crying",
+      "screaming",
+      "burping",
+      "humming",
+      "sigh",
+      "sniff",
+      "sneeze"
+    ]
+  },
+  "valid": [
+    {
+      "name": "emotion:affection",
+      "text": "<|emotion:affection|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:amusement",
+      "text": "<|emotion:amusement|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:anger",
+      "text": "<|emotion:anger|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:arousal",
+      "text": "<|emotion:arousal|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:awe",
+      "text": "<|emotion:awe|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:bitterness",
+      "text": "<|emotion:bitterness|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:confusion",
+      "text": "<|emotion:confusion|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:contemplation",
+      "text": "<|emotion:contemplation|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:contentment",
+      "text": "<|emotion:contentment|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:determination",
+      "text": "<|emotion:determination|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:disgust",
+      "text": "<|emotion:disgust|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:elation",
+      "text": "<|emotion:elation|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:enthusiasm",
+      "text": "<|emotion:enthusiasm|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:fear",
+      "text": "<|emotion:fear|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:helplessness",
+      "text": "<|emotion:helplessness|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:longing",
+      "text": "<|emotion:longing|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:pride",
+      "text": "<|emotion:pride|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:relief",
+      "text": "<|emotion:relief|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:sadness",
+      "text": "<|emotion:sadness|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:shame",
+      "text": "<|emotion:shame|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "emotion:surprise",
+      "text": "<|emotion:surprise|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "style:singing",
+      "text": "<|style:singing|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "style:shouting",
+      "text": "<|style:shouting|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "style:whispering",
+      "text": "<|style:whispering|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "prosody:speed_very_slow",
+      "text": "<|prosody:speed_very_slow|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "prosody:speed_slow",
+      "text": "<|prosody:speed_slow|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "prosody:speed_fast",
+      "text": "<|prosody:speed_fast|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "prosody:speed_very_fast",
+      "text": "<|prosody:speed_very_fast|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "prosody:pitch_low",
+      "text": "<|prosody:pitch_low|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "prosody:pitch_high",
+      "text": "<|prosody:pitch_high|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "prosody:expressive_high",
+      "text": "<|prosody:expressive_high|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "prosody:expressive_low",
+      "text": "<|prosody:expressive_low|>The stars are over the lake.",
+      "timeline": [
+        "The stars are over the lake."
+      ]
+    },
+    {
+      "name": "prosody:pause",
+      "text": "Watch the stars <|prosody:pause|> above the lake.",
+      "timeline": [
+        "Watch the stars above the lake."
+      ]
+    },
+    {
+      "name": "prosody:long_pause",
+      "text": "Watch the stars <|prosody:long_pause|> above the lake.",
+      "timeline": [
+        "Watch the stars above the lake."
+      ]
+    },
+    {
+      "name": "sfx:cough",
+      "text": "<|sfx:cough|>Ahem, look at the stars.",
+      "timeline": [
+        "Ahem, look at the stars."
+      ]
+    },
+    {
+      "name": "sfx:laughter",
+      "text": "<|sfx:laughter|>Haha, look at the stars.",
+      "timeline": [
+        "Haha, look at the stars."
+      ]
+    },
+    {
+      "name": "sfx:crying",
+      "text": "<|sfx:crying|>Boohoo, look at the stars.",
+      "timeline": [
+        "Boohoo, look at the stars."
+      ]
+    },
+    {
+      "name": "sfx:screaming",
+      "text": "<|sfx:screaming|>Aah, look at the stars.",
+      "timeline": [
+        "Aah, look at the stars."
+      ]
+    },
+    {
+      "name": "sfx:burping",
+      "text": "<|sfx:burping|>Burp, look at the stars.",
+      "timeline": [
+        "Burp, look at the stars."
+      ]
+    },
+    {
+      "name": "sfx:humming",
+      "text": "<|sfx:humming|>Mmm, look at the stars.",
+      "timeline": [
+        "Mmm, look at the stars."
+      ]
+    },
+    {
+      "name": "sfx:sigh",
+      "text": "<|sfx:sigh|>Haah, look at the stars.",
+      "timeline": [
+        "Haah, look at the stars."
+      ]
+    },
+    {
+      "name": "sfx:sniff",
+      "text": "<|sfx:sniff|>Sniff, look at the stars.",
+      "timeline": [
+        "Sniff, look at the stars."
+      ]
+    },
+    {
+      "name": "sfx:sneeze",
+      "text": "<|sfx:sneeze|>Achoo, look at the stars.",
+      "timeline": [
+        "Achoo, look at the stars."
+      ]
+    },
+    {
+      "name": "neutral",
+      "text": "The sky is still.",
+      "timeline": [
+        "The sky is still."
+      ]
+    },
+    {
+      "name": "delivery stack",
+      "text": "<|emotion:awe|><|style:whispering|><|prosody:speed_slow|><|prosody:pitch_low|><|prosody:expressive_high|>“A star!”",
+      "timeline": [
+        "“A star!”"
+      ]
+    },
+    {
+      "name": "delivery with cue",
+      "text": "<|emotion:elation|><|sfx:laughter|>Haha, it worked!",
+      "timeline": [
+        "Haha, it worked!"
+      ]
+    },
+    {
+      "name": "multiple inline",
+      "text": "Wait, <|prosody:pause|>then <|sfx:cough|>Ahem, say<|prosody:long_pause|> hello.",
+      "timeline": [
+        "Wait, then Ahem, say hello."
+      ]
+    },
+    {
+      "name": "quote boundaries",
+      "text": "<|emotion:awe|>“A star!” <|emotion:relief|>“It’s here.” One more.",
+      "timeline": [
+        "“A star!”",
+        "“It’s here.”",
+        "One more."
+      ]
+    },
+    {
+      "name": "adjacent dialogue",
+      "text": "„Тихо!“<|style:whispering|>„Тук съм.“",
+      "timeline": [
+        "„Тихо!“",
+        "„Тук съм.“"
+      ]
+    },
+    {
+      "name": "new line",
+      "text": "Breathe\n<|prosody:speed_fast|>Run!",
+      "timeline": [
+        "Breathe",
+        "Run!"
+      ]
+    },
+    {
+      "name": "east asian",
+      "text": "「星だ！」<|emotion:awe|>「すごい。」",
+      "timeline": [
+        "「星だ！」",
+        "「すごい。」"
+      ]
+    },
+    {
+      "name": "literal symbols",
+      "text": "  Is   a < b | c > d? ",
+      "timeline": [
+        "Is a < b | c > d?"
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "name": "emotion:affection",
+      "text": "The stars <|emotion:affection|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:amusement",
+      "text": "The stars <|emotion:amusement|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:anger",
+      "text": "The stars <|emotion:anger|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:arousal",
+      "text": "The stars <|emotion:arousal|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:awe",
+      "text": "The stars <|emotion:awe|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:bitterness",
+      "text": "The stars <|emotion:bitterness|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:confusion",
+      "text": "The stars <|emotion:confusion|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:contemplation",
+      "text": "The stars <|emotion:contemplation|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:contentment",
+      "text": "The stars <|emotion:contentment|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:determination",
+      "text": "The stars <|emotion:determination|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:disgust",
+      "text": "The stars <|emotion:disgust|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:elation",
+      "text": "The stars <|emotion:elation|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:enthusiasm",
+      "text": "The stars <|emotion:enthusiasm|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:fear",
+      "text": "The stars <|emotion:fear|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:helplessness",
+      "text": "The stars <|emotion:helplessness|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:longing",
+      "text": "The stars <|emotion:longing|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:pride",
+      "text": "The stars <|emotion:pride|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:relief",
+      "text": "The stars <|emotion:relief|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:sadness",
+      "text": "The stars <|emotion:sadness|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:shame",
+      "text": "The stars <|emotion:shame|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion:surprise",
+      "text": "The stars <|emotion:surprise|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "style:singing",
+      "text": "The stars <|style:singing|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "style:shouting",
+      "text": "The stars <|style:shouting|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "style:whispering",
+      "text": "The stars <|style:whispering|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "prosody:speed_very_slow",
+      "text": "The stars <|prosody:speed_very_slow|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "prosody:speed_slow",
+      "text": "The stars <|prosody:speed_slow|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "prosody:speed_fast",
+      "text": "The stars <|prosody:speed_fast|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "prosody:speed_very_fast",
+      "text": "The stars <|prosody:speed_very_fast|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "prosody:pitch_low",
+      "text": "The stars <|prosody:pitch_low|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "prosody:pitch_high",
+      "text": "The stars <|prosody:pitch_high|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "prosody:expressive_high",
+      "text": "The stars <|prosody:expressive_high|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "prosody:expressive_low",
+      "text": "The stars <|prosody:expressive_low|>are over the lake.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "prosody:pause",
+      "text": "<|prosody:pause|>Wait.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "prosody:long_pause",
+      "text": "<|prosody:long_pause|>Wait.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "sfx:cough",
+      "text": "<|sfx:cough|> Ahem, look at the stars.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "sfx:laughter",
+      "text": "<|sfx:laughter|> Haha, look at the stars.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "sfx:crying",
+      "text": "<|sfx:crying|> Boohoo, look at the stars.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "sfx:screaming",
+      "text": "<|sfx:screaming|> Aah, look at the stars.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "sfx:burping",
+      "text": "<|sfx:burping|> Burp, look at the stars.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "sfx:humming",
+      "text": "<|sfx:humming|> Mmm, look at the stars.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "sfx:sigh",
+      "text": "<|sfx:sigh|> Haah, look at the stars.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "sfx:sniff",
+      "text": "<|sfx:sniff|> Sniff, look at the stars.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "sfx:sneeze",
+      "text": "<|sfx:sneeze|> Achoo, look at the stars.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "emotion conflict",
+      "text": "<|emotion:awe|><|emotion:relief|>My word!",
+      "code": "dictator.synthesis.higgs_tts3.control_conflict"
+    },
+    {
+      "name": "style conflict",
+      "text": "<|style:singing|><|style:shouting|>My word!",
+      "code": "dictator.synthesis.higgs_tts3.control_conflict"
+    },
+    {
+      "name": "speed conflict",
+      "text": "<|prosody:speed_slow|><|prosody:speed_fast|>My word!",
+      "code": "dictator.synthesis.higgs_tts3.control_conflict"
+    },
+    {
+      "name": "pitch conflict",
+      "text": "<|prosody:pitch_low|><|prosody:pitch_high|>My word!",
+      "code": "dictator.synthesis.higgs_tts3.control_conflict"
+    },
+    {
+      "name": "expressive conflict",
+      "text": "<|prosody:expressive_high|><|prosody:expressive_low|>My word!",
+      "code": "dictator.synthesis.higgs_tts3.control_conflict"
+    },
+    {
+      "name": "duplicate conflict",
+      "text": "<|emotion:awe|><|emotion:awe|>My word!",
+      "code": "dictator.synthesis.higgs_tts3.control_conflict"
+    },
+    {
+      "name": "incomplete",
+      "text": "<|emotion:awe>Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_malformed"
+    },
+    {
+      "name": "orphan",
+      "text": "Look.|>",
+      "code": "dictator.synthesis.higgs_tts3.control_malformed"
+    },
+    {
+      "name": "hidden token",
+      "text": "<|begin_of_text|>Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_malformed"
+    },
+    {
+      "name": "case",
+      "text": "<|Emotion:awe|>Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_malformed"
+    },
+    {
+      "name": "space in tag",
+      "text": "<|emotion: awe|>Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_malformed"
+    },
+    {
+      "name": "normalized tag",
+      "text": "＜｜emotion:awe｜＞Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_malformed"
+    },
+    {
+      "name": "removed character",
+      "text": "<\u0000|emotion:awe|>Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_malformed"
+    },
+    {
+      "name": "nested",
+      "text": "<|noise:<|emotion:awe|>|>Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_malformed"
+    },
+    {
+      "name": "unknown family",
+      "text": "<|voice:awe|>Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_unknown"
+    },
+    {
+      "name": "unknown value",
+      "text": "<|emotion:joy|>Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_unknown"
+    },
+    {
+      "name": "wrong category",
+      "text": "<|style:pause|>Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_unknown"
+    },
+    {
+      "name": "detached prefix",
+      "text": "<|emotion:awe|> Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "detached stack",
+      "text": "<|emotion:awe|> <|style:singing|>Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "no delivery target",
+      "text": "<|emotion:awe|>",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "missing cue",
+      "text": "Ah, <|sfx:cough|>",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "cue punctuation",
+      "text": "<|sfx:cough|>, now.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "numeric cue",
+      "text": "<|sfx:cough|>32, now.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "sound inside word",
+      "text": "A<|sfx:cough|>hem, now.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "pause at end",
+      "text": "Now <|prosody:pause|>",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "pause inside a word",
+      "text": "No<|prosody:pause|>w.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "adjacent pauses",
+      "text": "Now <|prosody:pause|> <|prosody:long_pause|> go.",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "punctuation only after pause",
+      "text": "Now <|prosody:pause|> !",
+      "code": "dictator.synthesis.higgs_tts3.control_placement"
+    },
+    {
+      "name": "long cue",
+      "text": "<|sfx:humming|>mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+      "code": "dictator.synthesis.higgs_tts3.control_span_too_long"
+    },
+    {
+      "name": "nonverbal",
+      "text": "...",
+      "code": "dictator.grpc.voice.missing_text"
+    },
+    {
+      "name": "blank",
+      "text": " ",
+      "code": "dictator.grpc.voice.missing_text"
+    },
+    {
+      "name": "plain",
+      "text": "<|emotion:awe|>Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_token_unsupported",
+      "format": "plain_text"
+    },
+    {
+      "name": "default",
+      "text": "<|emotion:awe|>Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_token_unsupported",
+      "format": "auto"
+    },
+    {
+      "name": "normalized plain",
+      "text": "＜｜emotion:awe｜＞Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_token_unsupported",
+      "format": "plain_text"
+    },
+    {
+      "name": "plain reference only",
+      "text": "<|emotion:awe|>Look.",
+      "code": "dictator.synthesis.higgs_tts3.control_token_unsupported",
+      "field": "speaker_transcript_text"
+    },
+    {
+      "name": "SSML reference",
+      "text": "<speak>Look.</speak>",
+      "code": "dictator.synthesis.higgs_tts3.ssml_unsupported",
+      "field": "speaker_transcript_text"
+    },
+    {
+      "name": "SSML target",
+      "text": "<speak>Look.</speak>",
+      "code": "dictator.synthesis.higgs_tts3.ssml_unsupported"
+    },
+    {
+      "name": "inline SSML",
+      "text": "<|emotion:awe|>Look <break/> there.",
+      "code": "dictator.synthesis.higgs_tts3.ssml_unsupported"
+    },
+    {
+      "name": "SSML format",
+      "text": "Look.",
+      "code": "dictator.synthesis.higgs_tts3.ssml_unsupported",
+      "format": "ssml"
+    },
+    {
+      "name": "silero_ru",
+      "text": "<|style:whispering|>Listen.",
+      "code": "dictator.synthesis.higgs_tts3.control_format_unsupported",
+      "engine": "silero_ru"
+    },
+    {
+      "name": "pocket_tts",
+      "text": "<|style:whispering|>Listen.",
+      "code": "dictator.synthesis.higgs_tts3.control_format_unsupported",
+      "engine": "pocket_tts"
+    }
+  ]
+}

@@ -48,6 +48,9 @@ const (
 
 // Configuration holds runtime settings.
 type Configuration struct {
+	// HiggsEvaluationTenantIDs names isolated, operator-authorized owner tenants.
+	HiggsEvaluationTenantIDs          []string
+	higgs                             higgsEvaluation
 	UpstreamHTTPClient                HTTPDoer
 	UpstreamAdmissionClock            UpstreamAdmissionClock
 	QualificationBudget               *QualificationBudgetConfiguration
@@ -168,6 +171,11 @@ func NewConfiguration(configuration Configuration) (Configuration, error) {
 		return Configuration{}, hostedError
 	}
 	configuration.hosted = hostedSettings
+	higgs, err := newHiggsEvaluation(configuration.HiggsEvaluationTenantIDs, configuration.ModelCatalog, hostedSettings)
+	if err != nil {
+		return Configuration{}, err
+	}
+	configuration.higgs = higgs
 	if err := validateQualificationBudget(configuration.QualificationBudget, configuration.Management.DatabasePath); err != nil {
 		return Configuration{}, err
 	}

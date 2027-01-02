@@ -94,7 +94,11 @@ func tenantAuthenticatedHandler(authenticator tenantAuthenticator, structuredLog
 }
 
 func mediaTenantAuthenticatedHandler(authenticator tenantAuthenticator, structuredLogger *zap.SugaredLogger, handler gin.HandlerFunc) gin.HandlerFunc {
-	return tenantAuthenticatedHandler(authenticator, structuredLogger, handler)
+	authenticated := tenantAuthenticatedHandler(authenticator, structuredLogger, handler)
+	return func(ctx *gin.Context) {
+		ctx.Header("Cache-Control", "no-store")
+		authenticated(ctx)
+	}
 }
 
 func tenantBearerCredential(request *http.Request) (string, bool) {

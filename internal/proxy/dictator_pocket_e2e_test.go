@@ -82,16 +82,30 @@ func (narrator *pocketNarratorFixture) audio(artifact string) string {
 }
 
 type pocketGateway struct {
-	fixture  *dictatorGRPCFixture
-	secret   string
-	database string
-	assets   string
+	tenantID     string
+	evaluation   []string
+	connectionID string
+	fixture      *dictatorGRPCFixture
+	secret       string
+	database     string
+	assets       string
 }
 
 func newPocketGateway(t *testing.T) (*pocketGateway, llmproxyclient.Client) {
 	t.Helper()
+	return newSpeechGateway(t, false)
+}
+func newHiggsEvaluationGateway(t *testing.T) (*pocketGateway, llmproxyclient.Client) {
+	t.Helper()
+	return newSpeechGateway(t, true)
+}
+func newSpeechGateway(t *testing.T, ownerEvaluation bool) (*pocketGateway, llmproxyclient.Client) {
+	t.Helper()
 	fixture, listener := newDictatorAcceptanceUpstream(t, proxy.ProviderNameDictator)
 	gateway := &pocketGateway{fixture: fixture, database: filepath.Join(t.TempDir(), "pocket.sqlite"), assets: t.TempDir()}
+	if ownerEvaluation {
+		gateway.evaluation = grantHiggsEvaluation(t, proxy.Configuration{ProviderCatalog: testfixtures.ShippedProviderCatalog(t), AssetStorePath: gateway.assets}, gateway.database, "pocket-owner").HiggsEvaluationTenantIDs
+	}
 	router := gateway.router(t, testfixtures.ShippedProviderCatalog(t))
 	owner := managementSessionCookie(t, "pocket-owner")
 	tenant := requestManagementAccount(t, router, owner).Tenants[0].ID
@@ -100,13 +114,15 @@ func newPocketGateway(t *testing.T) (*pocketGateway, llmproxyclient.Client) {
 		"fields": map[string]string{"grpc_address": listener.Addr().String(), "grpc_auth_token": fixture.token, "grpc_tls": "false"},
 	}, http.StatusCreated)
 	accountConnectionExchange(t, router, owner, http.MethodPut, "/tenants/"+tenant+"/connections/"+proxy.ProviderNameDictator, map[string]string{"kind": "account_connection", "resource_id": connection["id"].(string)}, http.StatusOK)
+	gateway.tenantID = tenant
+	gateway.connectionID = connection["id"].(string)
 	gateway.secret = generateManagementTenantSecret(t, router, owner, tenant)
 	return gateway, gateway.client(t, router)
 }
 
 func (gateway *pocketGateway) router(t *testing.T, catalog *proxy.ProviderCatalog) http.Handler {
 	t.Helper()
-	return newManagementRouterWithDatabasePath(t, proxy.Configuration{ProviderCatalog: catalog, AssetStorePath: gateway.assets, UpstreamCapacity: testfixtures.UpstreamCapacity(1, 32), DictatorMediaOperationWorkers: 4, MediaOperationClaimSeconds: 7200, MediaOperationClaimRenewalSeconds: 3600}, gateway.database)
+	return newManagementRouterWithDatabasePath(t, proxy.Configuration{ProviderCatalog: catalog, HiggsEvaluationTenantIDs: gateway.evaluation, AssetStorePath: gateway.assets, UpstreamCapacity: testfixtures.UpstreamCapacity(1, 32), DictatorMediaOperationWorkers: 4, MediaOperationClaimSeconds: 7200, MediaOperationClaimRenewalSeconds: 3600}, gateway.database)
 }
 
 func (gateway *pocketGateway) client(t *testing.T, router http.Handler) llmproxyclient.Client {
@@ -308,7 +324,7 @@ func TestDictatorPocketSpeechKeepsTextAndLanguage(t *testing.T) {
 }
 
 func TestDictatorPocketRejectsUnsupportedSpeechBeforeDispatch(t *testing.T) {
-	gateway, client := newPocketGateway(t)
+	gateway, client := newHiggsEvaluationGateway(t)
 	extracted := extractHiggsVoice(t, client).VoiceID
 	submitted := gateway.fixture.submissions.Load()
 	found, _ := narrators(t, client)

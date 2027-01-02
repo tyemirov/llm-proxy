@@ -145,6 +145,13 @@ func (service *mediaOperationService) tenantMediaVoice(requestTenant tenant, rec
 	}
 	settings := requestTenant.providerSettings[providerID(record.Provider)]
 	voice.CompatibleModels = []string{}
+	if !service.voicePlaybackAllowed(requestTenant, record) {
+		voice.Preview = nil
+		for index := range voice.VerifiedLanguages {
+			voice.VerifiedLanguages[index].Preview = nil
+		}
+		return voice, nil
+	}
 	speechOffered := false
 	for _, offering := range service.catalog.catalog.offerings {
 		if offering.Provider != record.Provider || !slices.Contains(offering.Operations, ModelOperationSpeechGeneration) {
@@ -152,7 +159,7 @@ func (service *mediaOperationService) tenantMediaVoice(requestTenant tenant, rec
 		}
 		speechOffered = true
 		authorized := settings.hostedGrantID == "" || prepaidOffers(settings.hostedOfferings, offering.Model, ModelOperationSpeechGeneration)
-		if authorized && provider.SpeaksMediaVoice(offering.ProviderModel, record.ProviderVoiceReference) {
+		if authorized && service.store.higgs.offers(requestTenant, record.Provider, offering.Model, llmproxycontract.MediaCapabilityAudioSpeechGenerate) && provider.SpeaksMediaVoice(offering.ProviderModel, record.ProviderVoiceReference) {
 			voice.CompatibleModels = append(voice.CompatibleModels, offering.Model)
 		}
 	}

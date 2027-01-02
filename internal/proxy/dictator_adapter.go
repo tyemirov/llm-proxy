@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -56,10 +57,11 @@ type dictatorProviderHandle struct {
 }
 
 type dictatorProtocolObservation struct {
-	State   string
-	Handle  dictatorProviderHandle
-	Outputs []MediaOperationOutput
-	Voice   *MediaVoiceProviderRecord
+	SpeechError string
+	State       string
+	Handle      dictatorProviderHandle
+	Outputs     []MediaOperationOutput
+	Voice       *MediaVoiceProviderRecord
 }
 
 type dictatorMediaOperationAdapter struct {
@@ -88,7 +90,7 @@ const (
 	// be longer than the requested duration.
 	dictatorExtractionMaximumSeconds = 28
 	// Higgs TTS 3 rejects a longer reference recording.
-	dictatorReferenceMaximumSeconds = 30
+	dictatorReferenceMaximumSeconds = llmproxycontract.HiggsReferenceSeconds
 )
 
 type dictatorCanonicalControls struct {
@@ -128,6 +130,9 @@ func (adapter *dictatorMediaOperationAdapter) Validate(_ context.Context, reques
 	if validationError != nil {
 		return MediaOperationValidatedRequest{}, validationError
 	}
+	if controls.TextFormat == llmproxycontract.DictatorTextHiggsControlTokens && !exactHiggsRoute(adapter.provider, adapter.model) {
+		return MediaOperationValidatedRequest{}, higgsFormatUnsupported
+	}
 	canonicalInput, _ := json.Marshal(input)
 	canonicalControls, _ := json.Marshal(controls)
 	inputAssets := []string{}
@@ -150,6 +155,10 @@ func (adapter *dictatorMediaOperationAdapter) Execute(requestContext context.Con
 	}
 	observation, submitError := adapter.protocol.Submit(requestContext, protocolRequest)
 	if submitError != nil {
+		var refusal dictatorSpeechError
+		if errors.As(submitError, &refusal) {
+			return MediaOperationExecutionResult{State: MediaOperationStateFailed, ErrorCode: refusal.Error()}
+		}
 		return MediaOperationExecutionResult{State: MediaOperationStateUncertain, ErrorCode: "provider_outcome_unknown"}
 	}
 	handle, handleError := canonicalDictatorProviderHandle(observation.Handle)
@@ -229,7 +238,11 @@ func dictatorExecutionResult(observation dictatorProtocolObservation) (MediaOper
 	case dictatorProtocolStateSucceeded:
 		return MediaOperationExecutionResult{State: MediaOperationStateSucceeded, ProviderHandle: encodedHandle, Outputs: observation.Outputs, Voice: observation.Voice}, true
 	case dictatorProtocolStateFailed:
-		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ProviderHandle: encodedHandle, ErrorCode: "provider_error"}, true
+		code := llmproxycontract.DictatorSpeechCode(observation.SpeechError)
+		if code == "" {
+			code = llmproxycontract.ErrorCodeProviderError
+		}
+		return MediaOperationExecutionResult{State: MediaOperationStateFailed, ProviderHandle: encodedHandle, ErrorCode: code}, true
 	case dictatorProtocolStateCancelled:
 		return MediaOperationExecutionResult{State: MediaOperationStateCancelled, ProviderHandle: encodedHandle}, true
 	default:
@@ -304,7 +317,52 @@ func validateDictatorOffering(offering ProviderOffering, field string) error {
 			return fmt.Errorf("%w: field=%s.provider_model model=%s operation=%s reason=unsupported_dictator_engine", ErrInvalidModelCatalog, field, offering.Model, operation)
 		}
 	}
+	speech := slices.Contains(offering.Operations, ModelOperationSpeechGeneration)
+	formats := []string{llmproxycontract.DictatorTextPlain}
+	if exactHiggsRoute(offering.Provider, offering.Model) && offering.ProviderModel == ModelNameDictatorHiggsTTS3 {
+		formats = append(formats, llmproxycontract.DictatorTextHiggsControlTokens)
+	}
+	// Other controls have their own catalog validation. Reserve this format
+	// for the speech text_format control, regardless of its position.
+	foundFormat := false
+	for _, control := range offering.Controls {
+		if control.ID != "text_format" {
+			if slices.Contains(control.Values, llmproxycontract.DictatorTextHiggsControlTokens) {
+				return fmt.Errorf("%w: field=%s.controls reason=unsupported_dictator_controls", ErrInvalidModelCatalog, field)
+			}
+			continue
+		}
+		if foundFormat || control.Kind != CatalogControlEnum || control.AccountDependent || !slices.Equal(control.Values, formats) {
+			return fmt.Errorf("%w: field=%s.controls reason=dictator_text_format", ErrInvalidModelCatalog, field)
+		}
+		foundFormat = true
+	}
+	if foundFormat != speech {
+		return fmt.Errorf("%w: field=%s.controls reason=dictator_text_format", ErrInvalidModelCatalog, field)
+	}
+	if offering.ProviderModel == ModelNameDictatorHiggsTTS3 {
+		required := map[string]struct {
+			unit  string
+			value int
+		}{
+			"control_span_characters":          {"characters", llmproxycontract.HiggsChunkCharacters},
+			"control_span_characters_ja_ko_zh": {"characters", llmproxycontract.HiggsDenseChunkCharacters},
+			"reference_seconds":                {"seconds", dictatorReferenceMaximumSeconds},
+		}
+		for _, limit := range offering.Limits {
+			if bound, found := required[limit.ID]; found && !limit.AccountDependent && limit.Value != nil && *limit.Value == bound.value && limit.Unit == bound.unit {
+				delete(required, limit.ID)
+			}
+		}
+		if len(required) > 0 {
+			return fmt.Errorf("%w: field=%s.limits reason=dictator_higgs_limits", ErrInvalidModelCatalog, field)
+		}
+	}
 	return nil
+}
+
+func exactHiggsRoute(provider, model string) bool {
+	return provider == ProviderNameDictator && model == ModelNameDictatorHiggsTTS3
 }
 
 func validateDictatorOperation(upstreamModel string, capability string, rawInput json.RawMessage, rawControls json.RawMessage) (dictatorCanonicalInput, dictatorCanonicalControls, error) {
@@ -325,14 +383,12 @@ func validateDictatorOperation(upstreamModel string, capability string, rawInput
 	}
 	input.AudioAssetID = strings.TrimSpace(input.AudioAssetID)
 	input.Transcript = strings.TrimSpace(input.Transcript)
-	input.Text = strings.TrimSpace(input.Text)
 	input.VoiceID = strings.TrimSpace(input.VoiceID)
 	input.DisplayName = strings.TrimSpace(input.DisplayName)
 	input.Language = strings.TrimSpace(input.Language)
 	controls.Language = strings.TrimSpace(controls.Language)
 	controls.Granularity = strings.TrimSpace(controls.Granularity)
 	controls.ModelSize = strings.TrimSpace(controls.ModelSize)
-	controls.TextFormat = strings.TrimSpace(controls.TextFormat)
 	validAudio := assetIdentifierPattern.MatchString(input.AudioAssetID)
 	if capability != llmproxycontract.MediaCapabilityAudioVoiceExtract && controls.DurationSeconds != nil {
 		return input, controls, errMediaOperationInvalid
@@ -362,11 +418,17 @@ func validateDictatorOperation(upstreamModel string, capability string, rawInput
 			return input, controls, errMediaOperationInvalid
 		}
 	case llmproxycontract.MediaCapabilityAudioSpeechGenerate:
-		if input.AudioAssetID != "" || input.Transcript != "" || input.Text == "" || !mediaVoiceIdentifierPattern.MatchString(input.VoiceID) || input.DisplayName != "" || input.Language != "" || controls.TextFormat != "plain" || (controls.SampleRateHz != 24000 && controls.SampleRateHz != 48000) || controls.MaxDurationSeconds < 0 || controls.Language == "" || controls.DetectLanguage || controls.RemovePunctuation || controls.Granularity != "" || controls.GroupSize != 0 || controls.ModelSize != "" || controls.UtteranceGapSeconds != nil {
+		if input.AudioAssetID != "" || input.Transcript != "" || !mediaVoiceIdentifierPattern.MatchString(input.VoiceID) || input.DisplayName != "" || input.Language != "" || controls.MaxDurationSeconds < 0 || controls.Language == "" || controls.DetectLanguage || controls.RemovePunctuation || controls.Granularity != "" || controls.GroupSize != 0 || controls.ModelSize != "" || controls.UtteranceGapSeconds != nil {
 			return input, controls, errMediaOperationInvalid
 		}
+		if _, err := dictatorSpeechTarget(upstreamModel, input.Text, controls); err != nil {
+			return input, controls, err
+		}
 	case llmproxycontract.MediaCapabilityAudioVoiceExtract:
-		if controls.DurationSeconds == nil || *controls.DurationSeconds <= 0 || *controls.DurationSeconds > dictatorExtractionMaximumSeconds || !validAudio || input.Transcript == "" || hasDictatorControlToken(input.Transcript) || input.Text != "" || input.VoiceID != "" || input.DisplayName == "" || input.Language == "" || controls.Language != "" || controls.DetectLanguage || controls.RemovePunctuation || controls.Granularity != "" || controls.GroupSize != 0 || controls.UtteranceGapSeconds != nil || controls.TextFormat != "" || controls.SampleRateHz != 0 || controls.MaxDurationSeconds != 0 || controls.IncludeTimeline {
+		if err := dictatorLiteral(input.Transcript, higgsTokenUnsupported); err != nil {
+			return input, controls, err
+		}
+		if controls.DurationSeconds == nil || *controls.DurationSeconds <= 0 || *controls.DurationSeconds > dictatorExtractionMaximumSeconds || !validAudio || input.Transcript == "" || input.Text != "" || input.VoiceID != "" || input.DisplayName == "" || input.Language == "" || controls.Language != "" || controls.DetectLanguage || controls.RemovePunctuation || controls.Granularity != "" || controls.GroupSize != 0 || controls.UtteranceGapSeconds != nil || controls.TextFormat != "" || controls.SampleRateHz != 0 || controls.MaxDurationSeconds != 0 || controls.IncludeTimeline {
 			return input, controls, errMediaOperationInvalid
 		}
 	}

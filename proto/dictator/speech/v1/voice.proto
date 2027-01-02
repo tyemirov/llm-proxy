@@ -46,6 +46,8 @@ enum SynthesisTextFormat {
   SYNTHESIS_TEXT_FORMAT_UNSPECIFIED = 0;
   SYNTHESIS_TEXT_FORMAT_PLAIN_TEXT = 1;
   SYNTHESIS_TEXT_FORMAT_SSML = 2;
+  // Higgs TTS 3 target text only. Reference transcripts always use plain text.
+  SYNTHESIS_TEXT_FORMAT_HIGGS_CONTROL_TOKENS = 3;
 }
 
 enum SynthesisJobState {

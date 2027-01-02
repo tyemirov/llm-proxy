@@ -21,7 +21,10 @@ import (
 
 func TestMCPDictatorWorkflow(t *testing.T) {
 	native, listener := newDictatorAcceptanceUpstream(t, proxy.ProviderNameDictator)
-	fixture := newMCPFixtureWithConfig(t, nil, proxy.Configuration{AssetStorePath: t.TempDir()})
+	databasePath := filepath.Join(t.TempDir(), "tenants.db")
+	configuration := grantHiggsEvaluation(t, proxy.Configuration{AssetStorePath: t.TempDir()}, databasePath, "speech-owner")
+	configuration.Management.DatabasePath = databasePath
+	fixture := newMCPFixtureWithConfig(t, nil, configuration)
 	owner := managementSessionCookie(t, "speech-owner")
 	tenantID := requestManagementAccount(t, fixture.router, owner).Tenants[0].ID
 	connection := accountConnectionExchange(t, fixture.router, owner, http.MethodPost, "/connections", map[string]any{"name": "Speech", "provider": "dictator", "fields": map[string]string{"grpc_address": listener.Addr().String(), "grpc_auth_token": native.token, "grpc_tls": "false"}}, http.StatusCreated)

@@ -57,11 +57,14 @@ The field lists the speech models that the tenant can use with the voice:
 | Voice | `language` | `compatible_models` |
 | --- | --- | --- |
 | Pocket TTS narrator | `en`, `es`, `fr`, or `ru` | `["pocket-tts"]` |
-| Extracted voice | The language of the recording | `["higgs-tts-3"]` |
+| Extracted voice with [owner access](local-setup.md#owner-access-to-higgs) | The language of the recording | `["higgs-tts-3"]` |
+| Extracted voice without owner access | The language of the recording | `[]` |
 
 The gateway uses only enabled provider offerings. A hosted tenant sees only the models of its grant.
 A preset without a compatible model is not in the list, and its detail read returns `404`.
-An extracted voice stays available. Its field is an empty list when the tenant has no compatible model.
+The tenant keeps its extracted voice metadata when the operator revokes owner access.
+In that case `compatible_models` is empty, preview links are absent and a saved preview URL returns `404`.
+A hosted grant cannot authorize Higgs playback or reference extraction.
 A provider definition without a speech offering returns all its voices with an empty list.
 
 The Pocket TTS narrator has the same display name in the four languages. Each language has its own voice ID.
