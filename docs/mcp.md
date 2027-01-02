@@ -250,7 +250,7 @@ The [TAuth tenant configuration](deployment.md#split-origin-setup) supplies the 
 
 For local Compose, set `TAUTH_OAUTH_ES256_PRIVATE_KEY_BASE64` in the private `configs/.env.local` input.
 The value is base64-encoded PKCS8 PEM for an ES256 private key.
-The local TAuth template reads this key and declares the same resource and scope.
+`configs/tauth.local.yml` reads this key. `configs/tauth.tenant.local.json` declares the same resource and scope for the [local TAuth tenant](local-setup.md#local-tauth-tenant).
 The frontend proxy serves `/oauth/*` and `/.well-known/oauth-authorization-server` from TAuth.
 The local MCP URL uses the API origin and `/mcp`.
 
@@ -258,7 +258,7 @@ Run `make test-mcp` for public HTTP and SDK integration checks.
 Run `make test-mcp-oauth` for the real local TAuth browser flow.
 That command uses ephemeral keys, a local provider fixture, the official Go client, and MCP Inspector.
 It verifies the Bearer challenge and protected resource metadata, then uses the discovered resource for PKCE, consent, generation, refresh rotation, and revocation.
-It reads the OAuth blocks from `configs/tauth.local.yml`.
+It uses the same TAuth service settings and tenant declaration as local Compose, and adds password accounts and one native OAuth client.
 It also verifies the pinned OpenCode client connection.
 Run `make test-mcp-versions` for the three handshake revisions, authorization, isolation, generation, and version negotiation.
 Run `make test-mcp-codex` with Codex installed for actual Codex MCP calls after the local TAuth flow.

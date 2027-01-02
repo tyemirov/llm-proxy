@@ -9,8 +9,8 @@ services:
         condition: service_completed_successfully
       schema:
         condition: service_started
-      tauth:
-        condition: service_started
+      tauth-tenant:
+        condition: service_completed_successfully
     env_file:
       - ./configs/.env.frontend.local
     environment:
@@ -85,14 +85,59 @@ services:
       - ./configs/providers.yml:/app/configs/providers.yml:ro
       - llm_proxy_local_data:/data
 
-  tauth:
+  # Stores the TAuth console once in a new database. TAuth migrates a retained database itself.
+  tauth-console:
     image: ghcr.io/tyemirov/tauth:latest
     pull_policy: always
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        test -f /data/tauth-console.ready ||
+        { tauth --config /config/tauth.local.yml console-bootstrap --tenant-file /config/tauth.console.local.yml
+        && touch /data/tauth-console.ready; }
     env_file:
       - ./configs/.env.tauth.local
     volumes:
       - ./configs/tauth.local.yml:/config/tauth.local.yml:ro
+      - ./configs/tauth.console.local.yml:/config/tauth.console.local.yml:ro
       - tauth_local_data:/data
+
+  tauth:
+    image: ghcr.io/tyemirov/tauth:latest
+    pull_policy: always
+    command: ["--config", "/config/tauth.local.yml"]
+    depends_on:
+      tauth-console:
+        condition: service_completed_successfully
+    env_file:
+      - ./configs/.env.tauth.local
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/.well-known/tauth-console"]
+      start_interval: 1s
+      interval: 30s
+      timeout: 2s
+      retries: 30
+      start_period: 30s
+    volumes:
+      - ./configs/tauth.local.yml:/config/tauth.local.yml:ro
+      - tauth_local_data:/data
+
+  # Creates or updates the LLM Proxy tenant through the TAuth management API.
+  tauth-tenant:
+    image: node:22-bookworm-slim
+    depends_on:
+      tauth:
+        condition: service_healthy
+    command: ["node", "/app/scripts/local_tauth_tenant.mjs"]
+    env_file:
+      - ./configs/.env.tauth.local
+    environment:
+      TAUTH_ORIGIN: "http://tauth:8080"
+      TAUTH_TENANT_FILE: "/app/configs/tauth.tenant.local.json"
+      TAUTH_VERIFICATION_INBOX_PORT: "50051"
+    volumes:
+      - ./scripts:/app/scripts:ro
+      - ./configs/tauth.tenant.local.json:/app/configs/tauth.tenant.local.json:ro
 
 volumes:
   llm_proxy_local_data:

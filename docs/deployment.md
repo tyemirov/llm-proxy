@@ -66,8 +66,8 @@ make test-management-auth-blackbox
 The target builds the TAuth version pinned in `go.mod` and the current
 llm-proxy binary, starts both on disposable local ports, and opens the real
 static management app in Playwright. A Google Identity test adapter activates
-the visible MPR UI control and maps its provider exchange to TAuth's seeded
-password fixture via the same-origin frontend proxy. TAuth issues the configured
+the visible MPR UI control and maps its provider exchange to a TAuth password
+account that the test stack creates, via the same-origin frontend proxy. TAuth issues the configured
 HttpOnly access and refresh cookies, and MPR UI drives the authenticated
 lifecycle and documented redirect without an application-owned auth script or
 manual auth event. The test proves the
@@ -89,7 +89,7 @@ and returns TAuth plus the management API to anonymous responses. The MPR UI
 application assets are loaded through their literal `@latest` CDN contract;
 MPR UI's shell and lifecycle, TAuth's session/refresh/logout routes, and the
 management API routes are exercised as real boundaries. Only the external
-Google provider exchange is replaced by the local seeded-credential adapter.
+Google provider exchange is replaced by the local password adapter.
 
 Normal navigation, page refreshes, and access-cookie expiration do not sign the
 user out. MPR UI silently restores the TAuth session while its rotating refresh

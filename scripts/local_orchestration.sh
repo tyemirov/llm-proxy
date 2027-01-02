@@ -81,7 +81,7 @@ local_orchestration_ensure_generated_value() {
 
   configured_value="$(local_orchestration_environment_value "${source_environment_path}" "${variable_name}")"
   [[ -n "${configured_value}" ]] || {
-    echo "error: ${source_environment_path} must define ${variable_name}" >&2
+    echo "error: ${source_environment_path} must define ${variable_name}; set ${placeholder_value} to generate it" >&2
     return 1
   }
   if [[ "${configured_value}" != "${placeholder_value}" ]]; then
@@ -165,6 +165,9 @@ local_orchestration_prepare_environment() {
   chmod 600 "${source_environment_path}"
   local_orchestration_ensure_generated_value "${source_environment_path}" "LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY" "__GENERATE_ON_FIRST_MAKE_UP__" "48"
   local_orchestration_ensure_generated_value "${source_environment_path}" "LLM_PROXY_MANAGEMENT_PROVIDER_KEY_ENCRYPTION_KEY" "__GENERATE_ON_FIRST_MAKE_UP__" "32"
+  local_orchestration_ensure_generated_value "${source_environment_path}" "TAUTH_TENANT_ENCRYPTION_KEY" "__GENERATE_ON_FIRST_MAKE_UP__" "32"
+  local_orchestration_ensure_generated_value "${source_environment_path}" "TAUTH_CONSOLE_JWT_SIGNING_KEY" "__GENERATE_ON_FIRST_MAKE_UP__" "48"
+  local_orchestration_ensure_generated_value "${source_environment_path}" "TAUTH_CONSOLE_OWNER_PASSWORD" "__GENERATE_ON_FIRST_MAKE_UP__" "32"
 
   local_orchestration_write_scoped_environment "${source_environment_path}" "${scoped_frontend_environment_path}" \
     "GHTTP_SERVE_PORT" \
@@ -193,12 +196,9 @@ local_orchestration_prepare_environment() {
   local_orchestration_write_scoped_environment "${source_environment_path}" "${scoped_tauth_environment_path}" \
     "TAUTH_OAUTH_ES256_PRIVATE_KEY_BASE64" \
     "LLM_PROXY_MANAGEMENT_PROXY_ORIGIN" \
-    "TAUTH_CONFIG_FILE" \
-    "TAUTH_LISTEN_ADDR" \
-    "TAUTH_DATABASE_URL" \
-    "TAUTH_ENABLE_CORS" \
-    "TAUTH_CORS_EXCEPTION_1" \
-    "TAUTH_ALLOW_INSECURE_HTTP" \
+    "TAUTH_TENANT_ENCRYPTION_KEY" \
+    "TAUTH_CONSOLE_JWT_SIGNING_KEY" \
+    "TAUTH_CONSOLE_OWNER_PASSWORD" \
     "LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN" \
     "LLM_PROXY_MANAGEMENT_TAUTH_TENANT_ID" \
     "LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID" \

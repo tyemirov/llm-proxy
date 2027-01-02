@@ -31,7 +31,7 @@ const (
 	operationalHelpTimeout                          = 5 * time.Second
 	operationalOrchestrationTimeout                 = 30 * time.Second
 	operationalHelpWaitDelay                        = time.Second
-	operationalScopedEnvironmentMaximumAWKProcesses = 7
+	operationalScopedEnvironmentMaximumAWKProcesses = 13
 	constrainedPipeHelpCommand                      = `ulimit -p 1 2>/dev/null || true
 exec "$@"`
 )
@@ -528,6 +528,8 @@ func TestOperationalMakeUpStartsLocalWebOrchestration(testingInstance *testing.T
 		filepath.Join(operationalScriptsDirectory, "render_nonpayment_config.py"),
 		filepath.Join("configs", "config.yml"),
 		filepath.Join("configs", "tauth.local.yml"),
+		filepath.Join("configs", "tauth.console.local.yml"),
+		filepath.Join("configs", "tauth.tenant.local.json"),
 	} {
 		copyOperationalFile(testingInstance, filepath.Join(repositoryRoot, relativePath), filepath.Join(fixtureRoot, relativePath))
 	}
@@ -757,6 +759,9 @@ exec "${REAL_AWK_PATH:?}" "$@"
 		"GHTTP_SERVE_DIRECTORY=/app/site",
 		"LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY=generated-local-value",
 		"LLM_PROXY_MANAGEMENT_PROVIDER_KEY_ENCRYPTION_KEY=generated-local-value",
+		"TAUTH_TENANT_ENCRYPTION_KEY=generated-local-value",
+		"TAUTH_CONSOLE_JWT_SIGNING_KEY=generated-local-value",
+		"TAUTH_CONSOLE_OWNER_PASSWORD=generated-local-value",
 	} {
 		if !strings.Contains(string(localEnvironment), expectedFragment) {
 			testingInstance.Fatalf("local environment omitted %q: %s", expectedFragment, localEnvironment)
@@ -794,12 +799,9 @@ exec "${REAL_AWK_PATH:?}" "$@"
 	assertOperationalEnvironmentKeys(testingInstance, filepath.Join(fixtureRoot, "configs", ".env.tauth.local"), []string{
 		"TAUTH_OAUTH_ES256_PRIVATE_KEY_BASE64",
 		"LLM_PROXY_MANAGEMENT_PROXY_ORIGIN",
-		"TAUTH_CONFIG_FILE",
-		"TAUTH_LISTEN_ADDR",
-		"TAUTH_DATABASE_URL",
-		"TAUTH_ENABLE_CORS",
-		"TAUTH_CORS_EXCEPTION_1",
-		"TAUTH_ALLOW_INSECURE_HTTP",
+		"TAUTH_TENANT_ENCRYPTION_KEY",
+		"TAUTH_CONSOLE_JWT_SIGNING_KEY",
+		"TAUTH_CONSOLE_OWNER_PASSWORD",
 		"LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN",
 		"LLM_PROXY_MANAGEMENT_TAUTH_TENANT_ID",
 		"LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID",
@@ -872,16 +874,32 @@ exec "${REAL_AWK_PATH:?}" "$@"
 				"./configs/providers.yml:/app/configs/providers.yml:ro",
 				"GHTTP_SERVE_DIRECTORY: \"/app/docs\"",
 				"./docs:/app/docs:ro",
+				"console-bootstrap --tenant-file /config/tauth.console.local.yml",
+				"/app/scripts/local_tauth_tenant.mjs",
+				"./configs/tauth.tenant.local.json:/app/configs/tauth.tenant.local.json:ro",
 			},
 		},
 		{
 			path: filepath.Join(fixtureRoot, "configs", "tauth.local.yml"),
 			expectedFragments: []string{
 				"enable_tenant_header_override: true",
-				"id: \"${LLM_PROXY_MANAGEMENT_TAUTH_TENANT_ID}\"",
-				"jwt_signing_key: \"${LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY}\"",
-				"session_cookie_name: \"${LLM_PROXY_MANAGEMENT_SESSION_COOKIE_NAME}\"",
-				"refresh_cookie_name: \"${LLM_PROXY_LOCAL_TAUTH_REFRESH_COOKIE_NAME}\"",
+				"tenant_encryption_key: \"${TAUTH_TENANT_ENCRYPTION_KEY}\"",
+			},
+		},
+		{
+			path: filepath.Join(fixtureRoot, "configs", "tauth.console.local.yml"),
+			expectedFragments: []string{
+				"id: tauth-console",
+				"jwt_signing_key: \"${TAUTH_CONSOLE_JWT_SIGNING_KEY}\"",
+			},
+		},
+		{
+			path: filepath.Join(fixtureRoot, "configs", "tauth.tenant.local.json"),
+			expectedFragments: []string{
+				"\"id\": \"${LLM_PROXY_MANAGEMENT_TAUTH_TENANT_ID}\"",
+				"\"value\": \"${LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY}\"",
+				"\"session_name\": \"${LLM_PROXY_MANAGEMENT_SESSION_COOKIE_NAME}\"",
+				"\"refresh_name\": \"${LLM_PROXY_LOCAL_TAUTH_REFRESH_COOKIE_NAME}\"",
 			},
 		},
 		{
@@ -3755,12 +3773,9 @@ LLM_PROXY_MANAGEMENT_API_ORIGIN=http://localhost:8080
 LLM_PROXY_MANAGEMENT_PROXY_ORIGIN=http://localhost:8080
 LLM_PROXY_QUALIFICATION_BUDGET=null
 TAUTH_OAUTH_ES256_PRIVATE_KEY_BASE64=local-fixture-oauth-key
-TAUTH_CONFIG_FILE=/config/tauth.local.yml
-TAUTH_LISTEN_ADDR=:8080
-TAUTH_DATABASE_URL=sqlite:///data/tauth.sqlite
-TAUTH_ENABLE_CORS=true
-TAUTH_CORS_EXCEPTION_1=https://accounts.google.com
-TAUTH_ALLOW_INSECURE_HTTP=true
+TAUTH_TENANT_ENCRYPTION_KEY=__GENERATE_ON_FIRST_MAKE_UP__
+TAUTH_CONSOLE_JWT_SIGNING_KEY=__GENERATE_ON_FIRST_MAKE_UP__
+TAUTH_CONSOLE_OWNER_PASSWORD=__GENERATE_ON_FIRST_MAKE_UP__
 LLM_PROXY_LOCAL_TAUTH_REFRESH_COOKIE_NAME=app_refresh_llm_proxy_test
 GHTTP_SERVE_PORT=4179
 GHTTP_SERVE_DIRECTORY=/app/site

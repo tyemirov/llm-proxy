@@ -3328,7 +3328,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
-- [ ] [I395] (P2) Run local and browser TAuth from the current tenant contract.
+- [!] [I395] (P2) Run local and browser TAuth from the current tenant contract.
   Current TAuth servers reject tenant YAML. They create tenants through the management API. `configs/tauth.local.yml` still declares a tenant.
   Evidence (2027-01-01): TAuth commit `e470d0a` stops with `service configuration accepts no tenant YAML` when it reads the file that the browser tests make from this template. `docker-compose.local.yml` gives the template to `ghcr.io/tyemirov/tauth:latest`. That start was not tested.
   B449 pins the server of the browser tests to `v1.2.7`, which is the version that they used before.
@@ -3338,6 +3338,10 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Validation:
   - The management and MCP OAuth browser tests pass with a current TAuth server.
   - `make up` starts the local stack and its checks pass.
+  Progress (2027-01-01): Compose and the browser tests create the tenant through the management API, and the server pin is removed. The browser tests use the TAuth version in `go.mod`.
+  Evidence (2027-01-01): TAuth `v2.2.52` (commit `e470d0a`) returns `422 management.contribution_invalid` for this tenant. Its contribution check accepts only HTTPS OAuth resources, but the local resource is `http://localhost:8080/mcp`. TAuth applies its rule for loopback origins only after that check.
+  With a local TAuth build that applies the loopback rule first, all browser tests and the local stack checks pass.
+  Blocked: TAuth must accept HTTP loopback URLs in a contribution with loopback origins, and publish that version in the `latest` image. Then update the TAuth version in `go.mod` and repeat the validation.
 
 - [x] [I394] (P2) Pass the upstream HTTP client to each router explicitly.
   Goal:

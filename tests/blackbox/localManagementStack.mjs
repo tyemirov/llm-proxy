@@ -1,32 +1,32 @@
 // @ts-check
 import * as yaml from "js-yaml";
 import { spawn } from "node:child_process";
-import { generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createPasswordAccount, localConsole, provisionTenant, resolvePlaceholders, signInOwner, startVerificationInbox } from "../../scripts/local_tauth_tenant.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const siteRoot = path.join(repoRoot, "site");
 const protocolRoot = path.join(repoRoot, "tests/testdata/protocol");
 const tAuthModulePath = "github.com/tyemirov/tauth";
 const tAuthModulePackage = `${tAuthModulePath}/cmd/server`;
-// This is the last v1 server release. Later servers reject the tenant YAML in configs/tauth.local.yml.
-// go.mod selects the validator packages separately.
-const tAuthServerVersion = "v1.2.7";
 const localHost = "localhost";
+const inboxHost = "127.0.0.1";
 const sessionCookieName = "app_session_llm_proxy";
 const refreshCookieName = "app_refresh_llm_proxy";
 const tenantID = "llm-proxy";
 const operatorEmail = "operator@example.com";
 const secondOperatorEmail = "second-operator@example.com";
 const operatorPassword = "llm-proxy-local-password";
-const operatorPasswordHash = "$2y$10$1C96ZZ4ykZDQ6QXBoeDi8ONWnf2U7kf5eyY4P2Dm8ntJzBWIsdRS.";
 const jwtSigningKey = "llm-proxy-local-blackbox-signing-key-2026-07-13";
+const googleClientID = "local-blackbox.apps.googleusercontent.com";
 const providerKeyEncryptionKey = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
+const tAuthConsoleOwner = Object.freeze({ email: "owner@tauth-console.invalid", password: "llm-proxy-blackbox-owner", displayName: "Black-box owner" });
 const startupTimeoutMilliseconds = 30000;
 const processExitTimeoutMilliseconds = 5000;
 
@@ -58,6 +58,7 @@ export async function startLocalManagementStack(authRouting = "frontend", {admin
   const serviceProcesses = [];
   const portLeases = [];
   let frontendServer;
+  let inbox;
 
   try {
     await buildTAuthBinary(tAuthBinaryPath, temporaryDirectory);
@@ -77,9 +78,10 @@ export async function startLocalManagementStack(authRouting = "frontend", {admin
     frontend.setManagementAPIOrigin(llmProxyOrigin);
     frontend.setTAuthOrigin(tAuthOrigin);
 
+    inbox = await startVerificationInbox({ host: inboxHost, port: 0 });
     const tAuthConfigPath = path.join(temporaryDirectory, "tauth-config.yaml");
-    const oauthKey = Buffer.from(generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ type: "pkcs8", format: "pem" })).toString("base64");
-    await writeFile(tAuthConfigPath, await tAuthConfig(tAuthPort, frontendOrigin, llmProxyOrigin, oauthKey), { mode: 0o600 });
+    await writeFile(tAuthConfigPath, await tAuthServiceConfig(tAuthPort, inbox.port, temporaryDirectory), { mode: 0o600 });
+    const tAuthEnvironment = tAuthEnvironmentValues(frontendOrigin, llmProxyOrigin);
 
     const protocolConfig = await readFile(path.join(protocolRoot, "config.yml"), "utf8");
     let llmProxyConfig = protocolConfig.replace("  port: 8080\n", `  port: ${llmProxyPort}\n`);
@@ -119,6 +121,10 @@ export async function startLocalManagementStack(authRouting = "frontend", {admin
     }
     speechProvider.transports[0].endpoint.setting_field = "speech_endpoint";
     speechProvider.transports[0].components.authentication.field = "speech_bearer";
+    // Only the Dictator provider accepts Higgs control tokens.
+    for (const control of speechProvider.offerings.flatMap(offering => offering.controls ?? [])) {
+      if (control.id === "text_format") control.values = ["plain"];
+    }
     // A second provider can choose its own public identifier for the same native engine.
     transcription.model = speechModel.id;
     speechCatalog.models.push(speechModel);
@@ -156,14 +162,36 @@ export async function startLocalManagementStack(authRouting = "frontend", {admin
     await writeFile(llmProxyConfigPath, llmProxyConfig, { mode: 0o600 });
     await writeFile(path.join(temporaryDirectory, "providers.yml"), yaml.dump(speechCatalog), { mode: 0o600 });
 
+    await runCommand(
+      tAuthBinaryPath,
+      ["--config", tAuthConfigPath, "console-bootstrap", "--tenant-file", path.join(repoRoot, "configs/tauth.console.local.yml")],
+      repoRoot,
+      tAuthEnvironment,
+    );
     await tAuthLease.release();
-    const tAuthProcess = startService("tauth", tAuthBinaryPath, ["--config", tAuthConfigPath]);
+    const tAuthProcess = startService("tauth", tAuthBinaryPath, ["--config", tAuthConfigPath], tAuthEnvironment);
     serviceProcesses.push(tAuthProcess);
     await waitForHTTP(`${tAuthOrigin}/auth/session`, {
-      Origin: frontendOrigin,
+      Origin: localConsole.origin,
       "X-Requested-With": "XMLHttpRequest",
-      "X-TAuth-Tenant": tenantID,
+      "X-TAuth-Tenant": localConsole.tenantID,
     }, tAuthProcess);
+    const ownerHeaders = await signInOwner({ tauthOrigin: tAuthOrigin, owner: tAuthConsoleOwner, inbox });
+    const configureTAuthTenant = async (displayName) => provisionTenant({
+      tauthOrigin: tAuthOrigin,
+      ownerHeaders,
+      contribution: await tAuthTenantContribution(frontendOrigin, tAuthEnvironment, displayName),
+    });
+    await configureTAuthTenant("LLM Proxy");
+    const operatorAvatarURL = `${frontendOrigin}/assets/llm-proxy/img/llm-proxy-icon.svg`;
+    for (const [email, displayName] of [[operatorEmail, "Local Operator"], [secondOperatorEmail, "Second Local Operator"]]) {
+      await createPasswordAccount({
+        tauthOrigin: tAuthOrigin,
+        tenant: { tenantID, origin: frontendOrigin },
+        account: { email, password: operatorPassword, displayName, avatarURL: operatorAvatarURL },
+        inbox,
+      });
+    }
 
     await llmProxyLease.release();
     const llmProxyProcess = startService(
@@ -181,12 +209,13 @@ export async function startLocalManagementStack(authRouting = "frontend", {admin
       tAuthOrigin: authRouting === "frontend" ? frontendOrigin : tAuthOrigin,
       llmProxyOrigin,
       serviceOutput: () => llmProxyProcess.output.value(),
+      configureTAuthTenant,
       async stop() {
-        await stopStack(frontendServer, serviceProcesses, temporaryDirectory, portLeases);
+        await stopStack(frontendServer, serviceProcesses, temporaryDirectory, portLeases, inbox);
       },
     };
   } catch (error) {
-    await stopStack(frontendServer, serviceProcesses, temporaryDirectory, portLeases);
+    await stopStack(frontendServer, serviceProcesses, temporaryDirectory, portLeases, inbox);
     throw error;
   }
 }
@@ -197,9 +226,10 @@ async function buildBinary(outputPath, packagePath) {
 
 async function buildTAuthBinary(outputPath, temporaryDirectory) {
   const installDirectory = path.join(temporaryDirectory, "tauth-install");
+  const version = (await runCommand("go", ["list", "-m", "-f", "{{.Version}}", tAuthModulePath], repoRoot)).trim();
   await runCommand(
     "go",
-    ["install", `${tAuthModulePackage}@${tAuthServerVersion}`],
+    ["install", `${tAuthModulePackage}@${version}`],
     repoRoot,
     { ...process.env, GOBIN: installDirectory },
   );
@@ -412,48 +442,59 @@ async function proxyFrontendRequest(request, response, upstreamOrigin) {
   });
 }
 
-async function tAuthConfig(port, frontendOrigin, llmProxyOrigin, oauthKey) {
-  const config = yaml.load(`server:
-  listen_addr: ":${port}"
-  database_url: ""
-  enable_cors: true
-  cors_allowed_origins:
-    - "${frontendOrigin}"
-  cors_allowed_origin_exceptions: []
-  enable_tenant_header_override: true
-
-tenants:
-  - id: "${tenantID}"
-    display_name: "LLM Proxy"
-    tenant_origins:
-      - "${frontendOrigin}"
-    password_auth:
-      enabled: true
-      users:
-        - email: "${operatorEmail}"
-          display_name: "Local Operator"
-          avatar_url: "${frontendOrigin}/assets/llm-proxy/img/llm-proxy-icon.svg"
-          password_hash: "${operatorPasswordHash}"
-        - email: "${secondOperatorEmail}"
-          display_name: "Second Local Operator"
-          avatar_url: "${frontendOrigin}/assets/llm-proxy/img/llm-proxy-icon.svg"
-          password_hash: "${operatorPasswordHash}"
-    jwt_signing_key: "${jwtSigningKey}"
-    cookie_domain: ""
-    session_cookie_name: "${sessionCookieName}"
-    refresh_cookie_name: "${refreshCookieName}"
-    session_ttl: "30m"
-    refresh_ttl: "720h"
-    nonce_ttl: "5m"
-    allow_insecure_http: true
-`);
-  const template = await readFile(path.join(repoRoot, "configs/tauth.local.yml"), "utf8");
-  const replacements = { LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN: frontendOrigin, LLM_PROXY_MANAGEMENT_PROXY_ORIGIN: llmProxyOrigin, TAUTH_OAUTH_ES256_PRIVATE_KEY_BASE64: oauthKey };
-  const local = yaml.load(template.replace(/\$\{([^}]+)\}/g, (match, key) => replacements[key] ?? match));
-  config.oauth = local.oauth;
-  config.tenants[0].oauth = local.tenants[0].oauth;
-  config.tenants[0].oauth.clients = [{ id: "local-mcp-client", display_name: "Local MCP Client", application_type: "native", redirect_uris: [`${frontendOrigin}/oauth/callback`], grants: [{resource: config.tenants[0].oauth.resources[0].identifier, scopes: ["llm-proxy:use"]}] }];
+async function tAuthServiceConfig(port, inboxPort, temporaryDirectory) {
+  const config = yaml.load(await readFile(path.join(repoRoot, "configs/tauth.local.yml"), "utf8"));
+  config.server.listen_addr = `:${port}`;
+  config.server.database_url = `sqlite://${path.join(temporaryDirectory, "tauth.db")}`;
+  config.email_delivery.server_address = `${inboxHost}:${inboxPort}`;
   return yaml.dump(config);
+}
+
+function tAuthEnvironmentValues(frontendOrigin, llmProxyOrigin) {
+  const oauthKey = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ type: "pkcs8", format: "pem" });
+  return {
+    ...process.env,
+    TAUTH_TENANT_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+    TAUTH_CONSOLE_JWT_SIGNING_KEY: randomBytes(32).toString("hex"),
+    TAUTH_OAUTH_ES256_PRIVATE_KEY_BASE64: Buffer.from(oauthKey).toString("base64"),
+    LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN: frontendOrigin,
+    LLM_PROXY_MANAGEMENT_PROXY_ORIGIN: llmProxyOrigin,
+    LLM_PROXY_MANAGEMENT_TAUTH_TENANT_ID: tenantID,
+    LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID: googleClientID,
+    LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY: jwtSigningKey,
+    LLM_PROXY_MANAGEMENT_SESSION_COOKIE_NAME: sessionCookieName,
+    LLM_PROXY_LOCAL_TAUTH_REFRESH_COOKIE_NAME: refreshCookieName,
+  };
+}
+
+// The browser tests add password accounts and one native OAuth client to the local tenant.
+async function tAuthTenantContribution(frontendOrigin, environment, displayName) {
+  const template = JSON.parse(await readFile(path.join(repoRoot, "configs/tauth.tenant.local.json"), "utf8"));
+  const contribution = resolvePlaceholders(template, environment);
+  const { tenant } = contribution.desired;
+  tenant.display_name = displayName;
+  tenant.password_auth = { enabled: true };
+  tenant.account_management = {
+    enabled: true,
+    password_signup: { enabled: true },
+    email_verification_ttl: "30m",
+    email_delivery: {
+      api_key: { resource: "private", output: "email-delivery-api-key" },
+      email_verification_url: `${frontendOrigin}/verify-email`,
+      password_reset_url: `${frontendOrigin}/reset-password`,
+      password_link_url: `${frontendOrigin}/link-password`,
+    },
+    password_reset_ttl: "15m",
+  };
+  contribution.outputs["email-delivery-api-key"] = { value: "local-only" };
+  tenant.oauth.clients = [{
+    id: "local-mcp-client",
+    display_name: "Local MCP Client",
+    application_type: "native",
+    redirect_uris: [`${frontendOrigin}/oauth/callback`],
+    grants: [{ resource: tenant.oauth.resources[0].identifier, scopes: ["llm-proxy:use"] }],
+  }];
+  return contribution;
 }
 
 function llmProxyEnvironment(frontendOrigin, tAuthOrigin, llmProxyOrigin, temporaryDirectory) {
@@ -467,7 +508,7 @@ function llmProxyEnvironment(frontendOrigin, tAuthOrigin, llmProxyOrigin, tempor
     LLM_PROXY_MANAGEMENT_ADMIN_EMAILS: "[]",
     LLM_PROXY_MANAGEMENT_TAUTH_URL: tAuthOrigin,
     LLM_PROXY_MANAGEMENT_TAUTH_TENANT_ID: tenantID,
-    LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID: "local-blackbox.apps.googleusercontent.com",
+    LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID: googleClientID,
     LLM_PROXY_MANAGEMENT_TAUTH_LOGIN_PATH: "/auth/google",
     LLM_PROXY_MANAGEMENT_TAUTH_LOGOUT_PATH: "/auth/logout",
     LLM_PROXY_MANAGEMENT_TAUTH_NONCE_PATH: "/auth/nonce",
@@ -482,7 +523,7 @@ function llmProxyEnvironment(frontendOrigin, tAuthOrigin, llmProxyOrigin, tempor
   };
 }
 
-async function stopStack(frontendServer, serviceProcesses, temporaryDirectory, portLeases) {
+async function stopStack(frontendServer, serviceProcesses, temporaryDirectory, portLeases, inbox) {
   const leaseResults = await Promise.allSettled(portLeases.map(lease => lease.release()));
   if (frontendServer) {
     await closeHTTPServer(frontendServer);
@@ -490,6 +531,7 @@ async function stopStack(frontendServer, serviceProcesses, temporaryDirectory, p
   for (const serviceProcess of [...serviceProcesses].reverse()) {
     await stopService(serviceProcess);
   }
+  if (inbox) await inbox.close();
   await rm(temporaryDirectory, { force: true, recursive: true });
   const failedLease = leaseResults.find(result => result.status === "rejected");
   if (failedLease) throw failedLease.reason;

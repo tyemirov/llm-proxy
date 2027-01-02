@@ -13,6 +13,7 @@ const files = [
   "scripts/generate_public_site_shell.mjs",
   "scripts/render_public_site.mjs",
   "scripts/generate_seo_resources.mjs",
+  "scripts/local_tauth_tenant.mjs",
   "scripts/public_site_shell.mjs",
   "tests/blackbox/localManagementStack.mjs",
 ];

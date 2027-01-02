@@ -14,11 +14,17 @@ The tracked `configs/.env.sample` file documents direct runtime fields.
 
 Both files contain deliberately unrealistic values. Never copy or source them
 as runtime configuration. `make up` fails before contacting Docker when the
-private file is absent. When the real file uses the explicit
-`__GENERATE_ON_FIRST_MAKE_UP__` marker for its local TAuth signing key or
-provider-key encryption key, `make up` generates that value once. It then
-writes ignored, service-scoped environment projections for ghttp, llm-proxy,
-and TAuth.
+private file is absent. These fields accept the explicit
+`__GENERATE_ON_FIRST_MAKE_UP__` marker, and `make up` generates each marked value once:
+
+- `LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY`
+- `LLM_PROXY_MANAGEMENT_PROVIDER_KEY_ENCRYPTION_KEY`
+- `TAUTH_TENANT_ENCRYPTION_KEY`
+- `TAUTH_CONSOLE_JWT_SIGNING_KEY`
+- `TAUTH_CONSOLE_OWNER_PASSWORD`
+
+`make up` then writes ignored, service-scoped environment projections for ghttp,
+llm-proxy, and TAuth.
 
 Run the local services:
 
@@ -32,6 +38,25 @@ Stop the stack with `Ctrl-C`, or run this command from another terminal:
 ```sh
 make down
 ```
+
+### Local TAuth tenant
+
+TAuth keeps its tenants in its database. `make up` prepares them in this order:
+
+1. `tauth-console` stores the reserved console tenant from `configs/tauth.console.local.yml` in a new database.
+2. `tauth` starts with the service settings in `configs/tauth.local.yml`.
+3. `tauth-tenant` runs `scripts/local_tauth_tenant.mjs`. It signs in as the console owner, then creates, configures, and activates the tenant from `configs/tauth.tenant.local.json` through the TAuth management API. It revokes its provisioning credential before it stops.
+
+The next `make up` keeps an unchanged tenant and activates a changed one.
+TAuth rejects a new signing key or new cookie names for an active tenant.
+Keep `LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY` and the cookie names while you keep the database.
+Also keep the three generated `TAUTH_*` values, because TAuth cannot read the database with a different encryption key.
+
+An environment file from before this contract needs the three generated `TAUTH_*` fields.
+Set each one to the marker. Remove `TAUTH_CONFIG_FILE`, `TAUTH_LISTEN_ADDR`, `TAUTH_DATABASE_URL`, `TAUTH_ENABLE_CORS`, `TAUTH_CORS_EXCEPTION_1`, and `TAUTH_ALLOW_INSECURE_HTTP`, which have no effect.
+TAuth uses the new file `/data/tauth.db` in the local data volume and leaves an earlier database file unchanged. Local users sign in again and receive new TAuth user IDs, so they do not see the local management data of their earlier IDs.
+
+### Service inputs
 
 ghttp receives only its `GHTTP_*` inputs. TAuth receives only its server and
 tenant inputs, including the signing key it shares with the API. Only llm-proxy
@@ -77,7 +102,7 @@ an ordinary reload reads one current set of mounted HTML, CSS, and ES modules
 instead of combining files cached from different working-tree states.
 
 Compose first completes image pulls/builds and reports all four services
-running through `docker compose up --wait`; only then does the bounded HTTP
+running, and the one-shot services complete, through `docker compose up --wait`; only then does the bounded HTTP
 readiness budget begin. Readiness proves static content (`200`), the canonical
 OpenAPI mount (`200`), the ghttp-served runtime config (`200`), the
 unauthenticated API boundary (`403`), the same-origin TAuth session (`204`) and

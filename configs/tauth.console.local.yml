@@ -1,0 +1,22 @@
+# The reserved TAuth console owns the local tenant. No browser opens it, so its origin and Google client are synthetic.
+id: tauth-console
+display_name: "LLM Proxy local console"
+tenant_origins: ["https://tauth-console.invalid"]
+google_web_client_id: "llm-proxy-local-console.apps.googleusercontent.com"
+jwt_signing_key: "${TAUTH_CONSOLE_JWT_SIGNING_KEY}"
+session_cookie_name: tauth_console_session
+refresh_cookie_name: tauth_console_refresh
+session_ttl: 15m
+refresh_ttl: 720h
+allow_insecure_http: true
+password_auth:
+  enabled: true
+account_management:
+  enabled: true
+  password_signup:
+    enabled: true
+  email_delivery:
+    api_key: "local-only"
+    email_verification_url: "https://tauth-console.invalid/app/verify"
+    password_reset_url: "https://tauth-console.invalid/app/reset"
+    password_link_url: "https://tauth-console.invalid/app/link"

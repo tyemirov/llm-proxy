@@ -1,0 +1,47 @@
+{
+  "owner": "llm-proxy",
+  "id": "authentication",
+  "kind": "tauth_tenant",
+  "desired": {
+    "kind": "tauth_tenant",
+    "id": "authentication",
+    "capability": "tauth.tenants",
+    "version": 1,
+    "tenant": {
+      "id": "${LLM_PROXY_MANAGEMENT_TAUTH_TENANT_ID}",
+      "display_name": "LLM Proxy local",
+      "origins": ["${LLM_PROXY_MANAGEMENT_PUBLIC_ORIGIN}"],
+      "google_web_client_id": {"resource": "private", "output": "google-web-client-id"},
+      "jwt_signing_key": {"resource": "private", "output": "jwt-signing-key"},
+      "cookie": {
+        "domain": "",
+        "session_name": "${LLM_PROXY_MANAGEMENT_SESSION_COOKIE_NAME}",
+        "refresh_name": "${LLM_PROXY_LOCAL_TAUTH_REFRESH_COOKIE_NAME}"
+      },
+      "oauth": {
+        "access_token_ttl": "5m",
+        "refresh_token_ttl": "720h",
+        "consent_ttl": "720h",
+        "allow_client_metadata_documents": true,
+        "resources": [
+          {
+            "identifier": "${LLM_PROXY_MANAGEMENT_PROXY_ORIGIN}/mcp",
+            "display_name": "LLM Proxy API",
+            "scopes": [
+              {
+                "identifier": "llm-proxy:use",
+                "display_name": "Use LLM Proxy",
+                "description": "Use owned tenants."
+              }
+            ]
+          }
+        ],
+        "clients": []
+      }
+    }
+  },
+  "outputs": {
+    "google-web-client-id": {"value": "${LLM_PROXY_MANAGEMENT_GOOGLE_CLIENT_ID}"},
+    "jwt-signing-key": {"value": "${LLM_PROXY_MANAGEMENT_JWT_SIGNING_KEY}"}
+  }
+}
