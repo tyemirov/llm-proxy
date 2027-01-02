@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -568,7 +569,8 @@ func (adapter quotedAssetBoundaryAdapter) Validate(ctx context.Context, input Me
 	return result, err
 }
 
-func TestHostedQuoteImageEditPinsExactAssetAndRejectsMetadataLoss(t *testing.T) {
+func newQuotedImageEditFixture(t *testing.T) (quotedFixture, map[string]any, *mediaOperationService, tenantAssetMetadata) {
+	t.Helper()
 	fixture, input, worker := newQuotedImageFixture(t)
 	settings := hostedImageFinancialSettings(t, ModelOperationImageEditing)
 	worker.catalog = settings.catalog
@@ -583,11 +585,49 @@ func TestHostedQuoteImageEditPinsExactAssetAndRejectsMetadataLoss(t *testing.T) 
 	request := input["intent"].(map[string]any)["request"].(map[string]any)
 	request["capability"] = "image.edit"
 	request["input"].(map[string]any)["image_asset_ids"] = []string{asset.AssetID}
+	return fixture, input, worker, asset
+}
+
+func TestHostedQuoteImageEditPinsExactAssetAndRejectsMetadataLoss(t *testing.T) {
+	fixture, input, worker, _ := newQuotedImageEditFixture(t)
+	key := mediaOperationAdapterKey(llmproxycontract.MediaCapabilityImageEdit, "openai", "gpt-image-2")
 	fixture.exchange(t, "POST", "", "edit-asset", input, 201)
 	worker.adapters[key] = quotedAssetBoundaryAdapter{MediaOperationAdapter: worker.adapters[key], after: func() { worker.assets.cleanupError = errors.New("controlled source metadata loss") }}
 	fixture.exchange(t, "POST", "", "edit-metadata-loss", input, 400)
 	if fixture.calls.Load() != 0 {
 		t.Fatal("quote validated by dispatch")
+	}
+}
+
+// A quote reads its source image more than once. The image can reach its
+// retention limit before any of these reads.
+func TestHostedQuoteImageEditRejectsSourceThatExpiresDuringPreparation(t *testing.T) {
+	// quote returns the number of retention reads that one request makes.
+	quote := func(t *testing.T, expiresAtRead int64, want int) int64 {
+		t.Helper()
+		fixture, input, worker, asset := newQuotedImageEditFixture(t)
+		reads := &atomic.Int64{}
+		worker.assets.now = func() time.Time {
+			if read := reads.Add(1); expiresAtRead != 0 && read >= expiresAtRead {
+				return asset.ExpiresAt
+			}
+			return asset.ExpiresAt.Add(-time.Second)
+		}
+		fixture.exchange(t, "POST", "", "edit-expiry", input, want)
+		if fixture.calls.Load() != 0 {
+			t.Fatal("quote dispatched provider work")
+		}
+		return reads.Load()
+	}
+
+	reads := quote(t, 0, http.StatusCreated)
+	if reads < 2 {
+		t.Fatalf("retention reads=%d want at least 2", reads)
+	}
+	for read := int64(1); read <= reads; read++ {
+		t.Run(fmt.Sprintf("read %d of %d", read, reads), func(t *testing.T) {
+			quote(t, read, http.StatusBadRequest)
+		})
 	}
 }
 
