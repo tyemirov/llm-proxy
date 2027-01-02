@@ -242,6 +242,20 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Resolution (2026-12-25): The check sets `GONOPROXY` to `none` for its Go commands. The user's configuration does not change.
   Validation: `make test-go-sdk-package` failed before the change. It passes after the change with this user configuration, and with `GONOPROXY` and `GOPRIVATE` set in the environment.
 
+- [x] [B449] (P1) Return `503` from the MCP endpoint when the TAuth signing keys are unavailable.
+  `POST /mcp` returned `401` with a sign-in challenge for each token that the gateway could not check. During a key outage, clients with valid tokens started a new sign-in, which did not help, and the log had no entry.
+  Evidence (2027-01-01): An HTTP test with a closed key server and a valid token returned `401`.
+  Requirements:
+  - Return `503` without `WWW-Authenticate`, and write one error entry with the cause and without the token.
+  - Keep `401` with the challenge for invalid tokens.
+  - Count these requests outside the authorized and unauthorized ingress limits, and keep a limit.
+  Validation:
+  - HTTP tests cover a closed key server, a malformed token during the outage, and a token with a foreign signature.
+  - An ingress test fills the outage limit, and then uses the complete authorized limit from the same IP.
+  Resolution (2027-01-01): The gateway uses `oauthvalidator.ErrKeySourceUnavailable` from TAuth commit `e470d0a`. TAuth has no later v1 tag, and its v2 tags do not fit its module path. Key outages have their own ingress limit, because no token is verified during the outage. `docs/mcp.md` specifies the contract.
+  The update also changes the TAuth server module, which now rejects tenant YAML. The browser tests pin their server to `v1.2.7`. I395 tracks the current tenant contract.
+  Validation: The outage test and the ingress test failed before the change and pass after it. The MCP, hosted MCP identity, and OpenAPI tests pass.
+
 - [x] [B429] (P1) Report a refused voice list separately from a provider failure.
   `GET /model/v1/voices` returned `502` and `media_voice_provider_error` for every provider failure. A client could not separate a revoked ElevenLabs API key from a short outage. TellTale repeated the read for 30 minutes before it failed a narration.
   A refused read now returns `424` and `media_voice_provider_refused`. ElevenLabs refuses with a `4xx` status other than `408`, `425`, and `429`. Dictator refuses with `UNAUTHENTICATED` or `PERMISSION_DENIED`. Outages, rate limits, and invalid pages still return `502`.
@@ -3313,6 +3327,17 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Blocked: The operator must publish the qualified shared UI assets and complete cache convergence under mpr-ui I009.
 
 ## Improvements
+
+- [ ] [I395] (P2) Run local and browser TAuth from the current tenant contract.
+  Current TAuth servers reject tenant YAML. They create tenants through the management API. `configs/tauth.local.yml` still declares a tenant.
+  Evidence (2027-01-01): TAuth commit `e470d0a` stops with `service configuration accepts no tenant YAML` when it reads the file that the browser tests make from this template. `docker-compose.local.yml` gives the template to `ghcr.io/tyemirov/tauth:latest`. That start was not tested.
+  B449 pins the server of the browser tests to `v1.2.7`, which is the version that they used before.
+  Requirements:
+  - Create the local tenant through the current TAuth contract, in Compose and in the browser tests.
+  - Remove the `v1.2.7` server pin in `tests/blackbox/localManagementStack.mjs`.
+  Validation:
+  - The management and MCP OAuth browser tests pass with a current TAuth server.
+  - `make up` starts the local stack and its checks pass.
 
 - [x] [I394] (P2) Pass the upstream HTTP client to each router explicitly.
   Goal:

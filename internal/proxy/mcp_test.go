@@ -314,6 +314,79 @@ func TestMCPOAuthBoundary(t *testing.T) {
 	}
 }
 
+func TestMCPKeySourceOutage(t *testing.T) {
+	fixture := newMCPFixture(t, nil)
+	validToken := fixture.token(t, "owner", nil)
+	fixture.issuer.Close()
+	post := func(token string) *http.Response {
+		t.Helper()
+		request, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, fixture.server.URL+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{}}`))
+		request.Header.Set("Authorization", "Bearer "+token)
+		response, err := fixture.server.Client().Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		return response
+	}
+
+	outage := post(validToken)
+	if outage.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("key outage status=%d want=503", outage.StatusCode)
+	}
+	if challenges := outage.Header.Values("WWW-Authenticate"); len(challenges) != 0 {
+		t.Fatalf("key outage challenge=%q", challenges)
+	}
+	if cacheControl := outage.Header.Get("Cache-Control"); cacheControl != "no-store" {
+		t.Fatalf("key outage Cache-Control=%q", cacheControl)
+	}
+	// A malformed token is invalid whether or not the keys are available.
+	malformed := post("malformed")
+	if malformed.StatusCode != http.StatusUnauthorized || malformed.Header.Get("WWW-Authenticate") == "" {
+		t.Fatalf("malformed token status=%d headers=%v", malformed.StatusCode, malformed.Header)
+	}
+
+	failures := fixture.logs.FilterLevelExact(zap.ErrorLevel).All()
+	if len(failures) != 1 || failures[0].Message != "MCP authorization keys unavailable" {
+		t.Fatalf("key outage error entries=%+v", failures)
+	}
+	fields := failures[0].ContextMap()
+	if cause, _ := fields["error"].(string); !strings.Contains(cause, oauthvalidator.ErrKeySourceUnavailable.Error()) || !strings.Contains(cause, "/oauth/jwks") {
+		t.Fatalf("key outage cause=%q", cause)
+	}
+	if requestID, _ := fields["request_id"].(string); requestID == "" {
+		t.Fatalf("key outage entry has no request ID: %v", fields)
+	}
+	signature := validToken[strings.LastIndex(validToken, ".")+1:]
+	for _, entry := range fixture.logs.All() {
+		if text := fmt.Sprint(entry.Message, entry.ContextMap()); strings.Contains(text, validToken) || strings.Contains(text, signature) {
+			t.Fatalf("log entry %q contains the token", entry.Message)
+		}
+	}
+}
+
+func TestMCPUnknownSigningKeyIsUnauthorized(t *testing.T) {
+	fixture := newMCPFixture(t, nil)
+	foreignKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture.key = foreignKey
+	request, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, fixture.server.URL+"/mcp", strings.NewReader(`{}`))
+	request.Header.Set("Authorization", "Bearer "+fixture.token(t, "owner", nil))
+	response, err := fixture.server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusUnauthorized || !strings.Contains(response.Header.Get("WWW-Authenticate"), "/.well-known/oauth-protected-resource/mcp") {
+		t.Fatalf("foreign signature status=%d headers=%v", response.StatusCode, response.Header)
+	}
+	if failures := fixture.logs.FilterLevelExact(zap.ErrorLevel).All(); len(failures) != 0 {
+		t.Fatalf("invalid token error entries=%+v", failures)
+	}
+}
+
 func TestMCPDiscoveryTracksManagementChanges(t *testing.T) {
 	fixture := newMCPFixture(t, nil)
 	owner := managementSessionCookie(t, "changing-owner")

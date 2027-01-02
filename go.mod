@@ -17,7 +17,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
 	github.com/subosito/gotenv v1.6.0
-	github.com/tyemirov/tauth v1.2.7
+	github.com/tyemirov/tauth v1.2.8-0.20270102002501-e470d0a84d2e
 	github.com/tyemirov/utils v0.20.0
 	go.uber.org/zap v1.28.0
 	golang.org/x/image v0.46.0

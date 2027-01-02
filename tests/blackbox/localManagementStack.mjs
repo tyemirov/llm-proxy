@@ -14,6 +14,9 @@ const siteRoot = path.join(repoRoot, "site");
 const protocolRoot = path.join(repoRoot, "tests/testdata/protocol");
 const tAuthModulePath = "github.com/tyemirov/tauth";
 const tAuthModulePackage = `${tAuthModulePath}/cmd/server`;
+// This is the last v1 server release. Later servers reject the tenant YAML in configs/tauth.local.yml.
+// go.mod selects the validator packages separately.
+const tAuthServerVersion = "v1.2.7";
 const localHost = "localhost";
 const sessionCookieName = "app_session_llm_proxy";
 const refreshCookieName = "app_refresh_llm_proxy";
@@ -193,16 +196,10 @@ async function buildBinary(outputPath, packagePath) {
 }
 
 async function buildTAuthBinary(outputPath, temporaryDirectory) {
-  const tAuthVersion = (
-    await runCommand("go", ["list", "-m", "-f", "{{.Version}}", tAuthModulePath], repoRoot)
-  ).trim();
-  if (!/^v\d+\.\d+\.\d+$/.test(tAuthVersion)) {
-    throw new Error(`tauth_module_version_invalid: ${tAuthVersion}`);
-  }
   const installDirectory = path.join(temporaryDirectory, "tauth-install");
   await runCommand(
     "go",
-    ["install", `${tAuthModulePackage}@${tAuthVersion}`],
+    ["install", `${tAuthModulePackage}@${tAuthServerVersion}`],
     repoRoot,
     { ...process.env, GOBIN: installDirectory },
   );

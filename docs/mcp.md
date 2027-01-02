@@ -82,7 +82,7 @@ Earlier protocol dates in this support list use Streamable HTTP, without a separ
 
 The production ingress applies independent limits of 90 admitted requests per
 source IP over a rolling 60-second window to MCP connection reads, authorized
-MCP POSTs, and unauthorized MCP POSTs. OAuth metadata reads, `GET /mcp`, and
+MCP POSTs, unauthorized MCP POSTs, and MCP POSTs during a signing key outage. OAuth metadata reads, `GET /mcp`, and
 unsupported methods or child paths share the connection-read limit. The OAuth
 validation result selects the POST limit. Authorized POSTs include protocol
 negotiation, resource and tool discovery, and generation.
@@ -92,6 +92,11 @@ the same IP can continue submitting model work through native, OpenAI-compatible
 and MCP routes within their own limits. Each admitted request releases its
 slot after 60 seconds. Throttled requests retain the existing expiry. An
 exhausted unauthorized POST limit leaves the authorized POST limit available.
+
+The proxy cannot verify a token during a [signing key outage](#signing-key-outage).
+The separate outage limit keeps retries with a valid token out of the authorized
+and unauthorized limits, so the client can use both complete limits after the
+keys return. It also limits requests with invalid tokens during the outage.
 The [deployment guide](deployment.md#ingress-rate-limits) describes public
 ingress throttling for other API routes.
 
@@ -111,6 +116,19 @@ The proxy uses TAuth's `pkg/oauthvalidator` to validate the access token on each
 Validation checks the signature, issuer, subject, exact audience, expiry, and scope.
 The proxy also checks the configured TAuth tenant ID.
 A token with an incorrect scope receives `403`.
+
+### Signing key outage
+
+The validator reads the public signing keys from `/oauth/jwks` on the TAuth origin and caches them.
+When it cannot get a key that it needs, `POST /mcp` returns `503` with an empty body.
+The response has no `WWW-Authenticate` challenge, because the token can be valid and a new sign-in does not help.
+Retry the request with the same token.
+A request without a well-formed bearer token still receives `401` with the challenge.
+
+Each such `503` response writes one error entry, `MCP authorization keys unavailable`, with the request ID and the cause.
+The entry does not contain the token.
+Tokens that use a cached key remain valid until the cached keys expire.
+After a failed read, the validator waits five seconds before the next read, so the outage can last five seconds longer at the proxy.
 
 The grant permits access to every tenant that the account currently owns.
 The proxy checks ownership for each generation and resource read.

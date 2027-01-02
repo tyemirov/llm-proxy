@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func TestMCPIngressPolicy(t *testing.T) {
@@ -392,6 +393,59 @@ func TestMCPIngressUnauthorizedCapacityLeavesAuthenticatedCallsAvailable(t *test
 	}
 	if status := post("198.51.100.2", "fixture"); status != http.StatusOK {
 		t.Fatalf("authenticated POST status=%d after the unauthorized pool filled", status)
+	}
+}
+
+func TestMCPIngressKeyOutageLeavesOtherLimitsAvailable(t *testing.T) {
+	ingress := newTestMCPIngress("127.0.0.0/8", "https://llm-proxy.example", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authorization, _ := r.Context().Value(mcpAuthorizationKey{}).(mcpAuthorization)
+		if authorization.rejectionStatus != 0 {
+			w.WriteHeader(authorization.rejectionStatus)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	keysAvailable := false
+	authorize := ingress.authorize
+	ingress.authorize = func(request *http.Request) mcpAuthorization {
+		if !keysAvailable {
+			return mcpAuthorization{rejectionStatus: http.StatusServiceUnavailable}
+		}
+		return authorize(request)
+	}
+	logCore, logs := observer.New(zap.InfoLevel)
+	ingress.logger = zap.New(logCore).Sugar()
+	send := func(method, token string) int {
+		request := httptest.NewRequest(method, mcpPath, nil)
+		request.RemoteAddr = "127.0.0.1:1234"
+		request.Header.Set("X-Forwarded-For", "198.51.100.1")
+		request.Header.Set("Authorization", "Bearer "+token)
+		response := httptest.NewRecorder()
+		ingress.ServeHTTP(response, request)
+		return response.Code
+	}
+	for range mcpIngressEvents {
+		if status := send(http.MethodPost, "fixture"); status != http.StatusServiceUnavailable {
+			t.Fatalf("key outage POST status=%d", status)
+		}
+	}
+	if status := send(http.MethodPost, "fixture"); status != http.StatusTooManyRequests {
+		t.Fatalf("key outage POST limit status=%d", status)
+	}
+	if entries := logs.All(); len(entries) != 1 || entries[0].ContextMap()["mcp_ingress_class"] != "key_outage" {
+		t.Fatalf("key outage limit entries=%+v", entries)
+	}
+	keysAvailable = true
+	for range mcpIngressEvents {
+		if status := send(http.MethodPost, "fixture"); status != http.StatusOK {
+			t.Fatalf("authorized POST status=%d after the key outage", status)
+		}
+	}
+	if status := send(http.MethodPost, "expired"); status != http.StatusUnauthorized {
+		t.Fatalf("unauthorized POST status=%d after the key outage", status)
+	}
+	if status := send(http.MethodGet, ""); status != http.StatusOK {
+		t.Fatalf("connection read status=%d after the key outage", status)
 	}
 }
 
