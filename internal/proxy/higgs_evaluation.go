@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -73,18 +74,25 @@ func (access higgsEvaluation) canExecute(record mediaOperationRecord, hosted boo
 	return !access.retained[record.OperationID].Withheld && (!access.protects(record) || access.allowed(record.TenantID, hosted))
 }
 
-func (store *mediaOperationStore) canReadOperation(ctx context.Context, record mediaOperationRecord) bool {
+// canReadOperation returns an error only when the store cannot read the current
+// assignment. A rename, a new key or another tenant changes the connection
+// version, so the connection ID alone identifies the owner's connection.
+func (store *mediaOperationStore) canReadOperation(ctx context.Context, record mediaOperationRecord) (bool, error) {
 	if !store.higgs.protects(record) {
-		return true
+		return true, nil
 	}
 	if !store.higgs.canExecute(record, false) {
-		return false
+		return false, nil
 	}
 	// Look up the current account assignment independently of any hosted
 	// authorization carried by a quote or provider request.
 	credential, err := store.credentialReference(ctx, record.TenantID, providerID(record.Provider))
+	if errors.Is(err, errMediaOperationStore) {
+		return false, err
+	}
+	connectionID, _, _ := strings.Cut(credential, ":v")
 	_, hosted := ctx.Value(hostedMediaRequestContextKey{}).(managedJournalRequestRecord)
-	return store.higgs.allowed(record.TenantID, hosted || err != nil || credential != record.CredentialReference)
+	return store.higgs.allowed(record.TenantID, hosted || err != nil || !strings.HasPrefix(record.CredentialReference, connectionID+":v")), nil
 }
 
 func (access higgsEvaluation) scopeProfile(snapshot managedTenantSnapshot, profile *managementTenantProfileResponse) {

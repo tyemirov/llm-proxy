@@ -1,5 +1,5 @@
 // @ts-check
-import { DASHBOARD_VIEWS, MENU_ACTIONS } from '../constants.js?v=20261216i378';
+import { DASHBOARD_VIEWS, MENU_ACTIONS } from '../constants.js?v=20270102f140';
 
 /** @typedef {ReturnType<typeof import('./managementApplicationState.js').createManagementApplicationState> & {
  * openAdminDashboard:()=>Promise<void>,

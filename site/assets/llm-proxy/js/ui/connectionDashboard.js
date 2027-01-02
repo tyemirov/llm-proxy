@@ -1,16 +1,16 @@
 // @ts-check
 
-import * as backend from '../core/backendClient.js?v=20261216i378';
-import {profileFailureMessage} from '../core/managementProfile.js?v=20261216i378';
-import './prepaidBalance.js?v=20261216i378';
+import * as backend from '../core/backendClient.js?v=20270102f140';
+import {profileFailureMessage} from '../core/managementProfile.js?v=20270102f140';
+import './prepaidBalance.js?v=20270102f140';
 
-import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS, TENANT_DEFAULT_LABELS, DEVELOPERS_PATH, API_REFERENCE_PATH, API_KEY_ENVIRONMENT_VARIABLE} from '../constants.js?v=20261216i378';
+import {COPY, PROVIDER_CAPABILITY_LABELS, PROVIDER_RESOURCE_LABELS, CAPABILITY_DOMAINS, TENANT_DEFAULT_LABELS, DEVELOPERS_PATH, API_REFERENCE_PATH, API_KEY_ENVIRONMENT_VARIABLE} from '../constants.js?v=20270102f140';
 
-import {MODEL_TASKS, tenantDashboardOfferings, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20261216i378';
+import {MODEL_TASKS, tenantDashboardOfferings, tasksForOffering, offeringMatchesTasks, reconcileSelectedTasks, toggleSelectedTask, renderTaskIcon, renderTaskDetails, renderTaskPicker} from '../modelTasks.js?v=20270102f140';
 
-import {startAutomaticUpdates, updateManagementData, focusedButtonSelector, restoreButtonFocus} from '../core/automaticUpdates.js?v=20261216i378';
-import {assignedDefaultsNotice, tenantDefaultDomains} from '../core/assignmentDefaults.js?v=20261216i378';
-import {PREPAID_ACCESS_VIEWS, prepaidAccessView} from '../core/billingVisibility.js?v=20261216i378';
+import {startAutomaticUpdates, updateManagementData, focusedButtonSelector, restoreButtonFocus} from '../core/automaticUpdates.js?v=20270102f140';
+import {assignedDefaultsNotice, tenantDefaultDomains} from '../core/assignmentDefaults.js?v=20270102f140';
+import {PREPAID_ACCESS_VIEWS, prepaidAccessView} from '../core/billingVisibility.js?v=20270102f140';
 
 const MCP_PATH = '/mcp';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';

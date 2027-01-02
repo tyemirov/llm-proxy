@@ -264,7 +264,9 @@ An earlier gateway release cannot use the changed database.
 1. Wait until the accepted `qwen3-tts` operations finish, or cancel them.
 2. Stop the gateway and make a backup of its database.
 3. Deploy the Dictator release with Higgs TTS 3.
-4. Deploy the gateway release.
+4. Configure [owner access to Higgs](local-setup.md#owner-access-to-higgs) for the owner's dedicated tenant.
+   Without this grant, Higgs speech and Dictator voice extraction return HTTP 422 for all tenants, and their earlier results return HTTP 404.
+5. Deploy the gateway release.
 
 To go back to the earlier releases, restore the database backup.
 

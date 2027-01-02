@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
+	"gorm.io/gorm"
 )
 
 // Only the isolated billing and native-transport fixtures exercise synthetic
@@ -626,6 +627,60 @@ func TestHiggsEvaluationRetainedBindingPrecedesReplay(t *testing.T) {
 		if _, created, err := fixture.service.create(t.Context(), fixture.tenant, "old-key", fixture.payload()); created || !errors.Is(err, errMediaOperationUnavailable) {
 			t.Errorf("replayed revoked native binding: concurrent=%t err=%v", concurrent, err)
 		}
+	}
+}
+
+func TestHiggsEvaluationAssignmentLookup(t *testing.T) {
+	for _, scenario := range []struct {
+		name           string
+		change         func(*gorm.DB) error
+		read, replay   error
+		readStatusCode int
+	}{
+		{"storage failure", func(database *gorm.DB) error {
+			return database.Callback().Query().Before("gorm:query").Register("reject_assignment_read", func(transaction *gorm.DB) {
+				if transaction.Statement.Table == "managed_tenant_connection_records" {
+					transaction.AddError(errInternalTestDatabase)
+				}
+			})
+		}, errMediaOperationStore, errMediaOperationStore, http.StatusInternalServerError},
+		{"no assignment", func(database *gorm.DB) error {
+			return database.Where(map[string]any{"provider_id": ProviderNameXAI}).Delete(&managedTenantConnectionRecord{}).Error
+		}, errMediaOperationNotFound, errMediaOperationUnavailable, http.StatusNotFound},
+		{"other connection", func(database *gorm.DB) error {
+			return database.Model(&mediaOperationRecord{}).Where(map[string]any{"provider": ProviderNameXAI}).Update("credential_reference", "connection-other:v1").Error
+		}, errMediaOperationNotFound, errMediaOperationUnavailable, http.StatusNotFound},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			fixture := newMediaOperationInternalFixture(t)
+			fixture.service.store.higgs.permits = func(_ string, hosted bool) bool { return !hosted }
+			accepted, _, err := fixture.service.create(t.Context(), fixture.tenant, "owner-key", fixture.payload())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := fixture.database.Model(&accepted).Update("higgs_analysis", true).Error; err != nil {
+				t.Fatal(err)
+			}
+			if _, err := fixture.service.store.publicResponse(t.Context(), accepted.TenantID, accepted.OperationID); err != nil {
+				t.Fatalf("owner read: %v", err)
+			}
+			if err := scenario.change(fixture.database); err != nil {
+				t.Fatal(err)
+			}
+			_, readError := fixture.service.store.publicResponse(t.Context(), accepted.TenantID, accepted.OperationID)
+			if !errors.Is(readError, scenario.read) {
+				t.Errorf("read error=%v, want %v", readError, scenario.read)
+			}
+			response := httptest.NewRecorder()
+			ginContext, _ := gin.CreateTestContext(response)
+			writeMediaOperationError(ginContext, readError)
+			if response.Code != scenario.readStatusCode {
+				t.Errorf("read status=%d, want %d", response.Code, scenario.readStatusCode)
+			}
+			if _, created, err := fixture.service.create(t.Context(), fixture.tenant, "owner-key", fixture.payload()); created || !errors.Is(err, scenario.replay) {
+				t.Errorf("replay created=%t error=%v, want %v", created, err, scenario.replay)
+			}
+		})
 	}
 }
 

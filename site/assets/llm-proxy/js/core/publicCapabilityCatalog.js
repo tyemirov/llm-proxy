@@ -1,6 +1,6 @@
 // @ts-check
 
-import { PROVIDER_RESOURCE_LABELS } from "../constants.js?v=20261216i378";
+import { PROVIDER_RESOURCE_LABELS } from "../constants.js?v=20270102f140";
 
 const PUBLIC_CATALOG_TIMEOUT_MS = 10_000;
 
