@@ -172,6 +172,7 @@ type mcpIngressHandler struct {
 	browserOrigin       string
 	discovery           *mcpIngressQuota
 	unauthorized        *mcpIngressQuota
+	keyOutage           *mcpIngressQuota
 	calls               *mcpIngressQuota
 	logger              *zap.SugaredLogger
 }
@@ -184,6 +185,7 @@ func newMCPIngressHandler(policy mcpIngressPolicy, router http.Handler, authoriz
 		exemptNetworks: policy.exemptNetworks, router: router, authorize: authorize, browserOrigin: browserOrigin,
 		discovery:    newMCPIngressQuota(mcpIngressMaxClients, now),
 		unauthorized: newMCPIngressQuota(mcpIngressMaxClients, now),
+		keyOutage:    newMCPIngressQuota(mcpIngressMaxClients, now),
 		calls:        newMCPIngressQuota(mcpIngressMaxClients, now),
 		logger:       logger,
 	}
@@ -224,9 +226,14 @@ func (handler *mcpIngressHandler) ServeHTTP(response http.ResponseWriter, reques
 	if request.Method == http.MethodPost && (path == mcpPath || path == mcpPath+"/") {
 		authorization := handler.authorize(request)
 		request = request.WithContext(context.WithValue(request.Context(), mcpAuthorizationKey{}, authorization))
-		if authorization.rejectionStatus == 0 {
+		switch authorization.rejectionStatus {
+		case 0:
 			quota, class = handler.calls, "calls"
-		} else {
+		case http.StatusServiceUnavailable:
+			// The token can be valid, so its retries must not use the calls or unauthorized quota.
+			// A separate quota still limits this traffic, because no token is verified during the outage.
+			quota, class = handler.keyOutage, "key_outage"
+		default:
 			quota, class = handler.unauthorized, "unauthorized"
 		}
 	}

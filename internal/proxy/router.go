@@ -235,7 +235,7 @@ func buildProxyApplication(configuration Configuration, structuredLogger *zap.Su
 		registerPaddlePaymentRoutes(router, payments.inbox)
 	}
 	managementService.registerRoutes(router)
-	authorizeMCP, err := registerMCPRoutes(router, configuration, managementService, upstreamProviders, assetStore, mediaOperations)
+	authorizeMCP, err := registerMCPRoutes(router, configuration, managementService, upstreamProviders, assetStore, mediaOperations, structuredLogger)
 	if err != nil {
 		return nil, err
 	}

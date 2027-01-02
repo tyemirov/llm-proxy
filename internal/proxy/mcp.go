@@ -18,7 +18,9 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/tyemirov/llm-proxy/internal/constants"
 	"github.com/tyemirov/tauth/pkg/oauthvalidator"
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
 
@@ -32,6 +34,8 @@ const (
 	mcpGenerateTextTool = "llm_proxy.generate_text"
 	mcpRoutesTemplate   = "llm-proxy://tenants/{tenant_id}/routes"
 	mcpNotFound         = "not_found"
+
+	logEventMCPKeySourceUnavailable = "MCP authorization keys unavailable"
 )
 
 // These revisions share one authenticated, stateless Streamable HTTP endpoint.
@@ -49,6 +53,8 @@ type mcpAuthorizationKey struct{}
 type mcpAuthorization struct {
 	subject         string
 	rejectionStatus int
+	// keySourceError is the cause of a 503 rejection. The token was not checked.
+	keySourceError error
 }
 
 type mcpTenantList struct {
@@ -62,7 +68,7 @@ type mcpResourceMetadata struct {
 	BearerMethodsSupported []string `json:"bearer_methods_supported"`
 }
 
-func registerMCPRoutes(router *gin.Engine, configuration Configuration, service *managementService, upstream *providerRouter, assets *tenantAssetStore, mediaOperations *mediaOperationService) (func(*http.Request) mcpAuthorization, error) {
+func registerMCPRoutes(router *gin.Engine, configuration Configuration, service *managementService, upstream *providerRouter, assets *tenantAssetStore, mediaOperations *mediaOperationService, structuredLogger *zap.SugaredLogger) (func(*http.Request) mcpAuthorization, error) {
 	issuer := configuration.Management.TAuthURL
 	proxyOrigin := configuration.Management.ProxyOrigin
 	audience := proxyOrigin + mcpPath
@@ -76,6 +82,9 @@ func registerMCPRoutes(router *gin.Engine, configuration Configuration, service 
 		claims, validationError := validator.ValidateRequest(request)
 		if errors.Is(validationError, oauthvalidator.ErrInsufficientScope) {
 			return mcpAuthorization{rejectionStatus: http.StatusForbidden}
+		}
+		if errors.Is(validationError, oauthvalidator.ErrKeySourceUnavailable) {
+			return mcpAuthorization{rejectionStatus: http.StatusServiceUnavailable, keySourceError: validationError}
 		}
 		if validationError != nil || claims.TenantID != configuration.Management.TAuthTenantID || len(request.Header.Values("Authorization")) != 1 {
 			return mcpAuthorization{rejectionStatus: http.StatusUnauthorized}
@@ -139,6 +148,12 @@ func registerMCPRoutes(router *gin.Engine, configuration Configuration, service 
 		authorization, classified := c.Request.Context().Value(mcpAuthorizationKey{}).(mcpAuthorization)
 		if !classified {
 			authorization = authorize(c.Request)
+		}
+		if authorization.keySourceError != nil {
+			// A new sign-in does not restore the keys, so the response has no challenge.
+			structuredLogger.Errorw(logEventMCPKeySourceUnavailable, logFieldRequestID, requestIDFromContext(c), constants.LogFieldError, authorization.keySourceError)
+			c.Status(authorization.rejectionStatus)
+			return
 		}
 		if authorization.rejectionStatus != 0 {
 			authenticate := challenge

@@ -161,7 +161,8 @@ paths:
         The 2026 revision uses server/discover and per-request protocol metadata.
         TAuth issues tokens for the full MCP endpoint URL with the llm-proxy:use scope.
         Each request requires a bearer token.
-        The public ingress has separate quotas for authorized and unauthorized MCP POSTs and for discovery reads.
+        The public ingress has separate quotas for authorized and unauthorized MCP POSTs, for MCP POSTs
+        during a signing key outage, and for discovery reads.
         The body must arrive within server.request_timeout_seconds and cannot exceed 32 MiB.
         The server admits the body against the buffered request memory budget before it reads the body.
         When the budget cannot admit the request within two seconds, the server returns HTTP 503 with Retry-After.
@@ -236,8 +237,12 @@ paths:
           description: The requested resource is unavailable because of a server error.
         '503':
           description: >-
-            The buffered request memory budget cannot admit the request. The server rejects it
-            before the body is read.
+            The server rejects the request before the body is read, for one of two reasons.
+            The buffered request memory budget cannot admit the request. This response has
+            Retry-After and the error body.
+            Or the server cannot read the TAuth signing keys, so it cannot check the access token.
+            This response has no body, no Retry-After, and no WWW-Authenticate challenge.
+            Retry with the same token.
           headers:
             Retry-After:
               $ref: '#/components/headers/RequestMemoryRetryAfter'

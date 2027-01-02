@@ -140,7 +140,8 @@ It waits for the upstream response until completion or caller cancellation.
 The `/mcp` and `/.well-known/oauth-protected-resource/mcp` handlers use the
 application's private MCP listener at `llm-proxy-mcp:8081`. The application
 applies independent 90-request, 60-second limits for connection reads,
-authorized MCP POSTs, and unauthorized MCP POSTs. Connection reads include OAuth
+authorized MCP POSTs, unauthorized MCP POSTs, and MCP POSTs during a
+[signing key outage](mcp.md#signing-key-outage). Connection reads include OAuth
 metadata reads, `GET /mcp`, and unsupported methods or child paths. The limits
 count admitted requests. A rejected request retains the original expiry and
 returns `Retry-After`.
@@ -160,6 +161,10 @@ Caddy replaces incoming public forwarding headers before supplying one
 authoritative `X-Forwarded-For` client IP. The exemption check uses that IP.
 Members of the ingress bridge share this forwarding trust boundary.
 OAuth validation and tenant authorization still apply to MCP POST calls.
+
+Configure an alert for the log message `MCP authorization keys unavailable`.
+It means that LLM Proxy cannot read the TAuth signing keys and rejects MCP POSTs
+with `503`.
 
 
 ## Production lifecycle

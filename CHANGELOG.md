@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Fixed `401` responses to valid tokens on the MCP endpoint when the gateway could not read the TAuth signing keys. Clients then started a new sign-in, which did not help, and the log had no entry.
+  `POST /mcp` now returns `503` without a challenge in this case, and the public ingress counts these requests against a separate limit. Invalid tokens still receive `401`.
+  Operator note: configure an alert for the log message `MCP authorization keys unavailable`.
 - Added `error.moderation_categories` to media operations that an image provider blocked. It lists the reported content categories, such as `violence` or `sexual`.
   Upgrade note: earlier Go and Python clients and earlier Swift and Android SDKs reject this field. Update clients that read media operations before you deploy the gateway.
 - Removed the Dictator speech model `silero-ru` and the text format `ssml`. The default Dictator speech model is now `pocket-tts`.

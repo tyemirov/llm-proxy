@@ -20,6 +20,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/tyemirov/llm-proxy/pkg/llmproxycontract"
 	"github.com/tyemirov/tauth/pkg/oauthvalidator"
+	"go.uber.org/zap"
 )
 
 func TestHostedMCPIdentitySharesNativeExecution(t *testing.T) {
@@ -233,7 +234,7 @@ func newHostedMCPIdentityServer(t *testing.T, database *gormManagedTenantDatabas
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := registerMCPRoutes(router, configuration, management, providers, newTenantAssetStore(root, 4096, 60), nil); err != nil {
+	if _, err := registerMCPRoutes(router, configuration, management, providers, newTenantAssetStore(root, 4096, 60), nil, zap.NewNop().Sugar()); err != nil {
 		t.Fatal(err)
 	}
 	server.Start()
