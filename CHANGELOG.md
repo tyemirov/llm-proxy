@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+- Changed the local stack to create its TAuth tenant through the TAuth management API, because current TAuth servers reject tenant YAML.
+  Upgrade note: set `TAUTH_TENANT_ENCRYPTION_KEY`, `TAUTH_CONSOLE_JWT_SIGNING_KEY`, and `TAUTH_CONSOLE_OWNER_PASSWORD` in `configs/.env.local` to `__GENERATE_ON_FIRST_MAKE_UP__`. See the [local TAuth tenant](docs/local-setup.md#local-tauth-tenant).
+- Changed the local stack to HTTPS. `make up` creates a local certificate, and a Caddy edge serves the frontend, TAuth, and the API.
+  Upgrade note: change the `LLM_PROXY_MANAGEMENT_*_ORIGIN` values in `configs/.env.local` to `https://`, trust the certificate, and add `https://localhost:4179` to the Google client. See [HTTPS](docs/local-setup.md#https).
 - Fixed `401` responses to valid tokens on the MCP endpoint when the gateway could not read the TAuth signing keys. Clients then started a new sign-in, which did not help, and the log had no entry.
   `POST /mcp` now returns `503` without a challenge in this case, and the public ingress counts these requests against a separate limit. Invalid tokens still receive `401`.
   Operator note: configure an alert for the log message `MCP authorization keys unavailable`.

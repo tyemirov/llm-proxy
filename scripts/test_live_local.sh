@@ -116,7 +116,7 @@ command -v python3 >/dev/null 2>&1 || fail "python3 is required to allocate isol
 live_compose_project="${live_compose_project_prefix}-$(openssl rand -hex 16)"
 
 if [[ -n "$(local_orchestration_compose_for_project "${LOCAL_ORCHESTRATION_COMPOSE_PROJECT}" ps --status running --services)" ]]; then
-  fail "make up is already using the local HTTP ports"
+  fail "make up is already using the local ports"
 fi
 
 LLM_PROXY_LOCAL_FRONTEND_HOST_PORT="$(local_orchestration_allocate_loopback_port)"
@@ -125,8 +125,8 @@ while [[ "${LLM_PROXY_LOCAL_API_HOST_PORT}" == "${LLM_PROXY_LOCAL_FRONTEND_HOST_
   LLM_PROXY_LOCAL_API_HOST_PORT="$(local_orchestration_allocate_loopback_port)"
 done
 export LLM_PROXY_LOCAL_FRONTEND_HOST_PORT LLM_PROXY_LOCAL_API_HOST_PORT
-local_frontend_origin="http://127.0.0.1:${LLM_PROXY_LOCAL_FRONTEND_HOST_PORT}"
-local_api_origin="http://127.0.0.1:${LLM_PROXY_LOCAL_API_HOST_PORT}"
+local_frontend_origin="https://127.0.0.1:${LLM_PROXY_LOCAL_FRONTEND_HOST_PORT}"
+local_api_origin="https://127.0.0.1:${LLM_PROXY_LOCAL_API_HOST_PORT}"
 
 local_orchestration_prepare_environment \
   "${local_environment_path}" \
@@ -167,7 +167,8 @@ local_orchestration_verify_ready \
   "${local_api_origin}" \
   "${local_tauth_tenant_id}"
 
-LLM_PROXY_LIVE_MANAGEMENT_ENV_FILE="${api_environment_path}" \
+CURL_CA_BUNDLE="${LOCAL_ORCHESTRATION_AUTHORITY_FILE}" \
+  LLM_PROXY_LIVE_MANAGEMENT_ENV_FILE="${api_environment_path}" \
   "${script_directory}/test_live_providers.sh" \
     --existing-local-origin "${local_api_origin}"
 

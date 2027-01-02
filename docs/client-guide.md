@@ -1,5 +1,7 @@
 # Client guide
 
+Examples with `http://localhost:8080` use a directly started service. The `make up` stack uses `https://localhost:8080` and a [local certificate](local-setup.md#https).
+
 Use the [README first request](../README.md#first-request) for account and tenant setup.
 For the SDK you already use, see [OpenAI client setup](client-protocols.md#connect-an-openai-client) or [Anthropic client setup](client-protocols.md#connect-an-anthropic-client).
 

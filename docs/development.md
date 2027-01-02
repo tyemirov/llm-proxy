@@ -46,7 +46,7 @@ Playwright clears each output directory before the next run of that suite.
 | `make python-sdk-artifacts` | Generate Python bindings and build the SDK wheel and source distribution. |
 | `make node-sdk-artifacts` | Generate Node.js bindings and declarations and build the SDK tarball. |
 | `make test-structured-poll-wire` | Verify that the Go client retains `Retry-After` when a local HTTP server sends a truncated status response. |
-| `make up` | Require the ignored private `configs/.env.local`, then build and run the complete local browser orchestration: ghttp static UI and same-origin TAuth routes on `localhost:4179`, plus the API on `localhost:8080`. It waits for Compose startup before verifying the static/config/auth/API boundaries and reporting ready. |
+| `make up` | Require the ignored private `configs/.env.local`, then build and run the complete local browser orchestration: ghttp static UI and same-origin TAuth routes on `https://localhost:4179`, plus the API on `https://localhost:8080`. It waits for Compose startup before verifying the static/config/auth/API boundaries and reporting ready. |
 | `make down` | Stop the exact local Compose project started by `make up`, including orphaned services and its project network, while retaining the named local TAuth and management data volumes. |
 | `make test` | Run Go coverage, client protocol, Python, frontend, Pages artifact, management authentication, and provider harness checks. |
 | `make go-test` | Run every Go unit pass and require 100% statement coverage. GitHub Actions runs the same passes in parallel. |

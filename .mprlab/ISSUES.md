@@ -3328,7 +3328,7 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
 
 ## Improvements
 
-- [ ] [I395] (P2) Run local and browser TAuth from the current tenant contract.
+- [x] [I395] (P2) Run local and browser TAuth from the current tenant contract.
   Current TAuth servers reject tenant YAML. They create tenants through the management API. `configs/tauth.local.yml` still declares a tenant.
   Evidence (2027-01-01): TAuth commit `e470d0a` stops with `service configuration accepts no tenant YAML` when it reads the file that the browser tests make from this template. `docker-compose.local.yml` gives the template to `ghcr.io/tyemirov/tauth:latest`. That start was not tested.
   B449 pins the server of the browser tests to `v1.2.7`, which is the version that they used before.
@@ -3338,6 +3338,9 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Validation:
   - The management and MCP OAuth browser tests pass with a current TAuth server.
   - `make up` starts the local stack and its checks pass.
+  Resolution (2027-01-01): Compose and the browser tests create the tenant through the management API. The server pin is removed, and the browser tests use the TAuth version in `go.mod`.
+  TAuth `v2.2.52` accepts only HTTPS OAuth resources in a contribution. The local stack therefore uses HTTPS, as production does. `make up` creates the certificate, and a Caddy edge terminates HTTPS for the frontend, TAuth, and the API. A proposed wider `localhost` exception in TAuth (TAuth B174) was rejected.
+  Validation: All 15 browser tests pass with TAuth `v2.2.52`, including MCP OAuth. `make up`, its readiness checks, and `make down` pass with the published TAuth image in a disposable copy with other ports and another Compose project, because another program uses port 8080. A restart on the retained database also passes. `make lint` and `go test ./tests` pass.
 
 - [x] [I394] (P2) Pass the upstream HTTP client to each router explicitly.
   Goal:

@@ -1,0 +1,17 @@
+# OpenSSL settings for the local HTTPS certificate. scripts/local_orchestration.sh reads this file.
+[req]
+prompt = no
+distinguished_name = subject
+[subject]
+CN = LLM Proxy local
+[authority]
+basicConstraints = critical, CA:TRUE, pathlen:0
+keyUsage = critical, keyCertSign
+subjectKeyIdentifier = hash
+[host]
+basicConstraints = critical, CA:FALSE
+keyUsage = critical, digitalSignature, keyEncipherment
+extendedKeyUsage = serverAuth
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
+subjectAltName = DNS:localhost, IP:127.0.0.1, IP:::1

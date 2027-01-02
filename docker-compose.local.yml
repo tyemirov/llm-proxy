@@ -1,4 +1,14 @@
 services:
+  # Terminates HTTPS for the frontend, TAuth, and the API.
+  edge:
+    image: caddy:2.10.2-alpine
+    ports:
+      - "127.0.0.1:${LLM_PROXY_LOCAL_FRONTEND_HOST_PORT:-4179}:4179"
+      - "127.0.0.1:${LLM_PROXY_LOCAL_API_HOST_PORT:-8080}:8443"
+    volumes:
+      - ./configs/Caddyfile.local:/etc/caddy/Caddyfile:ro
+      - ./configs/tls.local:/tls:ro
+
   frontend:
     image: ghcr.io/tyemirov/ghttp:latest
     pull_policy: always
@@ -9,16 +19,14 @@ services:
         condition: service_completed_successfully
       schema:
         condition: service_started
-      tauth:
-        condition: service_started
+      tauth-tenant:
+        condition: service_completed_successfully
     env_file:
       - ./configs/.env.frontend.local
     environment:
       GHTTP_SERVE_DIRECTORY: "/app/render/site"
-      GHTTP_SERVE_PROXIES: "/openapi.yaml=http://schema:4179,/config-ui.yaml=http://api:8080,/auth=http://tauth:8080,/me=http://tauth:8080,/oauth=http://tauth:8080,/.well-known/oauth-authorization-server=http://tauth:8080"
+      GHTTP_SERVE_PROXIES: "/openapi.yaml=http://schema:4179,/config-ui.yaml=http://api:8080"
       GHTTP_SERVE_RESPONSE_HEADERS: "/=Cache-Control:no-store"
-    ports:
-      - "127.0.0.1:${LLM_PROXY_LOCAL_FRONTEND_HOST_PORT:-4179}:4179"
     volumes:
       - type: bind
         source: ${LLM_PROXY_LOCAL_SITE_ARTIFACT_DIRECTORY:?LLM_PROXY_LOCAL_SITE_ARTIFACT_DIRECTORY is required}
@@ -70,9 +78,7 @@ services:
     env_file:
       - ./configs/.env.api.local
     environment:
-      LLM_PROXY_MANAGEMENT_TAUTH_URL: "http://localhost:4179"
-    ports:
-      - "127.0.0.1:${LLM_PROXY_LOCAL_API_HOST_PORT:-8080}:8080"
+      LLM_PROXY_MANAGEMENT_TAUTH_URL: "https://localhost:4179"
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "--show-error", "http://127.0.0.1:8080/healthz"]
       start_interval: 1s
@@ -85,14 +91,65 @@ services:
       - ./configs/providers.yml:/app/configs/providers.yml:ro
       - llm_proxy_local_data:/data
 
-  tauth:
+  # Stores the TAuth console once in a new database. TAuth migrates a retained database itself.
+  tauth-console:
     image: ghcr.io/tyemirov/tauth:latest
     pull_policy: always
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        test -f /data/tauth-console.ready ||
+        { tauth --config /config/tauth.local.yml console-bootstrap --tenant-file /config/tauth.console.local.yml
+        && touch /data/tauth-console.ready; }
     env_file:
       - ./configs/.env.tauth.local
     volumes:
       - ./configs/tauth.local.yml:/config/tauth.local.yml:ro
+      - ./configs/tauth.console.local.yml:/config/tauth.console.local.yml:ro
       - tauth_local_data:/data
+
+  tauth:
+    image: ghcr.io/tyemirov/tauth:latest
+    pull_policy: always
+    command: ["--config", "/config/tauth.local.yml"]
+    depends_on:
+      tauth-console:
+        condition: service_completed_successfully
+    env_file:
+      - ./configs/.env.tauth.local
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/.well-known/tauth-console"]
+      start_interval: 1s
+      interval: 30s
+      timeout: 2s
+      retries: 30
+      start_period: 30s
+    volumes:
+      - ./configs/tauth.local.yml:/config/tauth.local.yml:ro
+      - tauth_local_data:/data
+
+  # Creates or updates the LLM Proxy tenant through the TAuth management API.
+  tauth-tenant:
+    image: node:22-bookworm-slim
+    # Shares the edge network, because the certificate identifies only localhost.
+    network_mode: "service:edge"
+    depends_on:
+      edge:
+        condition: service_started
+      tauth:
+        condition: service_healthy
+    command: ["node", "/app/scripts/local_tauth_tenant.mjs"]
+    env_file:
+      - ./configs/.env.tauth.local
+    environment:
+      TAUTH_ORIGIN: "https://localhost:8444"
+      NODE_EXTRA_CA_CERTS: "/tls/local-ca.pem"
+      TAUTH_TENANT_FILE: "/app/configs/tauth.tenant.local.json"
+      TAUTH_VERIFICATION_INBOX_PORT: "50051"
+    volumes:
+      - ./configs/tls.local/local-ca.pem:/tls/local-ca.pem:ro
+      - ./scripts:/app/scripts:ro
+      - ./configs/tauth.tenant.local.json:/app/configs/tauth.tenant.local.json:ro
 
 volumes:
   llm_proxy_local_data:
