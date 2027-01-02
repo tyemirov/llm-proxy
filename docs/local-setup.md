@@ -112,7 +112,9 @@ site build, and shutdown removes the temporary artifact.
 The edge sends the same-origin `/auth/*`, `/me`, `/oauth/*`, and OAuth discovery
 routes to the internal TAuth service and all other frontend requests to ghttp, which
 proxies `https://localhost:4179/config-ui.yaml` to the API. TAuth trusts the edge to
-report HTTPS, as it trusts Caddy in production. The
+report HTTPS, as it trusts Caddy in production. The API container shares the edge
+network and trusts the local authority, so it reads the TAuth signing keys at the
+same `https://localhost:4179` address as the browser. The
 browser receives `https://localhost:4179` as its TAuth origin and the direct API
 origin from that one runtime configuration. Production keeps its explicit
 split-origin topology; local authentication stays on the front door so another
