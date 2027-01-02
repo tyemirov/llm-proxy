@@ -1,6 +1,6 @@
 // @ts-check
 
-import { renderBrandIcon } from "./brandIcons.js?v=20261216i378";
+import { renderBrandIcon } from "./brandIcons.js?v=20270102f140";
 import brandIconMappings from "./brandIconMappings.json" with { type: "json" };
 
 /** Present a catalog logo when Alpine supplies its identity. */

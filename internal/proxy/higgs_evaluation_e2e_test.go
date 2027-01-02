@@ -218,6 +218,62 @@ func TestHiggsEvaluationRevocationBlocksCachedSpeech(t *testing.T) {
 	}
 }
 
+// Each of these edits keeps the connection that made the recordings.
+func TestHiggsEvaluationConnectionEditsKeepOperations(t *testing.T) {
+	gateway, _ := newHiggsEvaluationGateway(t)
+	router := gateway.router(t, testfixtures.ShippedProviderCatalog(t))
+	client := gateway.client(t, router)
+	voice := extractHiggsVoice(t, client)
+	speech := higgsSpeech(voice.VoiceID, "Hello", "en")
+	accepted, err := client.CreateMediaOperation(t.Context(), "speech", speech)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := waitForDictatorAcceptanceOperation(t, client, accepted.OperationID); err != nil {
+		t.Fatal(err)
+	}
+	submissions := gateway.fixture.submissions.Load()
+	owner := managementSessionCookie(t, "pocket-owner")
+	connectionPath := "/connections/" + gateway.connectionID
+	edit := func(name, token string) {
+		t.Helper()
+		connection := accountConnectionExchange(t, router, owner, http.MethodGet, connectionPath, nil, http.StatusOK)
+		fields := map[string]string{"grpc_auth_token": token}
+		for _, raw := range connection["fields"].([]any) {
+			if field := raw.(map[string]any); field["id"] != "grpc_auth_token" {
+				fields[field["id"].(string)] = field["value"].(string)
+			}
+		}
+		accountConnectionExchange(t, router, owner, http.MethodPut, connectionPath, map[string]any{
+			"name": name, "provider": proxy.ProviderNameDictator, "version": connection["version"], "fields": fields,
+		}, http.StatusOK)
+	}
+	for _, change := range []struct {
+		name  string
+		apply func()
+	}{
+		{"rename", func() { edit("Renamed speech", "") }},
+		{"new token", func() { edit("Renamed speech", gateway.fixture.token) }},
+		{"second tenant", func() {
+			second := createManagementTenant(t, router, owner, "Second")
+			accountConnectionExchange(t, router, owner, http.MethodPut, "/tenants/"+second.Tenant.ID+"/connections/"+proxy.ProviderNameDictator, map[string]string{"kind": "account_connection", "resource_id": gateway.connectionID}, http.StatusOK)
+		}},
+	} {
+		change.apply()
+		result, err := client.GetMediaOperation(t.Context(), accepted.OperationID)
+		if err != nil || result.State != "succeeded" || len(result.Outputs) == 0 {
+			t.Fatalf("operation after %s: %+v error=%v", change.name, result, err)
+		}
+		if _, err := client.GetAsset(t.Context(), result.Outputs[0].AssetID); err != nil {
+			t.Fatalf("recording after %s: %v", change.name, err)
+		}
+		replay, err := client.CreateMediaOperation(t.Context(), "speech", speech)
+		if err != nil || replay.OperationID != accepted.OperationID || gateway.fixture.submissions.Load() != submissions {
+			t.Fatalf("replay after %s: %+v error=%v", change.name, replay, err)
+		}
+	}
+}
+
 func TestHiggsEvaluationAuthenticatedMediaIsNotCached(t *testing.T) {
 	gateway, client := newHiggsEvaluationGateway(t)
 	result := runHiggsExtraction(t, client, "extract")

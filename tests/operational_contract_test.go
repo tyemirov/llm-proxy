@@ -863,7 +863,7 @@ exec "${REAL_AWK_PATH:?}" "$@"
 				"./configs/.env.frontend.local",
 				"./configs/.env.api.local",
 				"./configs/.env.tauth.local",
-				"GHTTP_SERVE_PROXIES: \"/openapi.yaml=http://schema:4179,/config-ui.yaml=http://api:8080\"",
+				"GHTTP_SERVE_PROXIES: \"/openapi.yaml=http://schema:4179,/config-ui.yaml=http://edge:8080\"",
 				"./configs/Caddyfile.local:/etc/caddy/Caddyfile:ro",
 				"./configs/tls.local:/tls:ro",
 				"GHTTP_SERVE_RESPONSE_HEADERS: \"/=Cache-Control:no-store\"",
@@ -874,7 +874,7 @@ exec "${REAL_AWK_PATH:?}" "$@"
 				"site-builder:",
 				"image: node:22-bookworm-slim",
 				"/app/scripts/render_public_site.mjs",
-				"http://api:8080/api/public/capabilities",
+				"http://edge:8080/api/public/capabilities",
 				"condition: service_completed_successfully",
 				"./site:/app/site:ro",
 				"LLM_PROXY_LOCAL_SITE_ARTIFACT_DIRECTORY",
@@ -903,7 +903,7 @@ exec "${REAL_AWK_PATH:?}" "$@"
 				"tls /tls/localhost.pem /tls/localhost.key",
 				"reverse_proxy @tauth tauth:8080",
 				"reverse_proxy frontend:4179",
-				"reverse_proxy api:8080",
+				"reverse_proxy 127.0.0.1:8080",
 			},
 		},
 		{
@@ -953,6 +953,21 @@ exec "${REAL_AWK_PATH:?}" "$@"
 		if strings.Contains(string(composeConfiguration), forbiddenEnvFile) {
 			testingInstance.Fatalf("local Compose injects aggregate environment file %q: %s", forbiddenEnvFile, composeConfiguration)
 		}
+	}
+	// The API reads the TAuth signing keys at the browser address, https://localhost:4179.
+	var compose struct {
+		Services map[string]struct {
+			NetworkMode string            `yaml:"network_mode"`
+			Environment map[string]string `yaml:"environment"`
+			Volumes     []any             `yaml:"volumes"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(composeConfiguration, &compose); err != nil {
+		testingInstance.Fatal(err)
+	}
+	api := compose.Services["api"]
+	if api.NetworkMode != "service:edge" || api.Environment["SSL_CERT_DIR"] != "/tls" || !slices.Contains(api.Volumes, any("./configs/tls.local/local-ca.pem:/tls/local-ca.pem:ro")) {
+		testingInstance.Fatalf("local API cannot read the TAuth signing keys: %+v", api)
 	}
 	for _, configurationPath := range []string{"tauth.local.yml", "tauth.console.local.yml"} {
 		contents, err := os.ReadFile(filepath.Join(fixtureRoot, "configs", configurationPath))

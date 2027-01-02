@@ -668,7 +668,11 @@ func (service *mediaOperationService) create(requestContext context.Context, req
 	var accepted mediaOperationRecord
 	lookupError := service.store.database.WithContext(requestContext).Where(map[string]any{"tenant_id": requestTenant.identifier.string(), "idempotency_key_digest": keyDigest}).First(&accepted).Error
 	if lookupError == nil {
-		if !service.store.canReadOperation(requestContext, accepted) {
+		readable, readError := service.store.canReadOperation(requestContext, accepted)
+		if readError != nil {
+			return mediaOperationRecord{}, false, readError
+		}
+		if !readable {
 			return mediaOperationRecord{}, false, errMediaOperationUnavailable
 		}
 		if accepted.IntentDigest != intentDigest {
@@ -956,7 +960,11 @@ func (store *mediaOperationStore) publicResponse(requestContext context.Context,
 		}
 		return mediaOperationResponse{}, errMediaOperationNotFound
 	}
-	if !store.canReadOperation(requestContext, record) {
+	readable, readError := store.canReadOperation(requestContext, record)
+	if readError != nil {
+		return mediaOperationResponse{}, readError
+	}
+	if !readable {
 		return mediaOperationResponse{}, errMediaOperationNotFound
 	}
 	var references []mediaOperationAssetReferenceRecord

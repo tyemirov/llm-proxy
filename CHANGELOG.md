@@ -6,11 +6,17 @@ All notable changes to this project will be documented in this file.
 
 - Changed the local stack to create its TAuth tenant through the TAuth management API, because current TAuth servers reject tenant YAML.
   Upgrade note: set `TAUTH_TENANT_ENCRYPTION_KEY`, `TAUTH_CONSOLE_JWT_SIGNING_KEY`, and `TAUTH_CONSOLE_OWNER_PASSWORD` in `configs/.env.local` to `__GENERATE_ON_FIRST_MAKE_UP__`. See the [local TAuth tenant](docs/local-setup.md#local-tauth-tenant).
+- Fixed `503` responses to all authenticated MCP calls in the local Compose stack. The API container could not reach the TAuth signing keys at `https://localhost:4179`.
 - Changed the local stack to HTTPS. `make up` creates a local certificate, and a Caddy edge serves the frontend, TAuth, and the API.
   Upgrade note: change the `LLM_PROXY_MANAGEMENT_*_ORIGIN` values in `configs/.env.local` to `https://`, trust the certificate, and add `https://localhost:4179` to the Google client. See [HTTPS](docs/local-setup.md#https).
 - Fixed `401` responses to valid tokens on the MCP endpoint when the gateway could not read the TAuth signing keys. Clients then started a new sign-in, which did not help, and the log had no entry.
   `POST /mcp` now returns `503` without a challenge in this case, and the public ingress counts these requests against a separate limit. Invalid tokens still receive `401`.
   Operator note: configure an alert for the log message `MCP authorization keys unavailable`.
+- Limited Higgs speech and Dictator voice extraction to tenants that the operator lists in `server.higgs_evaluation_tenant_ids`. The list is empty by default. Prepaid access cannot include these operations.
+  Upgrade note: before you deploy the gateway, add the owner's dedicated tenant to the list. Without the grant, these requests return `422`, and their earlier results return `404`. See [owner access to Higgs](docs/local-setup.md#owner-access-to-higgs).
+- Added the text format `higgs_control_tokens` for `higgs-tts-3`. See [expressive Higgs speech](docs/speech-workflows.md#expressive-higgs-speech).
+- Added `error.provider_code` to media requests that fail Dictator speech validation.
+  Upgrade note: earlier Swift and Android SDKs reject this field. Update clients that create Dictator media operations before you deploy the gateway.
 - Added `error.moderation_categories` to media operations that an image provider blocked. It lists the reported content categories, such as `violence` or `sexual`.
   Upgrade note: earlier Go and Python clients and earlier Swift and Android SDKs reject this field. Update clients that read media operations before you deploy the gateway.
 - Removed the Dictator speech model `silero-ru` and the text format `ssml`. The default Dictator speech model is now `pocket-tts`.

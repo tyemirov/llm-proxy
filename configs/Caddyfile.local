@@ -22,9 +22,10 @@ https://:8444 {
 	reverse_proxy tauth:8080
 }
 
+# The API shares this network.
 https://:8443 {
 	tls /tls/localhost.pem /tls/localhost.key
-	reverse_proxy api:8080 {
+	reverse_proxy 127.0.0.1:8080 {
 		flush_interval -1
 	}
 }

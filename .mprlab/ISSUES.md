@@ -242,6 +242,11 @@ Keep I038, I226, and F095 live qualification separate from regional implementati
   Resolution (2026-12-25): The check sets `GONOPROXY` to `none` for its Go commands. The user's configuration does not change.
   Validation: `make test-go-sdk-package` failed before the change. It passes after the change with this user configuration, and with `GONOPROXY` and `GOPRIVATE` set in the environment.
 
+- [x] [B450] (P2) {I395} Accept local TAuth tokens at the MCP endpoint of the Compose stack.
+  In the local Compose stack, every authenticated MCP call returned `503`. The API reads the signing keys at `https://localhost:4179/oauth/jwks`. In its container, `localhost` was the container itself, so the connection was refused. The HTTP stack had the same fault.
+  Resolution: The API container shares the network of the `edge` service and adds the local certificate authority to its trusted roots. The issuer address is now the same for the browser, the MCP client, and the API.
+  Validation: A disposable copy of the stack ran `make up` with the published TAuth image. A Chromium sign-in and consent gave a real access token. Before the fix, `initialize` and `tools/list` returned `503` with that token. After the fix they return `200`, and a changed token returns `401`. The container still verifies public provider certificates. `go test ./tests` covers the Compose contract.
+
 - [x] [B449] (P1) Return `503` from the MCP endpoint when the TAuth signing keys are unavailable.
   `POST /mcp` returned `401` with a sign-in challenge for each token that the gateway could not check. During a key outage, clients with valid tokens started a new sign-in, which did not help, and the log had no entry.
   Evidence (2027-01-01): An HTTP test with a closed key server and a valid token returned `401`.
